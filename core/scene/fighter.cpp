@@ -26,6 +26,11 @@
 // default by the oracle diff (QA-184: dojo-move 0 -> 642 divergences,
 // challenge 0 -> 313, titan-ladder 0 -> 306, cam/pose too), so it stays OFF
 // and is reachable only for A/B measurements via `SF2_ONEPOSE=1`.
+// [EDGE FIX] The post-ragdoll continuity anchor + per-clip `wall_shift_` reset.
+// ON by default; `SF2_EDGE_OLD=1` restores the old behaviour for an A/B.
+static bool edge_fix_on() {
+    return std::getenv("SF2_EDGE_OLD") == nullptr;
+}
 static bool one_pose_on() {
     static const bool on = [] {
         const char* v = std::getenv("SF2_ONEPOSE");
@@ -3700,7 +3705,8 @@ void Fighter::reseat_preview_anchor(float node_x, float node_y) {
 
 
 void Fighter::start_preview_clip(const MoveDef& move, const sf2::data::anim_clip& clip,
-                                 float node_x, float node_y, bool reseat) {
+                                 float node_x, float node_y, bool reseat,
+                                 bool fresh_skeleton) {
     // [FIX shop idle drift — JS `Pi.Ex`/`wd.wI`/`Pi.job`] The JS `Pi` does NOT
     // keep one `wd` riding a looping clip: every state (re)entry runs
     // `Pi.Ex`/`XOa` (L2301/L2300) -> `new wd(this.Ca)` + `this.Jc.wI()` (a
@@ -3757,6 +3763,37 @@ void Fighter::start_preview_clip(const MoveDef& move, const sf2::data::anim_clip
     // `X|Z` (Y is never an align axis), the JS `Gla` leaves the buffer y alone,
     // so the constant `J9.y - bind[anchor].y` (~40..73u) sank the whole move
     // (probe: HighBlockProfile world_y -93 -> -29 vs the JS clip y).
+    if (fresh_skeleton) {
+        // [FIX shop TryOn end — "после анимации модель сдвигается резко назад"]
+        // JS `Oa.aa` (L2293 `Oya && (Oya=!1, Ex(null,6))`) REBUILDS the `Pi`
+        // model: `Pi.Ex` (L2301) runs `this.Jc = new wd(this.Ca); this.Jc.wI()`
+        // -> `init()` (L20803) -> `Erb()` (L21073) `this.oa = new Dl();
+        // Yc.load(this.oa, a)` — a BRAND NEW `Dl` skeleton, i.e. the BIND pose
+        // — and only then `this.oL(this.parameters.position)` (J9). Re-seating
+        // the LIVE fighter instead kept the finished TryOn clip's END pose in
+        // the solver, so `Gub` anchored the idle's reference node to THAT heel
+        // ([align] `e=-82.5` vs the bind `e=-17.7`) and the idle started
+        // -64.60 units behind the pinned TryOn seat (`[tryon]` pivot
+        // 0.00 -> -64.60, measured `--act-probe tryon`; the shift varied
+        // -46..-64 with the previous idle phase, i.e. it depended on state the
+        // original does not carry). The bind seed + seat reproduces the
+        // shop-open placement exactly (`[align] e=(-17.7,-5.2) align=370.1`
+        // -> drawn pivot +0.2).
+        const std::size_t n3b = model_.bones.size() * 3;
+        sol_ma_.assign(n3b, 0.0f);
+        sol_mf_.assign(n3b, 0.0f);
+        for (std::size_t i = 0; i < model_.bones.size(); ++i) {
+            const Bone& b = model_.bones[i];
+            sol_ma_[i * 3] = sol_mf_[i * 3] = b.x;
+            sol_ma_[i * 3 + 1] = sol_mf_[i * 3 + 1] = b.y;
+            sol_ma_[i * 3 + 2] = sol_mf_[i * 3 + 2] = b.z;
+        }
+        solver_init_ = true;
+        solver_world_ = false;  // a fresh `Dl` has no ragdoll (`nk = false`)
+        pose_sampled_ = false;  // `compute_align` must read the fresh solver
+        prev_abs_placement_ = false;
+        align_x_ = align_y_ = align_z_ = 0.0f;
+    }
     if (reseat) reseat_preview_anchor(node_x, node_y);
     preview_mode_ = true;
     preview_seat_x_ = node_x;
@@ -5089,7 +5126,7 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
             // while the solver owns the pose, so the next clip starts where the
             // body actually is.
             static const bool edge_fix =
-                std::getenv("SF2_EDGE_FIX") != nullptr;  // MEASURED, OFF by default
+                edge_fix_on();
             if (edge_fix && solver_world_ && pose_sampled_ &&
                 pos_.size() > static_cast<std::size_t>(anchor_u) * 2 + 1) {
                 clamp_prev_world_ = pos_[static_cast<std::size_t>(anchor_u) * 2];
@@ -6107,8 +6144,11 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
     // `StandupBack` placed him correctly at 434.4 - the invariant then dragged
     // him back to the 190 he fell from (`wx=190.0 off=-244.44 ofs=invariant`,
     // root -242.0, drawn COM -242.9 in one frame, then the 4-frame convergence).
-    if (std::getenv("SF2_EDGE_FIX") != nullptr &&
-        (!interp || current_move_ == nullptr || solver_world_) &&
+    // [narrowed trigger] Only a frame the SOLVER owns (a ragdoll / physics pose),
+    // not every clip-less frame: the broad `!interp || current_move_ == nullptr`
+    // also fired on the phase-0/idle frames and made titan-ladder start 166 units
+    // closer than the oracle.
+    if (edge_fix_on() && solver_world_ &&
         pos_.size() > static_cast<std::size_t>(anchor_u) * 2 + 1) {
         clamp_prev_world_ = pos_[static_cast<std::size_t>(anchor_u) * 2];
         clamp_prev_world_valid_ = true;

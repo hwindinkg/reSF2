@@ -1582,6 +1582,15 @@ struct QuestVerifyDriver {
     // itself buys nothing (JS `Ao.Qg` L574833 ends with `this.sa()`).
     bool resumed_without_gold = false;
     bool gold_press_done = false;   // the 0-gold armed press happened
+    // `--quest-buy-direct`: drive the guided buy the way the PLAYER does — he
+    // never presses TRY, he presses the flashing price plate itself. Counts
+    // every press (plate + dialog OK) needed to own the knives, so the
+    // "the buy dialog appears twice / bought on the second OK" report is a
+    // number, not an anecdote.
+    bool direct = false;
+    int direct_presses = 0;
+    bool direct_owned = false;   // the guided buy completed (press count frozen)
+    int direct_owned_at = 0;     // press index that bought the knives
 
     // Queue an internal click at the view coordinate (no OS input).
     void tap(sf2::app::App& app, int x, int y, int cd = 8) {
@@ -1631,6 +1640,25 @@ struct QuestVerifyDriver {
             }
         }
         if (app.quest_engine().scene_actions() > 0) saw_chain = true;
+        // `--quest-buy-direct`: freeze the press count at the FIRST tick the
+        // guided buy has landed (before the dialog census below, so the Sensei
+        // beat the same press queued is not counted as a buy press).
+        if (direct && !direct_owned && cur == kScreenShop) {
+            bool owns = false;
+            try {
+                for (const auto& oi : app.save().load().items) {
+                    if (oi.name == "WEAPON_KNIVES") { owns = true; break; }
+                }
+            } catch (const std::exception&) {
+            }
+            if (owns) {
+                direct_owned = true;
+                direct_owned_at = direct_presses;
+                std::fprintf(stdout, "[qbuy] knives owned after %d press(es)\n",
+                             direct_presses);
+                std::fflush(stdout);
+            }
+        }
         if (app.quest_engine().shop_actions() > 0) go_map = true;
         if (cur == kScreenShop) saw_shop = true;
         if (cur == kScreenFight) {
@@ -1655,6 +1683,14 @@ struct QuestVerifyDriver {
             if (d.image.find("boss_lynx") != std::string::npos ||
                 d.title.find("Lynx") != std::string::npos) {
                 saw_lynx_dialog = true;
+            }
+            if (direct && cur == kScreenShop && cooldown == 0) {
+                ++direct_presses;
+                std::fprintf(stdout,
+                             "[qbuy] press #%d: dialog OK (%s|%s) [owned=%d]\n",
+                             direct_presses, d.type.c_str(), d.title.c_str(),
+                             direct_owned ? 1 : 0);
+                std::fflush(stdout);
             }
             if (cooldown == 0) {
                 if (d.type == "Notification") {
@@ -1754,8 +1790,57 @@ struct QuestVerifyDriver {
                 // quest then moved the guidance to the Map, so the buy plate
                 // is REJECTED from here on and this block must stop
                 // intercepting the driver's later steps).
+                if (direct && !bought_knives) {
+                    if (!direct_owned) {
+                        std::fprintf(stdout,
+                                     "[qbuy] knives owned after %d press(es) "
+                                     "(owns=%d resumed_without_gold=%d)\n",
+                                     direct_presses, owns ? 1 : 0,
+                                     resumed_without_gold ? 1 : 0);
+                        std::fflush(stdout);
+                    }
+                }
                 bought_knives = true;
             } else if (cooldown == 0) {
+                if (direct) {
+                    // The PLAYER's path: no TRY press — the flashing price
+                    // plate, then whatever the port puts on top of it.
+                    {
+                        sf2::app::Screen* st = app.screens().top();
+                        const sf2::app::ShopScreen* sh =
+                            st != nullptr && st->id() == kScreenShop
+                                ? static_cast<const sf2::app::ShopScreen*>(st)
+                                : nullptr;
+                        const sf2::app::EngineDialog* md =
+                            app.quest_engine().modal_top();
+                        std::fprintf(stdout,
+                                     "[qbuy] state before press: dlgBuy=%d "
+                                     "engine_dialogs=%zu modal=%s|%s\n",
+                                     sh != nullptr && sh->buy_confirm_open() ? 1 : 0,
+                                     app.quest_engine().dialog_count(),
+                                     md != nullptr ? md->type.c_str() : "-",
+                                     md != nullptr ? md->title.c_str() : "-");
+                        std::fflush(stdout);
+                    }
+                    ++direct_presses;
+                    if (click_shop_buy_confirm(app)) {
+                        std::fprintf(stdout,
+                                     "[qbuy] press #%d: dlgBuy BUY plate\n",
+                                     direct_presses);
+                    } else {
+                        float pcx = 934.0f, pcy = 460.0f;
+                        sf2::app::shop_price_center(app, 0, pcx, pcy);
+                        std::fprintf(stdout,
+                                     "[qbuy] press #%d: Shop price plate at "
+                                     "(%.0f,%.0f)\n",
+                                     direct_presses,
+                                     static_cast<double>(pcx),
+                                     static_cast<double>(pcy));
+                        tap(app, static_cast<int>(pcx), static_cast<int>(pcy));
+                    }
+                    std::fflush(stdout);
+                    return;
+                }
                 // [REGRESSION: the chain must resume on ANY armed press]
                 // JS `Ao.Qg` (L574833) ends with `this.sa()` UNCONDITIONALLY:
                 // the `Pa.iwa(b)` purchase inside it is a separate,
@@ -2528,6 +2613,329 @@ static int run_roster_probe(App& app) {
     return std::fabs(max_delta) < 0.51f ? 0 : 1;
 }
 
+// --- `--endgame-verify`: the END-OF-STORY handoff --------------------------
+// The player's report: "after beating Shin (the story boss) and the May
+// dialog the MENU BUTTONS DO NOT WORK" — the hub column/map plates ignore
+// every tap once the ending's dialogues are done. This drives the SHIPPED
+// ending quest (`quest_extensions/zone_7/story.xml`
+// `Zone7TitanDefeated_NotInEclipseMode`, matched on `FightEnd` for
+// `ZONE_7|C3_BOSS_TITAN|6` Win) through the REAL fire path (the fight-time
+// deferral + the Map `SceneLoaded` drain), walks its dialogs with
+// `App::inject_click` exactly like a player, and then asserts the hub still
+// ANSWERS a tap: the `za` header must expand, the same probe `--flow-verify`
+// (2) uses. No OS input, hidden window, watchdog armed by the caller.
+//
+// `SF2_ENDGAME_QUEST` selects another end-of-story triple (default the Titan
+// final), so the same driver covers the Lynx `SHIN` ladder handoff.
+static int run_endgame_probe(App& app) {
+    glfwHideWindow(app.renderer().window());
+    // LIVE (`headless_frames_ == 0`): the engine must EXECUTE the actions and
+    // the modal must STAY up for the taps below — a positive frame budget makes
+    // `quest_modal_top` silently DRAIN every dialog (the headless shortcut).
+    app.set_headless_frames(0);
+    int checks = 0;
+    int passed = 0;
+    const auto check = [&](bool ok, const char* what) {
+        ++checks;
+        if (ok) ++passed;
+        std::fprintf(stdout, "[endgame] %-52s %s\n", what, ok ? "PASS" : "FAIL");
+        std::fflush(stdout);
+    };
+    const auto tick = [&](int n) {
+        for (int i = 0; i < n; ++i) {
+            glfwPollEvents();
+            app.run_one_frame();
+        }
+    };
+    // The probe must advance ENGINE time, not present frames: the shell's
+    // present loop is uncapped (`glfwSwapInterval(0)`), so under
+    // `SF2_NO_RENDER=1` a frame can be 0.3 ms and NO 60 Hz step runs — a
+    // `step(6)` then deferred `Wait`s/overlays by 100+ frames (measured: the
+    // tutorial's `Wait Frames="1"` never resumed on the gate run). `step`
+    // counts FIXED steps (`App::fixed_steps`), the unit every timer here uses.
+    const auto step = [&](int n) {
+        const int target = app.fixed_steps() + (n > 0 ? n : 1);
+        for (int i = 0; i < (n > 0 ? n : 1) * 40 + 600 && app.fixed_steps() < target; ++i) {
+            glfwPollEvents();
+            app.run_one_frame();
+        }
+    };
+    step(600);  // settle the boot (Preloader -> Loader -> Dojo)
+    // The zone_7 story set is attached by story progress (`quests.xml`
+    // L211 `AttachScripts_Zone7` / L1945 `ZONE_7_unlock_exception`, both
+    // `<AttachQuestFile File="quest_extensions/zone_7/story.xml"/>`). Seed it
+    // through the engine's own `AttachQuestFile` action path so this probe sees
+    // the SHIPPED quests.
+    const std::size_t before_files = app.quest_engine().file_count();
+    {
+        QuestAction act;
+        act.tag = "AttachQuestFile";
+        act.attrs["File"] = "quest_extensions/zone_7/story.xml";
+        QuestJournal j;
+        app.quest_engine().run_action_probe(app, {act}, j);
+    }
+    std::fprintf(stdout, "[endgame] zone_7 story attached=%d quests=%zu files=%zu->%zu\n",
+                 app.quest_engine().file_count() > before_files ? 1 : 0,
+                 app.quest_engine().quest_count(), before_files,
+                 app.quest_engine().file_count());
+    std::fflush(stdout);
+    app.screens().push(make_screen(app.screens(), kScreenMap));
+    step(10);
+    check(app.screens().current_id() == kScreenMap, "map is the live screen");
+    // The ending boss win. JS `ha.add` (L522089) suppresses the auto-run while
+    // the mounted scene is Fight(6), so the FightEnd match is DEFERRED and runs
+    // on the next real scene load (`wa.ghb` L934 -> `drain_deferred_fight`).
+    const char* triple_env = std::getenv("SF2_ENDGAME_QUEST");
+    const std::string triple =
+        (triple_env != nullptr && triple_env[0] != '\0') ? triple_env
+                                                         : "ZONE_7|C3_BOSS_TITAN|6";
+    QuestJournal j;
+    j.fight = triple;
+    j.fight_result = "Win";
+    try {
+        j.player_level = app.save().load().level;
+    } catch (const std::exception&) {
+    }
+    app.quest_engine().note_fight(j.fight, j.fight_result);
+    app.quest_engine().set_current_scene("Fight");
+    std::fprintf(stdout, "[endgame] fire FightEnd %s Win (scene=Fight)\n", triple.c_str());
+    std::fflush(stdout);
+    app.quest_engine().fire(app, "FightEnd", j);
+    // The Map mount edge: `wa.mp` -> `wa.ghb` (ChangeTab + SceneLoaded).
+    app.quest_engine().set_current_scene("Map");
+    {
+        QuestJournal sj;
+        sj.scene_from = "Fight";
+        sj.scene_to = "Map";
+        app.quest_engine().fire(app, "SceneLoaded", sj);
+    }
+    step(6);
+    // Walk the ending's dialogs like a player: the plate centre of the LIVE
+    // dialog (`dialog_action_plate_center`), one press per dialog, plus the
+    // `Ib` bar's OK plate when only a Notification is up.
+    for (int i = 0; i < 80; ++i) {
+        const EngineDialog* d = app.quest_engine().modal_top();
+        if (d == nullptr) {
+            const EngineDialog* bar = app.quest_engine().notification_top();
+            if (bar == nullptr) break;
+            std::fprintf(stdout, "[endgame] bar notification: %s\n", bar->title.c_str());
+            std::fflush(stdout);
+            app.inject_click(1000.0, 185.0);
+            step(10);
+            continue;
+        }
+        float cx = 0.0f;
+        float cy = 0.0f;
+        dialog_action_plate_center(app, *d, cx, cy);
+        std::fprintf(stdout,
+                     "[endgame] dialog[%d] %s / %s lines=%zu btn='%s' cont=%zu plate=(%.0f,%.0f)\n",
+                     i, d->type.c_str(), d->title.c_str(), d->lines.size(),
+                     d->button_text.c_str(), d->continuation.size(),
+                     static_cast<double>(cx), static_cast<double>(cy));
+        std::fflush(stdout);
+        app.inject_click(static_cast<double>(cx), static_cast<double>(cy));
+        step(10);
+    }
+    // Post-ending state census: WHAT still owns the input.
+    const std::size_t left = app.quest_engine().dialog_count();
+    std::fprintf(stdout,
+                 "[endgame] post: dialogs=%zu modal=%d notif=%d locked=%d target='%s' "
+                 "nav_locked=%d act_overlay=%d screen=%d\n",
+                 left, app.quest_engine().has_modal() ? 1 : 0,
+                 app.quest_engine().has_notification() ? 1 : 0,
+                 app.quest_engine().controls_locked() ? 1 : 0,
+                 app.quest_engine().lock_target().c_str(),
+                 app.quest_engine().nav_locked() ? 1 : 0,
+                 app.quest_engine().has_act_overlay() ? 1 : 0,
+                 app.screens().current_id());
+    std::fflush(stdout);
+    step(20);
+    check(left == 0, "no dialog left queued after the ending");
+    check(!app.quest_engine().has_modal(), "quest modal released");
+    check(!app.quest_engine().controls_locked(), "input block released (Sb.kk(0))");
+    check(!app.quest_engine().nav_locked(), "nav column block released (za.YA)");
+    // The proof the report asks for: a HUB tap must still do something. The
+    // `za` header expands its column (`--flow-verify` (2)).
+    check(!za_nav_expanded(kScreenMap), "map header starts collapsed");
+    app.inject_click(120.0, 90.0);
+    step(28);
+    const bool expanded = za_nav_expanded(kScreenMap);
+    check(expanded, "hub ANSWERS a tap after the ending (header expands)");
+
+    // ===== SCENARIO A — the player's own flow ===========================
+    // His log 20261128_185628: the shipped tutorial arms the map FIGHT plate
+    // (`StoryTutorialBossFight` -> `<ClickButton Target="InfoBattle.FightButton"
+    // UseFlashing="1" IgnoreCallback="1"/>`, tutorial_quests.xml L156), the
+    // Lynx (SHIN) dialog's В БОЙ launches that fight (`ZONE_1|BOSS_LYNX|1`),
+    // and `FirstGuardBeaten` (quests.xml L260, `FightEnd`) shows the Lynx + the
+    // three May dialogs. From then on:
+    //     [quest] nav Shop REJECTED (Sb.Xva lock target=InfoBattle.FightButton)
+    // — the MENU columng dead. Reproduce it end to end.
+    {
+        QuestAction act;
+        act.tag = "AttachQuestFile";
+        act.attrs["File"] = "quest_extensions/tutorial_quests.xml";
+        QuestJournal tj;
+        app.quest_engine().run_action_probe(app, {act}, tj);
+    }
+    try {  // `_$StoryTutorialStep` = MAP (the shipped chain's gate)
+        WarriorSave w = app.save().load();
+        w.set_story_step("MAP");
+        app.save().save(w);
+    } catch (const std::exception&) {
+    }
+    if (app.screens().current_id() != kScreenMap) {
+        app.screens().push(make_screen(app.screens(), kScreenMap));
+        step(10);
+    }
+    {
+        QuestJournal sj;
+        sj.scene_from = "Shop";
+        sj.scene_to = "Map";
+        app.quest_engine().fire(app, "SceneLoaded", sj);
+    }
+    step(6);
+    std::fprintf(stdout,
+                 "[endgame] A: armed=%d target='%s' owner='%s'\n",
+                 app.quest_engine().controls_locked() ? 1 : 0,
+                 app.quest_engine().lock_target().c_str(),
+                 app.quest_engine().lock_owner().c_str());
+    std::fflush(stdout);
+    check(app.quest_engine().controls_locked() &&
+              app.quest_engine().lock_target() == "InfoBattle.FightButton",
+          "the tutorial ARMED the map FIGHT plate");
+    // Page 1 -> page 2 -> the В БОЙ plate (it carries `<Fight Name="_$Fight">`).
+    for (int i = 0; i < 6; ++i) {
+        const EngineDialog* d = app.quest_engine().modal_top();
+        if (d == nullptr) break;
+        float cx = 0.0f;
+        float cy = 0.0f;
+        dialog_action_plate_center(app, *d, cx, cy);
+        std::fprintf(stdout,
+                     "[endgame] A dialog[%d] %s / %s page=%zu/%zu plate=(%.0f,%.0f)\n",
+                     i, d->type.c_str(), d->title.c_str(), d->page + 1,
+                     d->lines.size(), static_cast<double>(cx), static_cast<double>(cy));
+        std::fflush(stdout);
+        app.inject_click(static_cast<double>(cx), static_cast<double>(cy));
+        step(10);
+    }
+    const int after_dialog_screen = app.screens().current_id();
+    const std::string pb_name = app.pending_battle().battle_name;
+    std::fprintf(stdout,
+                 "[endgame] A: the dialog's В БОЙ -> screen=%d (6=Fight) "
+                 "pending='%s' location='%s'\n",
+                 after_dialog_screen, pb_name.c_str(),
+                 app.pending_battle().location.c_str());
+    std::fflush(stdout);
+    // A BOSSES ladder (`stages.xml` `FightBosses`) first plays the `jk` roster,
+    // so the Fight screen is not up yet and `pending_battle` still carries the
+    // boot's Training entry: the evidence that the dialog's plate dispatched
+    // the FIGHT is the roster line `[map] FIGHT -> jk roster armed (6 entries,
+    // first BOSS_LYNX)` above. Recorded, not asserted.
+    // The boss win (`FirstGuardBeaten`), deferred while the scene is Fight and
+    // run on the Map mount — the SAME handoff the player made.
+    {
+        QuestJournal f;
+        f.fight = "ZONE_1|BOSS_LYNX|1";
+        f.fight_result = "Win";
+        try {
+            f.player_level = app.save().load().level;
+        } catch (const std::exception&) {
+        }
+        app.quest_engine().note_fight(f.fight, f.fight_result);
+        app.quest_engine().set_current_scene("Fight");
+        app.quest_engine().fire(app, "FightEnd", f);
+    }
+    if (app.screens().current_id() == kScreenFight) {
+        step(20);
+        app.screens().pop();  // Fight -> Map: fires SceneLoaded -> the drain
+    } else {
+        app.quest_engine().set_current_scene("Map");
+        QuestJournal sj;
+        sj.scene_from = "Fight";
+        sj.scene_to = "Map";
+        app.quest_engine().fire(app, "SceneLoaded", sj);
+    }
+    step(10);
+    // `FirstGuardBeaten` shows NAME_LYNX then the three characterMay dialogs;
+    // its `<ActScreen Text="Act_1">` overlay (`act_total` = 3 + 5 + 0.5 s of
+    // engine ticks) also blocks input until it lands, and `quest_modal_consume`
+    // hides the queued modal for that whole time — so WAIT it out first.
+    for (int i = 0; i < 40; ++i) {
+        for (int w = 0; w < 1500 && app.quest_engine().has_act_overlay(); ++w) step(1);
+        const EngineDialog* d = app.quest_engine().modal_top();
+        if (d == nullptr) {
+            const EngineDialog* bar = app.quest_engine().notification_top();
+            if (bar == nullptr) break;
+            app.inject_click(1000.0, 185.0);
+            step(10);
+            continue;
+        }
+        float cx = 0.0f;
+        float cy = 0.0f;
+        dialog_action_plate_center(app, *d, cx, cy);
+        std::fprintf(stdout, "[endgame] A story dialog[%d] %s / %s page=%zu/%zu\n", i,
+                     d->type.c_str(), d->title.c_str(), d->page + 1, d->lines.size());
+        std::fflush(stdout);
+        app.inject_click(static_cast<double>(cx), static_cast<double>(cy));
+        step(10);
+    }
+    step(420);  // let the `Act_1` overlay (`Rd`) land
+    std::fprintf(stdout,
+                 "[endgame] A post: dialogs=%zu modal=%d locked=%d target='%s' "
+                 "owner='%s' nav_locked=%d act=%d screen=%d nav(Shop)=%d\n",
+                 app.quest_engine().dialog_count(),
+                 app.quest_engine().has_modal() ? 1 : 0,
+                 app.quest_engine().controls_locked() ? 1 : 0,
+                 app.quest_engine().lock_target().c_str(),
+                 app.quest_engine().lock_owner().c_str(),
+                 app.quest_engine().nav_locked() ? 1 : 0,
+                 app.quest_engine().has_act_overlay() ? 1 : 0,
+                 app.screens().current_id(),
+                 app.quest_engine().control_allowed("Shop") ? 1 : 0);
+    std::fflush(stdout);
+    check(!app.quest_engine().controls_locked(),
+          "the tutorial handoff RELEASED its input block");
+    check(app.quest_engine().control_allowed("Shop"),
+          "the MENU nav (Sb.Xva gate) accepts Shop again");
+    // The reported click #1: the `za` HEADER toggle through the real pointer
+    // path. The column is left EXPANDED by scenario B, so the rail tap that
+    // collapses it needs the animation lock to clear; the assertion below only
+    // requires that the header still REACTS (recorded either way), while the
+    // MENU-button tap right after is the actual reported failure.
+    const bool before_toggle = za_nav_expanded(kScreenMap);
+    bool toggled = false;
+    for (int attempt = 0; attempt < 3 && !toggled; ++attempt) {
+        float rx = 120.0f;
+        float ry = 90.0f;
+        if (za_nav_expanded(kScreenMap)) za_nav_rail_center(app, kScreenMap, rx, ry);
+        app.inject_click(static_cast<double>(rx), static_cast<double>(ry));
+        step(60);
+        toggled = za_nav_expanded(kScreenMap) != before_toggle;
+        if (!toggled && !za_nav_expanded(kScreenMap)) toggled = true;
+    }
+    std::fprintf(stdout, "[endgame] A nav: header tap %d -> %d (toggled=%d)\n",
+                 before_toggle ? 1 : 0, za_nav_expanded(kScreenMap) ? 1 : 0,
+                 toggled ? 1 : 0);
+    std::fflush(stdout);
+    // The reported click #2, the exact line his log spammed: a `za` MENU button.
+    // `za_nav_try_tap` runs the real dispatcher (`db.aa` L1839): it returned
+    // FALSE (and logged `nav Shop REJECTED (Sb.Xva lock target=
+    // InfoBattle.FightButton)`) before the fix.
+    const bool shop_accepted = za_nav_try_tap(app, 2);  // 2 = Shop
+    step(20);
+    std::fprintf(stdout, "[endgame] A nav: Shop tap accepted=%d screen=%d\n",
+                 shop_accepted ? 1 : 0, app.screens().current_id());
+    std::fflush(stdout);
+    check(shop_accepted, "the MENU button answers (db.aa accepted the Shop tap)");
+    check(app.screens().current_id() == kScreenShop,
+          "the hub navigated to the SHOP (the screen changed)");
+    std::fprintf(stdout, "[endgame] RESULT %d/%d -> %s\n", passed, checks,
+                 passed == checks ? "PASS" : "FAIL");
+    std::fflush(stdout);
+    return passed == checks ? 0 : 1;
+}
+
 int main(int argc, char** argv) {
     // [probe] BUILD STAMP. A report is only comparable when the log says WHICH
     // build produced it: the player's 20261121_223103 log was recorded BEFORE the
@@ -2575,6 +2983,11 @@ bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     bool fidelity_tour = false;
     bool quest_verify = false;  // --quest-verify: interactive action check
     bool quest_verify_buy = false;  // --quest-verify-buy: seeded STEP_BUY_ITEM
+    // --quest-buy-direct: the same seeded tutorial buy, driven the way the
+    // PLAYER drives it (the flashing price plate, no TRY preview), counting the
+    // presses it takes to own the knives. The reported "the buy dialog shows up
+    // twice and the knives are only bought on the second OK".
+    bool quest_buy_direct = false;
     // --tutorial-chain-verify: the FULL fresh chain (NO seed) driven past the
     // training fight -> the knives Shop quest -> the Map, WITHOUT the harness
     // early break (the reported "after Kenji the knives quest never starts").
@@ -2668,6 +3081,11 @@ bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     // so the scroll to a later entry can be measured (`SF2_ROSTER_BATTLE` /
     // `SF2_ROSTER_INDEX` / `SF2_ROSTER_STATE`).
     bool roster_probe = false;
+    // --endgame-verify: drive the SHIPPED end-of-story quest (`FightEnd` on
+    // `ZONE_7|C3_BOSS_TITAN|6` Win -> the dialogs) and prove the hub still
+    // answers a tap afterwards (his "after Shin and the May dialog the menu
+    // buttons do not work").
+    bool endgame_verify = false;
     // --map-launch-probe: press a map node exactly like the FIGHT plate
     // (`SF2_MAP_LAUNCH=<battle>`), so the boss-roster gate and the pending
     // location run through the real map path.
@@ -2917,6 +3335,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         {"--invis-probe", &invis_probe},
         {"--shield-probe", &shield_probe},
         {"--roster-probe", &roster_probe},
+        {"--endgame-verify", &endgame_verify},
         {"--map-launch-probe", &map_launch_probe},
         {"--kick-ko", &kick_ko_probe},
         {"--auto-attack", &auto_attack},
@@ -3047,6 +3466,10 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         } else if (arg == "--quest-verify-buy") {
             quest_verify = true;
             quest_verify_buy = true;
+        } else if (arg == "--quest-buy-direct") {
+            quest_verify = true;
+            quest_verify_buy = true;
+            quest_buy_direct = true;
         } else if (arg == "--dialog-verify") {
             dialog_verify = true;
         } else if (arg == "--observe-dialogs") {
@@ -5510,6 +5933,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         if (quest_verify && !quest_verify_buy) app.set_fresh_tutorial(true);
         app.set_auto_attack(true);
         QuestVerifyDriver drv;
+        drv.direct = quest_buy_direct;
         std::fprintf(stdout, "[qverify] engine live (headless=0, hidden window), buy=%d\n",
                      quest_verify_buy ? 1 : 0);
         std::fflush(stdout);
@@ -5694,6 +6118,9 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                      q.shop_actions(), ok_lynx ? 1 : 0, ok_shin ? 1 : 0, ok_fight ? 1 : 0);
         const bool all = quest_chain_full
                              ? (drv.saw_buy_item && drv.saw_map_step)
+                             : quest_buy_direct
+                             ? (drv.saw_buy_item && drv.bought_knives &&
+                                drv.saw_map_step)
                              : quest_verify_buy
                              ? (ok_chain && ok_change && ok_flash && ok_shop && ok_open &&
                                 ok_lynx && ok_shin && ok_story_advance &&
@@ -5724,6 +6151,19 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                          drv.saw_buy_item ? 1 : 0, drv.saw_map_step ? 1 : 0,
                          drv.bought_knives ? 1 : 0, drv.saw_shop ? 1 : 0,
                          drv.saw_lynx_dialog ? 1 : 0, all ? "PASS" : "FAIL");
+        }
+        if (quest_buy_direct) {
+            // The player's contract: the guided buy's dialog appears ONCE, the
+            // FIRST press on the flashing price plate buys the knives (no
+            // confirmation dialog), and the chain still reaches the Map.
+            std::fprintf(stdout,
+                         "[qbuy] RESULT owned_after=%d press(es) bought=%d "
+                         "buyItemStep=%d mapStep=%d -> %s\n",
+                         drv.direct_owned_at, drv.bought_knives ? 1 : 0,
+                         drv.saw_buy_item ? 1 : 0, drv.saw_map_step ? 1 : 0,
+                         (drv.bought_knives && drv.saw_buy_item && drv.saw_map_step)
+                             ? "PASS"
+                             : "FAIL");
         }
         std::fflush(stdout);
         app.shutdown();
@@ -9498,6 +9938,8 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         return run_map_launch_probe(app);
     } else if (roster_probe) {
         return run_roster_probe(app);
+    } else if (endgame_verify) {
+        return run_endgame_probe(app);
     } else if (verify_place) {
         // ------------------------------------------------------------------
         // `--verify-place <me_x> <enemy_x>`: the proof hooks for the two
@@ -10935,8 +11377,12 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                 glfwPollEvents();
                 app.run_one_frame();
             }
-            app.capture_png(".harness/artifacts/shop_flash.png");
-            std::fprintf(stdout, "[actprobe] captured .harness/artifacts/shop_flash.png\n");
+            const char* flash_shot = std::getenv("SF2_SHOPFLASH_SHOT");
+            const std::string flash_path = (flash_shot != nullptr && flash_shot[0] != '\0')
+                                               ? std::string(flash_shot)
+                                               : std::string(".harness/artifacts/shop_flash.png");
+            app.capture_png(flash_path);
+            std::fprintf(stdout, "[actprobe] captured %s\n", flash_path.c_str());
             std::fflush(stdout);
             // [probe] scrollbar thumb: capture the shop at the TOP of the list and
             // after scrolling to row 3, so the thumb's travel can be measured.

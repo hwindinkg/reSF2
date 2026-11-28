@@ -10576,20 +10576,14 @@ const char* quest_button_frame(const std::string& color, bool primary) {
 // model, so the row's own body box is the tap target.
 constexpr int kDialogRowIdBase = 5;  // `He` ctor L1042 `this.eOa=5`
 
-// The modal's ACTION-PLATE centre (`od_layout`'s `btn_cx`/`btn_cy`). The plate
-// is horizontally centred on the panel (`sx(0)`) and sits at
-// `sy(a + 222*0.5)` with `a = clamp(md*0.5, 300, 1000)`, i.e. its Y FOLLOWS the
-// dialog's content height: a short dialog pins `a` at the 300 minimum (plate at
-// ~553, which is why the historic `(860, 549)` tap worked for the sensei
-// dialog) while a taller two-row dialog (`characterLynx`) puts it at ~620. Taps
-// driven by a constant therefore miss the Lynx plate and the quest chain parks
-// at the modal until the watchdog fires (`quest-verify-buy`).
-void dialog_action_plate_center(App& app, const EngineDialog& d, float& x,
-                                float& y) {
-    const OdLayout o = od_layout(dialog_content_md(app, d));
-    x = o.btn_cx;
-    y = o.btn_cy;
-}
+// The modal's ACTION-PLATE centre — defined after `quest_dialog_row` (the one
+// table the hit-test and the draw share), because the plate is NOT the panel
+// centre: `rI` re-places a LONE primary to `sx(ya - 50)` (~860 px). The old
+// `od_layout(...).btn_cx` returned `sx(0)` (= 640), so every driver that
+// tapped the "computed" centre on a one-button `Regular` dialog MISSED the
+// plate; the press was swallowed by the modal and the chain parked on it
+// forever (measured on the ending's `drop_name_sphere`: 80 taps at (640,583),
+// zero `[quest] dialog button pressed`, hub dead).
 
 std::vector<QuestDialogRowButton> quest_dialog_row_buttons(App& app,
                                                            const EngineDialog& d) {
@@ -10817,6 +10811,30 @@ int quest_dialog_button_hit_index(App& app, const EngineDialog& d, double x, dou
         }
     }
     return -1;
+}
+
+// The plate centre IMPL (internal): the row geometry the hit-test and the draw
+// share. External `dialog_action_plate_center` (below the anonymous namespace,
+// declared in screens.hpp) is the public seam.
+void dialog_plate_center_impl(App& app, const EngineDialog& d, float& x, float& y) {
+    const QuestDialogRow row = quest_dialog_row(app, d);
+    if (row.count <= 0) {
+        const OdLayout o = od_layout(dialog_content_md(app, d));
+        x = o.btn_cx;
+        y = o.btn_cy;
+        return;
+    }
+    // Prefer the primary (Right) plate: that is the slot whose press advances
+    // the chain (`dhb(1)`); fall back to the first plate there is.
+    const QuestDialogPlate* pick = &row.plates[0];
+    for (int i = 0; i < row.count; ++i) {
+        if (row.plates[i].slot == 1) {
+            pick = &row.plates[i];
+            break;
+        }
+    }
+    x = pick->cx;
+    y = pick->cy;
 }
 
 // --- The per-`Type` dialog drawers (`He.S` L1045-1051) ---------------------
@@ -11162,6 +11180,21 @@ void draw_closing_dialog(App& app, sf2::render::Renderer& ren) {
     }
 }
 } // namespace
+
+// The ACTION-PLATE centre a driver must tap (declared in screens.hpp). It is
+// the plate the ROW actually places (`Od.rI` L1948 / `od.EF` L1899) — the same
+// table the hit-test and the draw use.
+// The old body returned `od_layout(...).btn_cx`, i.e. always the PANEL centre
+// `sx(0)` = 640: on a one-button `Regular` dialog (a lone primary is re-placed
+// to `sx(ya - 50)` = `sx(475)` ~ 860 px, e.g. the ending's `drop_name_sphere`
+// and every `Type="Right" Text="OK"` line) the real plate is 220 px away, so
+// the tap was swallowed by the modal, `quest_dialog_button_hit_index` missed
+// and the chain parked on the dialog (measured: 80 taps at (640,583), ZERO
+// `[quest] dialog button pressed`, the hub dead).
+void dialog_action_plate_center(App& app, const EngineDialog& d, float& x,
+                                float& y) {
+    dialog_plate_center_impl(app, d, x, y);
+}
 
 // JS `Sn` L1069 (`Fight Name="<zone>|<battle>|<n>"`): resolve the triple
 // through stages.xml (the same `load_zone_map` path the Map uses), fill the
@@ -23259,7 +23292,29 @@ void ShopScreen::update_impl(float dt) {
                 // JS `Xc.$hb` L39348-39356 (from `Ne.ZYa`/`Eh` -> `transaction`):
                 // the price plate opens the type-350 CONFIRMATION dialog; the
                 // money is only deducted by its callback (`ZYa` -> `Pa.iwa`).
-                open_buy_confirm(app(), pit, hit_gem);
+                //
+                // EXCEPT while `StoryTutorialBuyItem` holds the guided step:
+                // `Ao.S` L574833 REBINDS this very plate —
+                // `Pca.pa.clear(); Pca.pa.addListener(w(this, this.Qg))` — so
+                // the tutorial's press never enters `Xc.$hb`. It goes straight
+                // to `Ao.Qg`: `Pa.iwa(b)` charges + grants, `this.sa()` resumes
+                // the chain. Opening the confirmation here (the port did) put a
+                // SECOND dialog on top of the Sensei modal the same press had
+                // queued, so the player pressed OK twice — once on the quest
+                // dialog, once on the confirmation — before the knives were
+                // bought.
+                const std::string guided = app().quest_engine().guided_buy_item();
+                if (!guided.empty() && guided == pit.name) {
+                    const bool ok = hit_gem ? purchase_gem_price_plate(app(), pit)
+                                            : purchase_price_plate(app(), pit);
+                    (void)ok;  // `Pa.iwa` failure still resumes (`Qg` -> `sa()`)
+                    std::fprintf(stdout,
+                                 "[shop] Ao.Qg guided press -> %s %s (no dlgBuy)\n",
+                                 ok ? "BOUGHT" : "NOT BOUGHT", pit.name.c_str());
+                    std::fflush(stdout);
+                } else {
+                    open_buy_confirm(app(), pit, hit_gem);
+                }
             }
             // JS `Ao.Qg` (L574833): the `M8`/`pVa` price plate press ends with
             // `Sb.F().kk(!1)` + `this.sa()`, which resumes the parked
@@ -23270,8 +23325,13 @@ void ShopScreen::update_impl(float dt) {
             // but the chain stayed parked and the `ShopBuy` highlight stayed on
             // every price plate until a restart (the reported "bought the
             // knives, nothing happens, the highlight stays").
-            app().quest_engine().complete_guided("ShopBuy");
-            app().quest_engine().resume_buy_item(app());
+            // Only for the REBOUND plate: any other price plate belongs to
+            // `Xc.$hb` and leaves the guided chain parked (`Ao` listens to the
+            // knives' `M8` alone).
+            if (app().quest_engine().guided_buy_item() == pit.name) {
+                app().quest_engine().complete_guided("ShopBuy");
+                app().quest_engine().resume_buy_item(app());
+            }
         }
     }
     // Shared `za` nav column (JS `ma.D1` L1831): `D1` destroys the live `za`
@@ -23386,7 +23446,12 @@ void ShopScreen::update_impl(float dt) {
             // the same way.
             if (backdrop_fighter_ != nullptr && backdrop_move_ != nullptr &&
                 backdrop_idle_ != nullptr && !backdrop_idle_->frames.empty()) {
-                backdrop_fighter_->start_preview_clip(*backdrop_move_, *backdrop_idle_);
+                // JS `Oa.aa` L2293 `Ex(null,6)`: a REBUILT `Pi` (fresh `wd` +
+                // `wI()` = the bind skeleton, then the `oL(J9)` seat). Re-seat
+                // alone kept the TryOn end pose in the solver and the idle
+                // began ~65 units behind the seat (see `fresh_skeleton`).
+                backdrop_fighter_->start_preview_clip(*backdrop_move_, *backdrop_idle_,
+                                                      0.0f, -93.0f, true, true);
                 backdrop_fighter_->advance(0.0f);
             }
             // JS `Pi.wia` L446 -> `Oa.yS` L2300 -> `fU()`: the body is shown
@@ -24268,47 +24333,59 @@ void ShopScreen::render_impl(App& app) {
         if (gold_slot >= 0 && app.quest_engine().controls_locked() &&
             app.quest_engine().lock_target() == "ShopBuy") {
             const float py = byy0 - static_cast<float>(gold_slot) * (bh + bpad);
-            // [FIX shop buy highlight geometry] JS `gi` (L93307) builds M8 as a
-            // `Qf` (`extends Bb extends db`) whose ctor calls
-            // `c.Wm(null, y.qB)` -> `Bb.Wm` (L77437-77441):
+            // [FIX shop buy highlight geometry — player report "обводка в квесте
+            // на покупке ножей опять неправильная, не по размерам кнопки"]
+            // JS `gi` (L93307) builds M8 as a `Qf` (`extends Bb extends db`)
+            // whose ctor calls `c.Wm(null, y.qB)` -> `Bb.Wm` (L77437-77441):
             //   `super.Wm(...)` (`db.Wm` L77211) builds `Tk = R.$(E.get(244),
             //   "highlightButton")` + `Tk.Ga()`;
             //   `this.Tk.wl(vc.qM(new Ec((this.Y.fa.x/2|0)-2, 0, 4,
             //   this.Y.fa.y|0), Th.SU))` -> the SAME 9-slice insets
-            //   `draw_bb_plate` derives (`l = nat_w/2-2`, `r = nat_w-l-4`, top/
-            //   bottom 0); `this.Tk.xc(this.width)` (`R.xc` L68119 sets
-            //   scale_x = w/fa.x) SM-STRETCHES it across the FULL M8 plate.
-            // `try_draw_atlas_button` (fill=false) instead ASPECT-FITTED the
-            // frame inside (cw0,bh), so a wide plate got a small centred square
-            // - the reported "the outline appeared but did not cover the whole
-            // button". Draw the sliced plate (identical geometry to the
-            // `btnGreen` plate above) so the flash spans the whole M8 button.
-            // [FIX B6 flashing buy button — player report "при моргании под ней
-            // просвечивается ещё одна текстура кнопки по меньше"] `draw_bb_plate`
-            // derives its cap scale as `min(w/nat_w, h/nat_h)` = `bh/222` = 0.25,
-            // so the 300x222 highlight art was drawn at a QUARTER size — a smaller
-            // button-shaped texture glowing inside/behind the plate. The JS only
-            // sets `this.Tk.xc(this.width)` -> `scale_x = w/fa.x`, i.e. a
-            // HORIZONTAL stretch with `scale_y` left at 1 (the art's own height),
-            // centred on the plate. Reproduce exactly that with a filled stretch
-            // of the frame at its NATURAL height.
-            float hl_w = 300.0f, hl_h = 222.0f;
-            atlas_source_size(app, "highlightButton", 300.0f, 222.0f, &hl_w, &hl_h);
-            // [A/B, measurement only] `SF2_OLD_HL=1` restores the pre-fix 9-slice
-            // draw so both versions can be captured and compared.
+            //   `draw_bb_plate` derives;
+            //   `this.Tk.xc(this.width)` only sets the SPRITE `scale_x`.
+            // The LAYOUT is what makes the boxes equal: `Ne.ba` L2249
+            // `e.kf(a)` -> `db.kf` `this.node.la(a/this.Y.za())` scales the
+            // WHOLE node (Y and Tk alike), and both frames are 300x222
+            // (`sliced.8bebd03e.json`), so the flash box is IDENTICAL to the
+            // button's art box. The previous fix stretched it to the art's
+            // NATURAL 222 height with `scale_y` at 1 - a box ~2x the button's
+            // height - which is the reported outline overshooting the plate.
+            // Draw it at the very box the `btnGreen` plate above uses, through
+            // the same 9-slice (same cap scale => the caps hug the plate's).
+            const float plate_bh = bh / 0.49f;         // `btnGreen` art box height
+            const float plate_bw = cw0 + 0.919f * bh;  // `btnGreen` art box width
+            // [A/B, measurement only] `SF2_OLD_HL=1` restores the previous draw
+            // (a fill stretch of the 300x222 frame at its NATURAL height, which
+            // overshot the plate) so both versions can be captured together.
             const bool old_hl = std::getenv("SF2_OLD_HL") != nullptr;
-            const bool hl_ok =
-                load_sliced_atlas(app) &&
-                (old_hl ? draw_bb_plate(app, "highlightButton", cx0 + cw0 * 0.5f, py,
-                                        cw0, bh, ui_flash_alpha(app))
-                        : try_draw_atlas_button(app, "highlightButton",
-                                                cx0 + cw0 * 0.5f, py, cw0, hl_h,
-                                                ui_flash_alpha(app), /*fill=*/true));
+            float hl_w = plate_bw, hl_h = plate_bh;
+            bool hl_ok = false;
+            if (old_hl) {
+                float nat_w = 300.0f, nat_h = 222.0f;
+                atlas_source_size(app, "highlightButton", 300.0f, 222.0f, &nat_w, &nat_h);
+                hl_w = cw0;
+                hl_h = nat_h;
+                hl_ok = try_draw_atlas_button(app, "highlightButton",
+                                              cx0 + cw0 * 0.5f, py, hl_w, hl_h,
+                                              ui_flash_alpha(app), /*fill=*/true);
+            } else {
+                hl_ok = load_sliced_atlas(app) &&
+                        draw_bb_plate(app, "highlightButton", cx0 + cw0 * 0.5f, py, hl_w,
+                                      hl_h, ui_flash_alpha(app));
+            }
             if (std::getenv("SF2_TRACE_HL") != nullptr) {
-                std::fprintf(stdout, "[hl] old=%d w=%.1f h=%.1f alpha=%.2f ok=%d\n",
-                             old_hl ? 1 : 0, static_cast<double>(cw0),
-                             static_cast<double>(old_hl ? bh : hl_h),
-                             static_cast<double>(ui_flash_alpha(app)), hl_ok ? 1 : 0);
+                std::fprintf(stdout,
+                             "[hl] slot=%d cy0=%.1f ch0=%.1f byy0=%.1f old=%d "
+                             "button=(%.1f,%.1f) face=(%.1f,%.1f) "
+                             "hl=(%.1f,%.1f) centre=(%.1f,%.1f) alpha=%.2f ok=%d\n",
+                             gold_slot, static_cast<double>(cy0), static_cast<double>(ch0),
+                             static_cast<double>(byy0),
+                             old_hl ? 1 : 0, static_cast<double>(plate_bw),
+                             static_cast<double>(plate_bh), static_cast<double>(cw0),
+                             static_cast<double>(bh), static_cast<double>(hl_w),
+                             static_cast<double>(hl_h), static_cast<double>(cx0 + cw0 * 0.5f),
+                             static_cast<double>(py), static_cast<double>(ui_flash_alpha(app)),
+                             hl_ok ? 1 : 0);
                 std::fflush(stdout);
             }
             if (!hl_ok) {

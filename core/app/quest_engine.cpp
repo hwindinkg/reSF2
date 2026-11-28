@@ -5611,7 +5611,6 @@ void QuestEngine::enqueue_effects(App& app, const QuestSideEffects& fx,
                                   const std::string& quest) {
     (void)journal;
     (void)locals;
-    (void)quest;
     if (app.headless()) return;
     for (const QuestSceneRequest& s : fx.navigate) nav_queue_.push_back(s);
     for (const QuestShopOpen& s : fx.shop_opens) shop_queue_.push_back(s);
@@ -5622,7 +5621,12 @@ void QuestEngine::enqueue_effects(App& app, const QuestSideEffects& fx,
     }
     // `Sb`/`kk` (L2316) + the `db.aa` gate (L1839): arm the block overlay for
     // every guided control (`Nn`/`eo`) or a targetless full block (`Cn`), and
-    // clear it on `Jo`.
+    // clear it on `Jo`. The arm belongs to the QUEST that asked for it (in the
+    // JS it lives on the action instance), so record the owner: `Mn.S` clearing
+    // that quest drops the arm with it (`clear_quest_queue`).
+    if (!fx.lock_targets.empty() || fx.block_all || fx.wait_controls_lock) {
+        lock_owner_ = quest;
+    }
     for (const std::string& t : fx.lock_targets) lock_controls(t);
     if (fx.block_all) lock_controls(std::string());
     if (fx.wait_controls_lock) lock_controls(std::string());
@@ -5653,6 +5657,7 @@ void QuestEngine::unlock_controls() {
     if (!controls_locked_ && lock_target_.empty()) return;
     controls_locked_ = false;
     lock_target_.clear();
+    lock_owner_.clear();
     wait_lock_frames_ = 0;
     std::fprintf(stdout, "[quest] Sb.kk(0): input unlocked\n");
     std::fflush(stdout);
@@ -6007,6 +6012,11 @@ void QuestEngine::run_action_probe(App& app, const std::vector<QuestAction>& act
     last_probe_effects_ = fx;
     apply_effects(app, fx);
     enqueue_effects(app, fx, journal, locals, "<probe>");
+    // `Bn.S` L1025 -> `L3` (`AttachQuestFile`): `run_chain_effects` (6607) and
+    // `fire_inner` (6454) load the attached file AFTER the pass; this hook did
+    // not, so `<AttachQuestFile>` through `--quest-action-probe`/a probe script
+    // registered nothing (a driver could not reach the shipped quest sets).
+    for (const std::string& f : fx.attach_files) load_quest_file(app, f);
     tick(app);
 }
 
@@ -6208,6 +6218,21 @@ void QuestEngine::clear_quest_queue(const std::string& name) {
     }
     if (tutorial_gate_.active && tutorial_gate_.quest == name) {
         tutorial_gate_ = TutorialGate{};
+        removed = true;
+    }
+    // JS `Mn.S` (L1030): `ha.F().Yba(names)` removes the quest (and therefore
+    // the action instance whose `Sb.F().kk(!0)` armed the input block) from the
+    // queue. The port's arm is on the engine, so drop it HERE: without this the
+    // block outlives its quest and only the (already rebuilt) armed plate can
+    // ever activate — every `za` nav button answers
+    // `REJECTED (Sb.Xva lock target=InfoBattle.FightButton)` forever (the
+    // reported "after Shin and the May dialog the menu buttons do not work").
+    if (controls_locked_ && !lock_owner_.empty() && lock_owner_ == name) {
+        std::fprintf(stdout,
+                     "[quest] ClearQuestQueue %s -> release its armed control ('%s')\n",
+                     name.c_str(), lock_target_.c_str());
+        std::fflush(stdout);
+        unlock_controls();
         removed = true;
     }
     std::fprintf(stdout, "[quest] ClearQuestQueue %s -> %s (transient, not latched)\n",

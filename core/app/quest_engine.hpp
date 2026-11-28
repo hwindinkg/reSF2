@@ -981,6 +981,18 @@ public:
     // The tail then runs `SetStoryTutorialStep MAP` + the `tutorial_buy_knives`
     // dialog + the `NextScene=Map` guidance.
     bool resume_buy_item(App& app);
+    // JS `Ao.S` (sf2.502f0946.js L574833): while the guided-buy lesson is
+    // parked (beat 6) `Ao` REBINDS the shop's `M8` price plate —
+    // `Pca.pa.clear(); Pca.pa.addListener(w(this, this.Qg)` — for ONE item,
+    // `v.su.Pca` = WEAPON_KNIVES. That plate charges `Pa.iwa` and resumes the
+    // chain in the SAME press (`Ao.Qg`); the `Xc.$hb` type-350 confirmation
+    // (`Wb.openDialog(350, kv)` -> `ph`) is never reached. Returns the guided
+    // item name, or "" when no guided buy is parked.
+    std::string guided_buy_item() const {
+        return tutorial_gate_.active && tutorial_gate_.beat == 6
+                   ? std::string("WEAPON_KNIVES")
+                   : std::string();
+    }
     // JS `Bo`/`Do`/`Eo` `Pf` (sf2.502f0946.js L1121/L1123/L1125 <- the model
     // `Pf` L386): the player fighter STARTED the animation `name` (its JS
     // `zY` type `type`, "EAnimationMove"/"EAnimationAttack"). Runs the JS
@@ -1216,6 +1228,19 @@ public:
     }
     bool controls_locked() const { return controls_locked_; }
     const std::string& lock_target() const { return lock_target_; }
+    // The quest whose `ClickButton`/`MenuBtnFlashing` armed the block. In the
+    // JS the arm lives on the ACTION INSTANCE (`Nn.xk.tk`), so it disappears
+    // with its quest; the port keeps it on the singleton engine (`Sb.F()`), so
+    // it MUST be dropped when that quest leaves the queue (`Mn.S` L1030
+    // `EClearQuestQueue` -> `ha.F().Yba(names)`) — otherwise the arm outlives
+    // its owner and no other control can ever activate again. That was the
+    // reported "after beating Shin and the May dialog the MENU BUTTONS DO NOT
+    // WORK": `StoryTutorialBossFight` armed `InfoBattle.FightButton`, the Lynx
+    // dialog's В БОЙ launched the fight (the armed map plate was never
+    // pressed), and `FirstGuardBeaten`'s `<ClearQuestQueue
+    // Name="StoryTutorialBossFight"/>` left the block armed on a plate the
+    // scene had already rebuilt — every `za` nav button `REJECTED (Sb.Xva)`.
+    const std::string& lock_owner() const { return lock_owner_; }
     // `db.aa` predicate: unlocked -> every control may activate; locked -> only
     // the armed target (`tk`) may.
     bool control_allowed(const std::string& id) const {
@@ -1624,6 +1649,8 @@ private:
     // `Sb.F().Xva` + the armed `tk` control id (the `db.aa` gate, L1839).
     bool controls_locked_ = false;
     std::string lock_target_;
+    // The quest that armed it (`lock_owner()`) — dropped by `clear_quest_queue`.
+    std::string lock_owner_;
     std::size_t guided_actions_ = 0;  // `Qg`/`XHa` completions (test hook)
     // `Ro` (L1114) `Wait ControlsLock`: frames left until `stop()` unblocks.
     int wait_lock_frames_ = 0;

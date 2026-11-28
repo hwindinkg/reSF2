@@ -504,9 +504,16 @@ public:
     // JS `Pi.job` L444: re-seat the preview anchor at `Pi.J9` (called every
     // update, so the clip's root motion never accumulates).
     void reseat_preview_anchor(float node_x, float node_y);
+    // `fresh_skeleton` mirrors the OTHER half of `Pi.Ex` (L2301):
+    // `this.Jc = new wd(this.Ca); this.Jc.wI()` -> `init` -> `Erb` (`Yc.load`)
+    // builds a BRAND NEW `Dl` skeleton in the BIND pose, and only then
+    // `oL(this.parameters.position)` seats it on `J9`. A `Pi.Ex` state entry
+    // therefore never inherits the previous clip's pose, while `Pi.job`/`L4`
+    // (an already live `Jc`) only re-seats. Pass `true` when the caller
+    // reproduces an `Ex` (a rebuilt `Pi`), `false` for `oL` on a live fighter.
     void start_preview_clip(const MoveDef& move, const sf2::data::anim_clip& clip,
                             float node_x = 0.0f, float node_y = -93.0f,
-                            bool reseat = true);
+                            bool reseat = true, bool fresh_skeleton = false);
     // True while the preview clip is still PLAYING. The old `current_clip_ !=
     // nullptr` stayed true FOREVER once a clip was seated (`clear_move` keeps
     // `current_clip_` cleared only at the next start), so the shop's
