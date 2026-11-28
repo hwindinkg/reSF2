@@ -185,9 +185,13 @@ const char* fight_type_label(const std::string& key) {
 // widget `C`. Only those reach the final `C!=null?...` branch, so only they
 // skip `(Ib.RP=!1, this.sa())` and PARK the serialized `Yb` (L954) until
 // `He.gf` L1062. Every other Type falls through to `this.sa()`:
-//   - `Notification`  -> `Ib.F().Qhb(...)` bar post (L1050); the final guard
-//     `this.type=="Notification"&&x` only parks it when `WaitNotificationClose`
-//     (`XVa`, L1043 defaults "0") is set, so it is fire-and-forget by default.
+//   - `Notification`  -> `Ib.F().Qhb(...)` bar post (L1050); it does NOT build
+//     a widget, but the final guard `this.type=="Notification"&&x ||
+//     this.type=="Native" || (Ib.RP=!1, this.sa())` also skips `sa()` when
+//     `x = ba.Zv(a, XVa)` (`WaitNotificationClose`) is truthy — the chain
+//     parks on the BAR and the bar's `Sy` callback resumes it (`Ib.TL` ->
+//     `He.ria` -> `dhb` -> the slot's `gf` -> `sa()`). Without the flag the
+//     bar is fire-and-forget and the walk advances.
 //   - `Native`        -> L1051 short-circuits (`this.type=="Native"`).
 //   - `Scroll`/`MultiLineScroll`/`ThreeButtons`/`ItemSetDialog`/
 //     `MultilineTMP`/`Simple`/`Probability` -> a bare `debugger;` (or the
@@ -3323,6 +3327,18 @@ QuestEngine::ActionRest QuestEngine::run_actions(
                                         ? default_notification_read_time()
                                         : static_cast<float>(std::atof(rt.c_str()));
                 }
+                // `He.XVa` L1043 + `He.S` L1047 `x=ba.Zv(a,this.XVa)`
+                // (L1061 `ba.CD(a,b).Ie>0`). Resolved like a `Hide` row: a
+                // literal "1" is the shipped shape (zone_1/story.xml L244,
+                // L521); the zone_3..7 sites carry `?SysInfo[].Steam Or
+                // ?SysInfo[].Switch`, which this build resolves to "0" exactly
+                // like the JS formula evaluator does.
+                {
+                    const std::string wnc = attr_or(a.attrs, "WaitNotificationClose");
+                    dlg.wait_notification_close =
+                        !wnc.empty() &&
+                        eval_expr_num(app, locals, journal, iterator, wnc) > 0.0;
+                }
                 // `He.ah` L1045: the `Item` attr the portrait prefers (L1046).
                 dlg.item = attr_or(a.attrs, "Item");
                 // `He.L` L1044 `Loot` (`ShowLoot` -> `Xc.Uhb` L929 splits it on
@@ -3468,32 +3484,68 @@ QuestEngine::ActionRest QuestEngine::run_actions(
                         }
                     }
                 }
+                // `Ib.Qhb` L1907 OVERWRITES the single `Ib` bar instance: the
+                // previous bar is closed (`this.TL(!1)`, L1907/L80110) BEFORE
+                // the new post installs. That close fires the old bar's `Sy`
+                // (`He.ria` -> `dhb(0)` -> the Left slot's `gf` -> `sa()`), so
+                // a chain parked on it resumes here — the "a newer
+                // notification replaces the bar" resume path.
+                if (dlg_type == "Notification") resume_replaced_notifications(app);
                 if (!dlg.lines.empty()) {
                     if (dialogs_.size() >= 8) {
+                        // The cap drops the OLDEST entry, but an entry that
+                        // owns a parked chain (`continuation`) must never be
+                        // dropped silently: that is exactly the soft-lock this
+                        // guard prevents. Prefer the oldest chain-less entry.
+                        auto oldest = dialogs_.begin();
+                        for (auto it = dialogs_.begin(); it != dialogs_.end(); ++it) {
+                            if (it->continuation.empty()) {
+                                oldest = it;
+                                break;
+                            }
+                        }
                         std::fprintf(stdout, "[quest] dialog queue full, dropping oldest\n");
-                        dialogs_.erase(dialogs_.begin());
+                        dialogs_.erase(oldest);
                     }
                     std::fprintf(stdout, "[quest] dialog queued (%s/%s): %zu lines\n",
                                  dlg.type.c_str(), dlg.title.c_str(), dlg.lines.size());
                     ++dialog_post_seq_;  // `Ib.Qhb` resets the ReadTime on every post
-        dialogs_.push_back(std::move(dlg));
+                    dialogs_.push_back(std::move(dlg));
                     dlg_queued = true;
                     dlg_queue_index = dialogs_.size() - 1;
                 }
                 // D1 `He.S` L1051: a Type that builds a widget (`C != null`)
                 // never reaches `(Ib.RP=!1, this.sa())`, so the serialized
                 // `Yb` (L954) parks here and only `He.gf` L1062 (on dismissal)
-                // resumes the tail. Interactive only — like `Wait`, a headless
-                // run collapses the modal gate (screens.cpp drains the queue
-                // synchronously). A lineless widget dialog is not queued by the
-                // port, so parking would have no dismissal to resume it; it
-                // keeps the eager walk (see the D1 report).
+                // resumes the tail. The SAME guard parks a `Notification` whose
+                // `WaitNotificationClose` resolved truthy (`x`): the bar's own
+                // close (press / ReadTime / replacement / `pop_notifications`)
+                // is the resume then (`Ib.Qhb`'s `c` callback -> `Ib.TL` ->
+                // `He.ria` -> `dhb` -> the slot's `gf` -> `sa()`).
+                // Interactive only — like `Wait`, a headless run collapses the
+                // modal gate (screens.cpp drains the queue synchronously). A
+                // lineless dialog is not queued by the port, so parking would
+                // have no dismissal to resume it; it keeps the eager walk (see
+                // the D1 report). Not modelled: `Wb.Xob` L927 closes the bar
+                // (`Ib.txa()`) when a MODAL opens; the port leaves the bar up,
+                // but its `ReadTime` (default 1 s, `ge.ZGa`) still closes and
+                // resumes it — bounded, never a soft-lock.
+                const bool bar_park =
+                    dlg_type == "Notification" && dlg.wait_notification_close;
                 if (!app.headless() && dlg_queued &&
-                    dialog_builds_widget(dlg_type)) {
-                    std::fprintf(stdout,
-                                 "[quest] chain parked at dialog (%s/%s, %zu tail actions)\n",
-                                 dlg_type.c_str(), attr_or(a.attrs, "Title").c_str(),
-                                 acts.size() - i - 1);
+                    (dialog_builds_widget(dlg_type) || bar_park)) {
+                    if (bar_park) {
+                        std::fprintf(stdout,
+                                     "[quest] chain parked at notification bar "
+                                     "(WaitNotificationClose, %zu tail actions)\n",
+                                     acts.size() - i - 1);
+                    } else {
+                        std::fprintf(stdout,
+                                     "[quest] chain parked at dialog (%s/%s, %zu tail "
+                                     "actions)\n",
+                                     dlg_type.c_str(), attr_or(a.attrs, "Title").c_str(),
+                                     acts.size() - i - 1);
+                    }
                     std::fflush(stdout);
                     ActionRest parked;
                     parked.suspended = true;
@@ -3502,6 +3554,16 @@ QuestEngine::ActionRest QuestEngine::run_actions(
                     parked.dialog_index = dlg_queue_index;
                     parked.rest.assign(acts.begin() + i + 1, acts.end());
                     return parked;
+                }
+                if (dlg_type == "Notification" && dlg.wait_notification_close &&
+                    !dlg_queued) {
+                    // No bar entry = nothing to close, so parking would strand
+                    // the chain. The JS would park on the posted (lineless)
+                    // bar; no shipped dialog is lineless, so walk on loudly.
+                    std::fprintf(stdout,
+                                 "[quest] WaitNotificationClose bar has no lines -> "
+                                 "cannot park (chain advances)\n");
+                    std::fflush(stdout);
                 }
             }
             // Dialog children (Line/Button) are NOT run here: Line is a data
@@ -6609,6 +6671,83 @@ void QuestEngine::resume_dialog_chain(App& app, EngineDialog& dlg,
                       std::vector<QuestAction>(), fights_out);
 }
 
+// `Ib.TL(a)` L80110-80113: the bar keeps ONE completion callback
+// (`this.Sy`), stored from `Ib.Qhb(..., c = w(this, ria), ...)` (L1050) and
+// fired exactly once (`let b=this.Sy; this.Sy=null; b(a?1:0)`), so a bar can
+// resume a parked `WaitNotificationClose` chain at most once. `He.ria` ->
+// `dhb` runs the slot's nested list (`Ng` for the spent ReadTime, `rh` for the
+// OK plate) and its `He.gf` listener (`Ib.RP=!1; this.sa()`) resumes the
+// outer chain. Mirrors `press_notification`'s split: the slot list first, its
+// completion (`sa`) second — the port's tail IS the `sa` half.
+void QuestEngine::resume_notification_chain(App& app, EngineDialog& dlg,
+                                           std::vector<std::string>* fights_out) {
+    if (dlg.continuation.empty()) return;
+    // Detach BEFORE running: a tail that posts a new bar (or a close path that
+    // re-enters) must not be able to resume the same list twice.
+    std::vector<QuestAction> tail = std::move(dlg.continuation);
+    std::map<std::string, std::string> locals = std::move(dlg.continuation_locals);
+    dlg.continuation.clear();
+    dlg.continuation_locals.clear();
+    std::fprintf(stdout, "[quest] notification bar closed -> resume chain (%zu actions)\n",
+                 tail.size());
+    std::fflush(stdout);
+    run_chain_effects(app, tail, dlg.journal, locals, dlg.quest,
+                      std::vector<QuestAction>(), fights_out);
+}
+
+// `Ib.Qhb` L1907 (`this.gYa() ? (this.TL(!1), ..., this.Sr(), ...) : this.TL(!1)`):
+// the single bar instance is closed before the new post takes its text. Only a
+// bar that parked a `WaitNotificationClose` chain owns a tail, so this is a
+// no-op for every fire-and-forget notification.
+void QuestEngine::resume_replaced_notifications(App& app) {
+    // Take the parked bars OUT of the queue first (a resumed tail may post
+    // dialogs, reallocating `dialogs_`, and must not re-enter a half-built
+    // queue). Only a bar that OWNS a chain is closed here: a fire-and-forget
+    // bar has nothing to resume and keeps the port's existing queue behaviour.
+    std::vector<EngineDialog> parked;
+    std::size_t w = 0;
+    for (std::size_t i = 0; i < dialogs_.size(); ++i) {
+        if (is_bar_notification(dialogs_[i])) {
+            if (!dialogs_[i].continuation.empty()) {
+                parked.push_back(std::move(dialogs_[i]));
+                continue;
+            }
+        }
+        if (w != i) dialogs_[w] = std::move(dialogs_[i]);
+        ++w;
+    }
+    dialogs_.resize(w);
+    for (EngineDialog& dlg : parked) {
+        std::fprintf(stdout,
+                     "[quest] notification bar replaced (Ib.Qhb) -> resume parked chain\n");
+        std::fflush(stdout);
+        resume_notification_chain(app, dlg);
+    }
+}
+
+void QuestEngine::pop_notifications_resuming(App& app) {
+    // Take the bars OUT of the queue first: a resumed tail may post dialogs or
+    // bars, and it must not re-enter a half-built queue.
+    std::vector<EngineDialog> parked;
+    std::size_t w = 0;
+    for (std::size_t i = 0; i < dialogs_.size(); ++i) {
+        if (is_bar_notification(dialogs_[i])) {
+            if (!dialogs_[i].continuation.empty()) {
+                parked.push_back(std::move(dialogs_[i]));
+            }
+            continue;
+        }
+        if (w != i) dialogs_[w] = std::move(dialogs_[i]);
+        ++w;
+    }
+    dialogs_.resize(w);
+    for (EngineDialog& dlg : parked) {
+        std::fprintf(stdout, "[quest] notifications popped -> close the bar\n");
+        std::fflush(stdout);
+        resume_notification_chain(app, dlg);
+    }
+}
+
 void QuestEngine::dismiss_dialog(App& app) {
     // `He.dhb(0)` with no `Ng` slot (L1061) / `He.gf` L1062: pop the top modal
     // and resume its parked chain.
@@ -6616,10 +6755,12 @@ void QuestEngine::dismiss_dialog(App& app) {
     if (mi >= dialogs_.size()) {
         // No `Wb` modal queued: the only dialog left is a bar Notification
         // (`He.S` L1050 posts it to `Ib`, NOT `Wb.Xob`). The `Ib` bar's own OK
-        // plate (`jgb` -> `y4(!1)`) / the spent `ReadTime` (`Ib.aa` L1905 ->
+        // plate (`jgb` -> `y4(!0)`) / the spent `ReadTime` (`Ib.aa` L1905 ->
         // `OZa`) collapse it, so `He.gf`'s `sa()` path pops the bar. Without
         // this the bar was never removed by a press (the reported stuck bar).
-        if (has_notification()) pop_notifications();
+        // CLOSE path: a bar that parked a `WaitNotificationClose` chain
+        // resumes it (`Ib.TL` -> `He.ria` -> `dhb` -> `gf`).
+        if (has_notification()) pop_notifications_resuming(app);
         return;
     }
     EngineDialog dlg = std::move(dialogs_[mi]);
@@ -6733,11 +6874,11 @@ std::vector<std::string> QuestEngine::press_notification(App& app,
         const ActionRest rest = run_chain_effects(
             app, *chosen, dlg.journal, locals, dlg.quest, dlg.continuation,
             &fights);
-        if (!rest.suspended && !dlg.continuation.empty()) {
-            run_chain_effects(app, dlg.continuation, dlg.journal,
-                              dlg.continuation_locals, dlg.quest,
-                              std::vector<QuestAction>(), &fights);
-        }
+        // The slot list completed: the `He.Rib` listener (`gf`) fires `sa()`,
+        // i.e. the bar's parked tail resumes now. A slot list that parked
+        // already COMPOSED the tail into the new dialog's continuation
+        // (`run_chain_effects` `rest ++ outer`), so it must not run here too.
+        if (!rest.suspended) resume_notification_chain(app, dlg, &fights);
     }
     if (dialogs_.size() > queue_before) {
         std::vector<EngineDialog> nested;

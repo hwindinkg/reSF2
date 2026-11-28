@@ -4207,7 +4207,9 @@ bool za_nav_activate(App& app, Screen& self, ScreenId active, int hit) {
     if (guided) {
         if (const EngineDialog* bar = q.notification_top()) {
             dialog_capture_closing(app, *bar);  // `Ib.close` L1911 (0.5 s collapse)
-            q.pop_notifications();
+            // `Ib.txa()` -> `close(!1)` -> `TL(!1)` -> the parked
+            // `WaitNotificationClose` tail resumes (no soft-lock on nav).
+            q.pop_notifications_resuming(app);
             std::fprintf(stdout, "[quest] guided nav -> Ib.txa() closes side bar\n");
             std::fflush(stdout);
         }
@@ -11225,7 +11227,7 @@ void DojoScreen::launch_quest_fight(const std::string& triple) {
     // the fight screen is up (nothing calls `quest_modal_consume` there). Drop the
     // bar entries when a fight is launched; the quest chain stays parked in the
     // engine and resumes on the fight hooks.
-    app().quest_engine().pop_notifications();
+    app().quest_engine().pop_notifications_resuming(app());
     std::string location;
     for (const MapScreen::ZoneTab& z : load_zone_map(app())) {
         if (!zone.empty() && z.name != zone) continue;
@@ -29141,6 +29143,129 @@ bool run_quest_dialog_selfcheck(App& app) {
         dlg_case("D8 a Regular dialog ignores ReadTime (SK is the Ib bar)",
                  !quest_read_time_advance(app, 9.0f) && q.has_dialog());
     }
+
+    // --- D16: `He.S` L1050-1051 `WaitNotificationClose` PARK + every close ----
+    // The final guard is `C!=null ? ... : this.type=="Notification"&&x ||
+    // this.type=="Native" || (Ib.RP=!1, this.sa())`, with `x=ba.Zv(a,XVa)`
+    // (`WaitNotificationClose`, default "0"). A truthy `x` skips `sa()`, so the
+    // serialized `Yb` parks on the BAR; the bar's single `Sy` callback
+    // (`Ib.Qhb(...,c=w(this,ria),...,x,...)` L1050 -> `Ib.TL` L80110 ->
+    // `He.ria` -> `dhb` -> the slot's `gf` -> `sa()`) resumes it. The shipped
+    // shape is zone_1/story.xml L521-526. Closing must resume EXACTLY ONCE.
+    {
+        // zone_1/story.xml L521-526 verbatim: Notification + two rows +
+        // Left/Right plates + `WaitNotificationClose="1"`.
+        const auto wait_bar = [](bool wait) {
+            QuestAction bar;
+            bar.tag = "Dialog";
+            bar.attrs["Type"] = "Notification";
+            bar.attrs["Image"] = "_Avatar_Notification";
+            bar.attrs["IgnoreBack"] = "1";
+            if (wait) bar.attrs["WaitNotificationClose"] = "1";
+            QuestAction l1, l2, bl, br;
+            l1.tag = "Line";
+            l1.attrs["Text"] = "NewShopTabAvailable";
+            l2.tag = "Line";
+            l2.attrs["Text"] = "dlgRanged";
+            bl.tag = "Button";
+            bl.attrs["Type"] = "Left";
+            bl.attrs["Color"] = "Green";
+            br.tag = "Button";
+            br.attrs["Type"] = "Right";
+            br.attrs["Color"] = "Green";
+            br.attrs["Text"] = "OK";
+            bar.children = {l1, l2, bl, br};
+            return bar;
+        };
+        // Chain = `<Notification .../>` then a marker dialog. The marker IS the
+        // tail action: it may only appear once the bar closes.
+        const auto run_chain = [&](bool wait) {
+            q.clear_dialogs();
+            EngineDialog outer = probe_dialog("d16_outer");
+            outer.button_actions.push_back(wait_bar(wait));
+            outer.button_actions.push_back(marker_action("WAITBAR_TAIL"));
+            q.push_dialog_for_test(outer);
+            q.press_dialog(app, 1);  // the outer OK -> the nested chain runs
+            const EngineDialog* modal = q.modal_top();
+            return modal != nullptr && !modal->lines.empty() &&
+                   modal->lines[0] == "WAITBAR_TAIL";
+        };
+
+        // (1) the flag OFF: `sa()` runs, the chain walks past the bar.
+        const bool walked = run_chain(false);
+        dlg_case("D16 no WaitNotificationClose -> chain runs PAST the bar",
+                 walked && q.has_notification());
+
+        // (2) the flag ON: the chain PARKS on the bar (no tail yet).
+        const bool parked_tail = run_chain(true);
+        const bool parked = q.has_notification() && !q.has_modal() && !parked_tail;
+        dlg_case("D16 WaitNotificationClose=1 -> chain parks on the bar", parked);
+        dlg_case("D16 the parked bar owns the tail (continuation attached)",
+                 parked && q.notification_top() != nullptr &&
+                     !q.notification_top()->continuation.empty());
+
+        // (2a) the OK press resumes it (`Ib.jgb` -> `y4(!0)` -> `TL(1)` ->
+        // `He.dhb(1)` -> `rh.actions` complete -> `gf` -> `sa()`).
+        const std::size_t parked_count = q.dialog_count();
+        q.press_notification(app, 1);
+        const EngineDialog* after_press = q.modal_top();
+        const bool resumed_press =
+            !q.has_notification() && after_press != nullptr &&
+            !after_press->lines.empty() && after_press->lines[0] == "WAITBAR_TAIL";
+        dlg_case("D16 OK press closes the bar and resumes the next action",
+                 resumed_press);
+        // EXACTLY once: pressing the (now gone) bar again must not re-run it.
+        q.press_notification(app, 1);
+        dlg_case("D16 a second bar press does not resume twice",
+                 q.dialog_count() == parked_count && q.has_modal() &&
+                     q.modal_top()->lines[0] == "WAITBAR_TAIL");
+
+        // (2b) the spent ReadTime resumes it (`Ib.aa` L1905 -> `OZa` ->
+        // `y4(!1)` -> `TL(0)` -> `He.dhb(0)` -> `Ng.actions` complete -> `sa()`).
+        const bool park2 = run_chain(true);
+        const bool before_budget =
+            !quest_read_time_advance(app, 0.5f) && q.has_notification();
+        const bool resumed_timeout = quest_read_time_advance(app, 0.7f);
+        const EngineDialog* after_timeout = q.modal_top();
+        const bool resumed_timeout_tail =
+            resumed_timeout && !q.has_notification() && after_timeout != nullptr &&
+            !after_timeout->lines.empty() &&
+            after_timeout->lines[0] == "WAITBAR_TAIL";
+        dlg_case("D16 the ReadTime budget does NOT resume early",
+                 !park2 && before_budget);
+        dlg_case("D16 the ReadTime expiry closes the bar and resumes the tail",
+                 resumed_timeout_tail);
+        // EXACTLY once: a second expiry on the popped bar is a no-op.
+        const std::size_t timeout_count = q.dialog_count();
+        quest_read_time_advance(app, 9.0f);
+        q.pop_notifications_resuming(app);
+        dlg_case("D16 ReadTime + pop on an already-closed bar resume once",
+                 q.dialog_count() == timeout_count && q.has_modal() &&
+                     q.modal_top()->lines[0] == "WAITBAR_TAIL");
+
+        // (2c) `pop_notifications()` (a fight launch `Sn.S`, `Ib.txa`) closes
+        // the bar and resumes the tail instead of stranding the chain.
+        const bool park3 = run_chain(true);
+        q.pop_notifications_resuming(app);
+        const EngineDialog* after_pop = q.modal_top();
+        dlg_case("D16 pop_notifications (fight launch) closes + resumes",
+                 !park3 && !q.has_notification() && after_pop != nullptr &&
+                     after_pop->lines[0] == "WAITBAR_TAIL");
+
+        // (2d) a NEWER notification overwrites the bar (`Ib.Qhb` L1907 calls
+        // `this.TL(!1)` first), which closes the old one.
+        const bool park4 = run_chain(true);
+        {
+            std::vector<QuestAction> newer = {wait_bar(true)};
+            QuestJournal j;
+            q.run_action_probe(app, newer, j);
+        }
+        const EngineDialog* after_replace = q.modal_top();
+        dlg_case("D16 a newer bar replaces the old one and resumes its tail",
+                 !park4 && after_replace != nullptr &&
+                     after_replace->lines[0] == "WAITBAR_TAIL");
+    }
+    q.clear_dialogs();
 
     // --- D9: `He.S` L1046 `f=ba.Pc(a,this.title); r=ba.Pc(a,this.image)`. ----
     {

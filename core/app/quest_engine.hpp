@@ -265,6 +265,14 @@ struct EngineDialog {
     // budget in seconds (`Ib.aa` L1905 `this.SK-=a; this.SK<=0&&(this.qma=!0)`
     // then `OZa` L1908 -> `y4(!1)`). Zero disables the countdown.
     float read_time = 0.0f;
+    // `He.XVa` (parse L1043 `this.XVa = WaitNotificationClose ?? "0"`) resolved
+    // by `ba.Zv` (`ba.CD(a,XVa).Ie > 0`, L1061). The `He.S` L1050-1051 final
+    // guard is `C!=null ? ... : this.type=="Notification"&&x || this.type==
+    // "Native" || (Ib.RP=!1,this.sa())` — so a Notification whose flag is
+    // truthy does NOT run `sa()`: the chain PARKS until the bar closes, and the
+    // bar's ONE completion callback (`Ib.Qhb(..., c=w(this,ria), ..., x, ...)`
+    // -> `Ib.TL(a)` -> `He.ria` -> `dhb`) is what resumes it.
+    bool wait_notification_close = false;
     // `He.ah` L1045 `Item` -> L1046 `x=ba.Pc(a,this.ah); x=p.items.$b(x)`, whose
     // `Ev` composite the portrait prefers (`Od.$A` L1945 `new or(this.sV)`).
     std::string item;
@@ -868,6 +876,15 @@ public:
         }
         dialogs_.resize(w);
     }
+    // The CLOSE-aware variant: `Ib.close`/`TL` (L80110-80113) tears the bar
+    // down through its single `Sy` callback, so a bar that parked a
+    // `WaitNotificationClose` chain (`continuation`) must resume it here.
+    // Every other drop site (a fight launch `Sn.S`, a guided nav `eo.dia`
+    // L1119 -> `Ib.txa()`, `dismiss_dialog`) goes through this one. A bar with
+    // no parked chain behaves exactly like `pop_notifications()`. Each
+    // continuation is moved out before the tail runs (resumed ONCE, even if
+    // the tail posts a new bar or the close path is re-entered).
+    void pop_notifications_resuming(App& app);
 
     // JS `He.dhb(a)` L1061: pops the head dialog and runs the deferred nested
     // actions of the slot selected by `button_index` — 0=Left(`Ng`),
@@ -1565,6 +1582,17 @@ private:
     // D1 `He.gf` L1062: resumes a dismissed dialog's parked tail.
     void resume_dialog_chain(App& app, EngineDialog& dlg,
                              std::vector<std::string>* fights_out);
+    // `Ib.TL(a)` L80110-80113 (`let b=this.Sy; this.Sy=null; b(a?1:0)`) -> the
+    // bar's ONE `He.ria` -> `dhb` completion -> the `He.Rib` slot listener
+    // `He.gf` (`Ib.RP=!1; this.sa()`). Moves the tail out (and clears it) so a
+    // second close path (ReadTime + a fight launch, pop + dismiss) cannot run
+    // it twice — a double resume would skip an action.
+    void resume_notification_chain(App& app, EngineDialog& dlg,
+                                   std::vector<std::string>* fights_out = nullptr);
+    // `Ib.Qhb` L1907: the bar is ONE instance, so posting a new Notification
+    // tears the previous one down (`this.TL(!1)`) before it installs the new
+    // text. That close resumes whatever the old bar was waiting on.
+    void resume_replaced_notifications(App& app);
     // Collects the executable side effects of one run (interactive only).
     void enqueue_effects(App& app, const QuestSideEffects& fx,
                          const QuestJournal& journal,
