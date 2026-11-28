@@ -5746,6 +5746,9 @@ bool QuestEngine::complete_guided(const std::string& id) {
 
 void QuestEngine::resume_run(App& app, PendingRun& run) {
     QuestSideEffects fx;
+    std::fprintf(stdout, "[quest] Wait elapsed -> resume %zu actions (quest %s)\n",
+                 run.actions.size(), run.quest.c_str());
+    std::fflush(stdout);
     const ActionRest rest =
         run_actions(app, run.actions, run.journal, fx, run.locals, run.quest, 0);
     apply_effects(app, fx);
@@ -5756,8 +5759,21 @@ void QuestEngine::resume_run(App& app, PendingRun& run) {
         attach_dialog_park(rest, run.locals);
         run.actions.clear();
     } else if (rest.suspended) {
+        // JS `Yb` (L954): the run is a PERSISTENT object on the owner
+        // (`this.actions` + the cursor `this.XC`), and a `Ro` (`Wait`, L1119)
+        // action just stops calling `sa()` until `nr()` reaches `this.Oqa`.
+        // So a chain that hits ANOTHER `Wait` must stay queued between ticks:
+        // the re-suspended run was written into `tick`'s local `due` vector and
+        // discarded, which killed every chain at its SECOND wait — the shipped
+        // `Lynx_beaten`/`Hermit_beaten` (`zone_1/story.xml` L479 `<Wait
+        // Frames="95">` + L485 `<Wait Frames="60">`) died before `<ActScreen
+        // Text="Act_2">` and its dialogs/bar ever ran.
         run.actions = rest.rest;
         run.frames = rest.frames;
+        std::fprintf(stdout, "[quest] Wait %d frames -> re-deferred %zu actions (quest %s)\n",
+                     run.frames, run.actions.size(), run.quest.c_str());
+        std::fflush(stdout);
+        pending_.push_back(std::move(run));
     } else {
         run.actions.clear();
     }

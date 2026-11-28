@@ -29267,6 +29267,96 @@ bool run_quest_dialog_selfcheck(App& app) {
     }
     q.clear_dialogs();
 
+    // --- D17: SEVERAL consecutive `<Wait>`s in ONE chain ----------------------
+    // JS `Yb` (L954) is the RUN: `this.actions` (the whole serialized list) +
+    // `this.XC` (the cursor). `S(a)` starts only `actions[XC]`; an action's
+    // `sa()` (`S.sa`, above `Yb`) fires its `qd` listener, which is the run's
+    // `gf`: `this.XC++` then `S(a)` on the NEXT action. A `Ro` (`Wait`, L1119)
+    // action is an ORDINARY element of that list — `S(a)` arms a per-frame
+    // listener (`L.K.Oh.ci(w(this,this.nr))`) and does NOT call `sa()` until
+    // `nr()` counts `this.hc` up to `this.Oqa` (-> `stop()` -> `sa()`), so the
+    // run object (and its remaining actions) stays alive on the OWNER across
+    // any number of consecutive waits.
+    //
+    // The port's `tick` used to move the due runs into a LOCAL `std::vector`
+    // and `resume_run` wrote the re-suspension back into that copy, so the
+    // chain died at its SECOND wait. The shipped shape is `Lynx_beaten` /
+    // `Hermit_beaten` (zone_1/story.xml L479 `<Wait Frames="95"
+    // ControlsLock="1"/>` then L485 `<Wait Frames="60" .../>` before
+    // `<ActScreen Text="Act_2"/>` and the following dialogs/bar). This block
+    // cites those two waits verbatim and asserts BOTH complete, in order, once.
+    {
+        q.clear_dialogs();
+        q.clear_pending_for_test();
+        const auto wait_action = [](int frames) {
+            QuestAction w;
+            w.tag = "Wait";
+            w.attrs["Frames"] = std::to_string(frames);
+            return w;
+        };
+        // The marker between/after the waits must NOT park: a `<Dialog>`
+        // action hands its tail to the modal queue (`dialog_parked`), which is
+        // the D1/D16 machinery, not the `Wait` countdown. `<SetVariable
+        // Scope="Global">` (`to.Jpb` CH1 -> `p.o.AG`) is a plain effect, so the
+        // run advances through it inside `run_actions` exactly like the shipped
+        // `SetMapFocus` between L479 and L485.
+        const auto mark_action = [](const char* value) {
+            QuestAction s;
+            s.tag = "SetVariable";
+            s.attrs["Scope"] = "Global";
+            s.attrs["Name"] = "D17_STAGE";
+            s.attrs["Value"] = value;
+            return s;
+        };
+        EngineDialog outer17 = probe_dialog("d17_outer");
+        outer17.button_actions.push_back(wait_action(95));  // L479, verbatim
+        outer17.button_actions.push_back(mark_action("1"));
+        outer17.button_actions.push_back(wait_action(60));  // L485, verbatim
+        outer17.button_actions.push_back(mark_action("2"));
+        // The shipped tail after the two waits (`<ActScreen>`, `<Checkpoint>`,
+        // the dialogs, the closing bar): a terminal dialog. Reaching it is the
+        // observable "the chain survived BOTH waits".
+        outer17.button_actions.push_back(marker_action("D17_AFTER_TWO"));
+        q.push_dialog_for_test(outer17);
+        q.press_dialog(app, 1);  // the outer OK -> the nested chain starts
+        const bool parked1 = !q.has_modal() && q.pending_run_count() == 1 &&
+                             q.global_var("D17_STAGE").empty();
+        dlg_case("D17 Wait 1 (95f) suspends: the run is owned by the engine", parked1);
+        // The first wait counts down; the second one must NOT have resumed yet.
+        for (int i = 0; i < 94; ++i) q.tick(app);
+        const bool early = !q.has_modal() && q.pending_run_count() == 1 &&
+                           q.global_var("D17_STAGE").empty();
+        dlg_case("D17 after 94/95 frames the chain has not advanced", early);
+        q.tick(app);  // 95th frame -> `nr()` -> `stop()` -> `sa()` -> the run
+        const bool fired1 = q.global_var("D17_STAGE") == "1";
+        dlg_case("D17 Wait 1 fires after 95 frames (marker 1 ran)", fired1);
+        // THE BUG: the resumed tail hit `<Wait 60>` and re-suspended; that run
+        // must still be in the engine's queue (it used to live in `tick`'s
+        // discarded local vector).
+        const bool owned2 = q.pending_run_count() == 1;
+        dlg_case("D17 Wait 2 (60f) re-suspends OWNED, not in a dead local", owned2);
+        for (int i = 0; i < 59; ++i) q.tick(app);
+        const bool not_yet2 = q.global_var("D17_STAGE") == "1" &&
+                              q.pending_run_count() == 1 && !q.has_modal();
+        q.tick(app);
+        // 155 frames: `<Wait 60>` fired, the tail ran to the terminal dialog.
+        const bool fired2 = q.global_var("D17_STAGE") == "2" && q.has_modal() &&
+                            !q.modal_top()->lines.empty() &&
+                            q.modal_top()->lines[0] == "D17_AFTER_TWO";
+        dlg_case("D17 Wait 2 fires 60 frames later (chain reaches its dialog)",
+                 not_yet2 && fired2);
+        // EXACTLY once: the parked dialog owns no tail, nothing is re-queued,
+        // and dismissing it produces no second run.
+        const std::size_t n_end = q.pending_run_count();
+        const bool park_empty = q.has_modal() && q.modal_top()->continuation.empty();
+        q.dismiss_dialog(app);
+        for (int i = 0; i < 120; ++i) q.tick(app);
+        dlg_case("D17 no double fire (queue empty, no re-run after the dialog)",
+                 n_end == 0 && park_empty && q.pending_run_count() == 0 &&
+                     !q.has_modal() && q.global_var("D17_STAGE") == "2");
+    }
+    q.clear_dialogs();
+
     // --- D9: `He.S` L1046 `f=ba.Pc(a,this.title); r=ba.Pc(a,this.image)`. ----
     {
         WarriorSave w = app.save().load();

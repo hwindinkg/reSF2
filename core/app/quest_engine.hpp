@@ -1040,6 +1040,13 @@ public:
     // notification kept the spent budget).
     std::uint64_t dialog_post_seq() const { return dialog_post_seq_; }
 
+    // Test hook (`--dialog-verify` D17): the deferred-`Wait` runs the engine
+    // currently OWNS. JS `Yb` (L954) keeps such a run on the owner (`this.actions`
+    // + the cursor `this.XC`), so a chain that hits a SECOND `Wait` is still
+    // alive between ticks; the count is what proves it (0 = the run was dropped).
+    std::size_t pending_run_count() const { return pending_.size(); }
+    void clear_pending_for_test() { pending_.clear(); }
+
     // Test hook (`--changetab-probe`): parse+run ONE in-process action list so
     // a synthetic `Hn` ChangeTab can be asserted without a shipped quest.
     void run_action_probe(App& app, const std::vector<QuestAction>& acts,
