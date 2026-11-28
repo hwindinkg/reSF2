@@ -3156,8 +3156,16 @@ QuestEngine::ActionRest QuestEngine::run_actions(
             const bool take = conditions_hold(app, a.if_cond, c);
             ActionRest sub = run_actions(app, take ? a.if_then : a.if_else, journal, fx,
                                          locals, quest, depth + 1, iterator);
-            // `co` (L1038) runs the chosen `Yb`; a `Wait` inside it suspends
-            // the whole walk, so the outer tail is appended to the remainder.
+            // `co` (L1038) runs the chosen `Yb`; a `Wait` OR a widget `Dialog`
+            // inside it suspends the whole walk, so the outer tail is appended
+            // to the remainder. `co.parse` also installs the branch's
+            // completion listener — `S.Vl(Then, this.m7, w(this,this.gf))` ->
+            // `this.m7.qd.addListener(gf)` (`Yb` L954: `gf` runs the next
+            // action or `qd.Z()` completes the If -> the If's own `sa()`) — so
+            // a park INSIDE the branch is the If's park, not a dead end: the
+            // whole `sub` is returned, `dialog_parked`/`dialog_index` included,
+            // and the dismissal (`He.gf` L1062) resumes `sub.rest` through
+            // `attach_dialog_park`. Only the tail needs composing here.
             if (sub.suspended) {
                 sub.rest.insert(sub.rest.end(), acts.begin() + i + 1, acts.end());
                 return sub;
