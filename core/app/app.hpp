@@ -329,6 +329,16 @@ public:
         ui_a1_override_ = a1;
         ui_b1_override_ = b1;
     }
+    // Drop a PENDING-language override and fall back to the saved locale. The
+    // live app keeps the override until RESTART (it is exactly what the JS does
+    // — `un.rHa` case 4 writes the GLOBAL `ea.a1`/`ea.b1`), but a sequential
+    // harness that probes the settings picker must not re-scale every later
+    // screen: `--dialog-verify`'s D15 case changed ru->en, and the sensei body
+    // then wrapped at `ea.a1=1` (7 lines) instead of the boot locale's 5.
+    void clear_ui_text_scale_override() {
+        ui_a1_override_ = 0.0f;
+        ui_b1_override_ = 0.0f;
+    }
     float ui_text_scale() const {
         if (ui_a1_override_ > 0.0f) return ui_a1_override_;
         return (lang_ == "ja" || lang_ == "ko" || lang_ == "ru") ? 0.8f : 1.0f;

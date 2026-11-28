@@ -1451,6 +1451,10 @@ struct SettingsLayout {
     float back_cx = 0.0f, back_cy = 0.0f;
     float restart_cx = 0.0f, restart_cy = 0.0f;
     float btn_w = 0.0f, btn_h = 0.0f;
+    // The JS `Bb.width` property (`Bb.xc(600)` sets `this.width=600`); `Pb()`
+    // only scales the NODE, so the RESTART split (`un.rHa` case 4
+    // `C(+-width*.6)`) is computed from this value, not from the drawn sprite.
+    float btn_js_w = 0.0f;
     float notice_y = 0.0f;
     // `od` divider rails (`un` ctor L1928: `this.Cy=R.$(E.get(254),y.pB,..)` and
     // `this.Rx=R.$(E.get(254),y.pB,..)` — BOTH `stripe_top` (984x22), natural
@@ -1536,6 +1540,7 @@ SettingsLayout settings_layout(float scale_mul = 1.0f) {
     const float sprite_h = 222.0f * kNodeScale;    // `Y` drawn height
     s.btn_w = sprite_w * p.c;
     s.btn_h = sprite_h * p.c;
+    s.btn_js_w = 600.0f * p.c;  // `Bb.width` (`xc(600)`; `Pb` leaves it alone)
     // JS `un.rHa` L80625-80626: `Kb.C(-Kb.width*0.6); Km.C(Km.width*0.6)` where
     // `Bb.width` is the button's UNSCALED `xc(600)` (the `Pb(150)` only touches
     // the node scale) -> ±360 design = ±169 px at 1280x720. The port used the
@@ -9995,6 +10000,16 @@ constexpr float kOdTitleW = 1560.0f;    // `$T` L1900 `Vc.Fa(1560,160)`
 constexpr float kOdTitleH = 160.0f;
 constexpr float kOdBtnH = 125.0f;       // `Bb.Pb(125)` L1899/L1944
 constexpr float kOdBtnW = 600.0f;       // `od.rI` L1948 `Rb.xc(600)`
+// `od.layout` L1898 `this.Cd.node.qa()`: the plate CONTAINER's MEASURED height
+// — the `Bb` sprite's own frame, `res/ui/sliced.json` `btnDark`
+// `sourceSize` 300x222 (all seven button frames ship 222 tall) — NOT
+// `Bb.qa()` (= `node.Eb*112` = 125, the logical `Pb(125)` box). The shipped
+// sensei oracle pins it: with `a=300` the plate face centre sits at 553.4 px
+// (= a + 222/2) and the `Rx` scroll rail at 605.7 px (= a + 222); the capture
+// shows the face at rows 527..579 and the rail band at 601..610. Using the
+// logical 125 for the rail put it at 560 px — inside the plate face (the port's
+// capture had the band at 555..564).
+constexpr float kOdPlateH = 222.0f;
 constexpr float kOdBodyW = 900.0f;      // `sqb` L1953 `a = DG?900:1680`
 constexpr float kOdBodyBoxH = 800.0f;   // `qbb` L1948 `Fa(DG?900:1680,800)`
 constexpr float kOdBodyX = -100.0f;     // `f.C(this.DG?-100:0)` L1954
@@ -10078,13 +10093,12 @@ OdLayout od_layout(float md) {
     o.title_y = o.sy(-(o.a + kOdTitleH));  // `Vc.D(-(a+Vc.pfa().y))`
     o.btn_h = kOdBtnH * o.panel.c;
     o.btn_w = kOdBtnW * o.panel.c;
-    // `Cd.D(a + Cd.node.qa()/2)`: `Cd` is the plate CONTAINER — its height is
-    // the `Bb` node's drawn height, and the oracle `dojo_sensei` shows the
-    // plate face at y 527..579 (centre 553). With the port's `qa()` = 125 the
-    // centre landed at 530 (23 px high, measured in the fidelity captures).
-    // `qa/2 = 111` reproduces the oracle exactly: `Cd` uses the sprite's
-    // NATURAL height (222), not the 112*Eb layout height.
-    o.btn_cy = o.sy(o.a + 222.0f * 0.5f);  // `Cd.D(a+Cd.node.qa()/2)`
+    // `od.layout` L1898 `Cd.D(a + Cd.node.qa()/2)`: `Cd` is the plate
+    // CONTAINER, whose measured height is the `Bb` SPRITE's frame (222 design,
+    // `sliced.*.json` btnDark), not the logical `Bb.qa()` = 125. Proven on the
+    // oracle: with `a=300` the face centre reads 553.4 px on both, and the `Rx`
+    // rail (below, `a + qa`) at 605.7 px is the oracle's 601..610 band.
+    o.btn_cy = o.sy(o.a + kOdPlateH * 0.5f);  // `Cd.D(a+Cd.node.qa()/2)`
     o.body_w = kOdBodyW * o.panel.c;
     o.body_x = o.sx(kOdBodyX);  // `f.C(this.DG?-100:0)`
     o.body_y = o.sy(-o.md * 0.5f);  // `Ne.D(-Md/2)`
@@ -10094,7 +10108,11 @@ OdLayout od_layout(float md) {
     o.portrait_cx = o.sx(kOdAvatarX);
     o.portrait_cy = o.sy(0.0f);
     o.div1_y = o.sy(-(o.a + kOdTitleH) - kOdDivGap);  // `Cy.D(Vc.ra+-25)`
-    o.div2_y = o.sy(o.a + kOdBtnH);                   // `Rx.D(Cd.node.ra+b)`
+    // `od.layout` L1898 `Rx.D(Cd.node.ra + b)` with `b = Cd.node.qa()/2`:
+    // `Cd.ra` is the container centre (`a + qa/2`) and the rail is CENTRED on
+    // its bottom edge (`Ga()`), i.e. `a + qa` = `a + 222`. It used `kOdBtnH`
+    // (the logical 125) and cut through the plate face.
+    o.div2_y = o.sy(o.a + kOdPlateH);                 // `Rx.D(Cd.node.ra+b)`
     return o;
 }
 
@@ -10647,7 +10665,7 @@ void draw_dialog_plate(App& app, const std::string& text, const std::string& col
     static const bool plate_old_w =
         std::getenv("SF2_PLATE_OLD_W") != nullptr;
     const float art_w = plate_old_w ? 600.0f * kBbNodeScale * art_c : w;
-    const float art_h = 222.0f * art_c;
+    const float art_h = kOdPlateH * art_c;
     // [FIX plate height — measured] The art height is the sprite's OWN height
     // scaled by the od layout factor only; multiplying it by `Pb(125)`/112 as
     // well made every dialog plate 11% too tall. Measured on `dojo_sensei`
@@ -10658,7 +10676,7 @@ void draw_dialog_plate(App& app, const std::string& text, const std::string& col
     // `SF2_PLATE_OLD_H=1` restores the old art box for A/B.
     static const bool plate_old_h =
         std::getenv("SF2_PLATE_OLD_H") != nullptr;
-    const float art_h_draw = plate_old_h ? 222.0f * kBbNodeScale * art_c : art_h;
+    const float art_h_draw = plate_old_h ? kOdPlateH * kBbNodeScale * art_c : art_h;
     if (!(load_sliced_atlas(app) &&
           draw_bb_plate(app, quest_button_frame(color, primary), cx, cy,
                         art_w, art_h_draw, 1.0f, false))) {
@@ -29067,8 +29085,25 @@ bool run_quest_dialog_selfcheck(App& app) {
                  std::fabs(od_layout(2400.0f).a - 1000.0f) < 1e-4f);
         dlg_case("D12 title y = -(a + 160) (`Vc.pfa().y` = Fa(1560,160))",
                  std::fabs(l550.title_y - (cy - (300.0f + 160.0f) * c)) < 1e-3f);
-        dlg_case("D12 button y = a + 125/2 (`Bb.Pb(125)`)",
-                 std::fabs(l550.btn_cy - (cy + (300.0f + 62.5f) * c)) < 1e-3f);
+        // `od.layout` L1898 `Cd.D(a + Cd.node.qa()/2)`. `Cd.node.qa()` is the
+        // container's MEASURED bounds: the `Bb` sprite's frame (`sliced.json`
+        // `btnDark` sourceSize 300x222), NOT `Bb.qa()` = `node.Eb*112` = 125
+        // (the logical `Pb(125)` box). The shipped sensei oracle pins the 222:
+        // at `a=300` the plate face centre is 360+411*c = 553.4 px (capture
+        // 527..579, centre 553) and the `Rx` rail at a+222 = 605.7 px (capture
+        // band 601..610). With 62.5 both would sit 23/45 px high.
+        const float expect_btn_cy = cy + (300.0f + kOdPlateH * 0.5f) * c;
+        std::fprintf(stdout,
+                     "[dlgverify][d12] btn_cy=%.3f expect=%.3f (a=%.1f plate_h=%.1f "
+                     "c=%.4f)\n",
+                     static_cast<double>(l550.btn_cy), static_cast<double>(expect_btn_cy),
+                     static_cast<double>(l550.a), static_cast<double>(kOdPlateH),
+                     static_cast<double>(c));
+        std::fflush(stdout);
+        dlg_case("D12 button y = a + 222/2 (`Cd.D(a+Cd.node.qa()/2)`, qa=btnDark 222)",
+                 std::fabs(l550.btn_cy - expect_btn_cy) < 1e-3f);
+        dlg_case("D12 `Rx` rail y = a + 222 (`Rx.D(Cd.node.ra+qa/2)`)",
+                 std::fabs(l550.div2_y - (cy + (300.0f + kOdPlateH) * c)) < 1e-3f);
         dlg_case("D12 body top = -Md/2 (`Ne.D(-Md/2)`)",
                  std::fabs(l550.body_y - (cy - 275.0f * c)) < 1e-3f);
         dlg_case("D12 body box is 900 wide at design x -100 (D4/L1953-1954)",
@@ -29565,10 +29600,30 @@ bool run_quest_dialog_selfcheck(App& app) {
         dlg_case("D15 a language change reveals RESTART (`t9`, L1931)",
                  settings_dialog_restart_visible() && g_settings_lang != saved);
         const SettingsLayout s_shown = settings_layout();
+        // `un.rHa` case 4 (L1931): `Kb.C(-Kb.width*.6); Km.C(Km.width*.6)`.
+        // `Bb.width` is the property `xc(600)` set — `Pb(150)` only scales the
+        // NODE (`this.node.la(a/112)`) and leaves `width` at 600 — so the two
+        // centres are 2*600*.6 = 720 design px apart. `s.btn_w` is the DRAWN
+        // sprite (600*150/112), which is not the JS `width`; `s.btn_js_w` is.
+        const float expect_split = s_shown.btn_js_w * 1.2f;  // 2 * width * .6
+        const float got_split = s_shown.restart_cx - s_shown.back_cx;
+        std::fprintf(stdout,
+                     "[dlgverify][d15] back=%.2f restart=%.2f diff=%.2f expect=%.2f "
+                     "(btn_js_w=%.2f drawn_w=%.2f)\n",
+                     static_cast<double>(s_shown.back_cx),
+                     static_cast<double>(s_shown.restart_cx),
+                     static_cast<double>(got_split), static_cast<double>(expect_split),
+                     static_cast<double>(s_shown.btn_js_w),
+                     static_cast<double>(s_shown.btn_w));
+        std::fflush(stdout);
         dlg_case("D15 revealed: BACK/RESTART split by width*.6 (L1931)",
                  s_shown.back_cx < s_shown.restart_cx &&
-                     std::fabs((s_shown.restart_cx - s_shown.back_cx) - s_shown.btn_w * 1.2f) <
-                         1e-2f);
+                     std::fabs(got_split - expect_split) < 1e-2f);
+        // `un.rHa` case 4 writes the GLOBAL `ea.a1`/`ea.b1` for the PENDING
+        // language and the JS keeps them until RESTART — a scenario probe must
+        // restore the boot locale, otherwise every later case re-wraps at the
+        // pending scale (the sensei body measured 7 lines instead of 5).
+        app.clear_ui_text_scale_override();
         close_settings_dialog();
     }
 
@@ -29672,10 +29727,12 @@ bool run_quest_dialog_selfcheck(App& app) {
         std::fprintf(stdout,
                      "[dlgverify][wrap] lang=%s key=%s chars=%zu lines=%zu drawn=%d "
                      "step=%.3f md=%.1f box_h=%.1f eF=%d lh=%d c=%.4f ua=%.4f "
-                     "kc=%.2f complete=%d last=\"%s\"\n",
+                     "kc=%.2f a1=%.2f b1=%.2f complete=%d last=\"%s\"\n",
                      app.language().c_str(), key, body.size(), wr.lines.size(), drawn,
                      wr.line_step, L.md, box_h, eF, lh, L.panel.c,
                      dialog_text_ua_scale(app, 100.0f) * L.panel.c, kOdBodyKc,
+                     static_cast<double>(app.ui_text_scale()),
+                     static_cast<double>(app.ui_text_spacing_scale()),
                      complete ? 1 : 0, last.c_str());
         std::fprintf(stdout, "[dlgverify][wrap] lines=\"%s\"\n", joined.c_str());
         std::fflush(stdout);
