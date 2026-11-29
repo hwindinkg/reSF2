@@ -3391,6 +3391,21 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             save_load_probe = std::atoi(argv[++i]);
             continue;
         }
+        // [probe] `--immortal-player`: set the dev panel's immortality flag at
+        // boot so a headless fight can run past a perk's cooldown (the Titan's
+        // `PERK_TITANS_SHIELD` needs >420 frames in one round to expire; the AI
+        // otherwise ends a round in ~175). Test-only, off by default.
+        if (arg == "--immortal-player") {
+            sf2::app::dev_flags().immortal_player = true;
+            continue;
+        }
+        // [probe] `--one-hit-enemy`: the AI kills each wave instantly, so a
+        // multi-wave battle (the Titan's 3 warriors, only #2/#3 carry
+        // `PERK_TITANS_SHIELD`) reaches the shield carrier headless.
+        if (arg == "--one-hit-enemy") {
+            sf2::app::dev_flags().one_hit_enemy = true;
+            continue;
+        }
         // Any `-`-prefixed token is a flag. A flag's *value* is consumed with
         // `argv[++i]` and never reaches this line, so this cannot misfire on a
         // value; only a genuine flag token flips the gate.

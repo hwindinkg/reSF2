@@ -19921,6 +19921,17 @@ void FightScreen::render_impl(App& app) {
     // sim runs underneath, so the fight is already live when the overlay
     // clears; the VS simply covers it for its duration.
     if (vs_active_) {
+        if (std::getenv("SF2_TRACE_VS") != nullptr) {
+            static bool logged = false;
+            if (!logged) {
+                logged = true;
+                std::fprintf(stdout,
+                             "[vsdraw] player='%s' enemy='%s' enemy_image='%s'\n",
+                             vs_player_name_.c_str(), vs_enemy_name_.c_str(),
+                             vs_enemy_image_.c_str());
+                std::fflush(stdout);
+            }
+        }
         draw_vs_intro(app, vs_t_, vs_player_name_, vs_enemy_name_, vs_player_image_,
                       vs_enemy_image_);
     }

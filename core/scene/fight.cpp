@@ -5339,6 +5339,23 @@ void FightController::setup_bus(const PerkSetup& perks) {
     bus_.register_side(
         1, sf2::scene::build_side_triggers(enemy_refs, *perks.catalog, bus_.log),
         enemy_items_);
+    // [probe] `SF2_TRACE_PERKS=1`: which perks each side registered and how many
+    // trigger rows each brought (the Titan's shield charge bar needs
+    // `PERK_TITANS_SHIELD`'s `RoundStageStart -> ModIcon` row to exist at all).
+    if (std::getenv("SF2_TRACE_PERKS") != nullptr) {
+        const auto dump = [&](const char* tag, int side,
+                              const std::vector<sf2::scene::ItemPerkRef>& refs) {
+            std::fprintf(stdout, "[perks] %s side=%d refs=%zu:", tag, side,
+                         refs.size());
+            for (const sf2::scene::ItemPerkRef& r : refs) {
+                std::fprintf(stdout, " %s", r.name.c_str());
+            }
+            std::fprintf(stdout, "\n");
+            std::fflush(stdout);
+        };
+        dump("me", 0, player_refs);
+        dump("enemy", 1, enemy_refs);
+    }
 
     // The live `<Set>` operands (JS statics) the trigger `<Random Chance>`
     // expression reads: `p.o.bb()` (level), the two sides' attributes
