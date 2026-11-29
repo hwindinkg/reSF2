@@ -1617,6 +1617,29 @@ private:
     // bind-nearest skeleton bone.
     std::vector<float> sol_ma_;  // 3*n: current posed positions (JS `ma`)
     std::vector<float> sol_mf_;  // 3*n: previous positions (JS `mf`)
+    // [FIX kusarigama rope jitter] The LIVE cloth flag (JS `Vc.jy`), which is
+    // NOT the authored `Cloth="1"` (`Vc.ura`, `Bone::cloth`): `Dl.Mkb`
+    // (`Te.Skb` L16932 -> `Mkb` L17340) runs at EVERY clip start and does
+    //   BKa()  -> every node `Vc.oob()`:  jy = ura        (re-arm the cloth)
+    //   for c < Ua.ZW (the clip's own node count): `Vc.Zwb()`: jy = false
+    // i.e. a clip that ANIMATES a cloth node OWNS it for the whole clip — the
+    // `Al` solver must neither Verlet-integrate it (`Al.sk` gates on `jy`) nor
+    // relax it (`Al.jE`'s `cA` gates on `jy`). The kusarigama is exactly this
+    // case: `KusarigamaChain-Node*` are `Cloth="1"` AND inside the start-stance
+    // clips' bone count (78 vs the 67-node idle), so the rope is CLIP-driven
+    // in the original and only falls back to the cloth pendulum (idle) when
+    // the current clip does not animate it. Without the latch the port wrote
+    // the clip pose and then relaxed it away in the same frame; the residue
+    // became Verlet velocity (`mf = ma_pre`, `ma = clip`) and the rope rang at
+    // period 2 — the reported "у кусаригамы странно дёргается верёвка".
+    std::vector<std::uint8_t> cloth_live_;  // 1 = cloth active this clip
+    // `Dl.Mkb`: re-arm every node (`BKa`) and then clear the flag on every node
+    // the CURRENT clip animates (`Zwb`), for the first `bone_count()` nodes.
+    void apply_clip_cloth_latch();
+    bool cloth_live_at(std::size_t i) const {
+        return i < cloth_live_.size() ? cloth_live_[i] != 0
+                                      : (i < model_.bones.size() && model_.bones[i].cloth);
+    }
     // Struck endpoint nodes of a hit whose reaction is a PHYSICS one: the
     // impulse is applied inside `ragdoll_start` (JS `Bva` at `Lwb`), not at
     // hit time. Cleared by `ragdoll_start` when replayed.

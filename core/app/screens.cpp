@@ -16001,6 +16001,23 @@ FightScreen::FightScreen(ScreenManager& mgr, const std::string& battle_name,
             if (mode_active_ &&
                 resolve_mode_setup(mode_series_.fight_index, 0, setup)) {
                 fight_->apply_mode_setup(setup);
+                // [FIX survival VS portrait - measured] The plate above was
+                // resolved from `battle_warrior()`, which for a survival row is
+                // the roster's TEMPLATE (`БЕРИЛЛ` / `man_titans_army_4`) while
+                // the fighter that actually spawned is the resolved wave warrior
+                // (`NAME_SHADOW`). The plate now names the enemy that fights.
+                if (!setup.enemy.first_name.empty()) {
+                    vs_enemy_name_ = loc(app(), setup.enemy.first_name,
+                                         setup.enemy.first_name);
+                }
+                if (!setup.enemy.avatar.empty()) {
+                    std::string a = setup.enemy.avatar;
+                    std::transform(a.begin(), a.end(), a.begin(),
+                                   [](unsigned char c) {
+                                       return static_cast<char>(std::tolower(c));
+                                   });
+                    vs_enemy_image_ = a;
+                }
                 std::fprintf(stdout,
                              "[mode] %s setup: rounds=%d time=%d recovery=%.3f "
                              "enemy_perks=%zu enemy_item_refs=%zu enemy_items=%zu "
@@ -19518,12 +19535,30 @@ void FightScreen::render_impl(App& app) {
                 sf2::data::atlas_frame fr;
                 int tw = 0, th = 0;
                 unsigned int gl = 0;
-                if (!app.get_atlas_frame(frame, &fr, &tw, &th, &gl) || tw <= 0 ||
-                    th <= 0) {
-                    continue;
+                const bool icon_ok =
+                    app.get_atlas_frame(frame, &fr, &tw, &th, &gl) && tw > 0 &&
+                    th > 0;
+                // [FIX titan charge bar - measured] `PERK_TITANS_SHIELD`'s
+                // CooldownIcon carries NO `Image` by design (perks.xml:2953-2988)
+                // and the JS still creates the `Ir` (Hr.T0a) so its `ss` expiry
+                // overlay - the shield CHARGE bar - is drawn on the (invisible)
+                // icon's centre. Skipping the whole block on a missing image
+                // frame left the bar non-existent ("нет индикатора зарядки").
+                if (!icon_ok && !ic.show_expiration) continue;
+                if (!icon_ok) {
+                    // [probe] proves the no-Image ModIcon path reaches the
+                    // expiry-overlay draw (the titan's CooldownIcon).
+                    std::fprintf(stdout,
+                                 "[perkicon] side=%d no image frame, overlay only "
+                                 "(show_expiration=1)\n", side);
+                    std::fflush(stdout);
                 }
-                const float iw = static_cast<float>(fr.source_w) * ic.scale * hud_c;
-                const float ih = static_cast<float>(fr.source_h) * ic.scale * hud_c;
+                const float iw = icon_ok
+                                     ? static_cast<float>(fr.source_w) * ic.scale * hud_c
+                                     : 0.0f;
+                const float ih = icon_ok
+                                     ? static_cast<float>(fr.source_h) * ic.scale * hud_c
+                                     : 0.0f;
                 const float target_x = base_x + cursor;
                 const std::string gkey = ic.action_name + "|" + ic.stack;
                 perk_seen.insert(gkey);
@@ -19537,7 +19572,9 @@ void FightScreen::render_impl(App& app) {
                 }
                 const float cx = g.x;
                 const float cy = base_y;
-                (void)try_draw_atlas_button(app, frame, cx, cy, iw, ih, ic.alpha);
+                if (icon_ok) {
+                    (void)try_draw_atlas_button(app, frame, cx, cy, iw, ih, ic.alpha);
+                }
                 prev_w = iw;
                 // `Ir.stack` (L1052823 `stack()`): the `sC` count label is
                 // shown while `V5 > 0` (not `>1`); `sC.V(K.T(V5))`.

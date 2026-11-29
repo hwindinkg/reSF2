@@ -3770,8 +3770,13 @@ void FightController::apply_mode_setup(const ModeSetup& setup) {
     // `[mode]` diagnostic line only.
     set_no_bullets_replenish(setup.no_bullets);
     // Enemy rebuild from the resolved warrior (items/tactic/attrs/perks).
-    const float ex = enemy_.fighter.world_x();
-    const float ey = enemy_.fighter.world_y();
+    // [FIX survival wave spawn - JS `mfb`] The rebuilt wave enemy was placed at
+    // the CORPSE's `world_x()`: the JS sets the new enemy's position to the
+    // location spawn (`position = location.B_`, the same value the first enemy
+    // uses), so every wave has to start there instead of where the previous one
+    // died ("спавн после смены раунда не всегда правильный").
+    const float ex = battle_.enemy_spawn_x;  // JS `position=location.B_`
+    const float ey = battle_.enemy_spawn_y;
     const int emax =
         enemy_.max_hp > 0.0f ? static_cast<int>(enemy_.max_hp) : 100;
     // [FIX mode enemy model — bug #3] Rebuild with the enemy's OWN gear model

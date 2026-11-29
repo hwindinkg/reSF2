@@ -118,6 +118,12 @@ void Fighter::set_model(const Model& model) {
         edge_bone_idx_.clear();
         macro_child_idx_.clear();
         macro_visiting_.clear();
+        // [FIX kusarigama rope jitter] The LIVE cloth latch (`Dl.Mkb`) is
+        // per-model derived state, exactly like the caches above: a new model
+        // must start with the authored `Cloth` flags (JS parse -> `jy = ura`)
+        // until its first clip start re-latches, otherwise a stale latch sized
+        // for the OLD model would silently disable the cloth on this one.
+        cloth_live_.clear();
     }
 
     // [FIX stretched mesh — ragdoll solver] The game keeps the body/head
@@ -880,6 +886,15 @@ void Fighter::ragdoll_start(const std::string& reaction, float wall_min,
     ragdoll_frame_count_ = 0;
     ragdoll_names_.clear();
     if (!reaction.empty()) ragdoll_names_.push_back(reaction);
+    // JS `Al.start` (L582) tail: `this.oa.BKa()` -> every node `Vc.oob()`
+    // (`jy = ura`), i.e. a ragdoll re-arms the AUTHORED `Cloth` flag instead of
+    // the clip latch left by `Dl.Mkb` (the clip that was playing is over).
+    // While `nk` is set the solver moves every non-NG body anyway; this keeps
+    // the flag honest for the clip that follows the ragdoll.
+    cloth_live_.assign(model_.bones.size(), 0);
+    for (std::size_t i = 0; i < model_.bones.size(); ++i) {
+        cloth_live_[i] = model_.bones[i].cloth ? 1 : 0;
+    }
     ragdoll_wall_min_ = wall_min;
     ragdoll_wall_max_ = wall_max;
     ragdoll_floor_y_ = floor_y;
@@ -1724,6 +1739,9 @@ bool Fighter::start_move_impl(const MoveDef& move, FightContext& ctx, bool ai) {
     if (current_clip_ != nullptr) {
         ragdoll_stop();
     }
+    // JS `Te.Skb` (L16932) -> `Dl.Mkb`: the live cloth latch for the clip that
+    // is starting (see `apply_clip_cloth_latch`).
+    apply_clip_cloth_latch();
 
     ++move_start_count_;  // JS `Te.Skb` L551 -> `x3` -> `Fu.hob()` (dW=null)
     // JS `Xqb` (L23245-23250): the once-only `M2 = -4` seat, latched at the
@@ -3847,6 +3865,7 @@ void Fighter::start_preview_clip(const MoveDef& move, const sf2::data::anim_clip
     clear_move();  // `Te.reset`/`Bnb`: drop any previous move + ragdoll
     current_move_ = &move;
     current_clip_ = &clip;
+    apply_clip_cloth_latch();  // JS `Te.Skb` -> `Dl.Mkb` (live cloth flag)
     // `Skb` start frame: this seat has no `Gc.DK`/`Gc.Nsb` directive (a
     // display model), so `f` stays `a.qx` -> `Mq` = `qx` (see `move_start_`).
     move_start_ = move_base_ = std::max(0, move.first_frame);  // JS `Mq = a.qx`
@@ -4523,6 +4542,29 @@ void Fighter::build_prepend(const MoveDef& move) {
 // [perf] Build the per-model solver index caches (the JS `Al` holds DIRECT
 // node references, so its per-frame `jE`/`Qja` never resolves a name; the
 // port previously re-hashed strings every frame).
+// JS `Dl.Mkb` (sf2.readable.js L17340, called from `Te.Skb` L16932 at EVERY
+// clip start): `this.model.BKa()` -> every node `Vc.oob()` (`jy = ura`,
+// re-arming the authored Cloth flag), then `Zwb()` on the first `Ua.ZW`
+// nodes (`jy = false`) where `ZW = Kk[0].length` is the incoming clip's own
+// node count. The LIVE flag is what `Al.sk` (`!NG && (nk || c.jy || ...)`)
+// and `Al.jE`'s `cA` test, so a node the current clip animates is
+// CLIP-driven for the whole clip and the cloth solver must leave it alone.
+// The kusarigama rope is `Cloth="1"` and sits inside the 78-node start-stance
+// clips but outside the 67-node `StanceIdle`, which is exactly the shipped
+// behaviour: rope authored in the stance clips, simulated pendulum in idle.
+void Fighter::apply_clip_cloth_latch() {
+    const std::size_t n = model_.bones.size();
+    if (cloth_live_.size() != n) cloth_live_.assign(n, 0);
+    for (std::size_t i = 0; i < n; ++i) {
+        cloth_live_[i] = model_.bones[i].cloth ? 1 : 0;  // JS `BKa` -> `oob`
+    }
+    const std::size_t zw =
+        current_clip_ != nullptr ? current_clip_->bone_count() : 0;
+    for (std::size_t i = 0; i < n && i < zw; ++i) {
+        cloth_live_[i] = 0;  // JS `Zwb`
+    }
+}
+
 void Fighter::ensure_solver_caches() {
     const std::size_t n = model_.bones.size();
     if (edge_bone_idx_.size() != model_.edges.size()) {
@@ -5561,8 +5603,52 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
     //    The solver state (sol_ma_/sol_mf_) persists across sample()
     //    calls — one step per call matches the game's 60 Hz cadence.
     const std::size_t n3 = n * 3;
+    // [probe, authorised] `SF2_TRACE_CHAIN_SOLVER=1`: the KUSARIGAMA cloth
+    // chain (`Cloth="1"`, Mass=0.001, 11 nodes) at each solver stage of one
+    // frame — `pre` (persisted state on entry), `clip`, `sk` (Verlet),
+    // `relax` (2 x `Yu` passes) and `macro` (`Fl.seb`). The pose dump shows
+    // the chain's x/z stepping 30-40 units on ALTERNATE frames (period-2
+    // limit cycle, oracle smooth), so this names the stage that introduces it
+    // instead of guessing between clip, damping and re-seeding.
+    static const bool trace_chain_solver =
+        std::getenv("SF2_TRACE_CHAIN_SOLVER") != nullptr;
+    static std::map<const void*, std::vector<int>> chain_sol_ids;
+    auto chain_sol_probe = [&](const char* stage) {
+        if (!trace_chain_solver || solver_world_) return;
+        std::vector<int>& ids = chain_sol_ids[static_cast<const void*>(this)];
+        if (ids.empty()) {
+            static const char* kNames[] = {
+                "KusarigamaChain-Node29", "KusarigamaChain-Node33",
+                "KusarigamaChain-Node37", "KusarigamaChain-Node39",
+                "KusarigamaChain-Node1",  "KusarigamaChain-Node3",
+                "KusarigamaChain-MacroNode9", "Kusarigama-MacroNode99"};
+            for (const char* nm : kNames) ids.push_back(model_.bone_by_name(nm));
+            if (ids[0] < 0) ids.clear(), ids.push_back(-1);
+        }
+        if (ids[0] < 0) return;
+        std::printf("[chain] %-5s f=%d t=%d nclip=%zu clip=%s", stage,
+                    g_trace_fight_frame, ia_ticks_, nclip,
+                    current_move_ != nullptr ? current_move_->name.c_str() : "-");
+        for (int bi : ids) {
+            if (bi < 0) continue;
+            const std::size_t u = static_cast<std::size_t>(bi) * 3;
+            const std::string& bn = bones[static_cast<std::size_t>(bi)].name;
+            const std::size_t skip = std::min<std::size_t>(20, bn.size());
+            std::printf(" | %s %.2f,%.2f,%.2f v=%.2f,%.2f,%.2f",
+                        bn.c_str() + skip,
+                        static_cast<double>(sol_ma_[u]),
+                        static_cast<double>(sol_ma_[u + 1]),
+                        static_cast<double>(sol_ma_[u + 2]),
+                        static_cast<double>(sol_ma_[u] - sol_mf_[u]),
+                        static_cast<double>(sol_ma_[u + 1] - sol_mf_[u + 1]),
+                        static_cast<double>(sol_ma_[u + 2] - sol_mf_[u + 2]));
+        }
+        std::printf("\n");
+        std::fflush(stdout);
+    };
     if (solver_init_ && sol_ma_.size() == n3) {
         ensure_solver_caches();  // [perf] build the index caches once
+        chain_sol_probe("pre");
 
         // [F9] The per-sample COM translation that used to live here is
         // REMOVED. The JS solver space is inherently continuous: compute_align
@@ -5595,6 +5681,7 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
                 sol_ma_[i * 3 + 2] = pz[i];
             }
         }
+        chain_sol_probe("clip");
         // [probe, authorised] `SF2_TRACE_CLOTHSPACE=1`: the SOLVER state of the
     // simulated (non-clip) nodes on every frame of a wall reaction — the window
     // where the giant-triangle tear appears (`[badtri]` at `mf=2..4`). Prints the
@@ -5760,20 +5847,24 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
             const Bone& b = bones[i];
             // JS `Al.sk` (L583): `!c.NG && (this.nk || c.jy || oa.vc && c.vc)`.
             // NG = MG || !nh (MG = Fixed; nh false for MacroNodes, `QMa(1)`);
-            // jy = PG && nh = cloth. `nk` is false (no ragdoll start in the
-            // port), so a NON-cloth node integrates only under the model shock
-            // latch and its own Shock flag — identical to cloth-only when no
-            // node carries Shock="1".
+            // jy = PG && nh = the LIVE cloth flag (`Vc.jy`, NOT the authored
+            // `Cloth` — `Dl.Mkb` clears it at every clip start for the nodes
+            // that clip animates, see `apply_clip_cloth_latch`). `nk` is false
+            // (no ragdoll start in the port), so a NON-cloth node integrates
+            // only under the model shock latch and its own Shock flag —
+            // identical to cloth-only when no node carries Shock="1".
             const bool ng = b.fixed || b.is_macro;
-            const bool jy = b.cloth && !b.is_macro;
+            const bool jy = cloth_live_at(i) && !b.is_macro;
             // JS `Al.sk` L583: `!c.NG && (this.nk || c.jy || oa.vc && c.vc)`.
             if (ng || !(nk_ || jy || (shock_latch_ && b.shock))) continue;
             if (no_cloth_solver && jy) continue;
             const std::size_t i3 = i * 3;
             // JS `Vc.sk(a)` @405734 — one Verlet step (shared, JS-exact).
+            // `Vc.sk` damps on `jy` (`this.jy && (b *= 1-bI)`), i.e. on the
+            // LIVE cloth flag, so the attenuation argument is `jy`, not `PG`.
             Vec3 ma{sol_ma_[i3], sol_ma_[i3 + 1], sol_ma_[i3 + 2]};
             Vec3 mf{sol_mf_[i3], sol_mf_[i3 + 1], sol_mf_[i3 + 2]};
-            verlet_step(ma, mf, b.cloth, b.attenuation, kGrav);
+            verlet_step(ma, mf, jy, b.attenuation, kGrav);
             sol_ma_[i3] = ma.x;
             sol_ma_[i3 + 1] = ma.y;
             sol_ma_[i3 + 2] = ma.z;
@@ -5781,6 +5872,7 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
             sol_mf_[i3 + 1] = mf.y;
             sol_mf_[i3 + 2] = mf.z;
         }
+        chain_sol_probe("sk");
         // [probe, authorised] `SF2_RD_SEED_PROBE`: the SOLVER-state COM after
         // the Verlet integrate and after the edge relax, on the first ragdoll
         // frames — pins which solver stage reverses the knockback direction.
@@ -5859,7 +5951,10 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
         auto cA_of = [&](std::size_t u) {
             const Bone& b = bones[u];
             if (b.fixed || b.is_macro) return false;
-            const bool jy = b.cloth && !b.is_macro;
+            // The LIVE cloth flag (`Vc.jy`, see `apply_clip_cloth_latch`), not
+            // the authored `Cloth` — a node the current clip animates is NOT
+            // relaxed away from its clip pose.
+            const bool jy = cloth_live_at(u) && !b.is_macro;
             // JS `Al.jE` L583: `d.cA = d.nh && !d.NG && (this.nk || d.jy ||
             // a && d.vc)` — the same predicate as `Al.sk`.
             return nk_ || jy || (shock_latch_ && b.shock);
@@ -6043,6 +6138,7 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
                 sol_mf_[q] += sol_ma_[q] - fp_pre[q];
             }
         }
+        chain_sol_probe("relax");
         if (trace_relax) {
             for (std::size_t j = 0; j < tr_idx.size(); ++j) {
                 const std::size_t k = tr_idx[j];
@@ -6131,6 +6227,7 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
                 compute_macro(compute_macro, i);
             }
         }
+        chain_sol_probe("macro");
         // [probe, authorised] SF2_RAGDOLL_PROBE: the visible per-frame bone
         // delta (new solved pose vs the previous drawn `pos_`) on the first
         // ragdoll frames — the knockdown/wall-bounce handoff evidence.
