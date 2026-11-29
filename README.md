@@ -25,7 +25,7 @@ Gates with a baseline: **106** (68 at 0 divergences, 38 known non-zero) · refer
 | **Save & input** | 🟩 | 100% | 3/3 | - |
 | **Localization** | 🟩 | 100% | 1/1 | - |
 | **Harness & verification** | 🟩 | 100% | 4/4 | - |
-| **Player reports (2026-11-29)** | 🟥 | 62% | 5/8 | owned `ShopHide` items (the boss reward weapon, e.g.; thrown weapon flight: the missile is jerked across the location (not reproduced yet - needs a `SF2_CHILD_TICK=1` run; the port's own flights measured…; map: the boss weapon icon on the hard-mode (second win) node is too small (not measured yet) (details: BUGS.md) |
+| **Player reports (2026-11-29)** | 🟥 | 62% | 5/8 | owned `ShopHide` items (the boss reward weapon, e.g.; thrown weapon flight: the missile is jerked across the location (not reproduced yet - needs a `SF2_CHILD_TICK=1` run; the port's own flights measured…; map: the hard-mode (second win) node's own art (`*_lynx_eclipsemode`) is never drawn, and the battle record is not saved after that fight, so the nod… (details: BUGS.md) |
 | **overall** | 🟩 | 95% | 91/96 | - |
 
 The `overall` row is every checklist item at once (91 of 96); a system row counts only that system's own items, so the rows are NOT averaged into the overall.
@@ -51,7 +51,7 @@ The `overall` row is every checklist item at once (91 of 96); a system row count
 |---|---:|---:|
 | `core/app` | 51043 | 18 |
 | `core/scene` | 43967 | 35 |
-| `app/game` | 14982 | 1 |
+| `app/game` | 15027 | 1 |
 | `core/data` | 2162 | 20 |
 | `core/audio` | 1320 | 4 |
 | `app/ai_golden` | 961 | 1 |
@@ -66,5 +66,5 @@ The `overall` row is every checklist item at once (91 of 96); a system row count
 | `app/anim_model_probe` | 335 | 1 |
 | `app/move_probe` | 296 | 1 |
 | `app/asset_explorer` | 263 | 1 |
-| **total** | **120090** | |
+| **total** | **120135** | |
 <!-- STATUS:END -->

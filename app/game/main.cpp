@@ -12130,6 +12130,51 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             }
             app.shutdown();
             return 0;
+        } else if (kind == "map") {
+            // [probe] The MAP with the given save: opens the nav rail from the
+            // Dojo and presses the MAP row, then captures. Needed to MEASURE
+            // the boss node art - `SF2_TRACE_UI=1` also prints every quad, so
+            // the node icon rect can be compared with the atlas frame.
+            // The rail button MOVES with the layout (`za_nav_rail_center`), and
+            // the row is selected by INDEX through `za_nav_try_tap` (JS row
+            // order: menu=0, Map=1, Shop=2, Profile=3, Settings=4), so the probe
+            // does not depend on hand-copied pixel coordinates.
+            app.set_headless_frames(100000);
+            for (int i = 0; i < 30; ++i) {
+                glfwPollEvents();
+                app.run_one_frame();
+            }
+            float rail_x = 0.0f, rail_y = 0.0f;
+            sf2::app::za_nav_rail_center(app, sf2::app::kScreenDojo, rail_x, rail_y);
+            app.inject_click(rail_x, rail_y);
+            for (int i = 0; i < 40 && app.screens().top() != nullptr; ++i) {
+                app.screens().top()->update(1.0f / 60.0f);
+            }
+            for (int i = 0; i < 3; ++i) {
+                glfwPollEvents();
+                app.run_one_frame();
+            }
+            const bool nav_ok = sf2::app::za_nav_try_tap(app, 1);  // MAP
+            for (int i = 0; i < 120; ++i) {
+                glfwPollEvents();
+                app.run_one_frame();
+                if (i < 60 && app.screens().top() != nullptr) {
+                    app.screens().top()->update(1.0f / 60.0f);
+                }
+            }
+            const char* map_shot = std::getenv("SF2_MAP_SHOT");
+            const std::string map_path = (map_shot != nullptr && map_shot[0] != '\0')
+                                             ? std::string(map_shot)
+                                             : std::string(".harness/artifacts/map_probe.png");
+            app.capture_png(map_path);
+            std::fprintf(stdout,
+                         "[actprobe] captured %s screen=%d nav=%d rail=%.1f,%.1f\n",
+                         map_path.c_str(), app.screens().current_id(),
+                         nav_ok ? 1 : 0, static_cast<double>(rail_x),
+                         static_cast<double>(rail_y));
+            std::fflush(stdout);
+            app.shutdown();
+            return 0;
         } else if (kind == "profile") {
             // [probe] Item 14: the LEVEL-2 profile the player photographed in the
             // oracle. Seed his numbers (level 2, 182 coins, 50 rubies), open the
