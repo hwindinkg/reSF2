@@ -3517,6 +3517,16 @@ float Fighter::anim_time() const {
 // `g_trace_fight_frame` is defined at the top of this file (probe only).
 void set_trace_fight_frame(int f) { g_trace_fight_frame = f; }
 int trace_fight_frame() { return g_trace_fight_frame; }
+// [probe] the battle/location the current `[hold]` decision belongs to (set once
+// per fight by `FightController`), so the arming table names its scenario.
+static std::string g_trace_battle = "-";
+static std::string g_trace_location = "-";
+void set_trace_scene(const char* battle, const char* location) {
+    g_trace_battle = battle != nullptr ? battle : "-";
+    g_trace_location = location != nullptr ? location : "-";
+}
+const std::string& trace_scene_battle() { return g_trace_battle; }
+const std::string& trace_scene_location() { return g_trace_location; }
 static int g_trace_side = -1;
 void set_trace_side(int side) { g_trace_side = side; }
 int trace_side() { return g_trace_side; }
@@ -3635,6 +3645,13 @@ void Fighter::clear_move() {
     ml_shift_ = -1;
     current_move_ = nullptr;
     current_clip_ = nullptr;
+    // [FIX clip-start root hold] An explicit reset ends any clip-start hold: a
+    // later clip that happens to have the SAME pointer (every round restarts
+    // `FistsStartStance-Left`) must re-arm from ITS start, not inherit the
+    // previous round's `clip_hold_x_` (that is the old "round 2 began at the
+    // last round's KO spot" failure).
+    clip_hold_pending_ = false;
+    clip_hold_clip_ = nullptr;
     move_ended_ = false;
     vn_pending_ = false;  // JS `Te.reset` L22886 `this.vN = false`
     move_end_frame_ = 0;
@@ -3928,6 +3945,26 @@ void Fighter::compute_align(const MoveDef& move) {
         if (j >= 0) align_idx = j;
     }
     align_ref_u_ = align_idx;
+    // `<Align ShiftModelNode="X">` (JS `Gub`'s `Fla` block, L23410-23430): the
+    // clip names the MODEL NODE whose space it was authored against. The
+    // shipped `Knives/Daggers/Clown StartStanceIdle` clips continue the stance
+    // DRAW's own NPivot (-133.4 = the draw's last frame) while the align
+    // `<Pivot Part>` (`NHeel_1`) travelled 126 units with the lunge (-174.9 ->
+    // -49.0, measured from `--dump-clip knives_stance{,_idle}`): anchoring on
+    // the heel threw the whole body 126 units back at the draw -> idle
+    // transition (the player's "after the Start animation it is thrown
+    // backwards"). `Gub` re-seats the WHOLE solver onto that node after the
+    // heel align; a DISPLAY-ONLY `Pi` (shop / dojo / profile) has no separate
+    // root placement (`render_offset_` is zero and the drawn pose IS the
+    // placement), so the same rule means: read BOTH align operands (`d`, the
+    // clip value, and `e`, the posed value) from the named node. Fight moves
+    // keep the `<Pivot Part>` operand: their placement is `world_x_` +
+    // `render_offset_`, where a re-anchored body would move the fighter.
+    int align_ref = align_idx;
+    if (preview_mode_ && !al.shift_model_node.empty()) {
+        const int sm = model_.bone_by_name(al.shift_model_node);
+        if (sm >= 0) align_ref = sm;
+    }
     const std::size_t zclip = std::min(fb.size(), model_.bones.size());
     // `Oeb`-swapped buffer source for a bone index.
     const auto buf_src = [&](int idx) -> std::size_t {
@@ -3943,8 +3980,10 @@ void Fighter::compute_align(const MoveDef& move) {
     // the MIRRORED clip x when facing -1. The old port read the raw `fb[u].x`.
     float dx = 0.0f, dy = 0.0f, dz = 0.0f;
     if (ve == 1 || ve == 4) {  // EObjectNodes / EObjectPivot: clip buffer node
-        if (align_idx >= 0 && static_cast<std::size_t>(align_idx) < fb.size()) {
-            const std::size_t u = buf_src(align_idx);
+        // `align_ref` == `align_idx` except for a display preview whose clip
+        // declares `ShiftModelNode` (see above).
+        if (align_ref >= 0 && static_cast<std::size_t>(align_ref) < fb.size()) {
+            const std::size_t u = buf_src(align_ref);
             // [F10] `Gub` L558 reads `this.jc.Kh(2)` AFTER `Peb` ran
             // `Qeb` → `Neb`, i.e. the clip mirror `Te.FX` (`hd()`).
             const float msign = (clip_mirror_ < 0) ? -1.0f : 1.0f;
@@ -4006,8 +4045,8 @@ void Fighter::compute_align(const MoveDef& move) {
         posed(pi, ex, ey, ez);
         e_idx = pi;
     } else if (jk == 4) { // EObjectPivot: posed pivot node (`currentNode.ma`)
-        posed(align_idx, ex, ey, ez);
-        e_idx = align_idx;
+        posed(align_ref, ex, ey, ez);
+        e_idx = align_ref;
     } else if (jk == 2) { // EObjectAnimation: ANOTHER controller's `Fk`
         // JS `Gub` L559 `case "EObjectAnimation": g=c.Fk; e=g.x; f=g.y;
         // g=g.z;` where `c = this.BBa(a.b4)` (L563). `BBa` maps the resolved
@@ -4987,8 +5026,160 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
                 world_x_ = align_own_x_ + (px[anchor_u] - throw_px0_);
             }
         } else {
-            world_x_ = px[anchor_u] + render_offset_ + j8_x_;
+            // [FIX a clip start must not move the root — his log 20261129_101715]
+            // The JS never moves the fighter's body at a clip start: `Te.Gub`
+            // (L23334-23406) shifts the CLIP BUFFER by `Fk = e - d` so the new
+            // clip is placed exactly on the LIVE pose (`e` = `currentNode.ma`,
+            // a world node), `Te.qrb` (L23294) fills the two prepend slots with
+            // that same live WORLD pose, and `Dl.oL` (L24171) — the only
+            // operation that moves the whole figure — runs only at the reset.
+            // `Te.eda` (L23256) then writes `node.ma = fq[slot] + j8`, so the
+            // body rides the clip's OWN motion.
+            //
+            // The port derives the root from the played/blended `px`, so while
+            // the prepend still carries the PREVIOUS clip's space the root is
+            // dragged along with it. Measured on `--fight BOSS_LYNX moon
+            // --loadout Knives` (AI vs AI), both placed-from-drawn clip starts:
+            //   `StandupAfterThrowFall` (getup after a throw): the player
+            //     `1409.7 -> 1223.7 -> 892.0 -> 560.4 -> 361.3 -> 295.0`
+            //     (-1114 over 5 frames) while the enemy stood still;
+            //   `KnivesStartStanceIdle` (round 2 start stance -> idle): Shin
+            //     `1021.0 -> 1129.6 -> 1337.2 -> 1544.8 -> 1669.3 -> 1710.7`
+            //     (+690 over 5 frames, walls [195,1741] — the arena EDGE), the
+            //     `[clipjump] d=-979.3 -> clamped to 1021.0` firing on frame 1
+            //     and the next five frames still sliding.
+            // The player sees exactly his report ("сначала шина, а потом и меня
+            // телепортировало в край локации"). Hold the root at the value the
+            // clip started from for the whole prepend window (`move_frame_ <=
+            // FirstFrame` — the same window the throw-victim branch documents
+            // above: "before that `px` still carries the previous pose's
+            // solver-space prepend"), then re-anchor `render_offset_` so the
+            // clip's own travel continues from the held root instead of jumping.
+            // Scope: the DELTA-placed clips only. An `<Align Position
+            // Object="Animation"/>` clip (wall jump / throw victim) rides its
+            // own absolute buffer on purpose and has its own placement below,
+            // and `wall_pin_`/`walljump_abs_` clips are re-placed explicitly.
+            // [blast radius] The hold ARMS on the same rule the existing
+            // one-frame guard below uses (`|new - old| > kMaxClipStartJump`), so
+            // every clip start that is continuous today (`d` below a body's
+            // width) is bit-identical: only the starts that already tripped
+            // `[clipjump]` and then kept sliding are held.
+            const float wx_new = px[anchor_u] + render_offset_ + j8_x_;
+            // The gates must be read from the CURRENT move: `wall_pin_` and
+            // `walljump_abs_` are only re-decided inside `start_move_impl`'s
+            // absolute-align block, so a throw-victim clip leaves `walljump_abs_`
+            // latched TRUE — `StandupAfterThrowFall` measured `wj=1` while its
+            // own `<Align>` is `Object="Pivot"` (this is the clip the player saw
+            // drag him 1114 units).
+            const bool wall_family =
+                current_move_ != nullptr && current_move_->align.has_align &&
+                current_move_->align.pos_object == "Wall";
+            // [arming] The hold EXTENDS the one-frame continuity guard below
+            // through the whole `qrb` blend; it must not WIDEN it. The guard's own
+            // decision variable is `clamp_prev_world_` (the previous SAMPLED frame)
+            // and it only fires when that anchor is valid, i.e. on a MID-FIGHT clip
+            // change. The first clip after a bind pose / round re-seat has no such
+            // anchor (`clamp_prev_world_valid_ == 0`) and the ORACLE expects that
+            // clip's own placement: measured on `titan-ladder` (C3_BOSS_TITAN /
+            // skyport) the enemy's `TwoHandedStartStance-Right` opens at
+            // `1068.0 -> 1234.3` (`d=+166.3`, no previous pose) and the oracle
+            // matches; a hold there drifted the pair +166 for the whole run
+            // (posres 1 -> 367, cam 16 -> 159, pose 510 -> 670, diff 0 -> 2702).
+            // The two knife cases are both MID-FIGHT: `StandupAfterThrowFall`
+            // `d=+1346.5` after `ThrowForwardV`, `KnivesStartStanceIdle`
+            // `d=-979.3` after the stance clip.
+            if (align_absolute_ || wall_family || throw_victim_now()) {
+                clip_hold_pending_ = false;    // placed explicitly, see above
+            } else if (current_clip_ != clip_hold_clip_) {
+                // [probe] `SF2_TRACE_CLIPHOLD=1`: the arming decision with every
+                // term, for EVERY clip start (armed or refused), so the scenarios
+                // can be separated by measurement instead of a guess.
+                const float h_delta =
+                    clamp_prev_world_valid_ ? (wx_new - clamp_prev_world_) : 0.0f;
+                const float h_off = render_offset_;
+                const bool h_prev_abs = prev_abs_placement_;
+                static const float kHoldDelta = [] {
+                    const char* e = std::getenv("SF2_HOLD_DELTA");
+                    return e != nullptr ? static_cast<float>(std::atof(e)) : 150.0f;
+                }();
+                static const float kHoldOff = [] {
+                    const char* e = std::getenv("SF2_HOLD_OFF");
+                    return e != nullptr ? static_cast<float>(std::atof(e)) : 0.0f;
+                }();
+                static const bool kHoldPrevAbs = [] {
+                    const char* e = std::getenv("SF2_HOLD_PREVABS");
+                    return e != nullptr && std::atoi(e) != 0;
+                }();
+                const bool h_arm =
+                    clamp_prev_world_valid_ &&
+                    std::fabs(h_delta) > kHoldDelta &&
+                    std::fabs(h_off) > kHoldOff &&
+                    (!kHoldPrevAbs || h_prev_abs) &&
+                    // An explicit re-seat this frame (`Dl.oL`/`oL`) is allowed to
+                    // move the body, so the stale `clamp_prev_world_` it leaves
+                    // behind must not arm a hold (see `teleport`).
+                    render_offset_src_ != "teleport";
+                clip_hold_clip_ = current_clip_;
+                clip_hold_pending_ = h_arm;
+                if (h_arm) {
+                    clip_hold_x_ = clamp_prev_world_;  // the root the clip starts from
+                    clip_hold_px_ = px[anchor_u];
+                    clip_hold_frames_ = 0;
+                }
+                if (std::getenv("SF2_TRACE_CLIPHOLD") != nullptr) {
+                    std::fprintf(stdout,
+                                 "[hold] F%d uid=%d side=%d move=%s mf=%d base=%d "
+                                 "d=%+.1f off=%+.1f al=%.1f px=%.1f wx=%.1f "
+                                 "old=%.1f prev_abs=%d abs=%d wj=%d wp=%d "
+                                 "victim=%d solver=%d valid=%d ofs=%s arm=%d "
+                                 "scene=%s/%s\n",
+                                 g_trace_fight_frame, uid_, g_trace_slot,
+                                 current_move_ != nullptr
+                                     ? current_move_->name.c_str() : "-",
+                                 static_cast<int>(move_frame_),
+                                 static_cast<int>(move_base_),
+                                 static_cast<double>(h_delta),
+                                 static_cast<double>(h_off),
+                                 static_cast<double>(align_x_),
+                                 static_cast<double>(px[anchor_u]),
+                                 static_cast<double>(wx_new),
+                                 static_cast<double>(clamp_prev_world_),
+                                 h_prev_abs ? 1 : 0, align_absolute_ ? 1 : 0,
+                                 walljump_abs_ ? 1 : 0, wall_pin_ ? 1 : 0,
+                                 throw_victim_now() ? 1 : 0,
+                                 solver_world_ ? 1 : 0,
+                                 clamp_prev_world_valid_ ? 1 : 0,
+                                 render_offset_src_.c_str(), h_arm ? 1 : 0,
+                                 trace_scene_battle().c_str(),
+                                 trace_scene_location().c_str());
+                    std::fflush(stdout);
+                }
+            }
+            world_x_ = wx_new;
             prev_abs_placement_ = align_absolute_ || walljump_abs_ || wall_pin_;
+            if (clip_hold_pending_) {
+                render_offset_ += clip_hold_x_ - world_x_;
+                world_x_ = clip_hold_x_;
+                // The blend is over when the played anchor has SETTLED: while the
+                // prepend still carries the old space it moves tens of units per
+                // frame (measured -40..-65 on the `StandupAfterThrowFall` getup),
+                // an authored root motion is far slower. `move_frame_ > base` is
+                // the earliest point; the settle test keeps the hold through the
+                // rest of the ease (`[hold]` measured 6 frames past it) and a cap
+                // guarantees the release.
+                const float dpx = px[anchor_u] - clip_hold_px_;
+                clip_hold_px_ = px[anchor_u];
+                ++clip_hold_frames_;
+                if (move_frame_ > std::max(0, move_base_) &&
+                    std::fabs(dpx) < 8.0f) {
+                    // Prepend window AND its ease are done: `px` is the clip's
+                    // own pose now, and `render_offset_` has just been re-anchored
+                    // on the held root, so the clip's travel continues from here.
+                    clip_hold_pending_ = false;
+                } else if (clip_hold_frames_ > 24) {
+                    clip_hold_pending_ = false;
+                }
+            }
         }
         // [FIX right-wall wall jump overshoot — measured against the ORACLE]
         // A `WallJump_*` clip carries `px` by ~1600 units and the port follows it

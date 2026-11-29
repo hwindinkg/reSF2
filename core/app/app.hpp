@@ -374,6 +374,11 @@ public:
         bool pressed = false;    // pressed this frame (edge)
     };
     const PointerState& pointer() const { return pointer_; }
+    // JS `ma.Bd` single-control dispatch (L77123-77157): the press edge belongs
+    // to exactly ONE control. The `za` chrome claims it in `Screen::update`
+    // (`za_nav_claims_press`/`za_nav_take_press`) and then clears the edge here
+    // so no body control can act on the same press.
+    void clear_pointer_press() { pointer_.pressed = false; }
     bool key_pressed(int glfw_key) const { return keys_pressed_.count(glfw_key) != 0; }
 
     // Test hook: inject a click at view coordinates (the JS `ma.Bd`/pointer

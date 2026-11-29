@@ -10941,6 +10941,32 @@ void FightController::update(float dt) {
                     player_.fighter.com_y(), enemy_.fighter.com_x() - sep_push_e_,
                     enemy_.fighter.com_y(), 1280.0f, 720.0f, pnx);
 
+    // [probe] `SF2_TRACE_CAM_FRAME=1`: one line per fight frame with what the
+    // VIEW shows at that instant — the visibility gate (JS `Ta.XF`), both roots,
+    // both DRAWN centroids (`com_x` = the mass-weighted centroid of the posed
+    // nodes) and the camera's focus. Answers "was the pair drawn at an
+    // intermediate position / was the camera left behind" with numbers instead of
+    // a guess. No behaviour change when unset.
+    if (std::getenv("SF2_TRACE_CAM_FRAME") != nullptr) {
+        const float cme = player_.fighter.com_x() - sep_push_p_;
+        const float cen = enemy_.fighter.com_x() - sep_push_e_;
+        std::fprintf(stdout,
+                     "[camf] F%d ph=%d rd=%d vis=%d px=%.1f ex=%.1f "
+                     "cme=%.1f cen=%.1f mid=%.1f cam=%.1f dmid=%.1f "
+                     "dMe=%.1f dEn=%.1f\n",
+                     frame_, static_cast<int>(phase_), round_.number,
+                     camera_.visible ? 1 : 0,
+                     static_cast<double>(player_.fighter.world_x()),
+                     static_cast<double>(enemy_.fighter.world_x()),
+                     static_cast<double>(cme), static_cast<double>(cen),
+                     static_cast<double>((cme + cen) * 0.5f),
+                     static_cast<double>(camera_.center_x),
+                     static_cast<double>((cme + cen) * 0.5f - camera_.center_x),
+                     static_cast<double>(cme - camera_.center_x),
+                     static_cast<double>(cen - camera_.center_x));
+        std::fflush(stdout);
+    }
+
     // The HUD state.
     hud_.set_hp(player_.hp, player_.max_hp, enemy_.hp, enemy_.max_hp);
     hud_.set_timer(hud_timer());

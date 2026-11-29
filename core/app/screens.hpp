@@ -1668,6 +1668,14 @@ public:
     // animation end (the JS `Ad.kg` path), rather than the `aDa()==null`
     // immediate-resume fallback? Latch, cleared when the beat is not parked.
     bool block_preview_completed() const { return block_preview_completed_; }
+    // Did the lesson ARM the `$r.Op` VIEW plate and is it still waiting for the
+    // press (the JS `a.tk`/`a.Vg(!0)` state)? Proves the preview does NOT
+    // start on its own.
+    bool show_armed() const { return show_armed_; }
+    // The `$r.Op` VIEW plate's FACE rect (`$r.ba` L92736-92742) — the SAME
+    // rect the renderer draws, the hit test presses and the quest highlight
+    // outlines (the shop's `highlightButton` rect-tracking pattern).
+    static void show_plate_rect(float* cx, float* cy, float* w, float* h);
 
     // --- [probe] `--profile-avatar-probe` ---------------------------------
     // The persistent `Pi` avatar (`vb.Ad` = `new Pi`, L2196): the player's
@@ -1910,6 +1918,23 @@ private:
     bool block_preview_armed_ = false;  // armed once per parked beat
     bool block_preview_completed_ = false;  // the clip-end publisher fired
     bool arm_block_preview(App& app);   // build the body + the selected move clip
+    // [FIX "the move plays by itself, there is no VIEW button"] JS `Fo.S`
+    // (sf2.502f0946.js L1126) NEVER starts the playback: it selects the Moves
+    // tab (`vb.rF(1,..)`), grabs the `$r` panel's VIEW plate (`zr.aDa()` ->
+    // `$r.Op`, L90640) and ARMS it — `a.Vg(!0)` (show the `highlightButton`
+    // flash child, `$r.Op.Wm(null, y.qB)` L2234) + `a.tk = !0` (the `db.aa`
+    // L1852 gate makes it the ONLY live control) + `a.pa.addListener(lIa)`:
+    // the lesson WAITS for the player's press. `lIa` then hides the plate
+    // (`Vg(!1)`, `tk=!1`), attaches `Ad.kg` and the Show chain
+    // (`$r.mhb` -> `vb.Zkb`) plays the move; `Ad.kg` END -> `oHa` -> `Cxa`
+    // (`Sb.kk(!1)` + `sa()`) resumes the chain.
+    //   `show_armed_` = the lesson armed the plate and the press has not
+    //     happened yet (drives the flash + the `db.aa` press gate).
+    //   `show_lesson_pending_` = the press landed while beat 4 was parked, so
+    //     the Show chain's `Ad.kg` end must resume the lesson instead of only
+    //     fading the UI back (`lS` -> `kvb`).
+    bool show_armed_ = false;
+    bool show_lesson_pending_ = false;
 
     // --- the persistent `Pi` avatar (`vb.Ad` = `new Pi`, L2196) ------------
     // JS `Pi.Lb` (Pi ctor L439, reached at L1130810 `this.Ad=new Pi`) = the
@@ -2110,6 +2135,18 @@ bool za_nav_try_tap(App& app, int hit);
 // The `za` column's expanded state for a shell screen (`gk.uJ`) - asserted by
 // the `--flow-verify` probe for the Map/Shop header tap.
 bool za_nav_expanded(ScreenId id);
+
+// --- `ma.Bd` single-control press dispatch (JS L77123-77157) ---------------
+// The JS router fires exactly ONE control per press - the TOPMOST hit
+// (`d[d.length-1] == a`). The per-screen `za` column is appended LAST by
+// `ma.D1` (L76928-76934 `this.kA = this.Qo(za)`), so its rail / five `Le`
+// rows beat any body control they overlap. `Screen::update` therefore asks
+// these before the body runs: `za_nav_claims_press` reports that the press
+// belongs to the chrome, `za_nav_take_press` performs the chrome's own
+// handling (header toggle / row activation) and the caller drops the press
+// edge so the body hit tests never see it.
+bool za_nav_claims_press(App& app, ScreenId active);
+void za_nav_take_press(App& app, Screen& self, ScreenId active);
 
 // [probe] The `za.zq` disciple/punching-bag toggle's on-screen rect
 // (`za.layout` L82213-82218). Read-only geometry; only meaningful on the Dojo

@@ -127,6 +127,18 @@ void Screen::update(float dt) {
         return;
     }
     time_ += dt;
+    // JS `ma.Bd` (L77123-77157): ONE control per press - the TOPMOST hit. The
+    // per-screen `za` column is appended LAST to the screen content by `ma.D1`
+    // (L76928-76934 `this.kA = this.Qo(za)`), so its rail / five `Le` rows beat
+    // every body control they overlap. Dispatch the chrome HERE, before the
+    // body, and drop the press edge: the body screens ran their own hit tests
+    // AND left the press for `za_update`, so one press fired both layers (the
+    // guided tutorial Map press at (193,228) also landed on the Shop's
+    // TRY/EQUIP plate and unequipped the just-bought knives).
+    if (app().pointer().pressed && za_nav_claims_press(app(), id())) {
+        za_nav_take_press(app(), *this, id());
+        app().clear_pointer_press();  // the chrome consumed the press edge
+    }
     update_impl(dt);
 }
 

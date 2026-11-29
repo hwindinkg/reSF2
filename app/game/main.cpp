@@ -898,6 +898,9 @@ struct TourDriver {
     bool results_ok_clicked = false;
     int guard = 0;
     bool finished = false;
+    // [FIX "the VIEW press"] The armed `$r.Op` plate was pressed once (the
+    // scripted player behaves like a human at the mission's press step).
+    bool view_pressed = false;
     int applied_auto_attack = -1;  // last per-step auto-attack override applied
     int applied_force_roster = -1;  // last per-step boss-roster hook applied
     int applied_boss_state = -1;    // last per-step frozen `jk` state applied
@@ -944,6 +947,26 @@ struct TourDriver {
         // Round-wait NEXT (copied from the loop driver so tour fights run
         // to Results instead of holding in EndStance forever).
         sf2::app::Screen* top = app.screens().top();
+        // [FIX "the VIEW press"] The `StoryTutorialShowBlock` lesson (JS `Fo.S`
+        // L1126) arms the profile `$r.Op` VIEW plate and WAITS: `Sb.Xva` makes
+        // it the ONLY live control, so the `za` column / sub-tabs are dead until
+        // it is pressed. A human must press it, so the scripted player must too
+        // — otherwise the chain parks forever and the tour hangs on the next
+        // navigation step.
+        if (cur == kScreenProfile && !view_pressed && top != nullptr &&
+            app.quest_engine().lock_target() == "ProfileMove") {
+            auto* es = dynamic_cast<sf2::app::EquipmentScreen*>(top);
+            if (es != nullptr && es->show_armed()) {
+                float pcx = 0.0f, pcy = 0.0f, pw = 0.0f, ph = 0.0f;
+                sf2::app::EquipmentScreen::show_plate_rect(&pcx, &pcy, &pw, &ph);
+                app.inject_click(pcx, pcy);
+                view_pressed = true;
+                std::fprintf(stdout,
+                             "%s profile VIEW plate armed -> press (%.0f, %.0f)\n", tag,
+                             pcx, pcy);
+                std::fflush(stdout);
+            }
+        }
         const bool fight_waiting =
             cur == kScreenFight && top != nullptr &&
             static_cast<sf2::app::FightScreen*>(top)->round_wait();
@@ -1167,6 +1190,7 @@ struct TourDriver {
         tab_clicked = false;
         results_ok_clicked = false;
         gate_open_frame = -1;
+        view_pressed = false;
         if (step >= count) {
             finished = true;
             std::fprintf(stdout, "%s ALL %d STEPS DONE\n", tag, count);
@@ -5511,24 +5535,64 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         app.shutdown();
         return ok ? 0 : 1;
     } else if (tutorial_showblock_probe) {
-        // --- [tutorial beat 4] `StoryTutorialShowBlock` avatar-anim-end -------
-        // The JS `Fo` (sf2.502f0946.js L1126) resumes the parked lesson on the
-        // profile avatar MODEL's animation END (`Ad.kg` -> `oHa` -> `Cxa`); the
-        // model is a `Pi` 3D preview (`vb.Ad` L2196). The bounded slice: the
-        // EquipmentScreen plays the selected move's clip ONCE on the `Pi`
-        // viewer (`draw_pi_fighter`) and publishes that animation end to the
-        // quest engine, resuming the lesson. This probe parks a synthetic
-        // beat-4 gate (empty tail) and asserts the resume lands via the avatar
-        // anim end, NOT the 15 s `TutorialStepTimeout` (~900 frames @60 Hz).
-        // HIDDEN window (RULE 0), no OS input.
+        // --- [tutorial beat 4] `StoryTutorialShowBlock`: the VIEW press ------
+        // JS `Fo.S` (sf2.502f0946.js L1126) selects the Moves tab, ARMS the `$r`
+        // panel's VIEW plate (`a.Vg(!0); a.tk=!0; a.pa.addListener(lIa)`) and
+        // WAITS; the press (`lIa`) starts the Show chain, and the avatar
+        // MODEL's animation END (`Ad.kg` -> `oHa` -> `Cxa`) resumes the parked
+        // lesson. So this probe parks a synthetic beat-4 gate and asserts the
+        // THREE states in order: armed + NOT playing, playing ONLY after the
+        // plate press, resumed on the anim end (never the `TutorialStepTimeout`
+        // - `tutorial_gate_tick` skips beat 4 entirely).
+        // HIDDEN window (RULE 0), the press is an `inject_click` on the plate's
+        // own `show_plate_rect`.
         glfwHideWindow(app.renderer().window());
         app.set_auto_attack(false);
         app.set_headless_frames(0);
+        // The armed plate lives on the Moves tab (`Fo.S` `rF(1,..)` selects it).
+        sf2::app::set_profile_tab_for_test(1);
         app.screens().push(sf2::app::make_screen(app.screens(), sf2::app::kScreenProfile));
-        app.run_one_frame();
+        for (int i = 0; i < 6; ++i) app.run_one_frame();
         sf2::app::QuestEngine& q = app.quest_engine();
+        // Quiesce the SHIPPED chain: the driver baseline may leave the ambient
+        // save at `Tutorial="MOVE"` (NotStarted) BEFORE this block runs, so the
+        // welcome chain would park its own beats over the synthetic gate.
+        try {
+            sf2::app::WarriorSave w = app.save().load();
+            w.set_story_step("END");
+            app.save().save(w);
+        } catch (const std::exception&) {
+        }
         q.arm_showblock_gate_for_test(app);
         const int start_beat = q.tutorial_gate_beat();
+        auto* es = dynamic_cast<sf2::app::EquipmentScreen*>(app.screens().top());
+        // (1) armed, waiting, NOT playing.
+        int idle = 0;
+        for (; idle < 120; ++idle) {
+            app.run_one_frame();
+            es = dynamic_cast<sf2::app::EquipmentScreen*>(app.screens().top());
+            if (es != nullptr && es->show_armed()) break;
+        }
+        const bool armed = es != nullptr && es->show_armed();
+        const bool idle_ok = es != nullptr && !es->show_running();
+        // `db.aa` L77252: while `Sb.Xva` is on, ONLY the armed plate is live —
+        // the sub-tab strip and every other control stay dead.
+        const bool gate_ok = q.controls_locked() && q.lock_target() == "ProfileMove" &&
+                             q.control_allowed("ProfileMove") &&
+                             !q.control_allowed("ProfileTab0");
+        // Let the `db.aa` flash RISE (`bt += 10`/frame to the 250 cap) so the
+        // capture shows the armed plate, not a 0-alpha first frame.
+        for (int i = 0; i < 22; ++i) app.run_one_frame();
+        // The armed state, as the player sees it: the plate + its flash.
+        std::filesystem::create_directories(".harness/artifacts");
+        app.capture_png(".harness/artifacts/quest_moves_view.png");
+        // (2) the press starts the chain.
+        float pcx = 0.0f, pcy = 0.0f, pw = 0.0f, ph = 0.0f;
+        sf2::app::EquipmentScreen::show_plate_rect(&pcx, &pcy, &pw, &ph);
+        app.inject_click(pcx, pcy);
+        app.run_one_frame();
+        bool started = es != nullptr && es->show_running();
+        // (3) the anim END resumes the parked lesson.
         bool resumed = false;
         int frames = 0;
         for (; frames < 1200; ++frames) {
@@ -5538,14 +5602,21 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                 break;
             }
         }
-        auto* es = dynamic_cast<sf2::app::EquipmentScreen*>(app.screens().top());
+        es = dynamic_cast<sf2::app::EquipmentScreen*>(app.screens().top());
         const bool completed = es != nullptr && es->block_preview_completed();
-        const bool ok = start_beat == 4 && resumed && completed && frames < 900;
+        const bool disarmed = es != nullptr && !es->show_armed();
+        // No frame bound: beat 4 has NO `TutorialStepTimeout`
+        // (`tutorial_gate_tick` skips beats 4/5/6), so a resume can only come
+        // from the avatar anim end (`Ad.kg` -> `oHa` -> `Cxa`).
+        const bool ok = start_beat == 4 && armed && idle_ok && gate_ok && disarmed &&
+                        started && resumed && completed;
         std::fprintf(stdout,
-                     "[sbprobe] %s beat4=%d resumed=%d avatar_anim_end=%d frames=%d "
-                     "(timeout ~900)\n",
-                     ok ? "PASS" : "FAIL", start_beat, resumed ? 1 : 0, completed ? 1 : 0,
-                     frames);
+                     "[sbprobe] %s beat4=%d armed=%d idle(no press)=%d gate=%d "
+                     "press=(%.0f,%.0f) started=%d resumed=%d avatar_anim_end=%d "
+                     "frames=%d\n",
+                     ok ? "PASS" : "FAIL", start_beat, armed ? 1 : 0, idle_ok ? 1 : 0,
+                     gate_ok ? 1 : 0, static_cast<double>(pcx), static_cast<double>(pcy),
+                     started ? 1 : 0, resumed ? 1 : 0, completed ? 1 : 0, frames);
         std::fflush(stdout);
         app.shutdown();
         return ok ? 0 : 1;
@@ -5585,6 +5656,35 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         }
         dump("shop_drained");
         app.screens().push(sf2::app::make_screen(app.screens(), sf2::app::kScreenProfile));
+        // [player report "the hit plays by itself / there is no VIEW button"]
+        // Settle the Profile WITHOUT pressing anything: the parked lesson must
+        // only ARM the `$r` VIEW plate. Report the plate rect + the arm state,
+        // capture it, then press the plate's own rect and let the Show chain run.
+        for (int i = 0; i < 40; ++i) app.run_one_frame();
+        auto* es0 = dynamic_cast<sf2::app::EquipmentScreen*>(app.screens().top());
+        {
+            float pcx = 0.0f, pcy = 0.0f, pw = 0.0f, ph = 0.0f;
+            sf2::app::EquipmentScreen::show_plate_rect(&pcx, &pcy, &pw, &ph);
+            std::fprintf(stdout,
+                         "[blockprobe] VIEW plate face=(%.1f,%.1f %.1fx%.1f) armed=%d "
+                         "playing=%d gate=%d lock=%s\n",
+                         static_cast<double>(pcx), static_cast<double>(pcy),
+                         static_cast<double>(pw), static_cast<double>(ph),
+                         (es0 != nullptr && es0->show_armed()) ? 1 : 0,
+                         (es0 != nullptr && es0->show_running()) ? 1 : 0,
+                         q.tutorial_gate_beat(), q.lock_target().c_str());
+            std::fflush(stdout);
+            std::filesystem::create_directories(".harness/artifacts");
+            app.inject_click(pcx, pcy);   // the player's press
+        }
+        app.run_one_frame();
+        {
+            auto* es1 = dynamic_cast<sf2::app::EquipmentScreen*>(app.screens().top());
+            std::fprintf(stdout, "[blockprobe] after VIEW press: playing=%d gate=%d\n",
+                         (es1 != nullptr && es1->show_running()) ? 1 : 0,
+                         q.tutorial_gate_beat());
+            std::fflush(stdout);
+        }
         bool completed = false;
         int frames = 0;
         for (; frames < 900; ++frames) {
@@ -7248,6 +7348,12 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         }
         auto* prof = static_cast<sf2::app::EquipmentScreen*>(app.screens().top());
         const bool ok = prof != nullptr && prof->select_tab(1, std::string());
+        // [probe] `SF2_ARM_VIEW=1`: park the shipped `StoryTutorialShowBlock`
+        // lesson (beat 4) so the Moves tab renders the VIEW plate in its ARMED
+        // state (`a.Vg(!0)` + `a.tk=!0`) for the highlight capture.
+        if (std::getenv("SF2_ARM_VIEW") != nullptr) {
+            app.quest_engine().arm_showblock_gate_for_test(app);
+        }
         const char* move = std::getenv("SF2_MOVE");
         const bool sel = prof != nullptr && move != nullptr
                              ? prof->select_move_by_name(move)
@@ -11178,6 +11284,75 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             app.run_one_frame();
         }
         const std::string kind = act_probe_kind.empty() ? "act" : act_probe_kind;
+        // [probe] `--act-probe achiev`: the achievement-unlock toast (`ur`,
+        // L78917). The toast rect comes from the FIGHT HUD (`Sf.layout` ->
+        // `Sf.W4a()` = `RH`), so boot a Training fight first and only then queue
+        // a real `achievements.xml` row (a long RU title: "Давай помедленнее"),
+        // then capture after the 0.5 s fade-in.
+        if (kind == "achiev") {
+            {
+                sf2::app::PendingBattle& pb = app.pending_battle();
+                pb.battle_name = "Training";
+                pb.location = "dojo";
+                pb.has_result = false;
+                pb.reward_money = 0;
+                pb.reward_exp = 0;
+                pb.owned.clear();
+            }
+            app.screens().push(make_screen(app.screens(), kScreenFight));
+            app.set_headless_frames(1);
+            for (int i = 0; i < 40; ++i) {
+                glfwPollEvents();
+                app.run_one_frame();
+            }
+            {
+                sf2::app::PendingBattle& pb = app.pending_battle();
+                sf2::app::PendingBattle::AchievementToastRow t;
+                t.name = "achievement_name_longrounds_2";
+                t.icon = "Achievements01.ach_longround_silver";
+                t.priority = 155;
+                pb.achievement_toasts.push_back(t);
+            }
+            for (int i = 0; i < 40; ++i) {
+                glfwPollEvents();
+                app.run_one_frame();
+            }
+            const std::string out = ".harness/artifacts/achiev_probe.png";
+            app.capture_png(out);
+            std::fprintf(stdout, "[actprobe] captured %s\n", out.c_str());
+            std::fflush(stdout);
+            app.shutdown();
+            return 0;
+        }
+        // [probe] `--act-probe sensei`: the `Regular` (od280) sensei dialog with
+        // the shipped tutorial line — the same content/path as the sensei dialog
+        // after the first fight and the oracle `dojo_sensei.png`.
+        if (kind == "sensei") {
+            app.set_headless_frames(100000);
+            app.set_dialog_observe(true);
+            for (int i = 0; i < 200; ++i) {
+                glfwPollEvents();
+                app.run_one_frame();
+            }
+            sf2::app::EngineDialog d;
+            d.type = "Regular";
+            d.title = "characterSensei";
+            d.image = "character_sensei";
+            d.lines = {std::string("tutorial_training_fight")};
+            d.has_right_button = true;
+            d.button_text = "dlgStoryBtnFight";
+            app.quest_engine().push_dialog_for_test(std::move(d));
+            for (int i = 0; i < 40; ++i) {
+                glfwPollEvents();
+                app.run_one_frame();
+            }
+            const std::string out = ".harness/artifacts/sensei_probe.png";
+            app.capture_png(out);
+            std::fprintf(stdout, "[actprobe] captured %s\n", out.c_str());
+            std::fflush(stdout);
+            app.shutdown();
+            return 0;
+        }
         // Modals (dialog/buy/notify) are drawn UNDER the boot overlay, and the
         // overlay's countdown is driven by the screen update that a queued modal
         // blocks — so settle the boot FIRST (headless skips the overlay and
@@ -11355,8 +11530,13 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             std::fflush(stdout);
             // Advance REAL app frames so the boot overlay is gone (the shop was
             // ticked directly above, so `boot_splash_frames_` was not counting
-            // down) and the capture shows the shop after the return.
-            for (int i = 0; i < 160; ++i) {
+            // down) and the capture shows the shop after the return. 420 frames
+            // also cover the WHOLE destination `Pi` StartStance draw
+            // (`knives_stance` = 34 frames x 3 subframes) and its transition to
+            // `knives_stance_idle`, which is the "thrown backwards at the end of
+            // the Start animation" measurement (`SF2_PI_SLIDE=1` prints the
+            // drawn pivot per tick).
+            for (int i = 0; i < 420; ++i) {
                 glfwPollEvents();
                 app.run_one_frame();
             }
@@ -11365,6 +11545,100 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             std::fflush(stdout);
             app.shutdown();
             return 0;
+        } else if (kind == "shopnav") {
+            // [probe] The player's post-buy flow (his 20261129_101715 run):
+            // the tutorial flashes the MAP row, he expands the column (the
+            // header) and presses Map WHILE the Shop is open. JS `ma.Bd`
+            // (L77123-77157) fires exactly ONE control - the TOPMOST, and the
+            // per-screen `za` column is the LAST child of the screen content -
+            // so the Map row wins and the Shop's TRY/EQUIP plate (175..426,
+            // 166..232) under it never runs. The port ran both and the plate
+            // UNEQUIPPED the just-bought knives (`[shop] Qxb UNEQUIP
+            // WEAPON_KNIVES -> Weapon slot Fists`), so the next fight loaded
+            // fists. Prints the save weapon before/after the press.
+            app.set_headless_frames(0);
+            for (int i = 0; i < 4; ++i) {
+                glfwPollEvents();
+                app.run_one_frame();
+            }
+            // The state the guided buy leaves: WEAPON_KNIVES owned + equipped.
+            {
+                sf2::app::WarriorSave w = app.save().load();
+                w.weapon = "WEAPON_KNIVES";
+                bool have = false;
+                for (auto& oi : w.items) {
+                    if (oi.name != "WEAPON_KNIVES") continue;
+                    have = true;
+                    oi.equipped = true;
+                }
+                if (!have) {
+                    sf2::app::WarriorSave::OwnedItem oi;
+                    oi.name = "WEAPON_KNIVES";
+                    oi.count = 1;
+                    oi.equipped = true;
+                    w.items.push_back(oi);
+                }
+                app.save().save(w);
+            }
+            const auto weapon_now = [&app]() -> std::string {
+                try {
+                    return app.save().load().weapon;
+                } catch (const std::exception&) {
+                    return std::string("?");
+                }
+            };
+            // The tutorial parks its Sensei modal on the shop's own update
+            // (`quest_modal_consume` returns early), which would freeze the `za`
+            // column's open run. Clear it first - the player had already
+            // dismissed it when he tapped the MENU header.
+            app.quest_engine().clear_dialogs();
+            app.screens().push(sf2::app::make_screen(app.screens(), sf2::app::kScreenShop));
+            for (int i = 0; i < 8; ++i) {
+                glfwPollEvents();
+                app.run_one_frame();
+                app.quest_engine().clear_dialogs();
+            }
+            const std::string weapon_before = weapon_now();
+            // 1. Expand the column with a REAL press on the `gk.Af` rail.
+            float rx = 0.0f, ry = 0.0f;
+            sf2::app::za_nav_rail_center(app, sf2::app::kScreenShop, rx, ry);
+            std::fprintf(stdout,
+                         "[shopnav] rail press (%.0f,%.0f) weapon_before=%s\n",
+                         static_cast<double>(rx), static_cast<double>(ry),
+                         weapon_before.c_str());
+            std::fflush(stdout);
+            app.inject_click(rx, ry);
+            for (int i = 0; i < 3; ++i) {
+                glfwPollEvents();
+                app.run_one_frame();
+                if (i == 0 && app.screens().top() != nullptr) {
+                    app.screens().top()->update(1.0f / 60.0f);
+                }
+            }
+            // Settle the `gk.Gwa` open run: `za_update` only ticks from the
+            // screen's own update, so tick the TOP screen directly (the probe
+            // must not depend on the render/present cadence).
+            for (int i = 0; i < 40 && app.screens().top() != nullptr; ++i) {
+                app.screens().top()->update(1.0f / 60.0f);
+            }
+            const bool expanded = sf2::app::za_nav_expanded(sf2::app::kScreenShop);
+            // 2. Press the MAP row (index 1) exactly like the player.
+            app.inject_click(184.0, 231.0);
+            for (int i = 0; i < 3; ++i) {
+                glfwPollEvents();
+                app.run_one_frame();
+            }
+            const std::string weapon_after = weapon_now();
+            const int screen_after = app.screens().current_id();
+            const bool ok = expanded && weapon_after == "WEAPON_KNIVES";
+            std::fprintf(stdout,
+                         "[shopnav] expanded=%d weapon before=%s after=%s "
+                         "screen=%d -> %s\n",
+                         expanded ? 1 : 0, weapon_before.c_str(),
+                         weapon_after.c_str(), screen_after, ok ? "PASS" : "FAIL");
+            std::fflush(stdout);
+            app.shutdown();
+            return ok ? 0 : 1;
         } else if (kind == "shopflash") {
             // [probe] The player's B6 capture: the shop with the guided-buy
             // flash ACTIVE (the tutorial's `StoryTutorialBuyItem` arm), so the

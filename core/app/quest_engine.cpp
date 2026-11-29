@@ -5865,6 +5865,10 @@ void QuestEngine::arm_showblock_gate_for_test(App& app) {
     tutorial_gate_.remaining = kTutorialStepTimeoutSec;
     tutorial_gate_.rest.clear();
     tutorial_gate_.quest = "TestShowBlock";
+    // `Fo.S` (L1126) ALSO runs `Sb.F().kk(!0)` + `a.tk = !0`: the input overlay
+    // is armed and the `$r.Op` VIEW plate is the ONLY live control (`db.aa`
+    // L77252). Mirror it so the probe exercises the real gate.
+    lock_controls("ProfileMove");
     try {
         tutorial_gate_.step_at_park = app.save().load().story_step();
     } catch (const std::exception&) {

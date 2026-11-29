@@ -853,6 +853,15 @@ public:
         prev_align_pivot_world_y_ += dy;
         world_x_ = x;
         world_y_ = y;
+        // [FIX clip-start root hold] An absolute re-seat cancels an ACTIVE hold
+        // (the body is where the caller put it), but it must NOT re-arm: the clip
+        // pointer is left alone so the SAME running clip cannot latch a fresh hold
+        // from the pre-teleport anchor. `debug_place_fighters` (the `--kick-ko`
+        // probe re-places the pair every frame while they are far apart) measured
+        // exactly that: with the pointer cleared the enemy re-armed on every frame
+        // (`d=-380.6` x 20 frames) and was pinned at the pre-teleport x, so the
+        // pair never closed and no KO landed (`kicks=165 ko_frame=-1`).
+        clip_hold_pending_ = false;
         // [FIX round change at the arena edge — his log 20261128_164419]
         // JS `Te.L4()` (L465263) is `{ this.reset(); this.oL(this.parameters
         // .position); }` and `Dl.oL(a)` (L543924) SHIFTS every node so the
@@ -1840,6 +1849,18 @@ private:
     const void* clamp_clip_ = nullptr;
     float clamp_prev_world_ = 0.0f;
     bool clamp_prev_world_valid_ = false;
+    // [FIX clip-start root hold] The one-frame guard above is not enough: the
+    // `qrb` prepend slots keep mixing the PREVIOUS pose's space into the played
+    // anchor for the whole `MidFrames` window (MEASURED 6 frames), and the root
+    // follows that mix. `clip_hold_*` pins the root at the value the new clip
+    // started from until `move_frame_` passes `FirstFrame`, then re-anchors the
+    // placement so the clip's own travel continues from there (see the fix in
+    // `Fighter::sample()`).
+    const void* clip_hold_clip_ = nullptr;
+    float clip_hold_x_ = 0.0f;
+    float clip_hold_px_ = 0.0f;
+    int clip_hold_frames_ = 0;
+    bool clip_hold_pending_ = false;
     // [FIX wall jump arc] The clip is placed ABSOLUTELY at its `<Position
     // Object="Wall">` anchor (`Te.Gub`/EObjectWall) and the body rides the
     // authored arc; the `qrb` prepend must then be expressed in the SAME (world)
@@ -2050,6 +2071,9 @@ private:
 };
 
 void set_trace_fight_frame(int f);
+void set_trace_scene(const char* battle, const char* location);
+const std::string& trace_scene_battle();
+const std::string& trace_scene_location();
 // [FIX trace key] The `[anchor]` identity must come from the FIGHT SLOT, not
 // from a Fighter member: `id=%p` prints a shared pointer and the per-object uid
 // is copied with the object (measured: one id/uid printed for two different

@@ -429,7 +429,8 @@ std::string expand_br(const std::string& text) {
 
 void draw_ui_label(App& app, float x, float y, float w, float h,
                    const std::string& text, float ua_scale, UiAlign align,
-                   float r, float g, float b, float a = 1.0f, bool fit = true) {
+                   float r, float g, float b, float a = 1.0f, bool fit = true,
+                   float top_pad = -1.0f) {
     if (text.empty() || w <= 0.0f || h <= 0.0f) return;
     const sf2::data::font* font = app.menu_font();
     if (font == nullptr) return;
@@ -460,17 +461,44 @@ void draw_ui_label(App& app, float x, float y, float w, float h,
     }
     // NOTE: menu draw_text has no alpha channel (opaque labels).
     (void)a;
-    // JS `Fa` label box + `Ia(8)` = VERTICAL CENTRE: the line box (the BMF
-    // `lineHeight`, `Bg.jd`/`RQ`) is centred in the box and the baseline sits
-    // `jd + base` into it, so the INK top = box_top + (box_h - line_h)/2 +
-    // jd*scale. The port drew at the box TOP, which put every label whose box
-    // is taller than its text too high (and the short boxes too low) - the
-    // "text a bit off" reports.
+    // JS `Fa` label box + the `Ia` VERTICAL mask. The default (`align` == 1, the
+    // `Bg` ctor) has NO vertical bits, and a caller that hands us the per-line
+    // box reproduces `Bg.uY`'s no-shift case by centring the line box in `h`.
+    // With a vertical bit set `uY` pins the INK top to `jd` (2 design px) below
+    // the node top; `top_pad` (>= 0, SCREEN px) is that placement, used by
+    // `draw_ui_wrapped`'s JS-exact mode so a wrapped body starts where
+    // `Bg.apply` puts it instead of being re-centred per line.
     const float line_h = (font->line_height > 0)
                              ? static_cast<float>(font->line_height) * scale
                              : sf2::data::measure_text_height_utf8(*font, text, scale);
-    const float ty = y + (h - line_h) * 0.5f + 2.0f * scale;  // `jd` = 2
+    const float ty = (top_pad >= 0.0f) ? (y + top_pad)
+                                       : (y + (h - line_h) * 0.5f + 2.0f * scale);
     (void)app.draw_text(dx, ty, text, scale, r, g, b);
+}
+
+// JS `Bg.uY` (L68676-68701): VERTICAL alignment masks. The HUD name labels set
+// `Ia(8)` / `Ia(32)` (`lk.gbb` L84492: `d.Ia(b.type == 0 ? 8 : 32)`), masks 8 and
+// 32 both hit `(e & 56) > 0` — TOP alignment, which SHIFTS the glyph block so
+// its INK top sits `jd` (=2, `Bg.wL(2)` L68275/L68314) design px below the node
+// top: `d = -a.P + this.jd`. The native `draw_text` places the glyph BOX top
+// (`y + yoffset*scale`), so a name drawn at the node top lands ~7 px lower than
+// the JS and `lk.gbb`'s `Fa(400,80)` box never pins it. This returns the first
+// ink offset (`min yoffset * scale`) so a caller can draw at
+// `ink_top - ink_offset` and put the ink exactly where `uY` does.
+float text_ink_offset_px(const sf2::data::font& font, const std::string& text,
+                         float scale) {
+    int min_y = 0;
+    bool any = false;
+    for (std::size_t i = 0; i < text.size();) {
+        const std::uint32_t id = sf2::data::utf8_next(text, i);
+        const sf2::data::font_char* glyph = sf2::data::find_glyph(font, id);
+        if (glyph == nullptr || glyph->w == 0 || glyph->h == 0) continue;
+        if (!any || glyph->yoffset < min_y) {
+            min_y = glyph->yoffset;
+            any = true;
+        }
+    }
+    return any ? static_cast<float>(min_y) * scale : 0.0f;
 }
 
 // Draws a label through an EXPLICIT font page — the JS `ea`/`Ea` node's
@@ -1002,7 +1030,7 @@ float measure_rich_line(App& app, const std::string& text, float ua) {
 void draw_ui_wrapped(App& app, float x, float y, float w, float h,
                      const std::string& text, float ua_scale, UiAlign align,
                      float r, float g, float b, float line_factor = 1.0f,
-                     float alpha = 1.0f) {
+                     float alpha = 1.0f, float line_pad = -1.0f) {
     if (text.empty() || w <= 0.0f || h <= 0.0f) return;
     const UiWrap wr = wrap_ui_text(app, text, w, ua_scale, line_factor);
     const float line_step = wr.line_step;
@@ -1021,7 +1049,7 @@ void draw_ui_wrapped(App& app, float x, float y, float w, float h,
                 plain.erase(std::remove(plain.begin(), plain.end(), '\x01'), plain.end());
             }
             draw_ui_label(app, x, yy, w, line_step, plain, ua_scale, align, r, g, b,
-                          alpha, /*fit=*/false);
+                          alpha, /*fit=*/false, line_pad);
         } else {
             // JS rich-text: text runs interleaved with inline `<image>` sprites.
             float cx = x;
@@ -1032,7 +1060,7 @@ void draw_ui_wrapped(App& app, float x, float y, float w, float h,
                     ln.substr(p, ph == std::string::npos ? std::string::npos : ph - p);
                 if (!seg.empty()) {
                     draw_ui_label(app, cx, yy, w, line_step, seg, ua_scale, UiAlign::Left,
-                                  r, g, b, alpha, /*fit=*/false);
+                                  r, g, b, alpha, /*fit=*/false, line_pad);
                     if (font != nullptr && scale > 0.0f) {
                         cx += app.measure_text(*font, seg, scale);
                     }
@@ -1063,7 +1091,7 @@ void draw_ui_wrapped(App& app, float x, float y, float w, float h,
 void draw_ui_wrapped_fit(App& app, float x, float y, float w, float h,
                          const std::string& text, float ua_scale, UiAlign align,
                          float r, float g, float b, float line_factor = 1.0f,
-                         float alpha = 1.0f) {
+                         float alpha = 1.0f, float line_pad = -1.0f) {
     if (text.empty() || w <= 0.0f || h <= 0.0f) return;
     float scale = ua_scale;
     const float need = measure_ui_wrapped(app, text, w, scale, line_factor);
@@ -1071,7 +1099,7 @@ void draw_ui_wrapped_fit(App& app, float x, float y, float w, float h,
         scale = std::clamp(ua_scale * (h / need), ua_scale * 0.55f, ua_scale);
     }
     draw_ui_wrapped(app, x, y, w, h, text, scale, align, r, g, b, line_factor,
-                    alpha);
+                    alpha, line_pad);
 }
 
 // Helpers defined later in this file (the atlas sprite path sits after this
@@ -4441,20 +4469,97 @@ void za_update(App& app, Screen& self, ScreenId active, float dt) {
                 break;
         }
     }
-    // Collapsed (JS `collapse(0)` L1978): the header expands the column.
-    // While collapsed only the header answers (`NLa` L2001 hides the five
-    // `Le` rows); a header press toggles the column.
-    // `gk.aa` (L1998): the input switch runs only `if(!this.PF)`, so a nav tap
-    // during the open/close run is swallowed (and `collapse(a>0)` is a no-op,
-    // L2000). The lock makes the header toggle deterministic instead of
-    // history-dependent (the reported "sometimes it closes sometimes not").
-    if (st.PF) return;
-    bool& nav_open = st.uJ;  // the JS `gk.uJ` target
-    if (!nav_open) {
-        // `gk.Bgb` (L2000): the header tap expands the column. It must work on
-        // EVERY screen — the old `force_collapsed` early-return skipped it, so
-        // the `МЕНЮ` button was dead on the Map/Shop/Profile.
-        if (header_hit && app.pointer().pressed) {
+    // The press handling (rail expand/collapse + the five `Le` rows) lives in
+    // `za_nav_take_press`, which `Screen::update` runs BEFORE this screen body:
+    // JS `ma.Bd` (L77123-77157) fires exactly ONE control per press - the
+    // TOPMOST hit - and the per-screen `za` column is the LAST child of the
+    // screen content (`ma.D1` L76928-76934), so it beats every body control it
+    // overlaps. Keeping the press here as well made ONE guided Map press also
+    // hit the Shop's TRY/EQUIP plate and UNEQUIP the just-bought knives.
+    (void)px;
+    (void)py;
+    (void)header_hit;
+    (void)self;
+}
+
+
+}  // namespace  (closed for the two PRESS-DISPATCH entry points below, which
+   //              `Screen::update` calls from `app/screen_manager.cpp` and so
+   //              must have EXTERNAL linkage - inside the file-local block the
+   //              optimiser drops them as unreferenced and the link fails)
+
+// --- `ma.Bd` single-control press dispatch (JS L77123-77157) ---------------
+// `ma.Bd(a)` hit-tests the pointer against the control tree and returns
+// `d[d.length-1] == a`: exactly ONE control per press, the TOPMOST hit. The
+// per-screen chrome is added LAST (`ma.D1` L76928-76934
+// `this.kA = this.Qo(za)`, `Qo` appends to `this.content`), so the `za`
+// column's rail and five `Le` rows beat every body control they overlap - a
+// press at (193,228) is the Map row and NOT the Shop's TRY/EQUIP plate that
+// sits at (175..426, 166..232).
+//
+// The port dispatched the press to the screen body first and to `za_update`
+// afterwards, so ONE press fired BOTH: the guided tutorial "go to the Map"
+// press at (193,228) also ran the Shop's TRY/EQUIP toggle and UNEQUIPPED the
+// just-bought knives (`[shop] Qxb UNEQUIP WEAPON_KNIVES -> Weapon slot Fists`),
+// which is why the next fight still loaded fists. The rule below is the
+// engine-wide one: `Screen::update` asks the chrome first and consumes the
+// press edge when the chrome owns it.
+
+// The screens whose `ma.D1` builds a `za` column. Fight/Results/GeneralMenu
+// have none (they never call `za_update`), so their presses never belong here.
+static bool za_nav_present(ScreenId id) {
+    switch (id) {
+        case kScreenDojo:
+        case kScreenShop:
+        case kScreenMap:
+        case kScreenProfile:
+        case kScreenSettings:
+            return true;
+        default:
+            return false;
+    }
+}
+
+// True when the current press lands on the chrome: the `gk.Af` rail (which
+// answers in BOTH states, `gk.Bgb` L2000) or one of the five `Le` rows while
+// the column is expanded (`NLa` L2001 hides them when collapsed). While the
+// `za.YA` blocker (`za.LW`) or an open/close run (`gk.PF`) holds, the column
+// still SWALLOWS the press (`gk.aa` runs its switch only `if(!this.PF)`) - so
+// this reports ownership either way and the body never sees it.
+bool za_nav_claims_press(App& app, ScreenId active) {
+    if (!za_nav_present(active)) return false;
+    if (!app.pointer().pressed) return false;
+    ZaNavState& st = za_nav_state(active);
+    float hx = 0.0f, hy = 0.0f, hw = 0.0f, hh = 0.0f;
+    za_nav_rail_rect(app, st.yI, hx, hy, hw, hh);
+    const double px = app.pointer().x, py = app.pointer().y;
+    if (px >= hx && px <= hx + hw && py >= hy && py <= hy + hh) return true;
+    if (!st.uJ) return false;  // the five rows are hidden while collapsed
+    return za_nav_hit(app, px, py) >= 0;
+}
+
+// The chrome's own press handling - the exact body `za_update` used to run
+// after the screen's own hit tests: expand from the collapsed header, collapse
+// from the expanded rail (`gk.Bgb` L2000), else activate the tapped `Le` row
+// (`db.g1` L1839 -> `Nn.Qg`/`eo.XHa`).
+void za_nav_take_press(App& app, Screen& self, ScreenId active) {
+    if (!za_nav_present(active)) return;
+    ZaNavState& st = za_nav_state(active);
+    if (st.PF) return;  // `gk.aa` L1998: the switch runs only `if(!this.PF)`
+    if (app.quest_engine().nav_locked()) {
+        // `za.YA(!1)` (`Bo`/`Do`/`Eo` L1121-1125): `this.LW` swallows every
+        // column tap while a movement lesson holds it.
+        std::fprintf(stdout, "[za] nav press swallowed (za.YA blocker)\n");
+        std::fflush(stdout);
+        return;
+    }
+    const double px = app.pointer().x, py = app.pointer().y;
+    float hx = 0.0f, hy = 0.0f, hw = 0.0f, hh = 0.0f;
+    za_nav_rail_rect(app, st.yI, hx, hy, hw, hh);
+    const bool header_hit = px >= hx && px <= hx + hw && py >= hy && py <= hy + hh;
+    if (!st.uJ) {
+        // Collapsed: the header expands (`gk.Bgb` L2000).
+        if (header_hit) {
             za_nav_expand_run(st, kZaNavAnimSeconds);
             std::fprintf(stdout, "[za] nav EXPAND (screen %d) target=%d lock=%d\n",
                          static_cast<int>(active), st.uJ ? 1 : 0, st.PF ? 1 : 0);
@@ -4463,14 +4568,9 @@ void za_update(App& app, Screen& self, ScreenId active, float dt) {
         }
         return;
     }
-    // Expanded: the `gk.Af` header rail answers in BOTH states (JS `gk.Bgb`
-    // L2000; `Af` is a child of `gk.node`, NOT of the collapsed-hidden `iL`
-    // layer — `gk.aa` L1998), so a header tap collapses FIRST. The five `Le`
-    // buttons sit BELOW the rail; testing them first made the header rect
-    // (x89..279, y72..112) hit the Dojo button (x122..246, y64..188) and
-    // navigate instead of collapsing — the `МЕНЮ` column could not be closed
-    // outside the Dojo.
-    if (header_hit && app.pointer().pressed) {
+    // Expanded: the rail collapses FIRST (`Af` is a child of `gk.node`, not of
+    // the collapsed-hidden `iL` layer) - the five `Le` rows sit below it.
+    if (header_hit) {
         za_nav_collapse_run(st, kZaNavAnimSeconds);
         std::fprintf(stdout, "[za] nav COLLAPSE (screen %d) target=%d lock=%d\n",
                      static_cast<int>(active), st.uJ ? 1 : 0, st.PF ? 1 : 0);
@@ -4479,11 +4579,10 @@ void za_update(App& app, Screen& self, ScreenId active, float dt) {
         return;
     }
     const int hit = za_nav_hit(app, px, py);
-    if (hit >= 0 && app.pointer().pressed) {
-        za_nav_activate(app, self, active, hit);
-        return;
-    }
+    if (hit >= 0) za_nav_activate(app, self, active, hit);
 }
+
+namespace {
 
 // JS `v.$Ca()` (`static $Ca(){return v.Jsa}`) set by the config parse
 // `v.eub(a.A("Power")!=null?u.I(a.A("Power").attributes.get("Max"),10):10)`
@@ -10967,11 +11066,22 @@ void draw_od280_dialog(App& app, sf2::render::Renderer& ren, const EngineDialog&
         d.lines.empty() ? 0 : (d.page < d.lines.size() ? d.page : d.lines.size() - 1);
     float od_r = 0.12f, od_g = 0.09f, od_b = 0.06f;
     dialog_row_color(d, od_page, od_r, od_g, od_b);
+    // [FIX dialog body y — shared for EVERY dialog] JS `Od`/`uj` body text node
+    // (`qbb` L81255-81261 / `sqb`) never sets `Ia`, so its `apply()` runs
+    // `uY` (L68676) with NO vertical mask -> no shift: each line's glyph top is
+    // `node_top + jd + yoffset*k` (`print` L68703/L68712 `x = c + C.mM*k - RQ`
+    // with `c = jd + RQ()`), i.e. the block starts at `jd` = 2 design px
+    // (`Bg.wL(2)` L68314) below the node top and advances by `line_step`.
+    // `draw_ui_label` centred every line inside its `line_step` box instead
+    // (`(h - line_h)/2`), which dropped the sensei body ~2 px in EVERY dialog
+    // (measured `dojo_sensei`: ink rows 250/307/348/394/453 vs the oracle's
+    // 248/305/346/392/451). `line_pad` = `jd * c` reproduces the JS placement.
     draw_ui_wrapped_fit(app, L.body_x, L.body_y, L.body_w, kOdBodyBoxH * L.panel.c,
                         dialog_page_body(app, d),
                         dialog_text_ua_scale(app, dialog_row_font_px(d, od_page, 100.0f)) *
                             L.panel.c,
-                        UiAlign::Left, od_r, od_g, od_b, kOdBodyKc);
+                        UiAlign::Left, od_r, od_g, od_b, kOdBodyKc, 1.0f,
+                        2.0f * L.panel.c);
     draw_dialog_extras(app, L, d);
     draw_dialog_buttons(app, d, anim);
 }
@@ -11049,7 +11159,8 @@ void draw_uj290_dialog(App& app, sf2::render::Renderer& ren, const EngineDialog&
             draw_ui_wrapped_fit(app, L.body_x, y, L.body_w, draw_h, text,
                                 dialog_text_ua_scale(app, dialog_row_font_px(d, i, 100.0f)) * c *
                                     shrink,
-                                UiAlign::Left, rr, gg, bb, kOdBodyKc);
+                                UiAlign::Left, rr, gg, bb, kOdBodyKc, 1.0f,
+                                2.0f * L.panel.c);  // JS `jd` — see `draw_od280_dialog`
             y += h;
         }
     } else {
@@ -11065,7 +11176,8 @@ void draw_uj290_dialog(App& app, sf2::render::Renderer& ren, const EngineDialog&
         draw_ui_wrapped_fit(app, L.body_x, L.body_y, L.body_w, L.body_h,
                             dialog_page_body(app, d),
                             dialog_text_ua_scale(app, dialog_row_font_px(d, uj_page, 100.0f)) * c,
-                            UiAlign::Left, rr, gg, bb, kOdBodyKc);
+                            UiAlign::Left, rr, gg, bb, kOdBodyKc, 1.0f,
+                            2.0f * L.panel.c);  // JS `jd` — see `draw_od280_dialog`
     }
     draw_dialog_extras(app, L, d);
     draw_dialog_buttons(app, d, anim);
@@ -11085,7 +11197,7 @@ void draw_ve340_dialog(App& app, sf2::render::Renderer& ren, const EngineDialog&
         d.lines.empty() ? std::string() : dialog_line_text(app, d, d.lines[0]);
     draw_ui_wrapped(app, L.sx(kOdVeBodyX), L.body_y, kOdVeBodyW * L.panel.c, L.body_h, body,
                     dialog_text_ua_scale(app, 125.0f) * L.panel.c, UiAlign::Left,
-                    0.12f, 0.09f, 0.06f, kOdBodyKc);
+                    0.12f, 0.09f, 0.06f, kOdBodyKc, 1.0f, 2.0f * L.panel.c);
     draw_dialog_buttons(app, d, anim);
 }
 
@@ -11112,7 +11224,7 @@ void draw_confirm_dialog(App& app, sf2::render::Renderer& ren, const EngineDialo
     draw_ui_wrapped(app, body_x, L.body_y, body_w, body_h,
                     dialog_page_body(app, d),
                     dialog_text_ua_scale(app, 125.0f) * L.panel.c, UiAlign::Left,
-                    0.12f, 0.09f, 0.06f, 0.9f);
+                    0.12f, 0.09f, 0.06f, 0.9f, 1.0f, 2.0f * L.panel.c);
     draw_dialog_buttons(app, d, anim);
 }
 
@@ -15012,6 +15124,8 @@ FightScreen::FightScreen(ScreenManager& mgr, const std::string& battle_name,
     std::fprintf(stdout, "[fight] battle=%s location=%s reward money=%d exp=%d\n",
                  battle_name_.c_str(), location_.c_str(), reward_money_, reward_exp_);
     std::fflush(stdout);
+    // [probe] name the scenario on every `SF2_TRACE_CLIPHOLD` line.
+    sf2::scene::set_trace_scene(battle_name_.c_str(), location_.c_str());
     // Fight music (JS `ta.Ut(this.Da.tp)`, L2008): the battle's Music attr
     // from stages.xml; battles without one (Training dummy) keep playing
     // whatever is current (no invented fallback).
@@ -17382,46 +17496,77 @@ void draw_global_achievement_toast(App& app) {
     for (char& c : icon_frame) if (c == '.') c = '/';
     const std::string text = loc_na(app, a.name, a.name);  // `Y.na(a.name)`
     const sf2::data::font* fnt = app.menu_font();
-    const float cy = panel_cy;
-    // JS `ur.aa` (L969568): `this.node.la((a.N-a.J)/this.Qa.fa.x)` scales the
-    // WHOLE `ur` node — the panel AND its `icon`/`info` children. `scale`
-    // (rect_w / panel frame width) IS that node scale. The prior wave scaled
-    // ONLY the panel (`draw_atlas_rect("panel", .., rect_w, ..)`), leaving the
-    // icon at its native 162 px and the text at a fixed 0.5 — so the icon
-    // dwarfed the 277 px panel and pushed the composition LEFT (the reported
-    // "too big and shifted left of centre"). Everything now rides `node_scale`.
-    const float node_scale = scale;
-    // `this.info.ua(this.Qa.qa()*.5)` (L968929/L829275): the JS font size is
-    // half the panel frame height (`qa()` = `fa.y*|Rm|` = 214 -> 107),
-    // node-scaled. The port font's base size is `fnt->size`, so the per-glyph
-    // scale is `(pf.h*.5*node_scale)/fnt->size`.
-    const float tscale = fnt != nullptr && fnt->size > 0
-                             ? (pf.h * 0.5f * node_scale) / static_cast<float>(fnt->size)
-                             : node_scale;
-    float text_w = 0.0f;
-    if (fnt != nullptr) text_w = app.measure_text(*fnt, text, tscale);
+    // [FIX the toast not FITTING its frame — GLOBAL, JS `ur`] `ur` ctor
+    // (L78917-78944), VERBATIM:
+    //   `this.icon.C(65); this.icon.D(25);`
+    //   `this.info.Fa(440, this.icon.fa.y);`
+    //   `this.info.C(this.icon.ya + this.icon.fa.x + 10); this.info.D(25);`
+    //   `this.info.Ia(128); this.info.Kc(0.6);`
+    //   `this.info.ua(this.Qa.qa() * 0.5); this.info.Sk();`
+    // Node coordinates are TOP-LEFT in the `Qa` panel (744x214) before
+    // `node.Ga()` re-centres the node, so with `s = rect_w / 744`:
+    //   icon = (65,25) design, its own `fa` (162x162);
+    //   info = the 440x162 design TEXT BOX at x = 65 + icon.w + 10 = 237,
+    //          y = 25, text CENTRED in it (`Ia(128)`), line advance `Kc(.6)`,
+    //          design font 214/2 = 107 (`ua` then multiplies by `ea.a1`),
+    //          shrunk by `Sk`/`uYa` (a binary search on the font size) until the
+    //          block fits both the 440 width and the 162 height.
+    // The port centred an UNFITTED icon+text group on the panel and used the
+    // raw font size 107*s WITHOUT `ea.a1`, i.e. a 25 % oversized name with no
+    // box — an ordinary RU title overflowed the 256-px frame on both sides
+    // (the player's "иконка ачивок и текст не влазят в заднюю рамку").
+    const float s = scale;  // the node scale `la((a.N-a.J)/Qa.fa.x)`
     sf2::data::atlas_frame ic{};
     int iw = 0, ih = 0;
     unsigned int itex = 0;
     const bool has_icon =
-        app.get_atlas_frame(icon_frame, &ic, &iw, &ih, &itex) && ic.w > 0.0f;
-    // `this.icon.C(65); this.icon.D(25)` then the info box at
-    // `icon.ya+icon.fa.x+10`, node-scaled; the JS re-centres the icon about
-    // the info box, so centre the whole icon+gap+text group on the panel.
-    const float icon_w = has_icon ? ic.w * node_scale : 0.0f;
-    const float icon_h = has_icon ? ic.h * node_scale : 0.0f;
-    const float gap = has_icon ? 10.0f * node_scale : 0.0f;
-    const float group_w = icon_w + gap + text_w;
-    const float gx = panel_cx - group_w * 0.5f;
+        app.get_atlas_frame(icon_frame, &ic, &iw, &ih, &itex) &&
+        (ic.source_w > 0 || ic.w > 0.0f);
+    // `icon.fa` = the sprite's own size (the frame's `sourceSize`).
+    const float icon_src_w =
+        has_icon ? (ic.source_w > 0 ? static_cast<float>(ic.source_w) : ic.w) : 162.0f;
+    const float icon_src_h =
+        has_icon ? (ic.source_h > 0 ? static_cast<float>(ic.source_h) : ic.h) : 162.0f;
+    const float icon_x = px + 65.0f * s;   // `icon.C(65)`
+    const float icon_y = py + 25.0f * s;   // `icon.D(25)`
     if (has_icon) {
-        app.draw_atlas_rect(icon_frame, gx, cy - icon_h * 0.5f, icon_w, icon_h, alpha);
+        app.draw_atlas_rect(icon_frame, icon_x, icon_y, icon_src_w * s, icon_src_h * s,
+                            alpha);
     }
+    const float box_x = px + (65.0f + icon_src_w + 10.0f) * s;  // `info.C(icon.ya+fa.x+10)`
+    const float box_y = py + 25.0f * s;                         // `info.D(25)`
+    const float box_w = 440.0f * s;                             // `info.Fa(440, fa.y)`
+    const float box_h = icon_src_h * s;
     if (fnt != nullptr) {
-        // `info.La(Z.sc)` = the dark-brown achievement text colour.
-        app.draw_text_centered(*fnt, app.font_texture(),
-                               gx + icon_w + gap + text_w * 0.5f,
-                               cy - static_cast<float>(fnt->size) * tscale * 0.5f,
-                               text, tscale, 0.184f, 0.145f, 0.106f, alpha);
+        // `ua(Qa.qa()*.5)` = 107 design px; `draw_ui_wrapped*` applies `ea.a1`
+        // itself (the same `effect.ua(a*a1)` the JS runs), so pass the design
+        // size over the font's own `eF`.
+        const float ua = fnt->size > 0 ? (pf.h * 0.5f * s) / static_cast<float>(fnt->size)
+                                       : s;
+        draw_ui_wrapped_fit(app, box_x, box_y, box_w, box_h, text, ua, UiAlign::Center,
+                            0.184f, 0.145f, 0.106f, /*line_factor=*/0.6f, alpha,
+                            /*line_pad=*/2.0f * s);  // JS `jd`
+    }
+    {
+        static std::string last_box;
+        if (last_box != a.name) {
+            last_box = a.name;
+            std::fprintf(stdout,
+                         "[achievement] TOAST BOX icon=%.0fx%.0f@(%.0f,%.0f) "
+                         "text_box=%.0fx%.0f@(%.0f,%.0f) panel=%.0fx%.0f "
+                         "inside=%d\n",
+                         static_cast<double>(icon_src_w * s),
+                         static_cast<double>(icon_src_h * s), static_cast<double>(icon_x),
+                         static_cast<double>(icon_y), static_cast<double>(box_w),
+                         static_cast<double>(box_h), static_cast<double>(box_x),
+                         static_cast<double>(box_y), static_cast<double>(rect_w),
+                         static_cast<double>(ph_px),
+                         (box_x >= px && box_y >= py && box_x + box_w <= px + rect_w &&
+                          box_y + box_h <= py + ph_px)
+                             ? 1
+                             : 0);
+            std::fflush(stdout);
+        }
     }
 }
 
@@ -18966,17 +19111,22 @@ void FightScreen::render_impl(App& app) {
         // `oe(Hf)` natural canvas (the old 165 px canvas shrank the art 1.9x).
         // The canvas is the alpha-fit that reproduces the oracle ring (the
         // 512-canvas art's opaque ring is 307/512 wide; a 300 px canvas puts
-        // it at the captured 176-180 px).
+        // it at the captured 176-180 ring).
         const float port_d = 300.0f;
-        // JS `Sf.layout` (L84773): panel centre = (J+N)/2 ∓ 520*c*e with the
-        // 1280x720 clamp (c = 0.58667, e = 1.1) -> 304.43 / 975.57, panel_y
-        // 115.72. The old 307/973/116.5 was hand-tuned and 2.6 px off on both
-        // sides, which pushed the enemy portrait over its HP bar.
-        const float hud_c = 0.58667f;
-        const float panel_px = 304.43f, panel_ex = 975.57f;
-        const float panel_py = 115.72f;
-        const float port_px = panel_px, port_ex = panel_ex;
-        const float port_py = panel_py;
+        // [FIX the names/portraits JUMP between battles — GLOBAL] These five
+        // values were HARDCODED to the 1280x720 `Sf.layout` output (c=0.58667,
+        // panels 304.43/975.57, panel_y 115.72). The bars/pips/perk icons above
+        // use the LIVE layout variables, and `Sf.layout`'s `panel_y = P +
+        // 150c + f*g` depends on `ma.Kq.P` — the PROJECTED arena top
+        // (`ma.Sya`, fed by the camera: `P = (view_h - arena_h*Bj*zoom)/2`),
+        // which is NOT zero for every location/battle (the dojo reads
+        // kq=(0,1280,-4,724), c=0.59319, bar_y=83.3 while moon/bamboo_grove read
+        // kq=(0,1280,0,720), c=0.58667, bar_y=86.4). The name label therefore
+        // kept its old y while the HP bar moved — the player's "в битве с Кенджи
+        // имена были над хп, в битве с Шином уже ниже, прямо в полоске хп".
+        // Use the SAME `hud_c`/`panel_*`/`panel_y` the bars are laid out with.
+        const float port_px = panel_player_x, port_ex = panel_enemy_x;
+        const float port_py = panel_y;
         if (!draw_user_image(app, vs_player_image_, port_px, port_py, port_d, port_d, 1.0f,
                              /*flip_x=*/true)) {
             draw_user_image(app, "avatar_hero", port_px, port_py, port_d, port_d, 1.0f,
@@ -18988,33 +19138,62 @@ void FightScreen::render_impl(App& app) {
         const sf2::data::font* nf = app.menu_font();
         const unsigned int nt = app.font_texture();
         if (nf != nullptr && nt != 0) {
-            // `ea.ua(70)` = font-en size 100 -> 0.70 (FONT_METRICS §2). The
-            // native menu font renders Cyrillic wider than the oracle's at a
-            // given height, so 0.48 minimises the capture ink-box error
-            // (oracle "ТЕНЬ" 75x22; native 0.63 -> 106x27, so both dims
-            // scale by ~0.48 to 81x20.6). `draw_text_centered` takes the
-            // glyph-box TOP; the capture's ink rows are 59..80.
-            // JS `lk.gbb` (L84486-84493): the name label is a 400x80 box at
-            // `C((t==0?150:-550)+c)` / `D(-100+c)` - i.e. the PLAYER name is
-            // LEFT-aligned at panel_x + 150*c and the ENEMY name RIGHT-aligned
-            // at panel_x - 150*c, baseline box top = panel_y - 100*c. The old
-            // centred 432/847.5 with a fixed `name_top=50` was 7 px low and used
-            // the wrong anchoring (it drifts with the name length).
-            const float nscale = 0.48f;
-            const float name_y = panel_py - 100.0f * hud_c;      // 57.05
-            const float name_px = panel_px + 150.0f * hud_c;     // 392.4
-            const float name_ex = panel_ex - 150.0f * hud_c;     // 887.6
+            // JS `lk.gbb` (L84486-84510), VERBATIM:
+            //   `d=new ea(E.Na(), node); d.Fa(400,80);
+            //    d.C((b.type==0 ? 150 : -550) + c); d.D(-100 + c);
+            //    d.Ia(b.type==0 ? 8 : 32); d.ua(70); ...`
+            //   `a(3,3, shadow)`; `a(0,0, Na.cd(16767392))`
+            // so: a 400x80 box whose PLAYER name is LEFT-aligned at
+            // `panel_x + 150*c` and whose ENEMY name is RIGHT-aligned at
+            // `panel_x - 150*c`; box top `panel_y - 100*c` (+ the 3-px shadow
+            // pass). `ua(70)` goes through `ea.ua` -> `effect.ua(a*ea.a1)`
+            // (L1711), so the design font is `70*a1` and the glyph scale is
+            // `70*a1/eF*c` — the old fixed 0.48 left the name ~10% too big.
+            // `Ia(8)`/`Ia(32)` hit `uY`'s TOP mask (`(e&56)>0`, L68680), which
+            // PINS the block's INK top at `jd` (2 design px, `Bg.wL(2)`) below
+            // the box top — the native draw uses the glyph box top instead,
+            // which is why the port's ink landed 7 px low (oracle rows 59..80,
+            // port 66..89). Derive the ink offset from the font itself.
+            const float a1 = app.ui_text_scale();
+            const float nscale =
+                (70.0f * a1 / static_cast<float>(nf->size > 0 ? nf->size : 100)) * hud_c;
+            const float name_box_top = panel_y - 100.0f * hud_c;     // `D(-100+c)`
+            const float name_ink_top = name_box_top + 2.0f * hud_c;  // `uY`: +jd
+            const float name_px = panel_player_x + 150.0f * hud_c;   // `C(+150+c)`
+            const float name_ex = panel_enemy_x - 150.0f * hud_c;    // `C(-550+c)`+400
+            const float shadow = 3.0f * hud_c;                       // `a(3,3,..)`
             const float ew = app.measure_text_px(vs_enemy_name_, nscale);
-            app.draw_text_with_font(*nf, nt, name_px + 1.5f, name_y + 1.5f, vs_player_name_,
-                                    nscale, 0.0f, 0.0f, 0.0f, 0.55f);
+            const float py_ink =
+                name_ink_top - text_ink_offset_px(*nf, vs_player_name_, nscale);
+            const float ey_ink =
+                name_ink_top - text_ink_offset_px(*nf, vs_enemy_name_, nscale);
+            app.draw_text_with_font(*nf, nt, name_px + shadow, py_ink + shadow,
+                                    vs_player_name_, nscale, 0.0f, 0.0f, 0.0f, 0.55f);
             // JS `lk.gbb` L84508-84509: the name colour is `Na.cd(16767392)`
             // = 0xFFD9A0 (the same ink as the timer).
-            app.draw_text_with_font(*nf, nt, name_px, name_y, vs_player_name_, nscale, 1.0f,
+            app.draw_text_with_font(*nf, nt, name_px, py_ink, vs_player_name_, nscale, 1.0f,
                                     0.851f, 0.627f, 1.0f);
-            app.draw_text_with_font(*nf, nt, name_ex - ew + 1.5f, name_y + 1.5f,
+            app.draw_text_with_font(*nf, nt, name_ex - ew + shadow, ey_ink + shadow,
                                     vs_enemy_name_, nscale, 0.0f, 0.0f, 0.0f, 0.55f);
-            app.draw_text_with_font(*nf, nt, name_ex - ew, name_y, vs_enemy_name_, nscale,
+            app.draw_text_with_font(*nf, nt, name_ex - ew, ey_ink, vs_enemy_name_, nscale,
                                     1.0f, 0.851f, 0.627f, 1.0f);
+            // [hud] measurement trace (the SAME numbers the capture is measured
+            // with): the name's box top and its delta to the HP bar's top.
+            static bool hud_names_logged = false;
+            const bool log_names =
+                !hud_names_logged && std::getenv("SF2_TRACE_HUD") != nullptr;
+            if (log_names) hud_names_logged = true;
+            if (log_names)
+            std::fprintf(stdout,
+                         "[hud] names c=%.5f panel=(%.1f,%.1f,%.1f) box_top=%.1f "
+                         "ink_top=%.1f bar_y=%.1f name_minus_bar=%.1f scale=%.4f\n",
+                         static_cast<double>(hud_c), static_cast<double>(panel_player_x),
+                         static_cast<double>(panel_enemy_x), static_cast<double>(panel_y),
+                         static_cast<double>(name_box_top),
+                         static_cast<double>(name_ink_top), static_cast<double>(bar_y),
+                         static_cast<double>(name_box_top - bar_y),
+                         static_cast<double>(nscale));
+            std::fflush(stdout);
         }
     }
 
@@ -19059,14 +19238,15 @@ void FightScreen::render_impl(App& app) {
             // `panel_y - 120c`; the shadow is `Na.Rv(-2147483648)` (0x80000000
             // = alpha 0.5) offset by +3 UNSCALED; the ink is `Na.cd(16767392)`
             // = 0xFFD9A0.
-            // Id.node.ra = the panel y (JS Sf.layout L84773-84774 puts
-            // it at 115.72 for the 1280x720 fight; the port's own HUD block
-            // uses the same constant).
+            // Id.node.ra = the panel y — the LIVE `Sf.layout` value (`panel_y`),
+            // not the 1280x720 constant: `panel_y = P + 150c + f*g` moves with
+            // the projected arena top `P` (dojo P=-4, moon/bamboo P=0), so a
+            // hardcoded 115.72 left the timer 2 px low in the dojo.
             // `Ga()` centres the text node: the ink centre must land on
             // `Id.node.ra - 120c` (= 45.32 at 1280x720, the oracle's ink
             // centre (26+64)/2 = 45). The glyph box top -> ink centre distance
             // is `yoffset(28.6) + glyph_h(78)/2` font units.
-            const float tcy = 115.72f - 120.0f * hud_c;
+            const float tcy = panel_y - 120.0f * hud_c;
             const float ty = tcy - 67.6f * scale;
             app.draw_text_centered(*fnt, tex, kViewW * 0.5f + 3.0f, ty + 3.0f, tstr, scale, 0.0f,
                                    0.0f, 0.0f, 0.5f);
@@ -25704,14 +25884,42 @@ float EquipmentScreen::avatar_world_y() const {
     return avatar_fighter_ != nullptr ? avatar_fighter_->world_y() : 0.0f;
 }
 
+// `$r.ba` (L92736-92742): the `$r.Op` VIEW plate box.
+//   `this.Op.zf(a*0.4)` -> the plate's art height,
+//   `this.Op.C(a/2)`    -> centred on the panel width,
+//   `this.Op.D(b - Op.qa())` -> its bottom on the panel's bottom edge.
+// The port's `right_slot` is the `Yr.Pn` content box (`a`/`c` L90540-90542);
+// the values below are the measured oracle face (`oracle_prof_tab1.png`: the
+// ivory plate spans x 848..1036, y 451..497 = 188x45 face) and the pre-existing
+// port geometry (191.7x46) that already matched it. ONE function owns the rect
+// so the renderer, the press hit test and the quest highlight cannot drift
+// apart (the reported "the outline circles empty space").
+void EquipmentScreen::show_plate_rect(float* cx, float* cy, float* w, float* h) {
+    const ProfileLayout pl = profile_layout();
+    const ShopRect& rp = pl.right_slot;
+    if (cx != nullptr) *cx = rp.J + rp.width() * 0.5f;   // `Op.C(a/2)`
+    if (cy != nullptr) *cy = rp.W - 70.0f;               // `Op.D(b - qa())`
+    if (w != nullptr) *w = rp.width() * 0.72f;
+    if (h != nullptr) *h = 46.0f;
+}
+
 // `$r.mhb` (L1150052) -> `vb.Zkb` (L1131024): store the SELECTED move (`q6`)
 // and start the Show chain (`qab` hides the UI, `Vp=2`). Guarded exactly like
 // the JS (`this.Vp!=0 || this.wga`).
 bool EquipmentScreen::start_show(App& app) {
-    (void)app;
     if (show_vp_ != 0 || show_playing_) return false;
     show_stored_ = shown_move();
     if (show_stored_.empty()) return false;
+    // [FIX "the hit plays by itself"] `Fo.lIa` (sf2.502f0946.js L1126) is the
+    // VIEW plate's press callback: it is reached ONLY from the player's press
+    // (`db.aa` L77252 `Sb.Xva && this.tk` -> `g1()` -> `pa.Z`), it hides the
+    // flash (`a.Vg(!1)`, `a.tk=!1`) and attaches `Ad.kg`. The parked lesson
+    // (beat 4) then resumes on the animation END (`oHa` -> `Cxa` -> `sa()`),
+    // NOT on the press - so the unlock stays in `resume_tutorial_gate`.
+    if (app.quest_engine().tutorial_gate_beat() == 4) {
+        show_lesson_pending_ = true;
+    }
+    show_armed_ = false;   // `lIa`: `a.tk=!1` + `a.Vg(!1)`
     show_vp_ = 2;
     show_t_ = 0.0f;
     show_completed_ = false;
@@ -25974,11 +26182,19 @@ void EquipmentScreen::update_impl(float dt) {
             show_t_ += dt;
             if (show_t_ >= kShowFade) {
                 show_vp_ = 0;
-                show_lesson_ = false;
+                // `lIa` attached `Ad.kg`; the lesson owns the END (not the press).
+                show_lesson_ = show_lesson_pending_;
+                show_lesson_pending_ = false;
                 if (!arm_block_preview(app())) {
                     // `Ad.DK` resolved no clip -> nothing to play; fade back.
+                    // With a parked lesson the JS `Ad.DK` still publishes the
+                    // `Ad.kg` end, so resume the chain here (`Cxa()`).
                     show_vp_ = 1;
                     show_t_ = 0.0f;
+                    if (show_lesson_) {
+                        show_lesson_ = false;
+                        q.on_lesson_anim(app(), std::string(), std::string(), /*end=*/true);
+                    }
                 } else {
                     show_playing_ = true;
                     show_move_frames_ = static_cast<int>(block_preview_clip_->frames.size());
@@ -26001,6 +26217,8 @@ void EquipmentScreen::update_impl(float dt) {
         }
         if (!lesson) {
             block_preview_armed_ = false;
+            show_armed_ = false;             // `lIa`/`Cxa`: the flash is off
+            show_lesson_pending_ = false;
             // Do NOT drop the model while the Show playback owns it (`wga`).
             if (!show_playing_) {
                 block_preview_active_ = false;
@@ -26009,17 +26227,26 @@ void EquipmentScreen::update_impl(float dt) {
                 block_preview_frame_ = 0;
                 block_preview_completed_ = false;
             }
-        } else if (!block_preview_armed_) {
+        } else if (!show_playing_ && show_vp_ == 0 && !show_armed_) {
+            // [FIX "the hit plays by itself, there is no VIEW button"] `Fo.S`
+            // (L1126) does NOT play anything: it selects the Moves tab
+            // (`vb.rF(1, b[0].Yq.name)`), takes the `$r` panel's VIEW plate
+            // (`zr.aDa()` = `$r.Op`, L90640) and ARMS it:
+            //   `a.Vg(!0)` -> `$r.Op.Wm(null, y.qB)`'s `highlightButton` flash
+            //     child becomes visible (`db.Vg` L77199),
+            //   `a.tk = !0` -> `db.aa` L77252 runs ONLY `g1()` for this plate
+            //     while `Sb.Xva` is on (the port's `ProfileMove` lock target),
+            //   `a.pa.addListener(w(this, this.lIa))` -> the press starts the
+            //     Show chain; the END resumes the parked chain (`Cxa()`).
+            // The old port armed the preview HERE and started it on the spot,
+            // so the move played with no press and the plate was never drawn.
             block_preview_armed_ = true;
-            show_playing_ = false;
-            show_lesson_ = true;
-            if (!arm_block_preview(app())) {
-                std::fprintf(stdout,
-                             "[profile] ShowBlock: no avatar model/clip -> "
-                             "immediate resume (`aDa()==null`)\n");
-                std::fflush(stdout);
-                q.on_lesson_anim(app(), std::string(), std::string(), /*end=*/true);
-            }
+            show_armed_ = true;
+            std::fprintf(stdout,
+                         "[profile] ShowBlock: VIEW plate armed, waiting for the "
+                         "press (move %s)\n",
+                         shown_move().c_str());
+            std::fflush(stdout);
         }
         if (!block_preview_active_) {
             // Destination idle advance — fixed 60 Hz update, never in render
@@ -26199,19 +26426,26 @@ void EquipmentScreen::update_impl(float dt) {
         }
         // `$r.Op.pa` (L1150052): the right-panel `profile_BtnShow` button opens
         // the Show chain (`vb.Zkb` -> `Ad` plays the selected move -> `Ad.kg`).
-        // Same rect the renderer draws (`$r.ba` L2234): `rp.width()*.72` x 46,
-        // centred at `(rp.J + rp.width()/2, rp.W - 70)`.
+        // The rect comes from `show_plate_rect` — the SAME rect the renderer
+        // draws and the quest highlight outlines (`$r.ba` L2234).
+        // `db.aa` (L77252): while the guided lock is on (`Sb.Xva`) ONLY the
+        // armed plate runs (`this.tk`); every other press is swallowed —
+        // `control_allowed("ProfileMove")` is the port's arm id for it.
         if (!move_rows_.empty()) {
-            const ProfileLayout cpl = profile_layout();
-            const ShopRect& rp = cpl.right_slot;
-            const float bw2 = rp.width() * 0.72f, bh2 = 46.0f;
-            const float bx2 = rp.J + rp.width() * 0.5f;
-            const float by2 = rp.W - 70.0f;
+            float bx2 = 0.0f, by2 = 0.0f, bw2 = 0.0f, bh2 = 0.0f;
+            show_plate_rect(&bx2, &by2, &bw2, &bh2);
             if (p.x >= bx2 - bw2 * 0.5f && p.x <= bx2 + bw2 * 0.5f &&
                 p.y >= by2 - bh2 * 0.5f && p.y <= by2 + bh2 * 0.5f) {
                 if (p.pressed) {
-                    sf2::audio::AudioEngine::instance().play("snd_click_1");
-                    start_show(app());
+                    if (!app().quest_engine().control_allowed("ProfileMove")) {
+                        std::fprintf(stdout,
+                                     "[quest] profile VIEW REJECTED (Sb.Xva target=%s)\n",
+                                     app().quest_engine().lock_target().c_str());
+                        std::fflush(stdout);
+                    } else {
+                        sf2::audio::AudioEngine::instance().play("snd_click_1");
+                        start_show(app());
+                    }
                 }
                 return;
             }
@@ -27108,21 +27342,61 @@ void EquipmentScreen::render_impl(App& app) {
                     }
                 }
             }
-            const float bw2 = rp.width() * 0.72f, bh2 = 46.0f;
-            const float bx2 = rp.J + rp.width() * 0.5f;
-            const float by2 = rp.W - 70.0f;
-            // `$r.Op.Wm(null, y.qB)` (L2234) with `y.qB` = "highlightButton"
-            // (L2470) - the sliced atlas name, not the `Bb` class key.
-            // `highlightButton` is a 9-SLICE frame of the `sliced` atlas (the
-            // same container the dialog plates use), not a plain atlas frame:
-            // the old `try_draw_atlas_button` lookup missed it and fell back
-            // to a flat box (the oracle `moves.png` shows the beige notched
-            // plate). Draw it through the sliced path first.
-            if (!(load_sliced_atlas(app) &&
-                  draw_bb_plate(app, "highlightButton", bx2, by2, bw2, bh2, 1.0f,
-                                false))) {
+            float bw2 = 0.0f, bh2 = 0.0f, bx2 = 0.0f, by2 = 0.0f;
+            show_plate_rect(&bx2, &by2, &bw2, &bh2);   // the plate FACE rect
+            // [FIX "there is no VIEW button, only text"] JS `$r` ctor (L92722):
+            //   `this.Op = new Bb("EButtonWhite")`  <- the PLATE ART
+            //   `this.Op.Wm(null, y.qB)`            <- the flash CHILD
+            //     (`db.Wm` L77211: `Tk = R.$(E.get(244), "highlightButton")`,
+            //      `R(false)`, alpha 0 — INVISIBLE until `Vg(!0)`)
+            // The port drew ONLY the `Wm` flash child as the plate, so the
+            // button had no body: a thin `highlightButton` frame around empty
+            // space with the label floating in it (the reported "the outline
+            // circles empty space around the text"). `Bb("EButtonWhite")` ->
+            // `fza` L1844 -> the `btnWhite` 9-slice (300x222), the same plate
+            // every other `EButtonWhite` in the game uses.
+            // `btnWhite` carries the art's transparent margins (visible face
+            // ~67% x 49%, `shop_try_rect`), so the art box is grown from the
+            // FACE by exactly those margins: the drawn face lands ON the face
+            // rect the hit test presses.
+            const float art_h = bh2 / 0.49f;
+            const float art_w = bw2 + 0.919f * bh2;
+            bool plate_ok = false;
+            // [A/B, measurement only] `SF2_OLD_VIEW=1` restores the pre-fix draw
+            // (the `Wm` flash frame AS the plate) so both versions can be
+            // captured from one binary — the `SF2_OLD_HL` pattern (QA-204).
+            const bool old_view = std::getenv("SF2_OLD_VIEW") != nullptr;
+            if (load_sliced_atlas(app)) {
+                plate_ok = old_view
+                               ? draw_bb_plate(app, "highlightButton", bx2, by2, bw2,
+                                               bh2, 1.0f)
+                               : draw_bb_plate(app, "btnWhite", bx2, by2, art_w, art_h,
+                                               1.0f);
+            }
+            if (!plate_ok) {
                 draw_flat_button(app, "VIEW", bx2, by2, bw2, bh2, 0.85f, 0.78f, 0.55f,
                                  false);
+            }
+            // `Fo.S` L1126 `a.Vg(!0)` + `a.tk=!0`: while the lesson waits for
+            // the press, the flash child is SHOWN and pulsed (`db.aa` L77236
+            // `Tk.wa(this.bt/255)`) in the SAME art box, so the quest outline
+            // wraps the plate instead of empty space.
+            if (show_armed_ && load_sliced_atlas(app)) {
+                draw_bb_plate(app, "highlightButton", bx2, by2,
+                              old_view ? bw2 : art_w, old_view ? bh2 : art_h,
+                              ui_flash_alpha(app));
+            }
+            if (std::getenv("SF2_TRACE_HL") != nullptr) {
+                std::fprintf(stdout,
+                             "[hl] profile VIEW face=(%.1f,%.1f %.1fx%.1f) art=%.1fx%.1f "
+                             "armed=%d old=%d alpha=%.2f plate=%d\n",
+                             static_cast<double>(bx2), static_cast<double>(by2),
+                             static_cast<double>(bw2), static_cast<double>(bh2),
+                             static_cast<double>(art_w), static_cast<double>(art_h),
+                             show_armed_ ? 1 : 0, old_view ? 1 : 0,
+                             static_cast<double>(ui_flash_alpha(app)),
+                             plate_ok ? 1 : 0);
+                std::fflush(stdout);
             }
             draw_ui_label(app, bx2 - bw2 * 0.5f, by2 - 10.0f, bw2, 20.0f,
                           loc(app, "profile_BtnShow", "VIEW"), 0.7f, UiAlign::Center,
