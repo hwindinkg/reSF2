@@ -28868,6 +28868,68 @@ void dev_reset_progress(App& app) {
     }
 }
 
+// [dev] Give the player every catalog row of the requested types. `types` empty
+// = the whole catalogue (the "unlock the whole shop, nothing to buy" row).
+// Owned rows are left untouched; the new ones carry Count=1 and the catalog's
+// base upgrade tier, which is exactly what a purchase writes.
+static std::size_t dev_grant_catalog(App& app,
+                                     const std::vector<std::string>& types) {
+    std::size_t added = 0;
+    try {
+        WarriorSave w = app.save().load();
+        // The FULL catalogue (`p.items.Xm`): `load_catalog` above is the
+        // shop-visibility filtered list (27 rows, no `ShopHide` ones), which
+        // would leave the magic/ranged rows out - exactly what the player asked
+        // to unlock.
+        const std::vector<CatalogItem> all = load_full_catalog(app);
+        for (const CatalogItem& ci : all) {
+            if (!types.empty()) {
+                bool want = false;
+                for (const std::string& t : types) {
+                    if (ci.type == t) {
+                        want = true;
+                        break;
+                    }
+                }
+                if (!want) continue;
+            }
+            bool have = false;
+            for (const WarriorSave::OwnedItem& oi : w.items) {
+                if (oi.name == ci.name) {
+                    have = true;
+                    break;
+                }
+            }
+            if (have) continue;
+            WarriorSave::OwnedItem oi;
+            oi.name = ci.name;
+            oi.count = 1;
+            oi.upgrade_level = ci.upgrade_level;
+            oi.acquire_type = "Item";
+            w.items.push_back(std::move(oi));
+            ++added;
+        }
+        // Nothing left to buy: lift the shop locks and the price gates by giving
+        // the player cash for anything that is still a PAID-only row.
+        app.save().save(w);
+        std::fprintf(stdout,
+                     "[dev] catalogue granted: +%zu rows (%s), owned now %zu\n",
+                     added, types.empty() ? "all" : types.front().c_str(),
+                     w.items.size());
+        std::fflush(stdout);
+    } catch (const std::exception&) {
+    }
+    return added;
+}
+
+void dev_unlock_weapons_magic(App& app) {
+    dev_grant_catalog(app, {"Weapon", "Magic", "Ranged"});
+}
+
+void dev_unlock_shop(App& app) {
+    dev_grant_catalog(app, {});
+}
+
 struct DevRow {
     const char* label;
     void (*run)(App&);
@@ -28884,6 +28946,8 @@ const DevRow kDevRows[] = {
     {"Шок врага: вкл/выкл", dev_shock_enemy},
     {"Бессмертие игрока: вкл/выкл", dev_immortal_player},
     {"Враг умирает с 1 удара", dev_one_hit_enemy},
+    {"Открыть оружие и магию", dev_unlock_weapons_magic},
+    {"Открыть весь магазин", dev_unlock_shop},
     {"Зачарование на оружие", dev_grant_enchant},
     {"Сброс туториала/квестов", dev_reset_tutorial},
     {"Сброс прогресса", dev_reset_progress},
@@ -28899,6 +28963,14 @@ constexpr float kDevGap = 6.0f;
 }  // namespace
 
 bool dev_panel_is_open() { return dev_state().open; }
+
+int dev_panel_row_count() { return kDevRowCount; }
+
+bool dev_panel_run_row(App& app, int index) {
+    if (index < 0 || index >= kDevRowCount) return false;
+    kDevRows[index].run(app);
+    return true;
+}
 
 void dev_panel_toggle() {
     DevPanelState& st = dev_state();

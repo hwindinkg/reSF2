@@ -108,7 +108,11 @@ void route_gamepad_input(Screen& top, int index, bool down);
 // tutorial/quest reset. Declared here because the drawing uses the shell's
 // label/plate primitives.
 bool dev_panel_is_open();
-void dev_panel_toggle();
+// [probe] Run one panel row by index (the --dev-run harness needs to measure
+// the cheat actions without a mouse). Returns false when the index is out of
+// range.
+bool dev_panel_run_row(App& app, int index);
+int dev_panel_row_count();void dev_panel_toggle();
 bool dev_panel_consume(App& app);
 void dev_panel_draw(App& app, sf2::render::Renderer& ren);
 

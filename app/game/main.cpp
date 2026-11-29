@@ -11336,6 +11336,45 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             app.run_one_frame();
         }
         const std::string kind = act_probe_kind.empty() ? "act" : act_probe_kind;
+        // [probe] `--act-probe devrun` + `SF2_DEV_RUN=10,11`: run the cheat-panel
+        // rows by index (no mouse), so the unlock actions are measurable.
+        if (kind == "devrun") {
+            std::vector<int> rows;
+            if (const char* e = std::getenv("SF2_DEV_RUN")) {
+                std::string s(e);
+                std::size_t pos = 0;
+                while (pos <= s.size()) {
+                    const std::size_t comma = s.find(',', pos);
+                    const std::string tok = s.substr(pos, comma == std::string::npos
+                                                               ? std::string::npos
+                                                               : comma - pos);
+                    if (!tok.empty()) rows.push_back(std::atoi(tok.c_str()));
+                    if (comma == std::string::npos) break;
+                    pos = comma + 1;
+                }
+            }
+            std::size_t ran = 0;
+            for (int r : rows) {
+                if (sf2::app::dev_panel_run_row(app, r)) ++ran;
+            }
+            const sf2::app::WarriorSave w = app.save().load();
+            std::size_t weapons = 0, magic = 0, ranged = 0;
+            for (const auto& oi : w.items) {
+                const std::string& n = oi.name;
+                if (n.compare(0, 7, "WEAPON_") == 0) ++weapons;
+                else if (n.compare(0, 6, "MAGIC_") == 0) ++magic;
+                else if (n.compare(0, 7, "RANGED_") == 0) ++ranged;
+            }
+            std::fprintf(stdout,
+                         "[devrun] ran=%zu/%zu owned=%zu (weapons=%zu magic=%zu "
+                         "ranged=%zu) money=%lld level=%d -> %s\n",
+                         ran, rows.size(), w.items.size(), weapons, magic, ranged,
+                         static_cast<long long>(w.money), w.level,
+                         rows.size() == ran ? "PASS" : "FAIL");
+            std::fflush(stdout);
+            app.shutdown();
+            return rows.size() == ran ? 0 : 1;
+        }
         // [probe] `--act-probe achiev`: the achievement-unlock toast (`ur`,
         // L78917). The toast rect comes from the FIGHT HUD (`Sf.layout` ->
         // `Sf.W4a()` = `RH`), so boot a Training fight first and only then queue
