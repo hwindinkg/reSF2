@@ -20545,6 +20545,37 @@ bool apply_fight_reward(App& app) {
                     oi.count = 1;
                     w.items.push_back(std::move(oi));
                 }
+                // [FIX boss weapon unreachable - JS `Pa.bDa` L39951] A granted
+                // item whose Level requirement is met is EQUIPPED right away in
+                // the original:
+                //     `a.xf <= p.o.bb() && a.Ir(!0)`
+                // (`xf` = the item's Level, `bb()` = the warrior level, `Ir` =
+                // equip). The port only pushed it into the inventory, so
+                // `WEAPON_LYNX_CLAWS` (`ShopHide="1"`: never in the catalogue,
+                // grant has no `PutOn`) could not be equipped ANYWHERE - his
+                // "оружие боссов должно выдаваться JS точно". The reward's
+                // `Level="?Player[].Level"` makes the test true by construction.
+                const std::vector<CatalogItem> cat = load_catalog(app);
+                for (const CatalogItem& ci : cat) {
+                    if (ci.name != nm) continue;
+                    if (!ci.has_level || ci.level <= w.level) {
+                        // The same slot write `shop_apply_slot` performs (that
+                        // helper is file-local to the shop section).
+                        if (ci.type == "Armor") w.armor = ci.name;
+                        else if (ci.type == "Helm") w.helm = ci.name;
+                        else if (ci.type == "Ranged") w.ranged = ci.name;
+                        else if (ci.type == "Magic") w.magic = ci.name;
+                        else w.weapon = ci.name;
+                        for (WarriorSave::OwnedItem& oi : w.items) {
+                            oi.equipped = (oi.name == ci.name);
+                        }
+                        std::fprintf(stdout,
+                                     "[result] reward item equipped: %s (%s, level %d <= %d)\n",
+                                     ci.name.c_str(), ci.type.c_str(), ci.level, w.level);
+                        std::fflush(stdout);
+                    }
+                    break;
+                }
             }
             if (!pb.reward_items.empty()) {
                 std::fprintf(stdout, "[result] reward items:");

@@ -1979,6 +1979,20 @@ bool Fighter::start_move_impl(const MoveDef& move, FightContext& ctx, bool ai) {
     // no round reset (the reset teleports, then the next sample forces the
     // old x back), only attacks still worked.
     align_absolute_ = false;
+    // [FIX stale wall-jump / throw latch — his 20261129_192318 log] The SAME
+    // bug as the one above, on the two flags that decide `prev_abs_placement_`:
+    // `walljump_abs_` is set TRUE by the throw-victim branch (`Dl.oL` anchors
+    // that clip) and by the wall-jump block, but it was only re-decided inside
+    // `if (align_absolute)`, so a clip WITHOUT an absolute align inherited it.
+    // Consequence, measured in his boss fight (`BOSS_HERMIT` / chess_yard):
+    // a throw at F753 left `wj = 1` on EVERY later Staff clip, `place_from_drawn`
+    // fired with `off = 0`, the clip's own `px` (~1500 units away) became the
+    // body position, the one-frame guard clamped it back to the wall and the
+    // root stayed pinned there - "враг опять приклеился к краю локации", 12
+    // armed holds with `d = -1500..-1600` (`StaffIdle`, `StaffStepForward`).
+    // Both flags are per-CLIP properties, so they are re-decided on every start.
+    walljump_abs_ = false;
+    wall_pin_ = false;
     // [A/B] `SF2_ABS_MOVE` selects how an ABSOLUTE-align clip is placed:
     //   2 (DEFAULT) -> the clip's DELTA, anchored at the fighter's current
     //            pose (`render_offset_` captured from the first sample,
