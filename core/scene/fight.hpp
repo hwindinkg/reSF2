@@ -2274,6 +2274,11 @@ public:
         frozen = finish_frozen_ != nullptr;
     }
     const RoundState& round() const { return round_; }
+    // [probe] the ROUND number the plate currently shows (`Cr.tca(round.round)`
+    // / the port's `banner_round_`). The `--survival-wave-probe` prints it per
+    // wave: a survival wave advance must NOT restart it at 1 (JS `mfb` keeps
+    // `round.round` monotonic). Read-only.
+    int banner_round() const { return banner_round_; }
     bool battle_over() const { return battle_over_; }
     // JS `ca.m$` (L379/397/409): set true when the PLAYER is shocked by an
     // enemy hit during the current round (the `Cgb` branch

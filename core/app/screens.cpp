@@ -8695,10 +8695,57 @@ std::string player_weapon_token(App& app) {
     }
 }
 
+// [FIX "after buying another weapon the character model just disappeared"]
+// The idle stance is selected by the JS MOVE SELECTOR (`iz.XBa("PeacefulStart")`
+// -> the `ra.Hza` locks + `Aua` priority), i.e. by the move's `<Locks>`
+// (item Type/SubType + `<Screen>`), NOT by the weapon's NAME. The old
+// name-prefix scan only worked for weapons whose stance move happens to start
+// with the item token (`KnivesStartStance-Left`, `SaiStartStance-Left`); a
+// WEAPON_MACHETE has NO `Machete*` stance — it wears `SwordsStartStance-Left`
+// through `<Locks><Operator Type="Or"><Item Type="Weapon"
+// SubType="Machete"/>…`, so the lookup returned "" and
+// `draw_destination_model` never built the body: measured with
+// `--act-probe shopflow`, `bought:KNIVES drawn=1` vs `bought:MACHETE drawn=0`
+// (the player's "the model just disappeared"). This helper is the lock-based
+// lookup; the old prefix scan stays as the fallback below for an item whose
+// stance move carries no matching lock.
+std::string shop_idle_clip_by_locks(
+    const std::map<std::string, sf2::scene::MoveDef>& moves,
+    const std::map<std::string, sf2::data::anim_clip>& clips,
+    const std::vector<sf2::scene::OwnedItem>& worn, const char* template_tag) {
+    auto clip_for_move = [&clips](const sf2::scene::MoveDef& m) -> std::string {
+        std::string base = m.file_name;
+        const std::string suffix = ".bytes";
+        if (base.size() > suffix.size() &&
+            base.compare(base.size() - suffix.size(), suffix.size(), suffix) == 0) {
+            base = base.substr(0, base.size() - suffix.size());
+        }
+        if (base.empty()) base = m.name;
+        return clips.count(base) != 0 ? base : std::string();
+    };
+    // Every screen the shop/Profile `Pi` state is ever entered on (`Oa` tabs
+    // map through `shop_screen_for_type`; the same stance moves also gate
+    // themselves to Profile/Fight).
+    const std::vector<std::string> screens = {
+        "ShopWeapon", "ShopArmor", "ShopHelm", "ShopMissile", "ShopMagic",
+        "ShopOther", "Profile", "Fight"};
+    const sf2::scene::MoveDef* m =
+        sf2::scene::Fighter::shop_stage_move(moves, worn, template_tag, screens);
+    return m != nullptr ? clip_for_move(*m) : std::string();
+}
+
 std::string find_idle_clip_name(
     const std::map<std::string, sf2::scene::MoveDef>& moves,
     const std::map<std::string, sf2::data::anim_clip>& clips,
-    const std::string& weapon) {
+    const std::string& weapon,
+    const std::vector<sf2::scene::OwnedItem>& worn) {
+    // [FIX model disappeared] Locks first (the JS `StartIdleStance` state:
+    // the loop after the draw), name prefix as the fallback below.
+    {
+        const std::string by_locks =
+            shop_idle_clip_by_locks(moves, clips, worn, "StartIdleStance");
+        if (!by_locks.empty()) return by_locks;
+    }
     // Resolve a move's `FileName` to an existing archive clip (JS `Te.Skb`
     // L551: `FileName` minus ".bytes" -> the anim archive key).
     auto clip_for_move = [&clips](const sf2::scene::MoveDef& m) -> std::string {
@@ -8769,7 +8816,16 @@ std::string find_idle_clip_name(
 std::string find_peaceful_idle_clip_name(
     const std::map<std::string, sf2::scene::MoveDef>& moves,
     const std::map<std::string, sf2::data::anim_clip>& clips,
-    const std::string& weapon) {
+    const std::string& weapon,
+    const std::vector<sf2::scene::OwnedItem>& worn) {
+    // [FIX model disappeared] The JS selector first: a `ShopPeacefulStart`
+    // move whose `<Locks>` admit the worn set (Machete -> Swords*, Kusarigama
+    // -> Kusarigama*, Fists -> Fists*), regardless of the move NAME.
+    {
+        const std::string by_locks = shop_idle_clip_by_locks(moves, clips, worn,
+                                                            "ShopPeacefulStart");
+        if (!by_locks.empty()) return by_locks;
+    }
     auto clip_for_move = [&clips](const sf2::scene::MoveDef& m) -> std::string {
         std::string base = m.file_name;
         const std::string suffix = ".bytes";
@@ -9037,7 +9093,8 @@ void draw_destination_model(App& app, sf2::render::Renderer& ren,
         // avatar already used the peaceful idle; the destination backdrop did
         // not).
         const std::string idle_name = find_peaceful_idle_clip_name(
-            assets.moves, assets.clips, player_weapon_token(app));
+            assets.moves, assets.clips, player_weapon_token(app),
+            owned_items(app));
         const auto it = idle_name.empty() ? assets.clips.end()
                                           : assets.clips.find(idle_name);
         if (std::getenv("SF2_TRACE_PI") != nullptr) {
@@ -9067,7 +9124,7 @@ void draw_destination_model(App& app, sf2::render::Renderer& ren,
                 // draw's `AnimationEnd` (see `advance_destination_model`).
                 const std::string idle_loop_name =
                     find_idle_clip_name(assets.moves, assets.clips,
-                                        player_weapon_token(app));
+                                        player_weapon_token(app), owned_items(app));
                 const auto il = idle_loop_name.empty()
                                     ? assets.clips.end()
                                     : assets.clips.find(idle_loop_name);
@@ -16629,6 +16686,11 @@ int FightScreen::fight_frame() const {
     return fight_ != nullptr ? fight_->frame() : -1;
 }
 
+// [probe] the ROUND number on the plate (see the header note).
+int FightScreen::probe_banner_round() const {
+    return fight_ != nullptr ? fight_->banner_round() : -1;
+}
+
 bool FightScreen::vs_active() const { return vs_active_; }
 
 float FightScreen::vs_time() const { return vs_t_; }
@@ -21518,11 +21580,10 @@ void draw_shop_scroll(App& app, sf2::render::Renderer& ren, const ShopRect& v) {
                           false, /*top_left=*/true);
     // `Oe.Pn`: `a=(a.N-a.J)*.08; this.Lr.C(this.scroll.Gv-a*.15);
     // this.Lr.D(0); this.Lr.ba(a,this.scroll.Xy)` — the `Lr`=`fk` slider
-    // ornament (ctor @1164154 `new fk`, frame `y.ORa`="slider" @966071). As a
-    // child of `scroll.content`, its screen x = `v.J + c + Gv - c*.15`.
-    try_draw_atlas_button(app, "slider", v.J + c + (w - 2.0f * c) - c * 0.15f,
-                          v.P + kRollH, c, h - 2.0f * kRollH, 1.0f, false, false,
-                          /*top_left=*/true);
+    // thumb. Its PLACEMENT is per-frame (`fk.JT(cu)`) and is drawn by the
+    // caller after the cells (`render_impl`, `draw_shop_scroll_thumb`), not
+    // here: a static draw at the list top was the player's "the normal
+    // scrollbar texture, which does not move".
 }
 
 // Slot fallback when unequipping (JS `p.vzb`, L214-215).
@@ -21744,6 +21805,25 @@ void shop_dispatch_model_sounds(sf2::scene::Fighter& f, const char* tag) {
 // preview is live ends it — `Ad.$Ma()` (drop the model) + `fU()` (`bB.node.Rc(!0)`,
 // re-show the body) + `Oya=!0`. The port's one-shot `body_hidden_` is cleared
 // here too, so the hide never leaks onto the newly-selected tab.
+// [FIX "the FPS dropped a lot"] Both destination screens paint the full-bleed
+// `Pi.Qa` art first (`draw_destination_backdrop`), so nothing below them is
+// visible. The port never popped the stack (his log reached `stack now 13`),
+// and `ScreenManager::render` walked ALL of it every frame: measured in his own
+// log, the shop cost `render=8.38ms` at stack 4 vs `render=27.64ms` at stack 13
+// (quad count 527 -> 1105). Report opaque only while the backdrop really
+// decoded, so a missing asset keeps the old composited behaviour.
+bool shop_destination_bg_ready(App& app) { return load_dojo_shop_bg(app); }
+
+bool ShopScreen::covers_below() const {
+    return std::getenv("SF2_NO_COVERS_BELOW") == nullptr &&
+           shop_destination_bg_ready(app());
+}
+
+bool EquipmentScreen::covers_below() const {
+    return std::getenv("SF2_NO_COVERS_BELOW") == nullptr &&
+           shop_destination_bg_ready(app());
+}
+
 void ShopScreen::cancel_preview() {
     preview_active_ = false;
     preview_fighter_.reset();
@@ -21992,6 +22072,87 @@ void shop_rebuild_player_model(App& app) {
 }
 
 void ShopScreen::probe_sync_model(App& app) { shop_rebuild_player_model(app); }
+
+// Defined further below (the `re.XDa`/`re.rga` save predicates the plate body
+// uses); declared here for `press_try_plate`.
+bool shop_owned_live(const WarriorSave& w, const std::string& name);
+bool shop_equipped(const WarriorSave& w, const CatalogItem& it);
+std::vector<std::size_t> shop_tab_rows(const std::vector<CatalogItem>& items, int tab);
+
+// `Oa.Fhb` (L2300) — the TRY/EQUIP/UNEQUIP plate's action for `it`. Extracted
+// verbatim from the press handler so the probe (`probe_press_try`) drives the
+// SAME path the player's tap does.
+void ShopScreen::press_try_plate(App& app, const CatalogItem& it, WarriorSave& w, int sel) {
+    if (shop_owned_live(w, it.name)) {
+        // `Fhb` L2300: owned -> equip (`xa.$o`) / unequip (`xa.Qxb`
+        // -> `p.vzb` default slot). Slot write via `shop_apply_slot`
+        // (SHOP_STATIC §7 `xc.hk`/`zf.Ru`).
+        const bool was_equipped = shop_equipped(w, it);
+        const std::string new_slot =
+            was_equipped ? std::string(shop_default_for_type(it.type)) : it.name;
+        shop_apply_slot(w, it.type, new_slot);
+        app.save().save(w);
+        seen_ = w;
+        // `$o`/`Qxb` -> `p.o.Ca.hk` + `p.o.setItem` -> `Ca.cM`
+        // (L134620): rebuild the player `Pi` body on equip/unequip.
+        shop_rebuild_player_model(app);
+        backdrop_fig_tried_ = false;
+        backdrop_fig_ok_ = false;
+        std::fprintf(stdout, "[shop] %s %s -> %s slot %s\n",
+                     was_equipped ? "Qxb UNEQUIP" : "$o EQUIP", it.name.c_str(),
+                     it.type.c_str(), new_slot.c_str());
+        std::fflush(stdout);
+    } else {
+        // `Oa.Fhb` L2300 unowned branch: `this.Ex(a,7)` — wear the
+        // item on the `Pi` model and play its `TryOn` clip
+        // (`iz.XBa("TryOn")=7` L444) BEFORE any purchase. The buy
+        // is the `M8` price plate (`Ne.Wub` L2254 -> `Pa.iwa`
+        // L1228) handled while the panel is armed below; a TRY
+        // press never buys directly.
+        arm_preview(app, it);
+        // JS `Oa.Fhb` L2301 -> `this.sab()` -> `Bcb()` L2301: hide
+        // the shop body for a TryOn on a tab OTHER than Armor (1) /
+        // Helm (2). One-shot at the press; `fU()` restores it.
+        body_hidden_ = (tab_ != 1 && tab_ != 2);
+        buy_armed_ = sel;
+        std::fprintf(stdout,
+                     "[shop] Fhb -> Ex(a,7) Pi panel OPEN for %s (price %lld, "
+                     "have %lld) body_hidden=%d\n",
+                     it.name.c_str(), static_cast<long long>(it.price),
+                     static_cast<long long>(w.money), body_hidden_ ? 1 : 0);
+        std::fflush(stdout);
+    }
+}
+
+int ShopScreen::probe_row_count(int tab) const {
+    return static_cast<int>(shop_tab_rows(items_, tab).size());
+}
+
+std::string ShopScreen::probe_row_name(int tab, int row) const {
+    const std::vector<std::size_t> rows = shop_tab_rows(items_, tab);
+    if (row < 0 || row >= static_cast<int>(rows.size())) return std::string();
+    return items_[rows[static_cast<std::size_t>(row)]].name;
+}
+
+const sf2::scene::Fighter* ShopScreen::probe_drawn_fighter() const {
+    if (preview_active_ && preview_fighter_) return preview_fighter_.get();
+    return backdrop_fighter_.get();
+}
+
+bool ShopScreen::probe_press_try(App& app) {
+    const std::vector<std::size_t> rows = shop_tab_rows(items_, tab_);
+    if (rows.empty()) return false;
+    const int sel = std::clamp(sel_, 0, static_cast<int>(rows.size()) - 1);
+    const CatalogItem& it = items_[rows[static_cast<std::size_t>(sel)]];
+    WarriorSave w;
+    try {
+        w = app.save().load();
+    } catch (const std::exception&) {
+        return false;
+    }
+    press_try_plate(app, it, w, sel);
+    return true;
+}
 int ShopScreen::player_model_bones(App& app) const {
     return app.has_fight_assets()
                ? static_cast<int>(app.fight_assets().merged.bones.size())
@@ -23187,24 +23348,36 @@ void ShopScreen::update_impl(float dt) {
         nrows > 0 ? -(static_cast<float>(nrows - 1) * sl.cell_step) + uz : uz;
     const float lo = std::min(min_off, max_off);              // state 5 target
     const float hi = max_off;
-    // [FIX player report "ползунок не двигается"] Thumb geometry from the list
-    // state: the track is the viewer's right rail, the thumb's height is the
-    // visible fraction of the content, its top runs from `hi` (list top) to `lo`.
+    // [FIX player report "ползунок не двигается"] The `fk` slider thumb (JS
+    // `Oe.Lr` = `new fk` @1164154, sprite `y.ORa` = "slider" from the misc
+    // atlas, 33x78): `fk.ba(a, b)` scales the ART to the rail width `a`
+    // (`Un.kf(a)`, so the height follows the aspect, NOT the list height) and
+    // `fk.JT(v)` places it at `Un.D((size.y - Un.qa()) * v)` with
+    // `v` = `Gg.cu` (L1886, the list ratio). The track is the `scroll.content`
+    // box (`(c, vk)` .. `Xy` = `h - 2*vk`). The old port stretched the sprite
+    // to the WHOLE list (a static textured bar the player read as "the normal
+    // scrollbar, which does not move") and drew an invented flat brown quad on
+    // top of it — measured with `[uiq]`: the `slider` quad stayed at y=130.7 on
+    // all 191 drawn shop frames.
     {
         thumb_valid_ = false;
-        if (nrows > 1 && hi > lo) {
-            const float rail_w = std::max(6.0f, sl.scroll_inset * 0.45f);
-            const float rail_x = sl.viewer.N - sl.scroll_inset * 0.5f;
-            const float content_h = static_cast<float>(nrows) * sl.cell_step;
-            float th = sl.list_h * (sl.list_h / std::max(content_h, 1.0f));
-            th = std::clamp(th, 40.0f, sl.list_h);
-            const float f = std::clamp((hi - scroll_y_) / (hi - lo), 0.0f, 1.0f);
-            thumb_x_ = rail_x;
+        const float rail_w = sl.viewer.width() * 0.08f;   // `Fg.Pn` c
+        if (nrows > 0 && hi > lo) {
+            float nat_w = 33.0f, nat_h = 78.0f;           // `slider` sourceSize
+            atlas_source_size(app(), "slider", 33.0f, 78.0f, &nat_w, &nat_h);
+            const float th = rail_w * (nat_h / nat_w);    // `Un.qa()` after kf
+            const float f = std::clamp((uz - scroll_y_) /
+                                           std::max(1.0e-3f, uz - lo),
+                                       0.0f, 1.0f);       // `Gg.cu`
+            thumb_cu_ = f;
             thumb_w_ = rail_w;
+            thumb_h_ = std::min(th, sl.list_h);
             thumb_rail_y_ = sl.cell_top;
             thumb_rail_h_ = sl.list_h;
-            thumb_h_ = th;
-            thumb_y_ = sl.cell_top + f * (sl.list_h - th);
+            thumb_x_ = sl.viewer.J + sl.scroll_inset + (sl.viewer.width() -
+                                                        2.0f * sl.scroll_inset) -
+                       sl.scroll_inset * 0.15f + rail_w * 0.5f;
+            thumb_y_ = thumb_rail_y_ + f * std::max(0.0f, sl.list_h - thumb_h_);
             thumb_valid_ = true;
         }
     }
@@ -23226,15 +23399,21 @@ void ShopScreen::update_impl(float dt) {
         }
     }
     if (scroll_state_ == 7) {
-        // dragging the thumb: map its travel straight onto `scroll_y_`
+        // `fk.aa` case 1 (L61178): drag the thumb. `Fq` is the pointer offset
+        // INSIDE the thumb at the grab, `ratio = (y - Fq) / (size.y - th)`,
+        // `index = round(ratio * (lr-1))`, the thumb follows `ratio`, and
+        // `Oe.aa` snaps the list to that cell (`this.Lr.w1 && this.Pa.jj(
+        // this.Lr.index)`). The old port mapped the pointer straight onto
+        // `scroll_y_` with a fixed half-thumb offset, so the thumb and the list
+        // disagreed by up to a thumb height.
         if (p.down && thumb_valid_) {
-            const float span = thumb_rail_h_ - thumb_h_;
-            const float f = span > 0.0f
-                                ? std::clamp((static_cast<float>(p.y) -
-                                              thumb_rail_y_ - thumb_h_ * 0.5f) / span,
-                                             0.0f, 1.0f)
-                                : 0.0f;
-            scroll_y_ = std::clamp(hi - f * (hi - lo), lo, hi);
+            const float span = std::max(1.0e-3f, thumb_rail_h_ - thumb_h_);
+            const float ratio = std::clamp(
+                (static_cast<float>(p.y) - thumb_grab_ - thumb_rail_y_) / span, 0.0f, 1.0f);
+            const int index = static_cast<int>(
+                std::lround(ratio * static_cast<float>(std::max(0, nrows - 1))));
+            scroll_y_ = std::clamp(
+                -(static_cast<float>(index) * sl.cell_step) + uz, lo, hi);
             scroll_target_ = scroll_y_;
             scroll_vel_ = 0.0f;
         } else {
@@ -23245,7 +23424,8 @@ void ShopScreen::update_impl(float dt) {
                static_cast<float>(p.x) <= thumb_x_ + thumb_w_ * 0.5f &&
                static_cast<float>(p.y) >= thumb_y_ &&
                static_cast<float>(p.y) <= thumb_y_ + thumb_h_) {
-        scroll_state_ = 7;   // grab the thumb instead of the list
+        scroll_state_ = 7;   // `fk.aa` case 0: grab the thumb
+        thumb_grab_ = static_cast<float>(p.y) - thumb_y_;  // `Fq`
         scroll_vel_ = 0.0f;
     }
     if (scroll_tab_ != tab_ || scroll_count_ != nrows) {
@@ -23390,46 +23570,7 @@ void ShopScreen::update_impl(float dt) {
                 } catch (const std::exception&) {
                     return;
                 }
-                if (shop_owned_live(w, it.name)) {
-                    // `Fhb` L2300: owned -> equip (`xa.$o`) / unequip (`xa.Qxb`
-                    // -> `p.vzb` default slot). Slot write via `shop_apply_slot`
-                    // (SHOP_STATIC §7 `xc.hk`/`zf.Ru`).
-                    const bool was_equipped = shop_equipped(w, it);
-                    const std::string new_slot =
-                        was_equipped ? std::string(shop_default_for_type(it.type))
-                                     : it.name;
-                    shop_apply_slot(w, it.type, new_slot);
-                    app().save().save(w);
-                    seen_ = w;
-                    // `$o`/`Qxb` -> `p.o.Ca.hk` + `p.o.setItem` -> `Ca.cM`
-                    // (L134620): rebuild the player `Pi` body on equip/unequip.
-                    shop_rebuild_player_model(app());
-                    backdrop_fig_tried_ = false;
-                    backdrop_fig_ok_ = false;
-                    std::fprintf(stdout, "[shop] %s %s -> %s slot %s\n",
-                                 was_equipped ? "Qxb UNEQUIP" : "$o EQUIP", it.name.c_str(),
-                                 it.type.c_str(), new_slot.c_str());
-                    std::fflush(stdout);
-                } else {
-                    // `Oa.Fhb` L2300 unowned branch: `this.Ex(a,7)` — wear the
-                    // item on the `Pi` model and play its `TryOn` clip
-                    // (`iz.XBa("TryOn")=7` L444) BEFORE any purchase. The buy
-                    // is the `M8` price plate (`Ne.Wub` L2254 -> `Pa.iwa`
-                    // L1228) handled while the panel is armed below; a TRY
-                    // press never buys directly.
-                    arm_preview(app(), it);
-                    // JS `Oa.Fhb` L2301 -> `this.sab()` -> `Bcb()` L2301: hide
-                    // the shop body for a TryOn on a tab OTHER than Armor (1) /
-                    // Helm (2). One-shot at the press; `fU()` restores it.
-                    body_hidden_ = (tab_ != 1 && tab_ != 2);
-                    buy_armed_ = sel;
-                    std::fprintf(stdout,
-                                 "[shop] Fhb -> Ex(a,7) Pi panel OPEN for %s (price %lld, "
-                                 "have %lld) body_hidden=%d\n",
-                                 it.name.c_str(), static_cast<long long>(it.price),
-                                 static_cast<long long>(w.money), body_hidden_ ? 1 : 0);
-                    std::fflush(stdout);
-                }
+                press_try_plate(app(), it, w, sel);
             }
         }
     }
@@ -24063,16 +24204,15 @@ void ShopScreen::render_impl(App& app) {
         }
     }
     ren.pop_clip();  // end the `Gg` scroller viewer mask
-    // [FIX player report "ползунок не двигается"] draw the thumb where the update
-    // computed it, so it tracks the list and shows the drag position.
-    if (thumb_valid_) {
-        const ShopRect rail{thumb_x_ - thumb_w_ * 0.5f, thumb_rail_y_,
-                            thumb_x_ + thumb_w_ * 0.5f,
-                            thumb_rail_y_ + thumb_rail_h_};
-        quad(rail, 0.10f, 0.07f, 0.05f, 0.55f);
-        const ShopRect th{thumb_x_ - thumb_w_ * 0.5f, thumb_y_,
-                          thumb_x_ + thumb_w_ * 0.5f, thumb_y_ + thumb_h_};
-        quad(th, 0.74f, 0.63f, 0.44f, 0.95f);
+    // [FIX player report "ползунок не двигается" + "просто коричневый
+    // прямоугольник"] The scrollbar thumb is the JS `fk` sprite: the `slider`
+    // frame scaled to the rail width and placed at `fk.JT(cu)`. The old port
+    // drew a flat brown rail quad + a flat brown thumb quad ON TOP of the
+    // (stretched, static) `slider` sprite, which is what the player saw.
+    if (thumb_valid_ && load_scroll_atlas(app)) {
+        try_draw_atlas_button(app, "slider", thumb_x_ - thumb_w_ * 0.5f, thumb_y_, thumb_w_,
+                              thumb_h_, 1.0f, /*fill=*/false, /*flip_x=*/false,
+                              /*top_left=*/true);
     }
     // `bc` item-detail panel (JS `hi(1,!1)` docked right, `Oa.init` L2290;
     // `Ne` content L2243-2260). Background = `y.rM` = "info_panel_h" from the
@@ -25823,9 +25963,9 @@ bool EquipmentScreen::ensure_avatar(App& app) {
         }
         if (avatar_model_.bones.empty()) avatar_model_ = assets.merged;
         std::string idle =
-            find_peaceful_idle_clip_name(assets.moves, assets.clips, player_weapon_token(app));
+            find_peaceful_idle_clip_name(assets.moves, assets.clips, player_weapon_token(app), owned_items(app));
         if (idle.empty()) {
-            idle = find_idle_clip_name(assets.moves, assets.clips, player_weapon_token(app));
+            idle = find_idle_clip_name(assets.moves, assets.clips, player_weapon_token(app), owned_items(app));
         }
         const auto it = idle.empty() ? assets.clips.end() : assets.clips.find(idle);
         if (!avatar_model_.bones.empty() && it != assets.clips.end() &&
@@ -25849,7 +25989,7 @@ bool EquipmentScreen::ensure_avatar(App& app) {
             // restarting the draw.
             {
                 const std::string idle_loop =
-                    find_idle_clip_name(assets.moves, assets.clips, player_weapon_token(app));
+                    find_idle_clip_name(assets.moves, assets.clips, player_weapon_token(app), owned_items(app));
                 const auto il = idle_loop.empty() ? assets.clips.end()
                                                   : assets.clips.find(idle_loop);
                 if (il != assets.clips.end() && !il->second.frames.empty()) {
@@ -25972,7 +26112,7 @@ bool EquipmentScreen::arm_block_preview(App& app) {
     if (md != nullptr) cit = assets.clips.find(shop_clip_key(*md));
     if (cit == assets.clips.end() || cit->second.frames.empty()) {
         const std::string idle =
-            find_peaceful_idle_clip_name(assets.moves, assets.clips, player_weapon_token(app));
+            find_peaceful_idle_clip_name(assets.moves, assets.clips, player_weapon_token(app), owned_items(app));
         if (!idle.empty()) cit = assets.clips.find(idle);
     }
     if (cit == assets.clips.end() || cit->second.frames.empty()) return false;

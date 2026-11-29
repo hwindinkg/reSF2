@@ -4092,10 +4092,27 @@ void FightController::enter_start_stance() {
     // [FIX intro gate — JS `kg` L15772] Fresh round: forget the previous
     // round's intro-stance end tracking so each fighter's stance end fires the
     // gate once (`intro_stance_end_tick`).
+    // [FIX survival wave lock — the player's "round changed, ROUND 1 banner
+    // again, then nothing"] `intro_played_round` is keyed by the round NUMBER,
+    // and a mode wave advance RESTARTS the battle at round 1 (before the
+    // `mfb` numbering fix above: `begin_next_mode_fight` ->
+    // `round_.number = 0` -> `round_start()` -> `round_.number = 1`). The
+    // PLAYER's `FightFighter` is REUSED across the wave (only the enemy is
+    // rebuilt by `apply_mode_setup`), so its latch still read
+    // `1 == round_.number`: the intro stance was never picked again for the
+    // player while the fresh enemy played its own. The phase-1 gate
+    // (`intro_stance_end_tick`) needs BOTH fighters' `StanceLeft/Right`
+    // `EndsStage` clip end, so it never fired, `enter_fight()` never ran, the
+    // timer stayed at 99 and every input was swallowed by phase 1 — the fight
+    // sat behind the plate forever (measured: 2972 `[pos]` frames, phase=1).
+    // JS has no such latch: `RoundStageStart` re-resolves the stance every
+    // phase 1 (`Gc.Gnb` -> `Rwa`/`EZa` -> `dxa`/`DK`). Re-arm it on EVERY
+    // phase-1 entry so the invariant does not depend on the round numbering.
     for (FightFighter* f : {&player_, &enemy_}) {
         f->intro_move = nullptr;
         f->intro_end_count = -1;
         f->intro_ended = false;
+        f->intro_played_round = -1;
     }
     intro_pick_armed_ = false;  // the bus dispatch lags `xF(1)` by one frame
     start_buffer_filled_ = false;  // fresh round, empty round-start buffer
@@ -4634,7 +4651,16 @@ void FightController::begin_next_mode_fight(const ModeSetup& setup) {
     // SHOWN: it teleported the fighters on screen and skipped the ROUND plate.
     set_scene_visible(false);
     apply_mode_setup(setup);
-    round_.number = 0;
+    // [FIX wave round number — JS `mfb` L205744] Do NOT zero `round.round`
+    // here. `mfb` only swaps the enemy (`Rk++` / `Zb = pf[Rk]`) and the plate
+    // chain (`tx` -> `wca` -> `vhb` case 1 -> `Z2`) then runs `round.round++`,
+    // so the round counter stays MONOTONIC across the warriors of one
+    // `<Fight>`. The old `round_.number = 0` made every survival wave restart
+    // at 1: the ROUND plate re-read "ROUND 1" on wave 2+ (the player's
+    // "the 'Round 1' banner is shown again"), and — because the per-fighter
+    // intro latch is keyed by that same number — the reused player fighter
+    // skipped its intro stance (`intro_played_round`), which deadlocked the
+    // phase-1 gate (see `enter_start_stance`).
     round_start();  // JS `mfb` -> `this.tx()` -> `ha.wca` -> the ROUND plate
     std::fprintf(stdout,
                  "[mode] next fight armed: enemy='%s' rounds=%d reward m=%d e=%d\n",

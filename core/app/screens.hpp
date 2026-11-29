@@ -970,6 +970,12 @@ public:
     // controller exists.
     int fight_frame() const;
 
+    // [probe, authorised] `--survival-wave-probe`: the ROUND number the fight
+    // plate carries (`Cr.tca(round.round)`). The survival wave loop used to
+    // reset it to 1 on every wave and then hang in phase 1; the probe prints
+    // it per wave so both halves are measured. Read-only.
+    int probe_banner_round() const;
+
     // [fidelity] The `ik` VS-intro overlay state (JS `ik`, L2069-2071): the
     // overlay covers the scene for `ik.yY` = kVsTotal seconds while the native
     // sim runs underneath (JS creates the fight only AFTER `ik.kg`, L2071).
@@ -1301,6 +1307,17 @@ class ShopScreen : public Screen {
 public:
     explicit ShopScreen(ScreenManager& mgr);
 
+    // [FIX player report "after that the FPS dropped a lot"] The shop paints a
+    // full-bleed `Pi.Qa` backdrop (`locations/dojo_shop/bg`, `draw_destination_
+    // backdrop`) before anything else, so the screens below it are invisible.
+    // The port never popped them (his log: `[screen] push Shop ... stack now
+    // 13`) and `ScreenManager::render` walked the whole stack every frame:
+    // measured in his own log, the shop cost `render=8.38ms` at stack 4 and
+    // `render=27.64ms` at stack 13, with the drawn quad count 527 -> 1105.
+    // Guarded on the backdrop actually decoding, so a missing asset keeps the
+    // old (composited) behaviour. `SF2_NO_COVERS_BELOW=1` restores it too.
+    bool covers_below() const override;
+
     ScreenId id() const override { return kScreenShop; }
 
     void update_impl(float dt) override;
@@ -1392,7 +1409,31 @@ public:
     int player_model_bones(App& app) const;
     int player_model_tris(App& app) const;
 
+    // [probe, authorised] shopflow: the item rows of `tab` exactly as
+    // `shop_tab_rows(items_, tab)` gives them (the visible list the grid
+    // draws), so a report can assert which items the player can see/select.
+    int probe_row_count(int tab) const;
+    std::string probe_row_name(int tab, int row) const;
+    // [probe, authorised] the fighter the last render would draw (the TryOn
+    // preview while it is live, else the idle backdrop); null when nothing is
+    // drawn — the "the character model just disappeared" measurement.
+    const sf2::scene::Fighter* probe_drawn_fighter() const;
+    // [probe, authorised] true when the idle backdrop is built and will be
+    // painted (`draw_destination_model`'s `ok`); false = "the character model
+    // disappeared" without needing to read the framebuffer.
+    bool probe_backdrop_drawn() const { return backdrop_fig_ok_; }
+    // [probe, authorised] the shop preview's frame / active state (TryOn).
+    bool probe_preview_live() const { return preview_active_; }
+    // [probe, authorised] run the TRY/EQUIP/UNEQUIP plate for the SELECTED
+    // row — the same block the press handler runs (`Oa.Fhb` L2300), so the
+    // equip path can be driven without OS input.
+    bool probe_press_try(App& app);
+
 private:
+    // `Oa.Fhb` (L2300) body: owned -> `xa.$o` equip / `xa.Qxb` unequip, else
+    // `this.Ex(a,7)` TryOn preview + `sab()` body hide. `sel` is the row index
+    // the preview arms the buy plate on (`buy_armed_`).
+    void press_try_plate(App& app, const CatalogItem& it, WarriorSave& w, int sel);
     std::vector<CatalogItem> items_;
     int hover_ = -1;      // grid cell hover (row index within the tab)
     int sel_ = 0;         // selected grid row (JS `Oa.xA`/`Za.Ac` L2296)
@@ -1425,15 +1466,18 @@ private:
     float drag_delta_ = 0.0f;  // `p_` (drag displacement, L1888)
     float drag_prev_ = 0.0f;   // previous local y (velocity source)
     float drag_vel_ = 0.0f;    // `ub = jM[0].y*.01` (L1888) -> fling
-    // [FIX player report "ползунок не двигается"] The `Gg` scrollbar THUMB on the
-    // right rail: derived from `scroll_y_`/`lo`/`hi` every update so it follows
-    // the list, and hit-tested so it can be dragged (`scroll_state_ == 7`).
+    // [FIX player report "ползунок не двигается"] The `fk` slider thumb on the
+    // right rail: the DRAWN `slider` sprite rect (`fk.Un`), derived from
+    // `scroll_y_`/`lo`/`hi` every update so it follows the list (`fk.JT(cu)`),
+    // and hit-tested so it can be dragged (`scroll_state_ == 7`).
     float thumb_x_ = 0.0f;      // centre x
     float thumb_y_ = 0.0f;      // top edge
     float thumb_w_ = 0.0f;
     float thumb_h_ = 0.0f;
-    float thumb_rail_y_ = 0.0f;  // track top
-    float thumb_rail_h_ = 0.0f;  // track height
+    float thumb_rail_y_ = 0.0f;  // track top (`scroll.content` top)
+    float thumb_rail_h_ = 0.0f;  // track height (`fk.size.y` = `Xy`)
+    float thumb_cu_ = 0.0f;      // `fk.value` / `Gg.cu` (0..1 list ratio)
+    float thumb_grab_ = 0.0f;    // `fk.Fq` (pointer offset inside the thumb)
     bool thumb_valid_ = false;
     // Shop tabs (JS `vj.E0` category ids 1..5 → `vj.ifa` tab lists, Oa L1168).
     // tab_ indexes kShopTabs (0 = Weapon); tab_hover_ is the tab hover.
@@ -1580,6 +1624,11 @@ public:
     explicit EquipmentScreen(ScreenManager& mgr);
 
     ScreenId id() const override { return kScreenProfile; }
+
+    // [FIX "the FPS dropped a lot"] The profile paints the same full-bleed
+    // `Pi.Qa` backdrop as the shop (`draw_destination_backdrop`), so the
+    // screens below it are invisible; see `ShopScreen::covers_below`.
+    bool covers_below() const override;
 
     // [probe] the active sub-tab (`vb.hla`), so `--profile-tab-probe` can assert
     // the reopen-on-last-tab behaviour (`vb.init` L91016).

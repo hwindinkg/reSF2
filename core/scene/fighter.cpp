@@ -523,34 +523,67 @@ const MoveDef* Fighter::stage_start_move(FightContext& ctx) {
 const MoveDef* Fighter::shop_tryon_move(
     const std::map<std::string, MoveDef>& all_moves,
     const std::vector<OwnedItem>& worn, const std::string& shop_screen) {
-    const auto screen_pass = [&shop_screen](const Lock& l) {
-        return !l.screen.empty() && l.screen == shop_screen;
+    return shop_stage_move(all_moves, worn, "ShopTryOn", {shop_screen});
+}
+
+// The general stage-move selector behind `Pi.Ex` (`iz.XBa`): a move whose
+// `<Template>` carries `template_tag` and whose `<Locks>` pass for the WORN
+// item set + the accepted `<Screen>` names, max-`<Priority>` wins (`Aua`
+// L673: `c>=d&&(c>d&&(b.length=0),b.push(a))`, document order on ties).
+//
+// Lock evaluation is GROUP-aware (`Lock::group`, the flat `<Operator Type="Or">`
+// index): locks of one operator are OR-ed, separate operators (and top-level
+// locks) are AND-ed — `ra.Hza` (L684) tests the move against the fighter.
+// A `<Screen>` lock passes when its name is in `screens` (the caller passes
+// every screen the state is legal on: the shop's tab screen for the TryOn and
+// the shop/Profile/Fight union for the idle); an `<Item>` lock uses the same
+// `Hm.he` item test the fight's move list uses; any unmodelled kind fails
+// closed.
+const MoveDef* Fighter::shop_stage_move(
+    const std::map<std::string, MoveDef>& all_moves,
+    const std::vector<OwnedItem>& worn, const std::string& template_tag,
+    const std::vector<std::string>& screens) {
+    const auto screen_ok = [&screens](const std::string& name) {
+        for (const std::string& s : screens) {
+            if (s == name) return true;
+        }
+        return false;
     };
-    // Evaluate a move's lock list. `<Screen>` passes on the shop screen;
-    // `<Item>` uses the `Hm.he` test; any other unmodelled lock (`<Perk>`)
-    // fails the move closed (the shipped ShopTryOn moves carry none).
+    // group -> any lock passed; group == -1 locks are AND-ed one by one.
     const auto locks_pass = [&](const MoveDef& m) {
-        bool any_or = false, or_group = false;
+        std::map<int, bool> or_pass;
         for (const Lock& l : m.locks) {
+            bool ok = false;
             if (!l.screen.empty()) {
-                if (l.or_) { or_group = true; if (screen_pass(l)) any_or = true; }
-                else if (!screen_pass(l)) return false;
-                continue;
+                ok = screen_ok(l.screen);
+            } else if (l.never) {
+                ok = false;  // `<Perk>` / other unmodelled: closed
+            } else {
+                ok = owned_item_matches(l, worn);
             }
-            if (l.never) return false;  // `<Perk>` / other unmodelled: closed
-            if (l.or_) {
-                or_group = true;
-                if (owned_item_matches(l, worn)) any_or = true;
-            } else if (!owned_item_matches(l, worn)) {
-                return false;
+            if (l.group < 0) {
+                if (!ok) return false;  // a top-level (AND) lock failed
+            } else if (ok) {
+                or_pass[l.group] = true;
             }
         }
-        return !or_group || any_or;
+        for (const auto& kv : or_pass) {
+            (void)kv;  // every OR group that had a match is satisfied
+        }
+        // Every OR group must have passed; collect the group ids first.
+        std::set<int> groups;
+        for (const Lock& l : m.locks) {
+            if (l.group >= 0) groups.insert(l.group);
+        }
+        for (const int g : groups) {
+            if (or_pass.find(g) == or_pass.end()) return false;
+        }
+        return true;
     };
     const MoveDef* best = nullptr;
     for (const auto& kv : all_moves) {
         const MoveDef& m = kv.second;
-        if (m.template_tags.count("ShopTryOn") == 0) continue;
+        if (m.template_tags.count(template_tag) == 0) continue;
         if (!locks_pass(m)) continue;
         // `Aua` (L673): max-priority group, document order on ties.
         if (best == nullptr || m.priority > best->priority) best = &m;
@@ -5102,18 +5135,29 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
                     const char* e = std::getenv("SF2_HOLD_DELTA");
                     return e != nullptr ? static_cast<float>(std::atof(e)) : 150.0f;
                 }();
-                static const float kHoldOff = [] {
-                    const char* e = std::getenv("SF2_HOLD_OFF");
-                    return e != nullptr ? static_cast<float>(std::atof(e)) : 0.0f;
-                }();
                 static const bool kHoldPrevAbs = [] {
                     const char* e = std::getenv("SF2_HOLD_PREVABS");
                     return e != nullptr && std::atoi(e) != 0;
                 }();
+                // [FIX arming must not need a non-zero offset - his log
+                // 20261129_162804] The arming rule used to carry
+                // `|render_offset_| > SF2_HOLD_OFF` (default 0), which reads as
+                // "the offset must be non-zero" and REFUSED the offset-0 case -
+                // the one the player sees as sticking to the wall. Measured in
+                // his boss rematch (`BOSS_HARDMODE` / moon, Lynx at the right
+                // wall):
+                //     [offset] F1108 move=StepForward valid=1 px_anchor=76.47
+                //              world=1707.00 off=0.00
+                //     [clipjump] F1108 move=StepForward d=-1630.5 -> clamped to 1707.0
+                // i.e. the new clip re-places the body at px+0 = 76 while the body
+                // stands at the wall; the one-frame guard clamps it back to 1707 and
+                // the following frames slide (19 `[clipjump]`, 0 `[hold]` in that
+                // run). The guard's own decision variable is `clamp_prev_world_`
+                // +/- `kMaxClipStartJump`; the hold extends exactly that, so the
+                // arming test is the guard's, with no offset condition.
                 const bool h_arm =
                     clamp_prev_world_valid_ &&
                     std::fabs(h_delta) > kHoldDelta &&
-                    std::fabs(h_off) > kHoldOff &&
                     (!kHoldPrevAbs || h_prev_abs) &&
                     // An explicit re-seat this frame (`Dl.oL`/`oL`) is allowed to
                     // move the body, so the stale `clamp_prev_world_` it leaves
@@ -5354,25 +5398,22 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
         // move and the three anchor terms) and `SF2_TRACE_BADTRI=1` (which names
         // the stretched triangle).
         (void)0;
-        // A TryOn (`ShopTryOn`) preview plays IN PLACE on its `Pi` seat; the
-        // idle loop and the profile's Peaceful idle RIDE their clip's root.
-        // [FIX shop/profile "ноги скользят по полу" + "модель чуть дальше"]
-        // The pin used to run for EVERY display preview (9985179a). Measured
-        // against the oracle at the same 60-tick capture point, that put the
-        // whole figure +77.4 px (centroid 363.6 vs the oracle 286.2; bbox
-        // 272..482 vs 162..482, feet 279..457 vs 206..379) and made the PLANTED
-        // front foot travel 78 units under the body during the stance draw
-        // (NToe_1 x 16.2..94.2 where the clip itself moves it 6.8). The JS does
-        // NOT re-seat per frame: `Pi.ia` (L18401) only does `this.C(0)` on the
-        // Pi NODE, and `Dl.oL(J9)` runs ONCE per state entry (`Pi.job` from
-        // `Pi.L4`); the drawn body therefore rides `px[anchor]` exactly like the
-        // fight. With the pin removed for the idle/draw the same capture lands
-        // at centroid 289.8 (oracle 286.2) and feet 205..382 (oracle 206..379).
-        // The one-shot TryOn keeps the pin: without it that clip walks the body
-        // +183 units across the backdrop (`[tryon] pivot_x` -1.75 -> +182.9)
-        // and lands 42 units off the seat after the animation.
-        if (preview_mode_ && (preview_pin_x_ ||
-                              std::getenv("SF2_PREVIEW_PIN_ALL") != nullptr)) {
+        // A TryOn (`ShopTryOn`) preview: the JS `Pi.ia` (L18401) only resets
+        // the NODE x (`this.C(0)`) and lets the clip's own root motion play;
+        // `Dl.oL(J9)` runs ONCE per state entry (`Pi.job` from `Pi.L4`). The
+        // old port additionally PINNED `world_x_` to the seat on every sample,
+        // which cancelled the clip's authored travel: measured with
+        // `--act-probe tryon`, `[anchor] move=ShopKnivesSuperSlash … wx=0.00`
+        // for the whole clip while `px` moved — the player's "when trying on a
+        // weapon the character stands in place and plays the animation without
+        // moving along X", plus a ~100 px snap when the idle took over at the
+        // end (his "the legs twitch after the animation").
+        // [A/B] `SF2_PREVIEW_PIN_TRYON=1` restores the old pin.
+        static const bool pin_tryon =
+            std::getenv("SF2_PREVIEW_PIN_TRYON") != nullptr;
+        if (preview_mode_ &&
+            (std::getenv("SF2_PREVIEW_PIN_ALL") != nullptr ||
+             (pin_tryon && preview_pin_x_))) {
             world_x_ = preview_seat_x_;
         }
         // The earlier A/B that "rejected" the pin used the EVERY-preview

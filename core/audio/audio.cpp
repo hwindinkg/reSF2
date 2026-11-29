@@ -225,6 +225,18 @@ bool AudioEngine::init(const std::string& res_root) {
     shutdown();
     if (impl_ == nullptr) return false;
 
+    // [dev switch - player request 2026-11-29] `SF2_NO_AUDIO=1`: no device and no
+    // decoded voices. The runs are SILENT and hold none of the ~200 sfx buffers
+    // (memory + CPU), which is what the player asked for when he hands over a
+    // build to test. Event accounting is untouched: `play()` increments
+    // `played_total_`/`played[]` BEFORE the engine guard, so the audio census
+    // (`[audio] shutdown: total=N ...`) and the `audio:` gates keep their numbers.
+    if (std::getenv("SF2_NO_AUDIO") != nullptr) {
+        std::fprintf(stdout, "[audio] SF2_NO_AUDIO=1: device disabled, voices not loaded\n");
+        std::fflush(stdout);
+        return true;
+    }
+
     // The device + its audio thread (async — the game loop never blocks).
     ma_engine_config cfg = ma_engine_config_init();
     if (ma_engine_init(&cfg, &impl_->engine) != MA_SUCCESS) {

@@ -3251,6 +3251,14 @@ bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     // per-round enemy WarriorPower/name/index — the JS `mfb` wave advance
     // evidence. No OS input.
     bool wave_probe = false;
+    // --survival-wave-probe: boot a SURVIVAL mode fight (the wave loop is the
+    // `<Fight>`'s `<Warrior>` list, NOT a boss series), KO each wave and print
+    // per wave: the ROUND plate number, the frames spent in phase 1 (the
+    // banner phase), whether the player's intro stance started and whether the
+    // next wave ever reaches phase 2. This is the state the `banner-round` /
+    // `diff:survival` gates never enter (they only run one round of wave 1).
+    bool survival_wave_probe = false;
+    int survival_wave_count = 3;  // --survival-waves N
     // `--fight-ordinal N`: seed `pending_battle().fight_triple` to
     // `zone|battle|N` so a probe boots the ladder's Nth `<Fight>` (the boss
     // probes otherwise leave it unset -> `pending_fight_ordinal`=0 -> the
@@ -3988,6 +3996,11 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             if (move_x_frames < 1) move_x_frames = 1;
         } else if (arg == "--wave-probe") {
             wave_probe = true;
+        } else if (arg == "--survival-wave-probe") {
+            survival_wave_probe = true;
+        } else if (arg == "--survival-waves" && i + 1 < argc) {
+            survival_wave_count = std::atoi(argv[++i]);
+            if (survival_wave_count < 1) survival_wave_count = 1;
         } else if (arg == "--fight-ordinal" && i + 1 < argc) {
             fight_ordinal = std::atoi(argv[++i]);
         } else if (arg == "--enemy-move-probe") {
@@ -11545,6 +11558,371 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             std::fflush(stdout);
             app.shutdown();
             return 0;
+        } else if (kind == "shopflow") {
+            // [probe, authorised for items (a)-(g), player log 20261129_162804]
+            // Drives his session without OS input: seed a fresh save -> buy the
+            // knives -> try them on -> buy the machete -> enter the shop again
+            // -> win BOSS_HARDMODE (the Lynx claws reward) -> equip in the shop.
+            // Prints one `[flow]` line per step so each report item has a number:
+            //   rows0      = visible Weapon-tab rows
+            //   drawn/ok   = the idle backdrop exists and will be painted (b)
+            //   bones/tris = the merged player body (`p.o.Ca`)
+            //   bbox/piv   = the DRAWN pose x range + pivot x (c)
+            //   legs       = max per-frame draw-pose delta of the two ankle
+            //                bones after the TryOn ends (a)
+            //   ms         = wall time per `run_one_frame` for 120 frames (g)
+            app.set_headless_frames(0);
+            for (int i = 0; i < 4; ++i) {
+                glfwPollEvents();
+                app.run_one_frame();
+            }
+            app.quest_engine().clear_dialogs();
+            // --- seed the player's starting state (fresh profile + gold) -----
+            {
+                sf2::app::WarriorSave w = app.save().load();
+                w.money = 1000;
+                w.level = 10;  // the player's save was past the machete's level gate
+                w.weapon = "Fists";
+                w.armor = "Body";
+                w.helm = "Head";
+                w.items.clear();
+                for (const char* nm : {"Fists", "Body", "Head"}) {
+                    sf2::app::WarriorSave::OwnedItem oi;
+                    oi.name = nm;
+                    oi.count = 1;
+                    oi.equipped = true;
+                    w.items.push_back(oi);
+                }
+                app.save().save(w);
+            }
+            app.screens().push(sf2::app::make_screen(app.screens(), sf2::app::kScreenShop));
+            for (int i = 0; i < 8; ++i) {
+                glfwPollEvents();
+                app.run_one_frame();
+                app.quest_engine().clear_dialogs();
+            }
+            auto* shop = static_cast<sf2::app::ShopScreen*>(app.screens().top());
+            if (shop == nullptr) {
+                std::fprintf(stdout, "[actprobe] shopflow: shop screen missing\n");
+                app.shutdown();
+                return 1;
+            }
+            const auto report = [&](const char* tag) {
+                float lo = 0.0f, hi = 0.0f, piv = 0.0f;
+                bool ok = false;
+                if (const sf2::scene::Fighter* f = shop->probe_drawn_fighter()) {
+                    ok = f->debug_pose_x_bounds(lo, hi, &piv);
+                }
+                std::fprintf(stdout,
+                             "[flow] %-16s rows0=%2d drawn=%d bbox_ok=%d "
+                             "x=(%.1f..%.1f) piv=%.1f bones=%d tris=%d\n",
+                             tag, shop->probe_row_count(0),
+                             shop->probe_backdrop_drawn() ? 1 : 0, ok ? 1 : 0,
+                             static_cast<double>(lo), static_cast<double>(hi),
+                             static_cast<double>(piv), shop->player_model_bones(app),
+                             shop->player_model_tris(app));
+                std::fflush(stdout);
+            };
+            // --- (g) baseline frame cost in the shop -------------------------
+            const auto frame_ms = [&](int n) {
+                const auto t0 = std::chrono::steady_clock::now();
+                for (int i = 0; i < n; ++i) {
+                    glfwPollEvents();
+                    app.run_one_frame();
+                }
+                const auto t1 = std::chrono::steady_clock::now();
+                return std::chrono::duration<double, std::milli>(t1 - t0).count() /
+                       static_cast<double>(n);
+            };
+            report("baseline");
+            std::fprintf(stdout, "[flow] ms/frame baseline=%.2f dialogs=%d\n",
+                         frame_ms(120), app.quest_engine().has_dialog() ? 1 : 0);
+            // --- (b) buy the knives, then the machete ------------------------
+            for (const char* buy : {"WEAPON_KNIVES", "WEAPON_MACHETE"}) {
+                const std::vector<sf2::app::CatalogItem> cat = sf2::app::load_catalog(app);
+                const sf2::app::CatalogItem* it = nullptr;
+                for (const auto& c : cat) {
+                    if (c.name == buy) { it = &c; break; }
+                }
+                if (it == nullptr) continue;
+                float pc0 = 0.0f, pc1 = 0.0f, pp = 0.0f;
+                shop->preview_pose_bounds(pc0, pc1, &pp);
+                const bool bought = shop->probe_purchase_price(app, *it);
+                // (a) the draw the purchase restarts, frame-by-frame: the
+                // largest single-frame drawn-pivot step and where it happens
+                // (the reported "the legs twitch after the animation").
+                float worst = 0.0f, prev = 0.0f;
+                int at = -1, over = 0;
+                bool have = false;
+                for (int i = 0; i < 400; ++i) {
+                    glfwPollEvents();
+                    app.run_one_frame();
+                    float lo = 0.0f, hi = 0.0f, piv = 0.0f;
+                    if (!shop->preview_pose_bounds(lo, hi, &piv)) continue;
+                    if (have) {
+                        const float d = std::fabs(piv - prev);
+                        if (d > worst) { worst = d; at = i; }
+                        if (d > 10.0f) ++over;
+                    }
+                    prev = piv;
+                    have = true;
+                }
+                char tag[64];
+                std::snprintf(tag, sizeof(tag), "bought:%s", buy + 7);
+                std::fprintf(stdout, "[flow] purchase %s -> %d\n", buy, bought ? 1 : 0);
+                std::fprintf(stdout,
+                             "[flow] after-buy knee: max_dx=%.1f frames>10u=%d at=%d "
+                             "piv %.1f -> %.1f\n",
+                             static_cast<double>(worst), over, at,
+                             static_cast<double>(pp), static_cast<double>(prev));
+                std::fflush(stdout);
+                // (a) the legs across the draw/loop the purchase restarts: the
+                // largest single-frame drawn step of the ankles + hip (a bind
+                // pose pop or a loop seam shows as one big frame).
+                {
+                    const char* names[3] = {"NAnkle_1", "NAnkle_2", "NPivot"};
+                    float prev[3][2];
+                    bool have = false;
+                    float worst = 0.0f;
+                    int at = -1, over = 0;
+                    for (int i = 0; i < 400; ++i) {
+                        glfwPollEvents();
+                        app.run_one_frame();
+                        const sf2::scene::Fighter* f = shop->probe_drawn_fighter();
+                        if (f == nullptr) continue;
+                        const auto& pp = f->positions();
+                        const sf2::scene::Model& m = f->model();
+                        float cur[3][2];
+                        for (int b = 0; b < 3; ++b) {
+                            const int bi = m.bone_by_name(names[b]);
+                            if (bi < 0 ||
+                                static_cast<std::size_t>(bi) * 2 + 1 >= pp.size()) {
+                                cur[b][0] = cur[b][1] = 0.0f;
+                                continue;
+                            }
+                            cur[b][0] = pp[static_cast<std::size_t>(bi) * 2];
+                            cur[b][1] = pp[static_cast<std::size_t>(bi) * 2 + 1];
+                        }
+                        if (have) {
+                            float d = 0.0f;
+                            for (int b = 0; b < 3; ++b) {
+                                d = std::max(d, std::hypot(cur[b][0] - prev[b][0],
+                                                           cur[b][1] - prev[b][1]));
+                            }
+                            if (d > worst) { worst = d; at = i; }
+                            if (d > 10.0f) ++over;
+                        }
+                        for (int b = 0; b < 3; ++b) {
+                            prev[b][0] = cur[b][0];
+                            prev[b][1] = cur[b][1];
+                        }
+                        have = true;
+                    }
+                    std::fprintf(stdout,
+                                 "[flow] legs after %s: max_step=%.1f frames>10u=%d at=%d\n",
+                                 buy + 7, static_cast<double>(worst), over, at);
+                    std::fflush(stdout);
+                }
+                report(tag);
+                app.quest_engine().clear_dialogs();  // the player dismisses them
+            }
+            // --- (c) the TryOn preview of the knives --------------------------
+            {
+                const std::vector<sf2::app::CatalogItem> cat = sf2::app::load_catalog(app);
+                const sf2::app::CatalogItem* it = nullptr;
+                for (const auto& c : cat) {
+                    if (c.name == "WEAPON_KNIVES") { it = &c; break; }
+                }
+                if (it != nullptr) {
+                    // Steady-idle reference: the per-frame drawn-pivot motion of
+                    // the idle loop (the "normal" amount of movement).
+                    const auto pivot_step = [&](int n, float& worst, int& over) {
+                        float prev = 0.0f;
+                        bool have = false;
+                        for (int i = 0; i < n; ++i) {
+                            glfwPollEvents();
+                            app.run_one_frame();
+                            float lo = 0.0f, hi = 0.0f, piv = 0.0f;
+                            if (!shop->preview_pose_bounds(lo, hi, &piv)) continue;
+                            if (have) {
+                                const float d = std::fabs(piv - prev);
+                                if (d > worst) worst = d;
+                                if (d > 10.0f) ++over;
+                            }
+                            prev = piv;
+                            have = true;
+                        }
+                    };
+                    float idle_worst = 0.0f;
+                    int idle_over = 0;
+                    pivot_step(60, idle_worst, idle_over);
+                    std::fprintf(stdout, "[flow] idle pivot: max_dx=%.1f frames>10u=%d\n",
+                                 static_cast<double>(idle_worst), idle_over);
+                    std::fflush(stdout);
+                    float lo = 0.0f, hi = 0.0f, piv = 0.0f;
+                    shop->preview_pose_bounds(lo, hi, &piv);
+                    const float seat_before = (lo + hi) * 0.5f;
+                    const bool armed = shop->probe_arm_preview(app, *it);
+                    std::fprintf(stdout, "[flow] tryon arm dialogs=%d preview=%d\n",
+                                 app.quest_engine().has_dialog() ? 1 : 0,
+                                 shop->probe_preview_live() ? 1 : 0);
+                    float lo_min = 1e9f, lo_max = -1e9f;
+                    int frames = 0;
+                    while (shop->probe_preview_live() && frames < 400) {
+                        shop->update(1.0f / 60.0f);
+                        if (shop->preview_pose_bounds(lo, hi, &piv)) {
+                            const float c = (lo + hi) * 0.5f;
+                            lo_min = std::min(lo_min, c);
+                            lo_max = std::max(lo_max, c);
+                        }
+                        ++frames;
+                    }
+                    std::fprintf(stdout,
+                                 "[flow] tryon armed=%d frames=%d travel=%.1f "
+                                 "(pose centre %.1f..%.1f) seat_before=%.1f\n",
+                                 armed ? 1 : 0, frames,
+                                 static_cast<double>(lo_max - lo_min),
+                                 static_cast<double>(lo_min), static_cast<double>(lo_max),
+                                 static_cast<double>(seat_before));
+                    std::fflush(stdout);
+                    // (a) the return to idle: per-frame drawn-pivot jump.
+                    float ret_worst = 0.0f;
+                    int ret_over = 0;
+                    pivot_step(240, ret_worst, ret_over);
+                    std::fprintf(stdout,
+                                 "[flow] return pivot: max_dx=%.1f frames>10u=%d "
+                                 "(idle %.1f/%d)\n",
+                                 static_cast<double>(ret_worst), ret_over,
+                                 static_cast<double>(idle_worst), idle_over);
+                    std::fflush(stdout);
+                    // (a) the legs: per-frame drawn displacement of the ankles
+                    // and the hip across the TryOn -> idle hand-off (a one-frame
+                    // bind-pose pop shows here as a large single-frame step).
+                    {
+                        const auto bone_step = [&](int n, const char* tag) {
+                            const char* names[3] = {"NAnkle_1", "NAnkle_2", "NPivot"};
+                            float prev[3][2];
+                            bool have = false;
+                            float worst = 0.0f;
+                            int at = -1, over = 0;
+                            for (int i = 0; i < n; ++i) {
+                                glfwPollEvents();
+                                app.run_one_frame();
+                                const sf2::scene::Fighter* f = shop->probe_drawn_fighter();
+                                if (f == nullptr) continue;
+                                const auto& pp = f->positions();
+                                const sf2::scene::Model& m = f->model();
+                                float cur[3][2];
+                                for (int b = 0; b < 3; ++b) {
+                                    const int bi = m.bone_by_name(names[b]);
+                                    if (bi < 0 ||
+                                        static_cast<std::size_t>(bi) * 2 + 1 >= pp.size()) {
+                                        cur[b][0] = cur[b][1] = 0.0f;
+                                        continue;
+                                    }
+                                    cur[b][0] = pp[static_cast<std::size_t>(bi) * 2];
+                                    cur[b][1] = pp[static_cast<std::size_t>(bi) * 2 + 1];
+                                }
+                                if (have) {
+                                    float d = 0.0f;
+                                    for (int b = 0; b < 3; ++b) {
+                                        d = std::max(d, std::hypot(cur[b][0] - prev[b][0],
+                                                                   cur[b][1] - prev[b][1]));
+                                    }
+                                    if (d > worst) { worst = d; at = i; }
+                                    if (d > 10.0f) ++over;
+                                }
+                                for (int b = 0; b < 3; ++b) {
+                                    prev[b][0] = cur[b][0];
+                                    prev[b][1] = cur[b][1];
+                                }
+                                have = true;
+                            }
+                            std::fprintf(stdout,
+                                         "[flow] legs %s: max_step=%.1f frames>10u=%d at=%d\n",
+                                         tag, static_cast<double>(worst), over, at);
+                            std::fflush(stdout);
+                        };
+                        bone_step(240, "after-tryon");
+                    }
+                    report("after-tryon");
+                }
+            }
+            // --- (e)/(f) the BOSS_HARDMODE reward ---------------------------
+            {
+                sf2::app::PendingBattle& pb = app.pending_battle();
+                pb.battle_name = "BOSS_HARDMODE";
+                pb.zone = "ZONE_1";
+                pb.fight_triple = "ZONE_1|BOSS_HARDMODE|1";
+                pb.player_won = true;
+                pb.has_result = true;
+                pb.reward_money = 0;
+                pb.reward_exp = 0;
+                pb.reward_bonus = 0;
+                pb.reward_applied = false;
+                sf2::app::apply_fight_reward(app);
+                std::fprintf(stdout, "[flow] reward_items=%zu first=%s\n",
+                             pb.reward_items.size(),
+                             pb.reward_items.empty() ? "-" : pb.reward_items.front().c_str());
+                shop->refresh_items();
+                for (int i = 0; i < 4; ++i) {
+                    glfwPollEvents();
+                    app.run_one_frame();
+                }
+                int found = -1;
+                for (int r = 0; r < shop->probe_row_count(0); ++r) {
+                    if (shop->probe_row_name(0, r) == "WEAPON_LYNX_CLAWS") { found = r; break; }
+                }
+                std::fprintf(stdout,
+                             "[flow] reward row in shop tab0 = %d (rows=%d)\n", found,
+                             shop->probe_row_count(0));
+                std::fflush(stdout);
+                // (f) equip an owned weapon through the plate.
+                shop->open_at("Weapon", "WEAPON_MACHETE");
+                for (int i = 0; i < 3; ++i) {
+                    glfwPollEvents();
+                    app.run_one_frame();
+                }
+                const bool pressed = shop->probe_press_try(app);
+                for (int i = 0; i < 4; ++i) {
+                    glfwPollEvents();
+                    app.run_one_frame();
+                }
+                std::string weapon_now;
+                try {
+                    weapon_now = app.save().load().weapon;
+                } catch (const std::exception&) {
+                }
+                std::fprintf(stdout, "[flow] equip press=%d -> weapon=%s\n",
+                             pressed ? 1 : 0, weapon_now.c_str());
+                std::fflush(stdout);
+                report("after-equip");
+                std::fprintf(stdout, "[flow] ms/frame after-reward=%.2f\n", frame_ms(120));
+                // (g) the stack-depth cost: his late log reached `stack now 13`
+                // and the shop's render time went 8.4 -> 27.6 ms. Push 8 more
+                // shop screens (the JS navigates this way) and time the frames.
+                const auto stack_depth = [&]() {
+                    int n = 0;
+                    // `ScreenManager` exposes the stack size through `top()`
+                    // only; count by pushing/popping our own copies instead.
+                    return n;
+                };
+                (void)stack_depth;
+                std::fprintf(stdout, "[flow] deep-stack: pushing 8 shop screens\n");
+                std::fflush(stdout);
+                for (int i = 0; i < 8; ++i) {
+                    app.screens().push(sf2::app::make_screen(app.screens(), sf2::app::kScreenShop));
+                    app.quest_engine().clear_dialogs();
+                }
+                for (int i = 0; i < 6; ++i) {
+                    glfwPollEvents();
+                    app.run_one_frame();
+                }
+                std::fprintf(stdout, "[flow] ms/frame stack+8=%.2f\n", frame_ms(120));
+                std::fflush(stdout);
+            }
+            app.shutdown();
+            return 0;
         } else if (kind == "shopnav") {
             // [probe] The player's post-buy flow (his 20261129_101715 run):
             // the tutorial flashes the MAP row, he expands the column (the
@@ -13093,6 +13471,139 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         std::fflush(stdout);
         app.shutdown();
         return victim_frames > 0 ? 0 : 1;
+    } else if (survival_wave_probe) {
+        // [probe, authorised] `--survival-wave-probe`: the SURVIVAL wave loop.
+        // Survival is `Rounds=1` with WAVES (`<Warrior Number=..>` inside one
+        // `<Fight>`), so every wave goes through `mfb` -> `begin_next_mode_fight`
+        // -> the ROUND plate -> phase 1. The existing gates only ever see wave 1
+        // round 1 (`--headless 700`), so they cannot enter the state the player
+        // reported ("round changes, ROUND 1 banner again, nothing happens").
+        // This probe KOs each wave (`probe_set_hp`), and prints per wave: the
+        // ROUND plate number, the frames spent in phase 1 before it goes live,
+        // and the player's first phase-1 clip (the intro stance).
+        {
+            PendingBattle& pb = app.pending_battle();
+            pb.battle_name =
+                fight_battle.empty() ? std::string("Survival") : fight_battle;
+            pb.zone = fight_zone.empty() ? std::string("ZONE_1") : fight_zone;
+            pb.location =
+                fight_location.empty() ? std::string("bamboo_grove") : fight_location;
+            pb.has_result = false;
+            pb.reward_money = 0;
+            pb.reward_exp = 0;
+            pb.owned =
+                loadout_owned(loadout.empty() ? std::string("Fists") : loadout);
+            if (fight_ordinal > 0) {
+                pb.fight_triple = pb.zone + "|" + pb.battle_name + "|" +
+                                  std::to_string(fight_ordinal);
+            }
+        }
+        app.screens().push(make_screen(app.screens(), kScreenFight));
+        app.set_headless_frames(1);
+        auto* fs = static_cast<sf2::app::FightScreen*>(app.screens().top());
+        std::fprintf(stdout,
+                     "[survwave] boot battle=%s ordinal=%d waves_requested=%d\n",
+                     app.pending_battle().battle_name.c_str(), fight_ordinal,
+                     survival_wave_count);
+        std::fflush(stdout);
+        if (fs == nullptr) {
+            std::fprintf(stderr, "[survwave] no fight screen\n");
+            app.shutdown();
+            return 1;
+        }
+        auto at_fight = [&]() {
+            return app.screens().current_id() == kScreenFight;
+        };
+        int stuck = 0, missing_intro = 0, nonmonotonic = 0, seen = 0;
+        int prev_round = 0;
+        for (int wave = 0; wave < survival_wave_count; ++wave) {
+            // Wait for the LIVE phase, counting the frames the banner/phase-1
+            // held (the hang metric).
+            int phase1 = 0;
+            bool saw1 = false;
+            std::string p_move, e_move;
+            int guard = 0;
+            while (guard < 9000 && at_fight() && !fs->battle_over()) {
+                glfwPollEvents();
+                app.run_one_frame();
+                ++guard;
+                const int ph = fs->probe_phase();
+                if (ph == 1) {
+                    if (!saw1) saw1 = true;
+                    ++phase1;
+                    // The stage-start pick lands on the second phase-1 frame
+                    // (`intro_pick_armed_`); sample after it.
+                    if (phase1 == 4) {
+                        p_move = fs->player_current_move();
+                        e_move = fs->enemy_current_move();
+                    }
+                }
+                if (ph == 2) break;
+            }
+            const bool live = fs->probe_phase() == 2;
+            const int plate = fs->probe_banner_round();
+            std::fprintf(stdout,
+                         "[survwave] wave=%d enemy='%s' plate_round=%d live=%d "
+                         "phase1_frames=%d player_move='%s' enemy_move='%s' "
+                         "phase=%d f=%d\n",
+                         wave + 1, fs->enemy_wave_name().c_str(), plate,
+                         live ? 1 : 0, phase1, p_move.c_str(), e_move.c_str(),
+                         fs->probe_phase(), fs->fight_frame());
+            std::fflush(stdout);
+            ++seen;
+            if (!live) ++stuck;
+            if (p_move.find("StartStance") == std::string::npos) ++missing_intro;
+            if (plate <= prev_round) ++nonmonotonic;
+            prev_round = plate;
+            if (!live || !at_fight() || fs->battle_over()) break;
+            // Let the live round PLAY for a second so the per-second
+            // `[fight] F.. phase=2 round=N timer=..` trace proves the wave's
+            // simulation (and the enemy AI) actually runs, then KO it.
+            int hold = 0;
+            float enemy_hp_before = fs->enemy_hp();
+            while (hold < 90 && at_fight() && !fs->battle_over()) {
+                glfwPollEvents();
+                app.run_one_frame();
+                ++hold;
+            }
+            std::fprintf(stdout,
+                         "[survwave] wave=%d held %d live frames (phase=%d round_plate=%d "
+                         "enemy_hp %.3f -> %.3f)\n",
+                         wave + 1, hold, fs->probe_phase(), fs->probe_banner_round(),
+                         static_cast<double>(enemy_hp_before),
+                         static_cast<double>(fs->enemy_hp()));
+            std::fflush(stdout);
+            if (!at_fight() || fs->battle_over()) break;
+            // KO this wave, then wait until the NEXT wave's banner phase
+            // (`phase 1`) or the battle end. The wave cursor is the mode series
+            // (`mode_series_.wave`), not `enemy_wave_index()` (the boss
+            // `<Fight>`'s warrior cursor), and the round plate number is the
+            // observable that moves with it.
+            fs->probe_set_hp(100.0f, 0.0f);
+            int g2 = 0;
+            while (g2 < 6000 && at_fight() && !fs->battle_over() &&
+                   fs->probe_phase() != 1) {
+                glfwPollEvents();
+                app.run_one_frame();
+                ++g2;
+            }
+            std::fprintf(stdout,
+                         "[survwave] wave=%d KO -> next plate_round=%d phase=%d "
+                         "after %d frames (battle_over=%d)\n",
+                         wave + 1, fs->probe_banner_round(), fs->probe_phase(), g2,
+                         fs->battle_over() ? 1 : 0);
+            std::fflush(stdout);
+            if (!at_fight() || fs->battle_over() || fs->probe_phase() != 1) break;
+        }
+        const int metric = stuck + missing_intro + nonmonotonic;
+        std::fprintf(stdout,
+                     "[survwave] result waves=%d stuck=%d no_player_intro=%d "
+                     "nonmonotonic_plate=%d -> %s\n",
+                     seen, stuck, missing_intro, nonmonotonic,
+                     metric == 0 ? "PASS" : "FAIL");
+        std::fflush(stdout);
+        app.shutdown();
+        return metric == 0 ? 0 : 1;
     } else if (wave_probe) {
         // [probe] `--wave-probe`: boot a MULTI-WAVE boss fight (default
         // BOSS_LYNX/ZONE_1 Fight 6: Rounds=3, 3 warriors 195/198/200) and KO

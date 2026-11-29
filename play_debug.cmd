@@ -79,6 +79,17 @@ rem UI states are all captured without 190k lines per fight)
 set SF2_TRACE_UI_EVERY=10
 rem --- per-frame JSON state (the same rows the oracle diff uses) -----------
 set SF2_DEBUG_LOG=1
+rem --- [missiles] per-6-frame position of every thrown child, so "the missile is
+rem     jerked across the location" can be measured (x must be monotonic).
+set SF2_CHILD_TICK=1
+rem --- [edge] the clip-hold arming decision for EVERY clip start, so a wall
+rem     stick shows whether the hold armed and which term refused it.
+set SF2_TRACE_CLIPHOLD=1
+rem --- SILENT + LIGHT: no audio device, no decoded voices (the human's standing
+rem     request: a debug run must not play sound and must use less RAM). Event
+rem     counters keep working, so the `[audio] shutdown: total=N` census is intact.
+rem     Comment this line out only when the defect is about sound itself.
+set SF2_NO_AUDIO=1
 
 echo.
 if defined STORY goto story_intro

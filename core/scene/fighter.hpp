@@ -249,6 +249,18 @@ public:
     static const MoveDef* shop_tryon_move(
         const std::map<std::string, MoveDef>& all_moves,
         const std::vector<OwnedItem>& worn, const std::string& shop_screen);
+    // The general stage-move selector behind `Pi.Ex`/`iz.XBa(template)`.
+    // `template_tag` is the move `<Template>` token of the stage state
+    // ("ShopTryOn" for the try-on, "ShopPeacefulStart" for the shop idle); a
+    // move is admitted when its `<Locks>` pass for `worn` and every
+    // `<Screen>` lock names one of `screens`; max `<Priority>` wins (`Aua`
+    // L673). This is the JS rule — the idle stance is NOT selected by the
+    // weapon NAME (a Machete wears `SwordsStartStance-Left` through its
+    // `<Item SubType="Machete"/>` lock).
+    static const MoveDef* shop_stage_move(
+        const std::map<std::string, MoveDef>& all_moves,
+        const std::vector<OwnedItem>& worn, const std::string& template_tag,
+        const std::vector<std::string>& screens);
 
     // Buffers one key press (JS `Kl.Sgb`/`zl.Sgb`, L798): appends the key to
     // the 2-slot Tap sequence (`zg.sh`), rebuilds the held set (`zg.Fh`),
