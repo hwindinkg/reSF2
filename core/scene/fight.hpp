@@ -1674,6 +1674,19 @@ struct ChildModel {
     // built from its posed model so `Cl.ia` (hit_test) can test its
     // `<AttackingParts>` edges against the target.
     sf2::scene::BodyState body;
+    // The spawner's world position as of the LAST `advance_child` step, so a
+    // child WITHOUT its own `<Velocity>` rides the parent's motion instead of
+    // hanging at its birth point (measured: the shogun's second blade
+    // `ShogunWakidzashiDoubleSlash` was stamped at x=891 and stayed there for
+    // 55 frames while the parent walked 891 -> 1006, i.e. "the second sword
+    // hangs in the air"). The JS `ih` is a child of the spawner's container,
+    // so it only follows the parent's SCALE (`prb(a.JG)` / `Kwb`
+    // `d.x *= this.JG.x`); the POSITION comes from the child's own `<Align>`
+    // (`Position Player="Parent" Object="Animation"`), which the port has no
+    // per-frame solver for — the parent delta is the exact first-order
+    // approximation of that align and keeps the blade in the hand.
+    float last_parent_x = 0.0f;
+    float last_parent_y = 0.0f;
 };
 
 // One HUD callout signal (`Gr`/`Hx`, g="40E"/"40D", L2048-2052). JS producers:
@@ -2918,10 +2931,17 @@ private:
     // "AnimationEnd"). `conds` is the condition context used for each
     // action's own `<Conditions>` (JS `cb.Ti` L724, `Fd($c)` -> true when
     // empty).
+    // `child_owner` (optional): the owning CHILD MODEL when `owner` is the
+    // synthetic `ih` view `advance_child` builds (JS `wd.BNa` runs on the
+    // child model itself, so its `<Effect>`/`StopEffect` anchor on the
+    // child's OWN pose/bone and its side comes from `parameters.qb`). A
+    // synthetic `owner` is not `&player_`/`&enemy_`, so the side/context
+    // resolution needs the real child to answer for it.
     void dispatch_move_actions(
         const std::vector<const sf2::scene::MoveAction*>& acts,
         FightFighter& owner, const char* why,
-        const sf2::scene::FightContext& conds);
+        const sf2::scene::FightContext& conds,
+        const sf2::scene::ChildModel* child_owner = nullptr);
     // JS `uf.sja(a)` (L115): `Math.floor(uf.OKa.RGa() * a)` with
     // `at.Nlb` (L115) = `Math.random()` — an UNSHARED global stream, NOT the
     // fight's `Da.pg`. Native: `math_random01()` (the pinned mulberry32 —
@@ -3035,6 +3055,13 @@ private:
     // `AnimationEnd` actions (the shipped child clips self-delete).
     void update_children();
     void advance_child(std::size_t i);
+    // One child-clip `<Actions>` batch (JS `wd.BNa` L523 on the `ih`): the
+    // child's own pose/side drive the actions, so the prepared
+    // `dispatch_move_actions` call gets a synthetic `ih` view plus the real
+    // child as `child_owner`.
+    void dispatch_child_actions(
+        std::size_t idx, const std::vector<const sf2::scene::MoveAction*>& acts,
+        const char* why);
     std::vector<sf2::scene::ChildModel> children_;
     // JS `su` (L536-537): `pull(cacheName)` recycles, `push(cacheName, m)`.
     std::map<std::string, std::vector<std::size_t>> child_cache_;

@@ -780,7 +780,20 @@ static int button_slot(const std::string& name) {
 
 void FightController::dispatch_move_actions(
     const std::vector<const sf2::scene::MoveAction*>& acts, FightFighter& owner,
-    const char* why, const sf2::scene::FightContext& conds) {
+    const char* why, const sf2::scene::FightContext& conds,
+    const sf2::scene::ChildModel* child_owner) {
+    // `child_owner != nullptr` means `owner` is the synthetic `ih` view built
+    // by `advance_child` (a COPY of the child's `Fighter`), so the two things
+    // that identify a real fighter by ADDRESS must come from the child:
+    //   * the emitting SIDE (`parameters.qb`) — the effect containers are
+    //     keyed by side, so a child on the enemy's side is side 1;
+    //   * the condition state (`fill_ctx_cond_state`'s self/foe pair).
+    // The side is read ONCE: an action may spawn a child itself, which can
+    // reallocate `children_` and invalidate the pointer mid-dispatch.
+    const bool child_is_player = child_owner != nullptr && child_owner->is_player;
+    const auto is_player_side = [&]() -> bool {
+        return child_owner != nullptr ? child_is_player : (&owner == &player_);
+    };
     // [probe, authorised] `SF2_TRACE_DISPATCH=1`: one line per dispatch
     // call with the owner and the action count — used to see whether the
     // fight update still dispatches when `covers_below` skips the hub.
@@ -825,7 +838,7 @@ void FightController::dispatch_move_actions(
         // -> always true.
         if (!act->conditions.empty()) {
             sf2::scene::FightContext cctx = conds;
-            const bool owner_is_player = (&owner == &player_);
+            const bool owner_is_player = is_player_side();
             fill_ctx_cond_state(cctx,
                                 owner_is_player ? player_ : enemy_,
                                 owner_is_player ? enemy_ : player_,
@@ -994,7 +1007,7 @@ void FightController::dispatch_move_actions(
         // the same `(Name, model)` identity (L838 `LNa`/`Gwb`).
         if (act->kind == "Effect") {
             if (!act->name.empty()) {
-                const int side = (&owner == &player_) ? 0 : 1;
+                const int side = is_player_side() ? 0 : 1;
                 const int facing = owner.fighter.facing() >= 0 ? 1 : -1;
                 float ax = owner.fighter.world_x();
                 float ay = owner.fighter.world_y();
@@ -1052,10 +1065,21 @@ void FightController::dispatch_move_actions(
         // empty `<Name>` (`cv.LNa` L838 `a==f.effect.name || a==""`) stops the
         // FIRST effect on that model — the shipped GATEKEEPER_SHILED
         // `<StopEffect Player="EnemyChild" Frame="1"/>` has no Name.
+        //
+        // [FIX zero Player = Me] `ef` (L262140) THROWS on 0, and `Jf.parse`
+        // (L42251) maps an ABSENT `Player` attribute to `$ea("") == 1` (Me):
+        // `this.Ob = this.$ea(b != null ? b : "")`. The port's parser leaves
+        // `player = 0` for an absent attribute (move_def.cpp
+        // `player_from_attr`), so 0 MUST be read as Me here. Without that,
+        // every shipped `<StopEffect Name=..>` WITHOUT `Player` (the Titan's
+        // `SuperSlashShield` and `HarpoonShield` attack shields) resolved to
+        // -1 and never dispatched: the shield stayed on screen for the rest of
+        // the fight (measured: 0 `[fx] StopEffect` lines in the 1 GB
+        // `20261129_203532` log although 11 shields were spawned).
         const auto ef_side = [&](int player) -> int {
             switch (player) {
-                case 1: case 4: return (&owner == &player_) ? 0 : 1;
-                case 2: case 6: return (&owner == &player_) ? 1 : 0;
+                case 0: case 1: case 4: return is_player_side() ? 0 : 1;
+                case 2: case 6: return is_player_side() ? 1 : 0;
                 default: return -1;  // Parent(3)/Null -> no model on a top fighter
             }
         };
@@ -1271,15 +1295,18 @@ void FightController::spawn_child(FightFighter& owner,
     // inherit its live position/facing (`ih.NS` seeds from `lb.sxb()`).
     c->x = owner.fighter.world_x();
     c->y = owner.fighter.world_y();
+    c->last_parent_x = c->x;
+    c->last_parent_y = c->y;
     c->facing = owner.fighter.facing();
     c->mirror = owner.fighter.clip_mirror();
     c->clip = nullptr;
     c->clip_name.clear();
     c->clip_frame = 0;
     // `a.zWa(e)` — `vd.push(e)`.
+    const std::size_t child_index = static_cast<std::size_t>(c - children_.data());
     std::fprintf(stdout,
-                 "[child] F%d %s CreatePlayer name=%s key=%s at=%.0f,%.0f facing=%d foe_x=%.0f foe_facing=%d\n",
-                 frame_, owner.name.c_str(), act.create_name.c_str(),
+                 "[child] F%d #%zu %s CreatePlayer name=%s key=%s at=%.0f,%.0f facing=%d foe_x=%.0f foe_facing=%d\n",
+                 frame_, child_index, owner.name.c_str(), act.create_name.c_str(),
                  act.create_cache_key.c_str(), static_cast<double>(c->x),
                  static_cast<double>(c->y), c->facing,
                  static_cast<double>(owner.fighter.enemy_x()),
@@ -1289,6 +1316,28 @@ void FightController::spawn_child(FightFighter& owner,
     // newborn's `<Birth>` event pick. `RangedKunaiWeapon` / `RangedBlasterModel`
     // are gated on `<CurrentAnimation Player="Parent" Name="..."/>` (slot 3 =
     // `anims_other`), which is the SPAWNER's current move.
+    //
+    // [FIX max-<Priority> Birth group — the stuck missile] The JS candidate
+    // pass NEVER takes the first admissible move: `EZa` (L21088) only COLLECTS
+    // them into `e[d]` and `DK` -> `Aua` (L21015) keeps the MAXIMUM-`priority`
+    // group (`c >= d && (c > d && (b.length = 0), b.push(a))`), exactly like
+    // the clip-end pick below. Taking the first passing move started the wrong
+    // start clip whenever two start clips share one `<Conditions>` row:
+    // `RangedKunaiWeapon` (Priority 500, no `<Velocity>`) beat
+    // `RangedKunaiOfWindWeapon` (501) for the Kunai-of-Wind child, and the
+    // wrong clip has no `<AnimationEnd>` successor, so `update_children` never
+    // advanced the child again and the missile stayed at its spawn x forever
+    // (measured on the player's 20261129_203532 log, flights 1/3/5:
+    // x=954/1106/527 unchanged for the whole clip, then no further ticks).
+    // Measured after the fix (BOSS_SAMURAI fight 6, the same SHOGUN child):
+    // `Birth -> 'RangedKunaiOfWindWeapon' (prio=501)` -> `AnimationEnd ->
+    // 'KunaiOfWindFly'` -> x 1059, 852, 672, 492, 312, 132, -48, -228
+    // (-180 per 6 frames, monotonic) -> left the arena.
+    // (The Emperor's stance arrow still resolves `GlaivebowStartStanceArrow-
+    // Right` prio=14 BECAUSE `GlaivebowArrowStart`'s `<CurrentAnimation
+    // Player="Parent" Name="GlaivebowSuperSlash"/>` is false while the parent
+    // stands — that pick is correct; the fired arrow from the super slash
+    // resolves `GlaivebowArrowStart` prio=500.)
     {
         sf2::scene::FightContext bctx;
         bctx.fighter_name = c->name;
@@ -1297,14 +1346,21 @@ void FightController::spawn_child(FightFighter& owner,
         bctx.stage = static_cast<sf2::scene::round_stage>(phase_);
         bctx.keys_gm = false;
         bctx.roll01 = [this]() { return draw01(); };
+        const sf2::scene::MoveDef* best = nullptr;
         for (const sf2::scene::MoveDef* m : c->hb) {
             if (m == nullptr || m->events.count("Birth") == 0) continue;
             if (!sf2::scene::eval_move_conditions(m->conditions, bctx)) continue;
-            std::fprintf(stdout, "[child] F%d child '%s' Birth -> '%s'\n", frame_,
-                         c->name.c_str(), m->name.c_str());
+            // `Aua`: strictly greater replaces the group; a tie keeps the
+            // FIRST in document order.
+            if (best == nullptr || m->priority > best->priority) best = m;
+        }
+        if (best != nullptr) {
+            std::fprintf(stdout,
+                         "[child] F%d #%zu child '%s' Birth -> '%s' (prio=%d)\n",
+                         frame_, child_index, c->name.c_str(), best->name.c_str(),
+                         best->priority);
             std::fflush(stdout);
-            play_child_clip(*c, m->name, owner);
-            break;
+            play_child_clip(*c, best->name, owner);
         }
     }
     // `var c=a.nx; c!=null&&c!="" && (c=m.find(b.me, d=>d.name==a.nx), ...)`
@@ -1394,6 +1450,7 @@ void FightController::play_child_animation(FightFighter& owner,
             break;
         default: {
             // `c = this.ef(a.pe)` (L262140) for the live-FIGHTER targets:
+            //   0 (absent `Player` -> `Jf.$ea("")` -> Me) and
             //   1 (Me)     -> `this`     -> the owning fighter
             //   2 (Enemy)  -> `this.jb`  -> the opponent
             //   3 (Parent) -> `this.lb`  -> the spawner (null on a top-level
@@ -1404,7 +1461,7 @@ void FightController::play_child_animation(FightFighter& owner,
             // test (`ai_start_move`'s `gm = !1`), else the move's own
             // `<Conditions>` run (`try_start_move`).
             FightFighter* target = nullptr;
-            if (act.player == 1) {
+            if (act.player == 0 || act.player == 1) {
                 target = &owner;
             } else if (act.player == 2) {
                 target = owner.is_player ? &enemy_ : &player_;
@@ -1522,8 +1579,91 @@ void FightController::remove_child(std::size_t i) {
 
 void FightController::update_children() {
     for (std::size_t i = 0; i < children_.size(); ++i) {
-        if (children_[i].active && children_[i].clip != nullptr) advance_child(i);
+        if (!children_[i].active || children_[i].clip == nullptr) continue;
+        // JS `Te.vp` (L563) -> `Lwa` (L563-564): the clip frame just displayed
+        // fires its OWN `<Actions>` entries whose `Frame` matches (`$eb(b)`
+        // with `b = ip()`). On a child model those rows are the visible half of
+        // every ranged weapon: `RangedBlasterModel` carries
+        // `<Effect Name="BlasterStart" Frame="21">` (the muzzle flash) and
+        // `<Sound Name="snd_musket_shot_1" Frame="19">`; `RangedBlasterBullet`
+        // carries the LOOPED follow `<Effect Name="BlasterBullet" Frame="23">`
+        // (the bolt sprite) and its `<Effect ... Event="Strike">` impact.
+        // Before this dispatch `advance_child` only ran the clip-end `Delete`,
+        // so a blaster shot spawned children that drew nothing and played no
+        // sound — the reported "the plasma rifle fires with no muzzle effect
+        // and no bullet at all".
+        if (children_[i].move != nullptr) {
+            const int f = children_[i].clip_frame;
+            std::vector<const sf2::scene::MoveAction*> acts;
+            bool self_delete = false;
+            for (const sf2::scene::MoveAction& a : children_[i].move->actions) {
+                if (!a.frame_trigger || a.frame != f) continue;
+                // `Xl` (Delete) on a child model targets ITSELF: JS
+                // `wd.cwb` -> `ef(1)` = `this` (the `ih`), not a top-level
+                // fighter, where the same action is a no-op.
+                if (a.kind == "Delete" && (a.player == 0 || a.player == 1)) {
+                    self_delete = true;
+                    continue;
+                }
+                acts.push_back(&a);
+            }
+            if (self_delete) {
+                std::fprintf(stdout,
+                             "[child] F%d #%zu child '%s' Delete(Me) at frame %d "
+                             "-> removed\n",
+                             frame_, i, children_[i].name.c_str(), f);
+                std::fflush(stdout);
+                remove_child(i);
+                continue;
+            }
+            if (!acts.empty()) dispatch_child_actions(i, acts, "child-frame");
+        }
+        // The dispatch may have grown/reordered `children_` (a `CreatePlayer`
+        // action inside a child clip), so re-acquire the slot by index.
+        if (i >= children_.size() || !children_[i].active ||
+            children_[i].clip == nullptr) {
+            continue;
+        }
+        advance_child(i);
     }
+}
+
+// One child-clip `<Actions>` batch through the shared dispatcher, with the
+// child as the EMITTING MODEL (JS `wd.BNa` L523 runs on the `ih`): its own
+// posed bones are the `<Effect Position Part=..>` anchor and its own side
+// (`parameters.qb`) owns the effect. `dispatch_move_actions` needs a
+// `FightFighter` (it reads `fighter.model()/positions()/world_x()/params`), so
+// the child's `Fighter` is copied into a throw-away view; the `child_owner`
+// argument tells the dispatcher this is an `ih`, not a top-level fighter (its
+// address is neither `&player_` nor `&enemy_`).
+void FightController::dispatch_child_actions(
+    std::size_t idx, const std::vector<const sf2::scene::MoveAction*>& acts,
+    const char* why) {
+    if (idx >= children_.size() || !children_[idx].active) return;
+    sf2::scene::ChildModel& c = children_[idx];
+    FightFighter view;  // the `ih extends wd` view (JS the child IS a `wd`)
+    view.name = c.name.empty() ? std::string("Child") : c.name;
+    view.fighter = c.fighter;
+    view.params = c.is_player ? player_.params : enemy_.params;
+    view.is_player = c.is_player;
+    view.owned_items = (c.is_player ? player_ : enemy_).owned_items;
+    FightFighter& foe = c.is_player ? enemy_ : player_;
+    sf2::scene::FightContext ctx;
+    ctx.roll01 = [this]() { return draw01(); };
+    ctx.stage = static_cast<sf2::scene::round_stage>(phase_);
+    ctx.anims_me = {c.clip_name};
+    ctx.anims_enemy = {foe.fighter.current_move() ? foe.fighter.current_move()->name
+                                                 : ""};
+    ctx.qb = c.is_player;
+    fill_ctx_geometry(ctx, view, foe);
+    ctx.health_ratio = view.max_hp > 0.0f ? view.hp / view.max_hp : 0.0f;
+    // The slot is re-read here because a `CreatePlayer` action inside this
+    // batch can grow `children_`; the dispatcher only reads `is_player` off
+    // the pointer (see `dispatch_move_actions`), so a later reallocation is
+    // harmless.
+    const std::size_t slot = idx;
+    dispatch_move_actions(acts, view, why, ctx,
+                          slot < children_.size() ? &children_[slot] : nullptr);
 }
 
 // JS `da.ia` (L547): advance the clip one 60 Hz frame and re-sample the pose.
@@ -1550,22 +1690,57 @@ void FightController::advance_child(std::size_t i) {
         c.x += c.move->velocity.x * static_cast<float>(c.mirror >= 0 ? 1 : -1);
         c.y -= c.move->velocity.y;
     }
+    // [FIX follow-parent — the shogun's second blade] A child WITHOUT its own
+    // `<Velocity>` is not a projectile: it is a body part of the spawner (the
+    // shogun's second wakidzashi, the glaivebow arrow held in the bow), and
+    // the JS `ih` lives in the spawner's CONTAINER, so it travels WITH him.
+    // The port stamped it at the spawn point once and never moved it again:
+    // measured on the player's log (20261129_203532) the blade sat at
+    // `[child-tick] x=891` for 55 frames while the parent walked
+    // `[anchor] F751 wx=891.47 -> F804 wx=1006.21` (114.7 units) — the
+    // reported "the second sword hangs in the air". Ride the parent's frame
+    // delta whenever the current clip has no velocity of its own (a flight
+    // clip keeps velocity as its only motion source, so a missile still flies
+    // monotonically), and track the parent EVERY frame so a clip switch from
+    // a fly clip back to a held one never re-applies stale motion.
+    {
+        FightFighter& owner = c.is_player ? player_ : enemy_;
+        const float px = owner.fighter.world_x();
+        const float py = owner.fighter.world_y();
+        if (c.move == nullptr || !c.move->velocity.has_velocity) {
+            c.x += px - c.last_parent_x;
+            c.y += py - c.last_parent_y;
+        }
+        c.last_parent_x = px;
+        c.last_parent_y = py;
+    }
     // [safety, documented] JS retires a missed missile with its own
     // <Move ...Wall> (<Distance Max="-250"><To Object="Wall" .../> +
     // <Delete Player="Me" Frame="1"/>), which the port does not run yet.
     // Without a bound a missed projectile would live forever and accumulate
     // (the arrow never dies). Drop it once it is well past the arena.
     if (c.x < wall_min_ - 400.0f || c.x > wall_max_ + 400.0f) {
-        std::fprintf(stdout, "[child] F%d child '%s' left the arena (x=%.0f) -> removed\n",
-                     frame_, c.name.c_str(), static_cast<double>(c.x));
+        std::fprintf(stdout, "[child] F%d #%zu child '%s' left the arena (x=%.0f) -> removed\n",
+                     frame_, i, c.name.c_str(), static_cast<double>(c.x));
         std::fflush(stdout);
         remove_child(i);
         return;
     }
     if (std::getenv("SF2_CHILD_TICK") != nullptr && (c.clip_frame % 6) == 0) {
-        std::fprintf(stdout, "[child-tick] F%d '%s' clip=%s frame=%d/%zu x=%.0f\n",
-                     frame_, c.name.c_str(), c.clip_name.c_str(), c.clip_frame, n,
-                     static_cast<double>(c.x));
+        // `#i` = the `children_` slot. A `<CreatePlayer>` child carries no
+        // `Name` in the shipped moves (all 35 spawns of the 20261129_203532
+        // log print `name=`), so several children of one spawner interleave
+        // their ticks with no way to tell them apart — measured as
+        // "teleports" e.g. RifleShot x 1371 -> -69 -> 1371 in one flight,
+        // which was two CHILDREN (the interleaved NeedlesUp/Middle/Down
+        // arcs) sharing one grouping. The slot index makes the next
+        // measurement unambiguous.
+        std::fprintf(stdout,
+                     "[child-tick] F%d #%zu '%s' clip=%s frame=%d/%zu x=%.0f y=%.0f "
+                     "px=%.0f\n",
+                     frame_, i, c.name.c_str(), c.clip_name.c_str(), c.clip_frame,
+                     n, static_cast<double>(c.x), static_cast<double>(c.y),
+                     static_cast<double>(c.last_parent_x));
         std::fflush(stdout);
     }
     c.fighter.sample(*c.clip, c.clip_frame, c.x, c.y, c.facing);
@@ -1716,8 +1891,8 @@ void FightController::advance_child(std::size_t i) {
             }
             if (hit && hit_iv != nullptr) {
                 std::fprintf(stdout,
-                             "[child] F%d child '%s' HIT %s cap=%s dmg=%.3f\n",
-                             frame_, c.name.c_str(), victim.name.c_str(),
+                             "[child] F%d #%zu child '%s' HIT %s cap=%s dmg=%.3f\n",
+                             frame_, i, c.name.c_str(), victim.name.c_str(),
                              hit_cap.name.c_str(),
                              static_cast<double>(hit_iv->damage));
                 std::fflush(stdout);
@@ -1727,14 +1902,32 @@ void FightController::advance_child(std::size_t i) {
                 const sf2::scene::MoveDef* const cmove = c.move;
                 apply_hit(atk, victim, *cmove, *hit_iv, hit_cap, ch,
                           c.clip_frame, atk_cap);
-                // JS `<Delete Player="Me" Event="Strike"/>` on the missile.
+                // Every `<Actions>` row of the missile whose trigger is the
+                // `Strike` EVENT (`cb.afb`: `Z5==1 && event=="Strike"`), not
+                // only the self-`Delete`: the blaster bolt's impact
+                // `<Effect Name="BlasterBlow" Sequence="mgc_tonfa_guns_end"
+                // Event="Strike">` and the missiles' `<RandomSound
+                // Event="Strike">` live here. `Delete Player="Me"` targets the
+                // CHILD (`ef(1)` on an `ih` is `this`), so it still removes it.
+                std::vector<const sf2::scene::MoveAction*> sacts;
+                bool self_delete = false;
                 for (const sf2::scene::MoveAction& a : cmove->actions) {
                     if (a.frame_trigger || a.event != "Strike") continue;
-                    if (a.kind == "Delete" && a.player == 1) {
-                        remove_child(i);
-                        return;
+                    if (a.kind == "Delete" && (a.player == 0 || a.player == 1)) {
+                        self_delete = true;
+                        continue;
                     }
+                    sacts.push_back(&a);
                 }
+                if (!sacts.empty()) dispatch_child_actions(i, sacts, "child-strike");
+                if (self_delete) {
+                    remove_child(i);
+                    return;
+                }
+                // `apply_hit`/the dispatch may have moved the vector: the
+                // per-frame tail below (`clip_frame`/`clip_name`) is left to
+                // the next `update_children` call for this one frame.
+                return;
             }
         }
     }
@@ -1803,9 +1996,9 @@ void FightController::advance_child(std::size_t i) {
         if (best != nullptr) {
             FightFighter& owner = c.is_player ? player_ : enemy_;
             std::fprintf(stdout,
-                         "[child] F%d child '%s' AnimationEnd -> '%s' "
+                         "[child] F%d #%zu child '%s' AnimationEnd -> '%s' "
                          "(velocity x=%.1f prio=%d)\n",
-                         frame_, c.name.c_str(), best->name.c_str(),
+                         frame_, i, c.name.c_str(), best->name.c_str(),
                          static_cast<double>(best->velocity.x), best->priority);
             std::fflush(stdout);
             play_child_clip(c, best->name, owner);
@@ -1816,17 +2009,17 @@ void FightController::advance_child(std::size_t i) {
         if (a.frame_trigger || a.event != "AnimationEnd") continue;
         // Delete(Me) on a child removes the child (the shipped self-delete);
         // the other kinds are not child-scoped yet and are reported.
-        if (a.kind == "Delete" && a.player == 1) {
+        if (a.kind == "Delete" && (a.player == 0 || a.player == 1)) {
             std::fprintf(stdout,
-                         "[child] F%d child '%s' Delete(Me) at AnimationEnd -> removed\n",
-                         frame_, c.name.c_str());
+                         "[child] F%d #%zu child '%s' Delete(Me) at AnimationEnd -> removed\n",
+                         frame_, i, c.name.c_str());
             std::fflush(stdout);
             remove_child(i);
             return;
         }
         std::fprintf(stdout,
-                     "[child] F%d child '%s' AnimationEnd action %s (not child-scoped)\n",
-                     frame_, c.name.c_str(), a.kind.c_str());
+                     "[child] F%d #%zu child '%s' AnimationEnd action %s (not child-scoped)\n",
+                     frame_, i, c.name.c_str(), a.kind.c_str());
         std::fflush(stdout);
     }
 }
@@ -3615,7 +3808,12 @@ void FightController::apply_mode_setup(const ModeSetup& setup) {
     std::fprintf(stdout, "[fight] enemy rebuild subtype='%s' owned=%zu\n",
                  enemy_subtype.c_str(), setup.enemy.owned.size());
     std::fflush(stdout);
-    enemy_ = make_fighter(enemy_.name, false, ex, ey, emax, enemy_subtype,
+    // [FIX survival identity] rebuild the wave enemy from ITS OWN warrior name
+    // (the resolved `ModeEnemy`), not from the first enemy's name: every wave
+    // used to be the same fighter ("противник всегда один и тот же").
+    const std::string wave_name =
+        setup.enemy.first_name.empty() ? enemy_.name : setup.enemy.first_name;
+    enemy_ = make_fighter(wave_name, false, ex, ey, emax, enemy_subtype,
                           setup.enemy.owned, battle_.enemy_not_ai,
                           battle_.enemy_not_animation, mode_model, enemy_own_perks,
                           merged_perk_names(perk_setup_.learned_refs,
@@ -5356,7 +5554,21 @@ void FightController::exec_action(const sf2::scene::PerkTrigger& t,
     // below. The old `Frames/180` ttl was an invention.
     if (type == "ModIcon") {
         const std::string img = str("Image");
-        if (!img.empty()) {
+        // [FIX icon with no `Image` — the Titan's shield charge indicator]
+        // JS `Hr.T0a` (L66037) creates an `Ir` for EVERY fired `ModIcon`
+        // action and `Up.parse` (L45609) stores `image = ""` when the row has
+        // no `Image`: the icon still exists, its `Ir.ss` expiry overlay
+        // (`ShowExpiration`, `Ir.ia` L65916-65921, sprite `y.fTa` =
+        // "fill/00NN" + `wCa()/Pfa()`) is what draws the CHARGE METER next to
+        // the HP bar. The port's `if (!img.empty())` skipped such an icon
+        // entirely, so `PERK_TITANS_SHIELD`'s
+        // `<ModIcon Name="CooldownIcon" Frames="_Cooldown"
+        // ShowExpiration="1"/>` (perks.xml:2960 — no `Image` by design) never
+        // produced the indicator: "from round 2 the shield effect is there but
+        // there is no charge indicator by the HP bar". The empty image is kept
+        // as-is (JS draws nothing for it); the draw side must still render the
+        // expiry overlay for it.
+        {
             const std::string aname = str("Name");
             std::vector<PerkIconView>& list = perk_icons_[owner_side & 1];
             PerkIconView* found = nullptr;

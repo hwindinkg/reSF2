@@ -1029,6 +1029,12 @@ inline bool advance_series(const StageBattle& battle, ModeSeries& s, bool won) {
 // Enemy config for fight init (resolved from a ResolvedWarrior).
 struct ModeEnemy {
     std::string tactic;  // "" = keep the init tactic
+    // [FIX survival identity - his 20261129_203532] The wave's warrior NAME and
+    // Avatar were dropped here, so `apply_mode_setup` rebuilt every wave from
+    // the ORIGINAL enemy name (`make_fighter(enemy_.name, ...)`) and the roster
+    // never changed ("противник всегда один и тот же", the VS portrait too).
+    std::string first_name;  // `Warrior FirstName` (`NAME_*` key)
+    std::string avatar;      // `Warrior Avatar` (`man_titans_army_4`, ...)
     // Locks items for the enemy move list (Type / SubType / Name).
     std::vector<OwnedItem> owned;
     std::map<std::string, double> attrs;  // numeric stat overrides
@@ -1079,6 +1085,14 @@ inline ModeSetup mode_setup_from_fight(
     out.health_recovery = mf.health_recovery;
     out.reward = mf.reward;
     out.enemy.tactic = mf.enemy.tactic;
+    // [FIX survival identity] carry the resolved warrior's name + avatar so a
+    // wave rebuild uses ITS warrior instead of the first one. `Avatar` is a
+    // string attribute, so it rides in `attrs` (the numeric loop below skips it).
+    out.enemy.first_name = mf.enemy.first_name;
+    {
+        const auto av = mf.enemy.attrs.find("Avatar");
+        if (av != mf.enemy.attrs.end()) out.enemy.avatar = av->second;
+    }
     out.enemy.owned = enemy_owned;
     for (const auto& kv : mf.enemy.attrs) {
         try {

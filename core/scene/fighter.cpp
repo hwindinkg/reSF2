@@ -73,6 +73,37 @@ void Fighter::set_model(const Model& model) {
                      solver_world_ ? 1 : 0);
         std::fflush(stdout);
     }
+    // [probe, authorised] `SF2_TRACE_MODEL_PARTS=1`: the merged `xc.cM` part
+    // list, the bone count and the MACRO-node resolution. A `<Figures
+    // Type="Triangle">` whose nodes are absent is dropped by
+    // `build_fighter_model`, and a MacroNode whose children are absent
+    // averages to (0,0,0) — both read as "some triangles are missing".
+    if (std::getenv("SF2_TRACE_MODEL_PARTS") != nullptr) {
+        std::fprintf(stdout, "[model] bones=%zu tris=%zu edges=%zu caps=%zu parts=%zu:",
+                     model_.bones.size(), model_.resolved_tris.size(),
+                     model_.edges.size(), model_.capsules.size(),
+                     model_.part_names.size());
+        for (const std::string& pn : model_.part_names) {
+            std::fprintf(stdout, " %s", pn.c_str());
+        }
+        int macros = 0, unresolved = 0, absent_macros = 0;
+        for (std::size_t i = 0; i < model_.bones.size(); ++i) {
+            if (!model_.bones[i].is_macro) continue;
+            ++macros;
+            const auto it = model_.macro_children.find(model_.bones[i].name);
+            if (it == model_.macro_children.end()) {
+                ++absent_macros;
+                continue;
+            }
+            for (const std::string& cn : it->second.child_names) {
+                if (model_.bone_by_name(cn) < 0) ++unresolved;
+            }
+        }
+        std::fprintf(stdout,
+                     "\n[model] macro bones=%d (no child list=%d) unresolved child refs=%d\n",
+                     macros, absent_macros, unresolved);
+        std::fflush(stdout);
+    }
     // [FIX stale solver index caches] `ensure_solver_caches()` rebuilds ONLY
     // when the cached SIZE differs from the model's, so re-pointing a Fighter
     // at a DIFFERENT model with the same bone/edge counts kept the old
@@ -202,6 +233,16 @@ void Fighter::build_move_list(const std::map<std::string, MoveDef>& all_moves,
     });
 }
 
+// The TITAN body: the merged model wears `mdl_body_titan` (the `BODY_TITAN`
+// item of the `Man_Z7_Titan` template). Used by `build_move_list_locks` to
+// apply the shipped `NotTitan` ban (see the note there).
+bool Fighter::is_titan_model() const {
+    for (const std::string& p : model_.part_names) {
+        if (p.find("body_titan") != std::string::npos) return true;
+    }
+    return false;
+}
+
 // JS `ra.Hza` (L684-685): the move set `me` is built by testing every move's
 // Locks against the fighter's items (`f.nw(d,b)`). A lock group passes when:
 //   - a plain <Item Type SubType Name> matches an owned item;
@@ -273,6 +314,21 @@ void Fighter::build_move_list_locks(
         // TacticWeapon attribute is a TACTIC/weight label (`Gsb` -> `QX`), not
         // a move-list gate.
         (void)weapon_subtype;
+        // [FIX titan flips/rolls — measured] `<Template ...|NotTitan|...>` is
+        // the shipped data's ban on a clip for the TITAN: 163 moves carry it
+        // (BackHandflip, FrontFlip, BackFlip, ForwardRoll, BackRoll,
+        // DoubleSweep, Duck, JumpUp, every WallJump, every block and hit
+        // reaction, PhysicalFall/PhysicalLying/Standup, the throws). The
+        // string never appears in the shipped JS, so the ban is data-only and
+        // the engine must apply it from the fighter's BODY: a fighter whose
+        // merged model wears `mdl_body_titan` is the Titan, and his own kit
+        // (`Titan*` / `*GiantSword*` moves: TitanRoundLoss, TitanDeath,
+        // TitanBlock, titan_middle_hit, titans_harpoon_*) is NOT tagged.
+        // Measured before this gate: the Titan's list was 163 moves, 99 of
+        // them NotTitan — he played BackHandflip/ForwardRoll/BackRoll in the
+        // 20261129_203532 log (and deformed: those clips are authored for the
+        // human skeleton).
+        if (m.template_tags.count("NotTitan") != 0 && is_titan_model()) continue;
         if (m.locks.empty()) {
             // No locks -> universal (JS: every move's Skeleton lock passes).
             if (include_universal) hb_.push_back(&m);
@@ -6230,6 +6286,141 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
         // pose every frame.
     }
     }
+    // [probe, authorised] `SF2_TRACE_TRISKIP=1`: the DRAW-SIDE mesh gates of
+    // `build_vertices` measured on the drawn pose (`pos_`), per model PART, so
+    // a weapon that loses triangles can be named. Two draw-only gates live in
+    // `build_vertices`: a triangle whose drawn longest side exceeds
+    // max(400, 3x its BIND side) is NOT emitted at all, and a side longer than
+    // max(120, 1.5x BIND) has its endpoints pulled together. Both are the
+    // anti-tear projection for the player's ragdoll slivers. Prints per part
+    // (`xc.cM` merge list): triangle count, drawn vs BIND bbox, dropped /
+    // clamped counts and the worst drawn side. A part whose drawn bbox
+    // collapses against its BIND bbox is a "he shrinks" candidate. Diagnostic
+    // only — no behaviour change. Models with < 30 bones (the `<CreatePlayer>`
+    // children: the shogun's second sword is 18) print every frame.
+    if (std::getenv("SF2_TRACE_TRISKIP") != nullptr && pos_.size() == n * 2 &&
+        !model_.resolved_tris.empty()) {
+        static int skip_tick = 0;
+        struct PartStat {
+            int n = 0, dropped = 0, clamped = 0;
+            float lo_y = 0.0f, hi_y = 0.0f, worst = 0.0f;
+            float lo_x = 0.0f, hi_x = 0.0f;
+            float blo_x = 0.0f, bhi_x = 0.0f, blo_y = 0.0f, bhi_y = 0.0f;
+        };
+        std::map<int, PartStat> parts;
+        int all_dropped = 0, all_clamped = 0;
+        float all_worst = 0.0f;
+        float all_lo_x = 0.0f, all_hi_x = 0.0f, all_lo_y = 0.0f, all_hi_y = 0.0f;
+        bool all_first = true;
+        for (std::size_t i = 0; i < model_.resolved_tris.size(); ++i) {
+            if (i < model_.tri_active.size() && !model_.tri_active[i]) continue;
+            const TriResolved& tri = model_.resolved_tris[i];
+            const int idx[3] = {tri.i1, tri.i2, tri.i3};
+            float vx[3], vy[3];
+            for (int k = 0; k < 3; ++k) {
+                vx[k] = pos_[static_cast<std::size_t>(idx[k]) * 2] + model_off_x_;
+                vy[k] = pos_[static_cast<std::size_t>(idx[k]) * 2 + 1] + model_off_y_;
+            }
+            float longest = 0.0f;
+            for (int e = 0; e < 3; ++e) {
+                const int q0 = e, q1 = (e + 1) % 3;
+                const float dx = vx[q1] - vx[q0];
+                const float dy = vy[q1] - vy[q0];
+                longest = std::max(longest, std::sqrt(dx * dx + dy * dy));
+            }
+            const int pi = static_cast<std::size_t>(i) < model_.tri_part.size()
+                               ? model_.tri_part[i]
+                               : -1;
+            PartStat& st = parts[pi];
+            if (st.n == 0) {
+                st.lo_x = st.hi_x = vx[0];
+                st.lo_y = st.hi_y = vy[0];
+                st.blo_x = st.bhi_x = bones[static_cast<std::size_t>(idx[0])].x;
+                st.blo_y = st.bhi_y = bones[static_cast<std::size_t>(idx[0])].y;
+            }
+            ++st.n;
+            for (int k = 0; k < 3; ++k) {
+                st.lo_x = std::min(st.lo_x, vx[k]);
+                st.hi_x = std::max(st.hi_x, vx[k]);
+                st.lo_y = std::min(st.lo_y, vy[k]);
+                st.hi_y = std::max(st.hi_y, vy[k]);
+                // BIND extent from the un-posed bones (node x/y are the rest pose).
+                st.blo_x = std::min(st.blo_x, bones[static_cast<std::size_t>(idx[k])].x);
+                st.bhi_x = std::max(st.bhi_x, bones[static_cast<std::size_t>(idx[k])].x);
+                st.blo_y = std::min(st.blo_y, bones[static_cast<std::size_t>(idx[k])].y);
+                st.bhi_y = std::max(st.bhi_y, bones[static_cast<std::size_t>(idx[k])].y);
+                if (all_first) {
+                    all_lo_x = all_hi_x = vx[k];
+                    all_lo_y = all_hi_y = vy[k];
+                    all_first = false;
+                }
+                all_lo_x = std::min(all_lo_x, vx[k]);
+                all_hi_x = std::max(all_hi_x, vx[k]);
+                all_lo_y = std::min(all_lo_y, vy[k]);
+                all_hi_y = std::max(all_hi_y, vy[k]);
+            }
+            st.worst = std::max(st.worst, longest);
+            // Same stretch-relative bounds `build_vertices` now applies (see the
+            // FIX note there): absolute max(400, 3x bind) for the drop gate and
+            // max(120, 1.5x bind) for the vertex pull.
+            const float drop_limit = std::max(400.0f, tri.bind_longest * 3.0f);
+            const float clamp_limit = std::max(120.0f, tri.bind_longest * 1.5f);
+            if (longest > drop_limit) ++st.dropped;
+            if (longest > clamp_limit) ++st.clamped;
+            all_worst = std::max(all_worst, longest);
+            if (longest > drop_limit) ++all_dropped;
+            if (longest > clamp_limit) ++all_clamped;
+        }
+        if ((skip_tick++ % 15) == 0 || all_dropped > 0 || n < 30) {
+            // [shrink metric] Two rigid-ish skeleton spans: the body
+            // (`NTop`->`NAnkle_2`) and the head (`NHeadF`->`NTop`). A model
+            // drawn at a different SCALE changes both, whatever the pose does;
+            // the mesh bbox above follows the sword and is not a size probe.
+            auto span = [&](const char* a, const char* b) {
+                const int ia = model_.bone_by_name(a);
+                const int ib = model_.bone_by_name(b);
+                if (ia < 0 || ib < 0) return -1.0f;
+                const float dx = pos_[static_cast<std::size_t>(ib) * 2] -
+                                 pos_[static_cast<std::size_t>(ia) * 2];
+                const float dy = pos_[static_cast<std::size_t>(ib) * 2 + 1] -
+                                 pos_[static_cast<std::size_t>(ia) * 2 + 1];
+                return std::sqrt(dx * dx + dy * dy);
+            };
+            std::fprintf(stdout,
+                         "[triskip] bones=%zu b0=%s tris=%zu move=%s x=%.1f y=%.1f "
+                         "dropped=%d clamped=%d worst=%.1f all_w=%.1f all_h=%.1f "
+                         "body=%.1f head=%.1f off=(%.1f,%.1f)",
+                         n, n > 0 ? bones[0].name.c_str() : "-",
+                         model_.resolved_tris.size(),
+                         current_move_ != nullptr ? current_move_->name.c_str() : "-",
+                         static_cast<double>(world_x_), static_cast<double>(world_y_),
+                         all_dropped, all_clamped,
+                         static_cast<double>(all_worst),
+                         static_cast<double>(all_hi_x - all_lo_x),
+                         static_cast<double>(all_hi_y - all_lo_y),
+                         static_cast<double>(span("NTop", "NAnkle_2")),
+                         static_cast<double>(span("NHeadF", "NTop")),
+                         static_cast<double>(model_off_x_),
+                         static_cast<double>(model_off_y_));
+            for (const auto& kv : parts) {
+                const char* pn = "-";
+                if (kv.first >= 0 &&
+                    static_cast<std::size_t>(kv.first) < model_.part_names.size()) {
+                    pn = model_.part_names[static_cast<std::size_t>(kv.first)].c_str();
+                }
+                std::fprintf(stdout, " |%s n=%d dw=%.1f dh=%.1f bw=%.1f bh=%.1f w=%.1f dr=%d cl=%d",
+                             pn, kv.second.n,
+                             static_cast<double>(kv.second.hi_x - kv.second.lo_x),
+                             static_cast<double>(kv.second.hi_y - kv.second.lo_y),
+                             static_cast<double>(kv.second.bhi_x - kv.second.blo_x),
+                             static_cast<double>(kv.second.bhi_y - kv.second.blo_y),
+                             static_cast<double>(kv.second.worst), kv.second.dropped,
+                             kv.second.clamped);
+            }
+            std::fprintf(stdout, "\n");
+            std::fflush(stdout);
+        }
+    }
     // [probe, authorised] `SF2_TRACE_CLOTH_FRAME=1`: the placement inputs for
     // the cloth chain on the first solver frames — `pos_` (drawn), `px`
     // (buffer), `sol_ma_` (solver), the anchor and `world_x_`. Explains the
@@ -6432,8 +6623,23 @@ std::size_t Fighter::build_vertices(std::vector<float>& out) const {
         // What the player sees is a stretched sliver across the screen, so a
         // triangle whose DRAWN longest side exceeds `kMaxTriSide` is not emitted.
         // The simulation is untouched: this only stops drawing the artifact.
+        //
+        // [FIX weapon blade holes — measured] The bound used to be ABSOLUTE
+        // (400), so any triangle the shipped model authored longer than that
+        // vanished. Measured on the shipped weapon models: 0 triangles over
+        // 400 in the bind pose (so nothing was dropped by THIS gate), but the
+        // clamp below (120) hit 199 authored weapon triangles (16 on
+        // `weapon_ceremonial_shuang_gou`, 1 on the titan's
+        // `weapon_giant_sword` blade tip at 157.2 units) and tore them away
+        // from their neighbours. Both gates are now STRETCH-relative to the
+        // triangle's own BIND side (`TriResolved::bind_longest`): a solver
+        // blow-up is several times the authored size, while shipped geometry
+        // is at most ~1.2x, so the artifact is still hidden and the weapon
+        // meshes stay intact.
         {
             constexpr float kMaxTriSide = 400.0f;
+            const float drop_limit =
+                std::max(kMaxTriSide, tri.bind_longest * 3.0f);
             auto vx_ = [&](int b) {
                 return pos_[static_cast<std::size_t>(b) * 2] + model_off_x_;
             };
@@ -6445,7 +6651,7 @@ std::size_t Fighter::build_vertices(std::vector<float>& out) const {
             const float cx = vx_(tri.i3) - vx_(tri.i1), cy = vy_(tri.i3) - vy_(tri.i1);
             const float longest = std::max(
                 std::max(ax * ax + ay * ay, bx * bx + by * by), cx * cx + cy * cy);
-            if (longest > kMaxTriSide * kMaxTriSide) continue;
+            if (longest > drop_limit * drop_limit) continue;
         }
         if (kTraceBadTri && bad_tri_reports < 60) {
             const float x1 = pos_[static_cast<std::size_t>(tri.i1) * 2];
@@ -6519,8 +6725,19 @@ std::size_t Fighter::build_vertices(std::vector<float>& out) const {
         // than `kMaxFigSide` pulls its two endpoints together by half the excess
         // (both directions, so the triangle stays closed). Draw-only: the solver
         // state is untouched.
+        //
+        // [FIX weapon blade holes — measured] `kMaxFigSide` is a BODY/CLOTH
+        // bound: 199 authored weapon triangles are longer than 120 in the BIND
+        // pose (measured over the 105 shipped `weapon_*` models; the titan's
+        // `weapon_giant_sword` blade tip is 157.2). The absolute bound pulled
+        // exactly those to 120 every frame, tearing them from their neighbours
+        // — the reported "the titan's sword is missing triangles". The bound is
+        // now stretch-relative to the triangle's own BIND side (1.5x), so a
+        // cloth tear (bind ~20-45 -> limit 120, unchanged behaviour) is still
+        // projected while shipped geometry is never touched.
         {
             constexpr float kMaxFigSide = 120.0f;
+            const float clamp_limit = std::max(kMaxFigSide, tri.bind_longest * 1.5f);
             float vx[3] = {pos_[static_cast<std::size_t>(tri.i1) * 2] + model_off_x_,
                            pos_[static_cast<std::size_t>(tri.i2) * 2] + model_off_x_,
                            pos_[static_cast<std::size_t>(tri.i3) * 2] + model_off_x_};
@@ -6539,15 +6756,15 @@ std::size_t Fighter::build_vertices(std::vector<float>& out) const {
                 const float dx = vx[p1] - vx[p0];
                 const float dy = vy[p1] - vy[p0];
                 const float d = std::sqrt(dx * dx + dy * dy);
-                if (d <= kMaxFigSide) continue;
-                const float half = (d - kMaxFigSide) * 0.5f;
+                if (d <= clamp_limit) continue;
+                const float half = (d - clamp_limit) * 0.5f;
                 const float nx = dx / d, ny = dy / d;
                 vx[p0] += nx * half;
                 vy[p0] += ny * half;
                 vx[p1] -= nx * half;
                 vy[p1] -= ny * half;
             }
-            if (std::getenv("SF2_TRACE_BADTRI") != nullptr && pre_longest > kMaxFigSide) {
+            if (std::getenv("SF2_TRACE_BADTRI") != nullptr && pre_longest > clamp_limit) {
                 static int proj_logs = 0;
                 if (proj_logs < 200) {
                     ++proj_logs;

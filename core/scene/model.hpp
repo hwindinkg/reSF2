@@ -71,6 +71,13 @@ struct TriResolved {
     int i1 = 0;
     int i2 = 0;
     int i3 = 0;
+    // Longest side of the triangle in the BIND pose (from the merged bones'
+    // rest x/y). The renderer's two draw-only anti-tear gates (`build_vertices`)
+    // compare the LIVE side against this, so a triangle the shipped model
+    // authored large (a spear tip, the titan's giant-sword blade) is never
+    // clamped or dropped — only a genuine solver blow-up (several times the
+    // authored size) is.
+    float bind_longest = 0.0f;
 };
 
 // A collision capsule (Type="Capsule", spans an edge). Parsed for

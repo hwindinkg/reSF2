@@ -478,6 +478,10 @@ public:
     // neighbour draw all use this one predicate, so the zone a player can
     // swipe to is exactly a zone that shows a dot.
     bool zone_pickable(std::size_t zi) const;
+    // The zone whose painted dot covers a screen point, or -1 when the point
+    // misses every dot. The dot tap reads this (so the rect tapped is the rect
+    // painted) and the `SF2_MAPDOTS` probe calls it to measure the mapping.
+    int zone_dot_at(float x, float y) const;
     // [probe, authorised] `SF2_TRACE_MAPDOTS=1`: log the dot strip (slot ->
     // zone name/part/locked/active battles) so item 14's "all locations at the
     // bottom" can be measured on a progressed save.
@@ -609,6 +613,10 @@ private:
     // JS `Vr.qF(.., 1)` (L87990-87992): the zone-switch SNAP — `Sw` target +
     // `sLa = 0.1/(dur/.6)` exponential slide of `ca` (see `screens.cpp`).
     bool pan_snap_ = false;
+    // `qF`'s `sLa` for THIS switch: `dur = min(50, |YC - a|*20)/60`, so a
+    // one-dot hop settles in ~20 frames and a long jump in ~50 (JS-exact);
+    // the old fixed 0.06 was `dur == 1`.
+    float pan_sla_ = 0.06f;
     std::vector<ZoneTab> zones_;
     int zone_sel_ = 0;
     int hover_ = -1;      // JS `qe.kE` — the SELECTED node (a real press only)

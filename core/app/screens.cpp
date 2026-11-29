@@ -8341,6 +8341,12 @@ std::vector<CatalogItem> load_full_catalog(App& app);
 
 std::vector<CatalogItem> shop_visible_items(const std::vector<CatalogItem>& all,
                                             const WarriorSave& w) {
+    // [dev] cheat-panel "Открыть весь магазин" (`DevFlags::unlock_shop`): the
+    // tester asked for a shop that lists EVERY item and needs no unlock, so the
+    // three WITHHOLD gates below (`ShopHide`/`Hidden`, the `PackLabel` lock and
+    // the `SingleTimeBuy` already-owned drop) are skipped. Off by default, so
+    // the normal shop is untouched.
+    const bool dev_all = sf2::app::dev_flags().unlock_shop;
     std::vector<CatalogItem> out;
     out.reserve(all.size());
     for (const CatalogItem& ci : all) {
@@ -8354,21 +8360,23 @@ std::vector<CatalogItem> shop_visible_items(const std::vector<CatalogItem>& all,
             ci.type != "Free" && ci.type != "RaidConsumable") {
             continue;
         }
-        if (ci.shop_hide || ci.hidden) continue;  // `!isActive || li()`
-        // JS `v.Uv` L626906 also drops `p.o.Tga(d.lock)` and `d.Scb()`:
-        //   `Tga(a)` L129783 = `a!="" ? !Uga(a) : false` — a NON-empty
-        //   `PackLabel` (item `lock`) not yet unlocked (`vq` -> `R$.add`)
-        //   hides the row (the fresh save has an empty `R$`);
-        //   `Scb()` L167xxx = `S5 ? p.o.xa.Qj(name)!=null : false`.
-        if (!ci.pack_label.empty() && !w.shop_lock_contains(ci.pack_label)) {
-            continue;
-        }
-        if (ci.single_time_buy) {
-            bool owned = false;
-            for (const WarriorSave::OwnedItem& oi : w.items) {
-                if (oi.name == ci.name) { owned = true; break; }
+        if (!dev_all) {
+            if (ci.shop_hide || ci.hidden) continue;  // `!isActive || li()`
+            // JS `v.Uv` L626906 also drops `p.o.Tga(d.lock)` and `d.Scb()`:
+            //   `Tga(a)` L129783 = `a!="" ? !Uga(a) : false` — a NON-empty
+            //   `PackLabel` (item `lock`) not yet unlocked (`vq` -> `R$.add`)
+            //   hides the row (the fresh save has an empty `R$`);
+            //   `Scb()` L167xxx = `S5 ? p.o.xa.Qj(name)!=null : false`.
+            if (!ci.pack_label.empty() && !w.shop_lock_contains(ci.pack_label)) {
+                continue;
             }
-            if (owned) continue;
+            if (ci.single_time_buy) {
+                bool owned = false;
+                for (const WarriorSave::OwnedItem& oi : w.items) {
+                    if (oi.name == ci.name) { owned = true; break; }
+                }
+                if (owned) continue;
+            }
         }
         out.push_back(ci);
     }
@@ -12822,6 +12830,31 @@ bool MapScreen::zone_pickable(std::size_t zi) const {
     return false;
 }
 
+// JS `Vr.qF(a, b)` (L87990-87992): `b = min(50, |YC - a| * 20) / 60` (the
+// snap duration in 0.6 s units) and `sLa = .1 / (b / .6)`. `dots` is the
+// distance between the old and the new dot slot, so a one-dot hop eases at
+// 0.18 and a long jump at 0.072.
+float map_snap_sla(int dots) {
+    const float dur =
+        std::min(50.0f, std::fabs(static_cast<float>(dots)) * 20.0f) / 60.0f;
+    return 0.1f / (dur / 0.6f);
+}
+
+// The zone whose dot rect contains `(x, y)`, or -1. One predicate for the dot
+// tap and the `SF2_MAPDOTS` probe: the rect measured is the rect tapped.
+int MapScreen::zone_dot_at(float x, float y) const {
+    const float dot_half = ur_layout(app(), map_metrics(app())).dot_d * 0.5f;
+    for (std::size_t zi = 0; zi < zones_.size(); ++zi) {
+        float cx = 0.0f, cy = 0.0f;
+        if (!zone_dot_center(zi, cx, cy)) continue;
+        if (x >= cx - dot_half && x <= cx + dot_half &&
+            y >= cy - dot_half && y <= cy + dot_half) {
+            return static_cast<int>(zi);
+        }
+    }
+    return -1;
+}
+
 // [probe, authorised] `SF2_TRACE_MAPDOTS=1`: the zone strip's dots in slot
 // order (the order the player sees left-to-right), with each zone's name, map
 // part, lock flag and active-battle count. Item 14 ("after the second level all
@@ -12875,6 +12908,37 @@ float g_roster_sel_delta = 0.0f;
 int g_roster_entries = 0;
 
 void MapScreen::update_impl(float dt) {
+    // [probe, authorised] `SF2_MAPDOTS=1`: one-shot dump of the `Ur` strip —
+    // per zone index: pickable, node count, ACTIVE count, the painted dot
+    // centre, and the zone a click at that centre resolves to. A dot that
+    // resolves to a DIFFERENT index than the one painted is the reported
+    // "pressing a location dot opens another location".
+    if (std::getenv("SF2_MAPDOTS") != nullptr) {
+        static bool dumped = false;
+        if (!dumped) {
+            dumped = true;
+            std::fprintf(stdout, "[mapdots2] %zu zone(s), sel=%d\n",
+                         zones_.size(), zone_sel_);
+            for (std::size_t zi = 0; zi < zones_.size(); ++zi) {
+                int act = 0;
+                for (const Node& nd : zones_[zi].nodes) {
+                    if (nd.active) ++act;
+                }
+                float cx = 0.0f, cy = 0.0f;
+                const bool dot = zone_dot_center(zi, cx, cy);
+                std::fprintf(stdout,
+                             "[mapdots2]   zi=%zu zone=%s part=%d pickable=%d "
+                             "nodes=%zu active=%d dot=%d @%.0f,%.0f hit=%d\n",
+                             zi, zones_[zi].name.c_str(), zones_[zi].part,
+                             zone_pickable(zi) ? 1 : 0, zones_[zi].nodes.size(),
+                             act, dot ? 1 : 0, static_cast<double>(cx),
+                             static_cast<double>(cy),
+                             dot ? zone_dot_at(cx, cy) : -2);
+            }
+            std::fflush(stdout);
+        }
+    }
+
     // [probe] `SF2_MAP_LAUNCH=<battle>`: press the node exactly like the FIGHT
     // plate does (`start_battle`), so the roster gate and the pending location
     // are exercised through the REAL map path (not a probe shortcut).
@@ -13134,30 +13198,36 @@ void MapScreen::update_impl(float dt) {
     // "the zone dots at the bottom do not respond" bug. Only zones that render
     // a dot (`Vr.HXa` L2123-2124: at least one visible node) are pickable.
     {
-        for (std::size_t zi = 0; zi < zones_.size(); ++zi) {
-            float dot_cx = 0.0f, dot_cy = 0.0f;
-            if (!zone_dot_center(zi, dot_cx, dot_cy)) continue;
-            const float dot_half = ur_layout(app(), map_metrics(app())).dot_d * 0.5f;
-            if (p.x >= dot_cx - dot_half && p.x <= dot_cx + dot_half &&
-                p.y >= dot_cy - dot_half && p.y <= dot_cy + dot_half) {
-                if (p.pressed && static_cast<int>(zi) != zone_sel_) {
-                    // JS `Vr.uka` (L87977-87979) -> `qF(items[a], b)`: a dot
-                    // tap runs the SAME `sLa` snap as a drag release.
-                    const MapMetrics dm = map_metrics(app());
-                    pan_ca_ = static_cast<float>(zone_sel_ - static_cast<int>(zi)) *
-                              dm.map_fr_w * dm.bg_scale;
-                    pan_snap_ = true;
-                    zone_sel_ = static_cast<int>(zi);
-                    hover_ = -1;
-                    apply_map_focus(app().quest_engine().last_map_focus());
-                    // JS: switching zones is a DRAG of the `Vr` strip and
-                    // writes NOTHING (`CurrentZone` has no writer there).
-                    std::fprintf(stdout, "[map] zone dot -> %s (%zu nodes)\n",
-                                 zones_[zi].name.c_str(), zones_[zi].nodes.size());
-                    std::fflush(stdout);
-                }
-                return;  // the dot strip owns its rect
+        const int dot_hit = zone_dot_at(static_cast<float>(p.x),
+                                        static_cast<float>(p.y));
+        if (dot_hit >= 0) {
+            const std::size_t zi = static_cast<std::size_t>(dot_hit);
+            if (p.pressed && static_cast<int>(zi) != zone_sel_) {
+                // JS `Vr.uka` (L87977-87979) -> `qF(items[a], b)`: a dot
+                // tap runs the SAME `sLa` snap as a drag release.
+                // The strip offset is the NEW slot minus the OLD one: the `Vr`
+                // widgets sit side by side at increasing x, so a higher slot
+                // slides in from the RIGHT and a lower one from the LEFT. The
+                // inverted order (`old - new`) painted the zone two slots away
+                // in the tapped direction and parked the tapped zone off-screen
+                // — the reported "a dot first opens a different / non-existent
+                // location" (`[mapdots3] ... zi=5 ... VISIBLE` after a tap on
+                // ZONE_6).
+                const MapMetrics dm = map_metrics(app());
+                pan_ca_ = static_cast<float>(static_cast<int>(zi) - zone_sel_) *
+                          dm.map_fr_w * dm.bg_scale;
+                pan_sla_ = map_snap_sla(static_cast<int>(zi) - zone_sel_);
+                pan_snap_ = true;
+                zone_sel_ = static_cast<int>(zi);
+                hover_ = -1;
+                apply_map_focus(app().quest_engine().last_map_focus());
+                // JS: switching zones is a DRAG of the `Vr` strip and
+                // writes NOTHING (`CurrentZone` has no writer there).
+                std::fprintf(stdout, "[map] zone dot -> %s (%zu nodes)\n",
+                             zones_[zi].name.c_str(), zones_[zi].nodes.size());
+                std::fflush(stdout);
             }
+            return;  // the dot strip owns its rect
         }
     }
     // Live map buttons (`Vb.F().ny`, JS L2167): the `Wr`/`sk` story plates.
@@ -13258,17 +13328,20 @@ void MapScreen::update_impl(float dt) {
         if (pan_snap_) {
             // JS `Vr.aa` state 0 (L88053-88060): `a = Sw - ca; ca += a*sLa;
             // if (|a| < 1) { ca = Sw; Sw = null; }` with
-            // `sLa = 0.1 / (dur / 0.6)` (L87991) — the zone switch slides the
-            // strip into place instead of teleporting.
-            const float sLa = 0.1f / (1.0f / 0.6f);  // `qF(items[a], 1)`
+            // `sLa = 0.1 / (dur / 0.6)` and `dur = min(50, |YC - a| * 20) / 60`
+            // (L87990-87992) — the ease is FASTER for a one-dot hop (0.18,
+            // ~20 frames) than for a long jump (0.072, ~50). The old fixed
+            // 0.06 (dur == 1 for every distance) dragged a single adjacent tap
+            // out to ~70 frames.
             const float delta = 0.0f - pan_ca_;
-            pan_ca_ += delta * sLa;
+            pan_ca_ += delta * pan_sla_;
             if (std::fabs(delta) < 1.0f) {
                 pan_ca_ = 0.0f;
                 pan_snap_ = false;
             }
             std::fprintf(stdout, "[map] pan snap ca=%.1f (sLa=%.3f)\n",
-                         static_cast<double>(pan_ca_), static_cast<double>(sLa));
+                         static_cast<double>(pan_ca_),
+                         static_cast<double>(pan_sla_));
             std::fflush(stdout);
         } else if (fits) {
             pan_ca_ = 0.0f;  // `N.width > b - 200 -> ca = 0; dA.C(0)`
@@ -13323,8 +13396,11 @@ void MapScreen::update_impl(float dt) {
             }
             if (next != zone_sel_) {
                 // `qF(items[a], 1)`: the strip keeps the OLD widget offset and
-                // slides to the new one over the `sLa` ease.
-                pan_ca_ = static_cast<float>(zone_sel_ - next) * strip_w;
+                // slides to the new one over the `sLa` ease. Same sign rule as
+                // the dot tap: NEW minus OLD (higher slot slides in from the
+                // right).
+                pan_ca_ = static_cast<float>(next - zone_sel_) * strip_w;
+                pan_sla_ = map_snap_sla(next - zone_sel_);
                 pan_snap_ = true;
                 zone_sel_ = next;
                 hover_ = -1;
@@ -14913,6 +14989,33 @@ void MapScreen::render_impl(App& app) {
     // settled capture draws exactly the old rects.
     const float strip_w = mm.map_fr_w * mm.bg_scale;
     const float pan_dx = pan_ca_;
+    // [probe, authorised] `SF2_MAPDOTS=1`: what the FIRST frames after a dot
+    // tap actually paint — the selected zone, the strip offset and the rect the
+    // backdrop lands on (a large `pan_dx` puts it off-screen = the reported
+    // "a non-existent location opens first").
+    if (std::getenv("SF2_MAPDOTS") != nullptr) {
+        static int frame_no = 0;
+        ++frame_no;
+        if (frame_no <= 2 || std::fabs(pan_dx) > 0.5f) {
+            std::fprintf(stdout, "[mapdots3] draw f=%d sel=%d pan_dx=%.0f viewport=%.0f\n",
+                         frame_no, zone_sel_, static_cast<double>(pan_dx),
+                         static_cast<double>(kViewW));
+            for (int zi = 0; zi < static_cast<int>(zones_.size()); ++zi) {
+                const ZoneTab& z = zones_[static_cast<std::size_t>(zi)];
+                if (z.part < 0) continue;
+                const float x0 = mm.bg_x + pan_dx +
+                                 static_cast<float>(zi - zone_sel_) * strip_w;
+                if (x0 >= static_cast<float>(kViewW) || x0 + strip_w <= 0.0f) {
+                    continue;  // off-screen: the draw skips it too
+                }
+                std::fprintf(stdout,
+                             "[mapdots3]    zi=%d zone=%s drawn x=%.0f..%.0f\n",
+                             zi, z.name.c_str(), static_cast<double>(x0),
+                             static_cast<double>(x0 + strip_w));
+            }
+            std::fflush(stdout);
+        }
+    }
     bool bg_done = false;
     if (zone_sel_ >= 0 && static_cast<std::size_t>(zone_sel_) < zones_.size() &&
         zones_[zone_sel_].part >= 0) {
@@ -14921,16 +15024,21 @@ void MapScreen::render_impl(App& app) {
                                       mm.map_fr_w * mm.bg_scale, mm.map_h, 1.0f);
     }
     // The neighbours slide in during a drag (`Vr` lays the widgets side by
-    // side; each is one `mapN` backdrop wide).
+    // side; each is one `mapN` backdrop wide). The JS container holds EVERY
+    // zone widget (`Vr.Oo` appends them all), so a jump of several dots shows
+    // the zones in between sliding by; drawing only ±1 left the body EMPTY
+    // ("a non-existent location opens first"). Draw every widget whose rect
+    // intersects the viewport.
     if (pan_dx != 0.0f) {
-        for (int dir = -1; dir <= 1; dir += 2) {
-            const int zi = zone_sel_ + dir;
-            if (zi < 0 || static_cast<std::size_t>(zi) >= zones_.size()) continue;
-            if (zones_[static_cast<std::size_t>(zi)].part < 0) continue;
-            app.draw_atlas_rect(
-                "map" + std::to_string(zones_[static_cast<std::size_t>(zi)].part),
-                mm.bg_x + pan_dx + static_cast<float>(dir) * strip_w, mm.map_y,
-                mm.map_fr_w * mm.bg_scale, mm.map_h, 1.0f);
+        for (int zi = 0; zi < static_cast<int>(zones_.size()); ++zi) {
+            if (zi == zone_sel_) continue;  // already drawn above
+            const ZoneTab& nz = zones_[static_cast<std::size_t>(zi)];
+            if (nz.part < 0) continue;
+            const float nx = mm.bg_x + pan_dx +
+                             static_cast<float>(zi - zone_sel_) * strip_w;
+            if (nx >= static_cast<float>(kViewW) || nx + strip_w <= 0.0f) continue;
+            app.draw_atlas_rect("map" + std::to_string(nz.part), nx, mm.map_y,
+                                mm.map_fr_w * mm.bg_scale, mm.map_h, 1.0f);
         }
     }
     if (!bg_done) {
@@ -15004,15 +15112,17 @@ void MapScreen::render_impl(App& app) {
     };
     if (zone_ok) draw_zone_nodes(zones_[zone_sel_], pan_dx, true);
     if (pan_dx != 0.0f) {
-        for (int dir = -1; dir <= 1; dir += 2) {
-            const int zi = zone_sel_ + dir;
-            if (zi < 0 || static_cast<std::size_t>(zi) >= zones_.size()) continue;
+        for (int zi = 0; zi < static_cast<int>(zones_.size()); ++zi) {
+            if (zi == zone_sel_) continue;
             // Only a swipe-reachable neighbour is painted, so a locked zone
             // never slides into view (the reported "the map shows the next,
-            // inaccessible zone").
+            // inaccessible zone"). Every widget the slide uncovers is drawn,
+            // not just ±1 (the JS container carries them all).
             if (!zone_pickable(static_cast<std::size_t>(zi))) continue;
-            draw_zone_nodes(zones_[static_cast<std::size_t>(zi)],
-                            pan_dx + static_cast<float>(dir) * strip_w, false);
+            const float dx = pan_dx +
+                             static_cast<float>(zi - zone_sel_) * strip_w;
+            if (dx >= static_cast<float>(kViewW) || dx + strip_w <= 0.0f) continue;
+            draw_zone_nodes(zones_[static_cast<std::size_t>(zi)], dx, false);
         }
     }
     // `Ur` zone strip (JS L2112-2116, `qk.layout` L2137): the selected zone
@@ -15276,6 +15386,12 @@ FightScreen::FightScreen(ScreenManager& mgr, const std::string& battle_name,
         const BattleWarriorInfo btype =
             battle_warrior(battle_name_, app().pending_battle().zone);
         battle.type = btype.type;
+        // [REVERTED by measurement] Forcing the VS plate off for `FightSurvival`
+        // (my reading of JS `ca.hCa` L13137 `f.xR = f.eE = !1`) changed when the
+        // fight starts and broke the oracle: `diff:survival` 0 -> 618 with
+        // sub 65 / audio 13 / posres 123 / cam 75 / pose 1144. The oracle's
+        // survival run contains the plate, so it stays - the player's "аватарка
+        // в начале" is a different flag than `xR`/`eE`.
         std::fprintf(stdout, "[fight] battle type: %s kind='%s' -> type=%s\n",
                      battle_name_.c_str(), btype.kind.c_str(), battle.type.c_str());
         std::fflush(stdout);
@@ -18007,10 +18123,27 @@ void FightScreen::update_impl(float dt) {
             if (resolve_mode_setup(mode_series_.fight_index, mode_series_.wave,
                                    next)) {
                 fight_->begin_next_mode_fight(next);
+                // [FIX survival identity] the NEXT wave's warrior also owns the
+                // HUD portrait and the VS plate: refresh them from the resolved
+                // `ModeEnemy` (before this every wave kept wave 1's name/avatar
+                // - "противник всегда один и тот же").
+                if (!next.enemy.first_name.empty()) {
+                    vs_enemy_name_ = loc(app(), next.enemy.first_name,
+                                         next.enemy.first_name);
+                }
+                if (!next.enemy.avatar.empty()) {
+                    std::string a = next.enemy.avatar;
+                    std::transform(a.begin(), a.end(), a.begin(),
+                                   [](unsigned char c) {
+                                       return static_cast<char>(std::tolower(c));
+                                   });
+                    vs_enemy_image_ = a;
+                }
                 std::fprintf(stdout,
-                             "[mode] advance -> fight=%d wave=%d (reward m=%lld "
-                             "e=%lld)\n",
+                             "[mode] advance -> fight=%d wave=%d enemy='%s' "
+                             "avatar='%s' (reward m=%lld e=%lld)\n",
                              mode_series_.fight_index, mode_series_.wave,
+                             vs_enemy_name_.c_str(), vs_enemy_image_.c_str(),
                              static_cast<long long>(next.reward.money),
                              static_cast<long long>(next.reward.exp));
                 std::fflush(stdout);
@@ -23068,6 +23201,17 @@ std::string wielding_line(App& app, const WarriorSave& seen) {
 }
 
 ShopScreen::ShopScreen(ScreenManager& mgr) : Screen(mgr, "Shop") {
+    // [probe, authorised] `SF2_SHOP_DEV_UNLOCK=1`: run the cheat-panel row 11
+    // ("Открыть весь магазин") just BEFORE the list is built, so the
+    // after-the-cheat list is measurable in ONE process. The `ShopHide`
+    // override is a session flag (`DevFlags::unlock_shop`), so a separate
+    // `--act-probe devrun` process cannot carry it; the save-side part of the
+    // row (ownership, locks, level) does persist.
+    if (std::getenv("SF2_SHOP_DEV_UNLOCK") != nullptr) {
+        const bool ran = dev_panel_run_row(app(), 11);
+        std::fprintf(stdout, "[shopdump] cheat row 11 ran=%d\n", ran ? 1 : 0);
+        std::fflush(stdout);
+    }
     items_ = load_catalog(app());
     // JS `Oa` ctor (L2291) -> `new Pi` -> `Pi.Ex`/`XOa` (`new xc(v.cw())` +
     // `Ca.cM` L809-810) builds the destination body from the player's CURRENT
@@ -23077,6 +23221,65 @@ ShopScreen::ShopScreen(ScreenManager& mgr) : Screen(mgr, "Shop") {
     // "модель оружия появится только если купить что-то ещё"). Rebuild here.
     shop_rebuild_player_model(app());
     std::fprintf(stdout, "[shop] %zu shop items\n", items_.size());
+    // [probe, authorised] `SF2_SHOP_DUMP=1`: the shop list against the FULL
+    // catalogue — the counts per type, the level/pack/ShopHide state of every
+    // row and every MISSING row name, so "the cheat made the shop show
+    // everything" is measurable instead of asserted.
+    if (std::getenv("SF2_SHOP_DUMP") != nullptr) {
+        const std::vector<CatalogItem> full = load_full_catalog(app());
+        auto bucket = [](const std::string& t) {
+            return t == "Weapon" || t == "Armor" || t == "Helm" ||
+                   t == "Ranged" || t == "Magic" || t == "RealMoneyItem" ||
+                   t == "Consumable" || t == "Free" || t == "RaidConsumable";
+        };
+        std::size_t full_shop = 0, missing = 0, hide = 0, packed = 0;
+        int max_level = 0;
+        int save_level = 0;
+        std::size_t save_locks = 0;
+        try {
+            const WarriorSave dw = app().save().load();
+            save_level = dw.level;
+            save_locks = dw.shop_locks.size();
+        } catch (const std::exception&) {
+        }
+        for (const CatalogItem& ci : full) {
+            if (!bucket(ci.type)) continue;
+            ++full_shop;
+            if (ci.shop_hide || ci.hidden) ++hide;
+            if (!ci.pack_label.empty()) ++packed;
+            if (ci.has_level && ci.level > max_level) max_level = ci.level;
+        }
+        std::fprintf(stdout,
+                     "[shopdump] visible=%zu full=%zu missing=%zu "
+                     "(shop_hide=%zu pack_label=%zu max_level=%d level=%d "
+                     "locks=%zu dev_override=%d)\n",
+                     items_.size(), full_shop, full_shop > items_.size()
+                         ? full_shop - items_.size()
+                         : 0,
+                     hide, packed, max_level, save_level,
+                     save_locks,
+                     sf2::app::dev_flags().unlock_shop ? 1 : 0);
+        for (const CatalogItem& ci : full) {
+            if (!bucket(ci.type)) continue;
+            bool have = false;
+            for (const CatalogItem& vis : items_) {
+                if (vis.name == ci.name) {
+                    have = true;
+                    break;
+                }
+            }
+            if (have) continue;
+            ++missing;
+            std::fprintf(stdout,
+                         "[shopdump] missing %s (%s) level=%d hide=%d lock=%s "
+                         "single_time=%d\n",
+                         ci.name.c_str(), ci.type.c_str(), ci.level,
+                         (ci.shop_hide || ci.hidden) ? 1 : 0,
+                         ci.pack_label.empty() ? "-" : ci.pack_label.c_str(),
+                         ci.single_time_buy ? 1 : 0);
+        }
+        std::fflush(stdout);
+    }
     for (const auto& it : items_) {
         // `price` = `jp()` (gold), `bonus` = `nn()` (Ruby/crystal, `od`). A
         // `price=0 bonus=N` row is a crystal-only shop item (`Ne.Wub` L2254
@@ -28922,12 +29125,54 @@ static std::size_t dev_grant_catalog(App& app,
     return added;
 }
 
+// [dev] Lift the two gates a cheat row must clear ON TOP of the ownership
+// grant, or the granted rows stay withheld by the shop:
+//   (a) every distinct non-empty `PackLabel` goes into `w.shop_locks`
+//       (`WarriorSave::shop_lock_add` = JS `vq` -> `R$.add`) — the
+//       `Tga`/`<Shop><Lock>` gate behind the player's "требует прохождения
+//       рыси и отшельника";
+//   (b) the player level is raised to the catalogue's highest `Level`
+//       requirement (`shop_detail_buy_available` = JS `this.Aa.xf <=
+//       p.o.bb()`), so no row's buy plate is dimmed/disabled for level.
+static void dev_clear_shop_gates(App& app) {
+    try {
+        WarriorSave w = app.save().load();
+        std::size_t locks_before = w.shop_locks.size();
+        int max_level = w.level;
+        for (const CatalogItem& ci : load_full_catalog(app)) {
+            if (!ci.pack_label.empty()) w.shop_lock_add(ci.pack_label);
+            if (ci.has_level && ci.level > max_level) max_level = ci.level;
+        }
+        const int old_level = w.level;
+        if (max_level > w.level) w.level = max_level;
+        app.save().save(w);
+        std::fprintf(stdout,
+                     "[dev] shop gates: locks %zu -> %zu, level %d -> %d\n",
+                     locks_before, w.shop_locks.size(), old_level, w.level);
+        std::fflush(stdout);
+    } catch (const std::exception&) {
+    }
+}
+
 void dev_unlock_weapons_magic(App& app) {
+    dev_clear_shop_gates(app);
     dev_grant_catalog(app, {"Weapon", "Magic", "Ranged"});
 }
 
 void dev_unlock_shop(App& app) {
-    dev_grant_catalog(app, {});
+    bool& on = sf2::app::dev_flags().unlock_shop;
+    on = !on;
+    // Persist the override (sidecar file next to the save): the player presses
+    // the row once and expects the shop to stay fully listed after a restart.
+    // Deliberately not a save field - no invented XML.
+    sf2::app::dev_flags_save();
+    if (on) {
+        dev_clear_shop_gates(app);
+        dev_grant_catalog(app, {});
+    }
+    std::fprintf(stdout, "[dev] shop override %s (persisted at %s)\n",
+                 on ? "ON" : "OFF", sf2::app::dev_flags_path());
+    std::fflush(stdout);
 }
 
 struct DevRow {
@@ -28947,7 +29192,7 @@ const DevRow kDevRows[] = {
     {"Бессмертие игрока: вкл/выкл", dev_immortal_player},
     {"Враг умирает с 1 удара", dev_one_hit_enemy},
     {"Открыть оружие и магию", dev_unlock_weapons_magic},
-    {"Открыть весь магазин", dev_unlock_shop},
+    {"Магазин: всё открыто (вкл/выкл)", dev_unlock_shop},
     {"Зачарование на оружие", dev_grant_enchant},
     {"Сброс туториала/квестов", dev_reset_tutorial},
     {"Сброс прогресса", dev_reset_progress},

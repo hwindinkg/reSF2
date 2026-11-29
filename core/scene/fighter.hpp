@@ -192,6 +192,13 @@ public:
     // Map/Dojo path silently dropped every named-lock move (the boot path
     // hardcoded names). The pair shape is gone; every caller passes names.
     using OwnedItem = ::sf2::scene::OwnedItem;
+
+    // The TITAN body (a merged model wearing `mdl_body_titan`, i.e. the
+    // BOSS_TITAN item set `BODY_TITAN`/`HEAD_TITAN`): the shipped moves carry a
+    // `NotTitan` `<Template>` tag for every clip the Titan must never play, and
+    // `build_move_list_locks` filters them out for such a fighter.
+    bool is_titan_model() const;
+
     void build_move_list_locks(const std::map<std::string, MoveDef>& all_moves,
                                const std::vector<OwnedItem>& owned,
                                bool include_universal = true,

@@ -3,6 +3,8 @@
 
 #include "scene/model.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <stdexcept>
 
@@ -226,7 +228,25 @@ Model build_fighter_model(const std::vector<Model>& parts,
             if (i1 < 0 || i2 < 0 || i3 < 0) {
                 continue;  // game: Yc.mkb drops the triangle if any node is missing
             }
-            merged.resolved_tris.push_back(TriResolved{i1, i2, i3});
+            TriResolved rt;
+            rt.i1 = i1;
+            rt.i2 = i2;
+            rt.i3 = i3;
+            // BIND longest side (the render gates' reference, see TriResolved).
+            // `Model::bones` carries the part's rest pose (x/y) for every bone.
+            {
+                const Bone& b1 = merged.bones[static_cast<std::size_t>(i1)];
+                const Bone& b2 = merged.bones[static_cast<std::size_t>(i2)];
+                const Bone& b3 = merged.bones[static_cast<std::size_t>(i3)];
+                auto side = [](const Bone& p, const Bone& q) {
+                    const float dx = q.x - p.x;
+                    const float dy = q.y - p.y;
+                    return std::sqrt(dx * dx + dy * dy);
+                };
+                rt.bind_longest = std::max(std::max(side(b1, b2), side(b2, b3)),
+                                           side(b3, b1));
+            }
+            merged.resolved_tris.push_back(rt);
             merged.tri_part.push_back(static_cast<int>(pi));
             merged.tri_active.push_back(true);
         }
