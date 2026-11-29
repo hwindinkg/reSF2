@@ -19,8 +19,16 @@ rem  prints its path - send that zip.
 rem
 rem  Usage:
 rem    play_debug.cmd                     first boss (BOSS_LYNX, bamboo grove)
+rem    play_debug.cmd story               NORMAL boot (dojo -> map -> story), so the
+rem                                       quest/dialog/flow path runs with the same
+rem                                       traces (no `--fight`: no direct-boot fight)
 rem    play_debug.cmd BOSS_BUTCHER        another battle id (stages.xml name)
 rem    play_debug.cmd BOSS_LYNX arena     ... and a different location
+rem
+rem  `story` is the mode for "why did the story not continue / why no dialogs":
+rem  it boots exactly like play.cmd (your save, Dojo first, map decides the
+rem  opponent), only with the traces on. The `--fight` modes skip the map and the
+rem  quest entry by design, so they can NEVER show a story dialog.
 rem ============================================================================
 setlocal
 set "ROOT=%~dp0"
@@ -28,6 +36,8 @@ set "BATTLE=%~1"
 if "%BATTLE%"=="" set "BATTLE=BOSS_LYNX"
 set "LOC=%~2"
 if "%LOC%"=="" set "LOC=bamboo_grove"
+set "STORY="
+if /i "%BATTLE%"=="story" set "STORY=1"
 set "OUT=%ROOT%.harness\debug_logs\%DATE:~-4%%DATE:~3,2%%DATE:~0,2%_%TIME:~0,2%%TIME:~3,2%%TIME:~6,2%"
 set "OUT=%OUT: =0%"
 if not exist "%OUT%" mkdir "%OUT%"
@@ -71,20 +81,31 @@ rem --- per-frame JSON state (the same rows the oracle diff uses) -----------
 set SF2_DEBUG_LOG=1
 
 echo.
-echo   Fight: %BATTLE%  location: %LOC%   (full trace on)
+if defined STORY goto story_intro
+echo   Fight: %BATTLE%  location: %LOC%  -  full trace on
 echo   Log folder: %OUT%
 echo.
 echo   Play the fight: hit the enemy, THROW him, push him into a wall,
 echo   let him knock you down. Then CLOSE the window.
 echo.
-echo   WHAT TO DO (the three things that are still unverified):
+echo   WHAT TO DO - the three things that are still unverified:
 echo     1. walk right INTO the enemy, and separately into the BAG
-echo        (they must not slide with you; the mesh must not lag the bones)
-echo     2. land 2-3 KNOCKDOWNS (the hits that throw the body away)
+echo        - they must not slide with you, the mesh must not lag the bones
+echo     2. land 2-3 KNOCKDOWNS - the hits that throw the body away
 echo     3. jump off the LEFT wall and off the RIGHT wall
 echo.
-
 "%ROOT%build\app\game\Release\game.exe" "%ROOT%reference\www\res" "%ROOT%reference\saves\save.xml" --windowed --fight --battle %BATTLE% --zone ZONE_1 --fight-ordinal 0 --location %LOC% --dump-pose 6000 --dump-state 6000 > "%OUT%\fight_log.txt" 2>&1
+goto after_run
+
+:story_intro
+echo   STORY mode: normal boot on YOUR save - Dojo, then the map decides the
+echo   opponent. Play the next story battle, open the shop, take the quest
+echo   dialogs. Then CLOSE the window.
+echo   Log folder: %OUT%
+echo.
+"%ROOT%build\app\game\Release\game.exe" "%ROOT%reference\www\res" "%ROOT%reference\saves\save.xml" --windowed --dump-pose 6000 --dump-state 6000 > "%OUT%\fight_log.txt" 2>&1
+
+:after_run
 
 copy /y "%ROOT%reference\traces\native_pose.jsonl" "%OUT%\" >nul 2>&1
 copy /y "%ROOT%reference\traces\native_state.jsonl" "%OUT%\" >nul 2>&1
