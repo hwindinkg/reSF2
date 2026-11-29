@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -819,6 +820,21 @@ public:
 private:
     std::string save_path_;
     std::string default_path_;
+    // [perf] Parse cache: `load()` used to read + parse the whole XML on EVERY
+    // call, and the shop calls it several times per frame. A save whose
+    // `<Enchantments>` list had exploded to ~1M rows (51 MB) cost ~200 ms per
+    // parse -> 4 fps, i.e. his "0 fps" run. The cache is keyed on the file
+    // path + size + mtime, so any external write (or `save()`) re-parses.
+    // `load()` still returns a COPY (call sites mutate it), but the copy is
+    // cheap once the parse is cached and the enchantment list is capped.
+    struct LoadCache {
+        std::string path;
+        std::uintmax_t size = 0;
+        std::int64_t mtime = 0;
+        bool valid = false;
+        std::shared_ptr<WarriorSave> value;
+    };
+    mutable LoadCache cache_;
 };
 
 } // namespace sf2::app

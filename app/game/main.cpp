@@ -2996,6 +2996,7 @@ bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     // Timer EndTime attr, Currencies/Resistances) + the SF2User/`.sf2`
     // envelope (encode/decode/import). No OS input, no sim.
     bool save_fields_probe_mode = false;
+    int save_load_probe = 0;
     // --energy-regen-probe: the JS `Zma`/`aPa` energy chain (`v.$Ca` cap,
     // `v.YE` interval, `$N` sync time) over a simulated clock. No OS input.
     bool energy_regen_probe_mode = false;
@@ -3383,6 +3384,13 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             }
         }
         if (bool_flag) continue;
+        // Int-valued flags are a table too (the if-chain below is at the
+        // compiler's block-nesting limit): `--save-load-probe N` measures
+        // `SaveSystem::load()`, which the shop calls several times per frame.
+        if (arg == "--save-load-probe" && i + 1 < argc) {
+            save_load_probe = std::atoi(argv[++i]);
+            continue;
+        }
         // Any `-`-prefixed token is a flag. A flag's *value* is consumed with
         // `argv[++i]` and never reaches this line, so this cannot misfire on a
         // value; only a genuine flag token flips the gate.
@@ -3941,8 +3949,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                          pass ? "PASS" : "FAIL");
             (void)fx_probe;
             return 0;
-        } else if (arg == "--loadout" && i + 1 < argc) {
-            loadout = argv[++i];
+        } else if (arg == "--loadout" && i + 1 < argc) {            loadout = argv[++i];
         } else if (arg == "--input-tape") {
             input_tape = true;
             if (i + 1 < argc && argv[i + 1][0] != '-') {
@@ -4502,6 +4509,38 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     // equality of every JS field, plus the `SF2User` storage form
     // (`Aa.save` L34817) and the `.sf2` export/import (`Aa.Dpb`/`Aa.Ddb`
     // L35024/L35628). RULE 0: dispatched after the watchdog.
+    // `--save-load-probe N`: how much `SaveSystem::load()` costs. The shop loads
+    // the save 2-3x per frame, so this is the number that decides the shop's
+    // frame rate (`--save-load-probe 20`).
+    if (save_load_probe > 0) {
+        sf2::app::SaveSystem ss(save_path, save_path);
+        std::size_t items = 0, ench = 0;
+        const auto t0 = std::chrono::steady_clock::now();
+        {
+            sf2::app::WarriorSave w = ss.load();  // cold: read + parse (+ trim)
+            items = w.items.size();
+            for (const auto& it : w.items) ench += it.enchantments.size();
+        }
+        const auto t1 = std::chrono::steady_clock::now();
+        for (int i = 1; i < save_load_probe; ++i) {
+            sf2::app::WarriorSave w = ss.load();  // cached
+            (void)w;
+        }
+        const auto t2 = std::chrono::steady_clock::now();
+        const double cold = std::chrono::duration<double, std::milli>(t1 - t0).count();
+        const double each =
+            save_load_probe > 1
+                ? std::chrono::duration<double, std::milli>(t2 - t1).count() /
+                      static_cast<double>(save_load_probe - 1)
+                : 0.0;
+        std::fprintf(stdout,
+                     "[saveload] %d loads: cold %.1f ms, then %.3f ms/load "
+                     "(items=%zu enchantment rows=%zu) -> %s\n",
+                     save_load_probe, cold, each, items, ench, "PASS");
+        std::fflush(stdout);
+        return 0;
+    }
+
     if (save_fields_probe_mode) {
         const std::string tmp_path = "reference/saves/save_fields_probe.xml";
         const std::string xml =

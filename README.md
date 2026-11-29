@@ -8,7 +8,7 @@
 
 ![progress](https://hwindinkg.github.io/reSF2/progress.svg)
 
-91 of 96 checklist items; every gap below is documented in BUGS.md.
+92 of 97 checklist items; every gap below is documented in BUGS.md.
 
 Gates with a baseline: **106** (68 at 0 divergences, 38 known non-zero) · reference: the shipped `sf2.readable.js`
 
@@ -25,10 +25,10 @@ Gates with a baseline: **106** (68 at 0 divergences, 38 known non-zero) · refer
 | **Save & input** | 🟩 | 100% | 3/3 | - |
 | **Localization** | 🟩 | 100% | 1/1 | - |
 | **Harness & verification** | 🟩 | 100% | 4/4 | - |
-| **Player reports (2026-11-29)** | 🟥 | 62% | 5/8 | owned `ShopHide` items (the boss reward weapon, e.g.; thrown weapon flight: the missile is jerked across the location (not reproduced yet - needs a `SF2_CHILD_TICK=1` run; the port's own flights measured…; map: the hard-mode (second win) node's own art (`*_lynx_eclipsemode`) is never drawn, and the battle record is not saved after that fight, so the nod… (details: BUGS.md) |
-| **overall** | 🟩 | 95% | 91/96 | - |
+| **Player reports (2026-11-29)** | 🟥 | 67% | 6/9 | owned `ShopHide` items (the boss reward weapon, e.g.; thrown weapon flight: the missile is jerked across the location (not reproduced yet - needs a `SF2_CHILD_TICK=1` run; the port's own flights measured…; map: the small node icons on the map (12-18 px: 11.7x12.8, 13.9x15.2, 12.5x14.4) are the player's "weapon icon too small"; the eclipse node itself is… (details: BUGS.md) |
+| **overall** | 🟩 | 95% | 92/97 | - |
 
-The `overall` row is every checklist item at once (91 of 96); a system row counts only that system's own items, so the rows are NOT averaged into the overall.
+The `overall` row is every checklist item at once (92 of 97); a system row counts only that system's own items, so the rows are NOT averaged into the overall.
 
 ### Oracle divergences by scenario
 
@@ -49,9 +49,9 @@ The `overall` row is every checklist item at once (91 of 96); a system row count
 
 | Module | Lines | Files |
 |---|---:|---:|
-| `core/app` | 51043 | 18 |
+| `core/app` | 51196 | 18 |
 | `core/scene` | 43967 | 35 |
-| `app/game` | 15027 | 1 |
+| `app/game` | 15066 | 1 |
 | `core/data` | 2162 | 20 |
 | `core/audio` | 1320 | 4 |
 | `app/ai_golden` | 961 | 1 |
@@ -66,5 +66,5 @@ The `overall` row is every checklist item at once (91 of 96); a system row count
 | `app/anim_model_probe` | 335 | 1 |
 | `app/move_probe` | 296 | 1 |
 | `app/asset_explorer` | 263 | 1 |
-| **total** | **120135** | |
+| **total** | **120327** | |
 <!-- STATUS:END -->

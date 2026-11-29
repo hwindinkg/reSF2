@@ -22,6 +22,14 @@
 
 namespace sf2::app {
 
+// [FIX runaway `<Enchantments>`] counters for the duplicate/cap trim in the
+// loader (see the enchantment loop). A save that hits them is an exploded one;
+// the count is printed so the next such file is visible instead of silent.
+namespace {
+std::size_t g_trimmed_enchantments = 0;
+std::size_t g_dropped_enchantments = 0;
+}  // namespace
+
 // The live `sc.OD` override map: action id -> `Gz` key code. `input_bind_get`
 // returns the `Af.oUa` default for any action with no override, so an empty
 // map is byte-for-byte the shipped default table (see the header cite).
@@ -140,15 +148,11 @@ bool SaveSystem::has_save() const {
     return std::filesystem::exists(save_path_, ec);
 }
 
-WarriorSave SaveSystem::load() {
-    const std::string path = has_save() ? save_path_ : default_path_;
-    std::string text = read_file_text(path);
-    // Dual-format boot read: plain XML starts with `<` (after whitespace);
-    // otherwise it is an SF2User envelope (base64+zstd).
-    std::size_t first = text.find_first_not_of(" \t\r\n");
-    if (first != std::string::npos && text[first] != '<') {
-        text = envelope_decode(text);
-    }
+namespace {
+
+// Parses one already-decoded save document (`path` is only for the errors).
+WarriorSave parse_save_text(const std::string& text_in, const std::string& path) {
+    std::string text = text_in;
     sf2::data::xml_doc doc;
     doc.parse(text);
 
@@ -271,7 +275,42 @@ WarriorSave SaveSystem::load() {
             for (const pugi::xml_attribute a : enc.child("Set").attributes()) {
                 ie.sets.push_back({a.name(), a.value()});
             }
-            if (!ie.name.empty()) oi.enchantments.push_back(std::move(ie));
+            if (!ie.name.empty()) {
+                // [FIX runaway `<Enchantments>`] The save held 1 048 576 rows of
+                // the SAME perk on one item (51 MB file): every `load()` parsed
+                // them, every write kept them, and the shop's per-frame
+                // `load()` dropped the game to 4 fps. The shipped content has at
+                // most one row per perk name on an item (the `GivePerk
+                // ApplyTo="Item"` path erases the old row first), so identical
+                // rows are a duplicate artifact: drop them and cap the list.
+                // Logged once per trim so a recurrence is visible.
+                constexpr std::size_t kMaxEnchantments = 32;
+                bool dup = false;
+                for (const WarriorSave::ItemEnchantment& have : oi.enchantments) {
+                    if (have.name != ie.name || have.sets.size() != ie.sets.size()) {
+                        continue;
+                    }
+                    bool same = true;
+                    for (std::size_t si = 0; si < have.sets.size(); ++si) {
+                        if (have.sets[si].key != ie.sets[si].key ||
+                            have.sets[si].value != ie.sets[si].value) {
+                            same = false;
+                            break;
+                        }
+                    }
+                    if (same) {
+                        dup = true;
+                        break;
+                    }
+                }
+                if (dup) {
+                    ++g_trimmed_enchantments;
+                } else if (oi.enchantments.size() >= kMaxEnchantments) {
+                    ++g_dropped_enchantments;
+                } else {
+                    oi.enchantments.push_back(std::move(ie));
+                }
+            }
         }
         out.items.push_back(std::move(oi));
     }
@@ -560,6 +599,81 @@ WarriorSave SaveSystem::load() {
     return out;
 }
 
+}  // namespace
+
+WarriorSave SaveSystem::load() {
+    const std::string path = has_save() ? save_path_ : default_path_;
+    // [perf] Parse once per (path, size, mtime). Call sites do
+    // `WarriorSave w = app.save().load();` several times per frame (the shop
+    // alone loads 2-3x), and each call used to read + parse the whole
+    // document: with a 51 MB save that was ~200 ms per call and the game sat at
+    // 4 fps ("0 fps" in the player's words). The copy below is a struct copy;
+    // it is cheap once the parse is cached and the enchantment list is capped.
+    std::error_code ec;
+    const std::uintmax_t size = std::filesystem::file_size(path, ec);
+    int64_t mtime = 0;
+    {
+        std::error_code tec;
+        const auto ft = std::filesystem::last_write_time(path, tec);
+        if (!tec) mtime = static_cast<int64_t>(ft.time_since_epoch().count());
+    }
+    if (!cache_.valid || cache_.path != path || cache_.size != size ||
+        cache_.mtime != mtime || !cache_.value) {
+        // Dual-format boot read: plain XML starts with `<` (after whitespace);
+        // otherwise it is an SF2User envelope (base64+zstd).
+        std::string text = read_file_text(path);
+        const std::size_t first = text.find_first_not_of(" \t\r\n");
+        if (first != std::string::npos && text[first] != '<') {
+            text = envelope_decode(text);
+        }
+        g_trimmed_enchantments = 0;
+        g_dropped_enchantments = 0;
+        cache_.value = std::make_shared<WarriorSave>(parse_save_text(text, path));
+        cache_.path = path;
+        cache_.size = size;
+        cache_.mtime = mtime;
+        cache_.valid = true;
+        if (g_trimmed_enchantments != 0 || g_dropped_enchantments != 0) {
+            std::fprintf(stdout,
+                         "[save] enchantment rows trimmed on load: %zu duplicate, "
+                         "%zu over the per-item cap (%zu bytes on disk)\n",
+                         g_trimmed_enchantments, g_dropped_enchantments,
+                         static_cast<std::size_t>(size));
+            std::fflush(stdout);
+            // Repair the FILE too: the trimmed list lives in `cache_.value`,
+            // but until it is written the 51 MB document (1M duplicate rows)
+            // stays on disk and every writer re-serializes it. One write here
+            // makes the file small for good. NOTE: `save()` resets `cache_`,
+            // so pass a COPY (passing `*cache_.value` would dangle inside it).
+            if (has_save()) {
+                WarriorSave trimmed = *cache_.value;
+                save(trimmed);
+                // `save()` resets the cache (the file changed) - re-seat it with
+                // exactly what was written, otherwise the `return *cache_.value`
+                // below dereferences a cleared shared_ptr (0xC0000005).
+                cache_.value = std::make_shared<WarriorSave>(std::move(trimmed));
+                std::error_code rec;
+                const std::uintmax_t nsize = std::filesystem::file_size(path, rec);
+                int64_t nmt = 0;
+                {
+                    std::error_code tec;
+                    const auto ft = std::filesystem::last_write_time(path, tec);
+                    if (!tec) nmt = static_cast<int64_t>(ft.time_since_epoch().count());
+                }
+                cache_.path = path;
+                cache_.size = nsize;
+                cache_.mtime = nmt;
+                cache_.valid = true;
+                std::fprintf(stdout,
+                             "[save] trimmed save rewritten: %zu bytes on disk\n",
+                             static_cast<std::size_t>(nsize));
+                std::fflush(stdout);
+            }
+        }
+    }
+    return *cache_.value;
+}
+
 std::int64_t WarriorSave::wall_now() {
     return static_cast<std::int64_t>(std::time(nullptr));
 }
@@ -791,8 +905,17 @@ void SaveSystem::save(const WarriorSave& w) {
         // the node only when the item carries enchantments (mirrors the lazy
         // `<Perks>`/`<PerkHistory>` rule above).
         if (!oi.enchantments.empty()) {
-            pugi::xml_node enc = item.child("Enchantments");
-            if (!enc) enc = item.append_child("Enchantments");
+            // [FIX runaway `<Enchantments>`] REPLACE the node, do not append to
+            // it: the old code appended the rows onto whatever the document
+            // already carried, so a save never shrank and a duplicated list
+            // grew on every write (his file: 1 048 576 identical rows on one
+            // item, 51 MB, and the shop's per-frame `load()` sat at 4 fps).
+            pugi::xml_node stale = item.child("Enchantments");
+            while (stale) {
+                item.remove_child(stale);
+                stale = item.child("Enchantments");
+            }
+            pugi::xml_node enc = item.append_child("Enchantments");
             for (const WarriorSave::ItemEnchantment& ie : oi.enchantments) {
                 pugi::xml_node p = enc.append_child("Perk");
                 p.append_attribute("Name").set_value(ie.name.c_str());
@@ -803,6 +926,15 @@ void SaveSystem::save(const WarriorSave& w) {
                         s.append_attribute(kv.key.c_str()).set_value(kv.value.c_str());
                     }
                 }
+            }
+        } else {
+            // The model carries none: drop any stale `<Enchantments>` so the
+            // document matches the live list (JS writer only materializes it
+            // when `ll` is non-empty).
+            pugi::xml_node stale = item.child("Enchantments");
+            while (stale) {
+                item.remove_child(stale);
+                stale = item.child("Enchantments");
             }
         }
     }
@@ -1232,6 +1364,11 @@ void SaveSystem::save(const WarriorSave& w) {
     std::ostringstream oss;
     doc.save(oss, "\t", pugi::format_default, pugi::encoding_auto);
     write_file_text(save_path_, oss.str());
+    // [perf] The file just changed under the parse cache; force the next
+    // `load()` to re-read it (a size+mtime key alone can collide inside one
+    // mtime tick on a fast write).
+    cache_.valid = false;
+    cache_.value.reset();
 }
 
 std::string SaveSystem::envelope_decode(const std::string& envelope_text) {
