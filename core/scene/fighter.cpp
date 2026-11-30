@@ -3523,10 +3523,40 @@ void Fighter::advance_step(int slot) {
     // dispatches them (`gh("EActionStart", c)` L564).
     if (current_move_ != nullptr && move_frame_ != last_action_frame_) {
         last_action_frame_ = move_frame_;
+        // [probe] `SF2_TRACE_MOVE_ACTIONS=<MoveName>`: dump the parsed action
+        // rows once at the move's first frame (frame/kind/event/trigger), so a
+        // missing action (e.g. the Blaster's frame-20 `<CreatePlayer>`) is
+        // visible at parse level instead of guessed from the fight log.
+        if (const char* want = std::getenv("SF2_TRACE_MOVE_ACTIONS")) {
+            if (current_move_->name == want) {
+                static std::string logged_move;
+                if (logged_move != current_move_->name) {
+                    logged_move = current_move_->name;
+                    std::fprintf(stdout, "[moveacts] %s: %zu action(s)\n",
+                                 current_move_->name.c_str(),
+                                 current_move_->actions.size());
+                    for (const MoveAction& a : current_move_->actions) {
+                        std::fprintf(stdout,
+                                     "[moveacts]   frame=%d trig=%d kind=%s event=%s "
+                                     "name=%s child_items=%zu\n",
+                                     a.frame, a.frame_trigger ? 1 : 0,
+                                     a.kind.c_str(), a.event.c_str(), a.name.c_str(),
+                                     a.child_items.size());
+                    }
+                    std::fflush(stdout);
+                }
+            }
+        }
         for (const MoveAction& act : current_move_->actions) {
             if (act.frame_trigger && act.frame == move_frame_) {
                 frame_actions_.push_back(&act);
             }
+        }
+        if (std::getenv("SF2_TRACE_MOVE_FRAMES") != nullptr) {
+            std::fprintf(stdout, "[mf] F? move=%s frame=%d collected=%zu last=%d\n",
+                         current_move_->name.c_str(), move_frame_,
+                         frame_actions_.size(), last_action_frame_);
+            std::fflush(stdout);
         }
     }
     // JS `Te.eda` L556 frame END: `Nab`/`Oab(aV)` -> `DM += aV*sG` (only the

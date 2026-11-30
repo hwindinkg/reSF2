@@ -1108,6 +1108,14 @@ void FightController::dispatch_move_actions(
         // --- child models (JS `mh`/`Xl`/`$l`) ----------------------------
         // `mh.Uh(a){a.bwb(this)}` L727 -> `wd.bwb` L518.
         if (act->kind == "CreatePlayer") {
+            if (std::getenv("SF2_TRACE_CREATE") != nullptr) {
+                std::fprintf(stdout,
+                             "[create] F%d owner=%s act='%s' frame=%d cached=%zu\n",
+                             frame_, owner.name.c_str(),
+                             act->create_cache_key.c_str(), act->frame,
+                             child_cache_[act->create_cache_key].size());
+                std::fflush(stdout);
+            }
             spawn_child(owner, *act);
             continue;
         }

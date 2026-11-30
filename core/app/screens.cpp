@@ -9318,6 +9318,36 @@ void advance_destination_model(std::unique_ptr<sf2::scene::Fighter>& fighter,
                 std::fflush(stdout);
             }
         }
+        // [probe] `SF2_DUMP_PREVIEW_POSE=1`: EVERY frame of the display preview
+        // (shop / profile) with the leg bones' posed positions, so the
+        // `*StartStance -> *StartStanceIdle` hand-off can be measured per bone
+        // (the reported "legs twitch after the Start animation").
+        if (std::getenv("SF2_DUMP_PREVIEW_POSE") != nullptr) {
+            static int pvn = 0;
+            const sf2::scene::Model& dm = fighter->model();
+            const std::vector<float>& dpp = fighter->positions();
+            const auto by = [&](const char* nm, float& out) -> bool {
+                const int bi = dm.bone_by_name(nm);
+                if (bi < 0) return false;
+                const std::size_t k = static_cast<std::size_t>(bi) * 2 + 1;
+                if (k >= dpp.size()) return false;
+                out = dpp[k];
+                return true;
+            };
+            float a1 = 0, a2 = 0, t1 = 0, t2 = 0, k1 = 0, k2 = 0, pv = 0;
+            const bool ok = by("NAnkle_1", a1) & by("NAnkle_2", a2) &
+                            by("NToe_1", t1) & by("NToe_2", t2) &
+                            by("NKnee_1", k1) & by("NKnee_2", k2) &
+                            by("NPivot", pv);
+            std::fprintf(stdout,
+                         "[pvpose] n=%d ok=%d ankle1=%.2f ankle2=%.2f toe1=%.2f "
+                         "toe2=%.2f knee1=%.2f knee2=%.2f pivot=%.2f\n",
+                         ++pvn, ok ? 1 : 0, static_cast<double>(a1),
+                         static_cast<double>(a2), static_cast<double>(t1),
+                         static_cast<double>(t2), static_cast<double>(k1),
+                         static_cast<double>(k2), static_cast<double>(pv));
+            std::fflush(stdout);
+        }
         // JS `Te.ia` -> `Te.Lwa` -> `wd.mHa` -> `wd.BNa`: the Pi model's
         // `<Sound>` frame actions (the stance draw's knife/sword swishes) fire
         // from the SAME dispatch the fight uses. The old port never dispatched
@@ -17838,6 +17868,28 @@ void FightScreen::update_impl(float dt) {
         if (app().auto_attack()) {
             fight_->set_auto_attack(true);
             std::fprintf(stdout, "[fight] auto-attack ON\n");
+        }
+    }
+    // [probe] `SF2_FORCE_MOVE=<MoveName>`: keep forcing that move on the player
+    // through the real screen (real loadout, real child models / effects) until
+    // it has played past `SF2_FORCE_MOVE_TO` (default 40) frames. A one-shot
+    // force is overridden by the AI at ~frame 15, which is why the Blaster's
+    // frame-20 `<CreatePlayer Name="BlasterEffect">` (the bullet) never ran.
+    if (fight_ != nullptr) {
+        static const char* force_move = std::getenv("SF2_FORCE_MOVE");
+        static const int force_to = [] {
+            const char* e = std::getenv("SF2_FORCE_MOVE_TO");
+            return e != nullptr ? std::atoi(e) : 40;
+        }();
+        if (force_move != nullptr && fight_->phase() == 2) {
+            const sf2::scene::FightFighter& pf = fight_->player();
+            const bool on_target =
+                pf.fighter.current_move() != nullptr &&
+                pf.fighter.current_move()->name == force_move &&
+                pf.fighter.move_frame() > force_to;
+            if (!on_target) {
+                fight_->debug_force_player_move(force_move);
+            }
         }
     }
     // Pause dialog hit geometry (mirrors render_impl; the `Jn` HUD button
