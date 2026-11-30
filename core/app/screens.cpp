@@ -17842,6 +17842,22 @@ void draw_global_achievement_toast(App& app) {
 // void FightScreen::tick_infight_achievements() { ... }
 
 void FightScreen::update_impl(float dt) {
+    // [probe, authorised] `SF2_CAPTURE_FIGHT_FRAME="<fight_frame>:<path>"`:
+    // save the JUST-PRESENTED fight frame at an exact fight frame. `capture_png`
+    // reads GL_FRONT, so this is the frame rendered one step before the target
+    // (a VISUAL proof hook for effect/projectile probes - the blaster bolt
+    // sprite, the titan shield - which the log alone cannot show).
+    if (const char* cf = std::getenv("SF2_CAPTURE_FIGHT_FRAME")) {
+        int target = -1;
+        char cpath[512] = {0};
+        if (std::sscanf(cf, "%d:%511s", &target, cpath) == 2 && fight_ != nullptr &&
+            fight_->frame() == target) {
+            app().capture_png(cpath);
+            std::fprintf(stdout, "[debug] fight shot %s at fight frame %d\n", cpath,
+                         target);
+            std::fflush(stdout);
+        }
+    }
     if (pending_pose_dump_ > 0 && fight_ != nullptr) {
         std::filesystem::create_directories("reference/traces");
         enable_pose_dump("reference/traces/native_pose.jsonl", pending_pose_dump_);

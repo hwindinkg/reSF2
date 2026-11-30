@@ -49,7 +49,7 @@ The `overall` row is every checklist item at once (94 of 98); a system row count
 
 | Module | Lines | Files |
 |---|---:|---:|
-| `core/app` | 51743 | 18 |
+| `core/app` | 51759 | 18 |
 | `core/scene` | 44740 | 35 |
 | `app/game` | 15120 | 1 |
 | `core/data` | 2162 | 20 |
@@ -66,5 +66,5 @@ The `overall` row is every checklist item at once (94 of 98); a system row count
 | `app/anim_model_probe` | 335 | 1 |
 | `app/move_probe` | 296 | 1 |
 | `app/asset_explorer` | 263 | 1 |
-| **total** | **121701** | |
+| **total** | **121717** | |
 <!-- STATUS:END -->
