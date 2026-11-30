@@ -1529,6 +1529,17 @@ private:
     std::unique_ptr<sf2::scene::Fighter> backdrop_fighter_;
     bool backdrop_fig_tried_ = false;
     bool backdrop_fig_ok_ = false;
+    // [FIX shop TryOn per item type] The SINGLE `<Screen>` id the `Pi` body is
+    // in (`Pi.hfa(item type)` -> `Ca.ul`), which gates the peaceful stance
+    // moves: ShopWeapon for the equipped weapon, ShopArmor/ShopHelm/
+    // ShopMissile/ShopMagic for that item — exactly one per entry, like the JS.
+    // The old resolver passed all eight screens at once, so the equipped
+    // weapon's `*StartStance-Left` (Priority 10-21) always beat
+    // `ShopArmor`/`ShopHelm`/`ShopRanged*`/`ShopMagic*` (Priority 1).
+    std::string backdrop_screen_ = "ShopWeapon";
+    // The screen of the item currently being tried on (`Oa.Fhb` -> `Ex(a,7)`),
+    // re-used by the end-of-try-on restore (`Oa.aa` -> `Ex(null,6)`).
+    std::string preview_screen_ = "ShopWeapon";
     const sf2::data::anim_clip* backdrop_idle_ = nullptr;  // owned by FightAssets
     const sf2::scene::MoveDef* backdrop_move_ = nullptr;   // owned by FightAssets
     // The `StartIdleStance` idle LOOP the `PeacefulStart` draw transitions to

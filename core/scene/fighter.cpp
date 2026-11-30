@@ -643,12 +643,38 @@ const MoveDef* Fighter::shop_stage_move(
         return true;
     };
     const MoveDef* best = nullptr;
+    // [probe, authorised] `SF2_TRACE_SHOPMOVE=1`: which stage moves pass the
+    // lock test for the WORN set and which one wins (the knives' peaceful idle
+    // resolves `DaggersStartStance-Left`, whose Align carries `ShiftX="-50"`,
+    // instead of `KnivesStartStance-Left`).
+    const bool dbg = std::getenv("SF2_TRACE_SHOPMOVE") != nullptr;
+    if (dbg) {
+        std::fprintf(stdout, "[shopmove] tag=%s screens=", template_tag.c_str());
+        for (std::size_t i = 0; i < screens.size(); ++i) {
+            std::fprintf(stdout, "%s%s", i ? "," : "", screens[i].c_str());
+        }
+        std::fprintf(stdout, " worn=%zu:", worn.size());
+        for (const auto& o : worn) {
+            std::fprintf(stdout, " {%s|%s|%s}", o.type.c_str(), o.subtype.c_str(),
+                         o.name.c_str());
+        }
+        std::fprintf(stdout, "\n");
+    }
     for (const auto& kv : all_moves) {
         const MoveDef& m = kv.second;
         if (m.template_tags.count(template_tag) == 0) continue;
-        if (!locks_pass(m)) continue;
+        const bool pass = locks_pass(m);
+        if (dbg) {
+            std::fprintf(stdout, "[shopmove]   %-34s prio=%-4d %s\n",
+                         m.name.c_str(), m.priority, pass ? "PASS" : "fail");
+        }
+        if (!pass) continue;
         // `Aua` (L673): max-priority group, document order on ties.
         if (best == nullptr || m.priority > best->priority) best = &m;
+    }
+    if (dbg) {
+        std::fprintf(stdout, "[shopmove] -> %s\n", best != nullptr ? best->name.c_str() : "-");
+        std::fflush(stdout);
     }
     return best;
 }

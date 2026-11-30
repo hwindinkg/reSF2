@@ -11823,8 +11823,15 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             {
                 const std::vector<sf2::app::CatalogItem> cat = sf2::app::load_catalog(app);
                 const sf2::app::CatalogItem* it = nullptr;
+                // [probe, authorised] `SF2_TRYON_ITEM=<ItemName>`: the player's
+                // report is that the leg twitch happens ONLY for knife-type
+                // weapons; this lets the same flow try on e.g. a machete so the
+                // two transitions can be compared frame for frame.
+                const char* item_env = std::getenv("SF2_TRYON_ITEM");
+                const std::string want_item =
+                    item_env != nullptr ? std::string(item_env) : std::string("WEAPON_KNIVES");
                 for (const auto& c : cat) {
-                    if (c.name == "WEAPON_KNIVES") { it = &c; break; }
+                    if (c.name == want_item) { it = &c; break; }
                 }
                 if (it != nullptr) {
                     // Steady-idle reference: the per-frame drawn-pivot motion of
@@ -11990,6 +11997,34 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                              pressed ? 1 : 0, weapon_now.c_str());
                 std::fflush(stdout);
                 report("after-equip");
+                // [probe, authorised] `SF2_EQUIP_ITEM="<Tab>:<ItemName>"`: equip
+                // an item of ANOTHER type (Armor/Helm/Ranged/Magic) through the
+                // real plate, so the `[shopmove]` trace proves the peaceful
+                // stance is resolved for THAT item's screen (the player's
+                // "при надевании брони всегда играется анимация оружия").
+                if (const char* eq = std::getenv("SF2_EQUIP_ITEM")) {
+                    std::string spec(eq);
+                    const std::size_t colon = spec.find(':');
+                    const std::string tab = colon == std::string::npos
+                                                ? std::string("Armor")
+                                                : spec.substr(0, colon);
+                    const std::string name = colon == std::string::npos
+                                                 ? spec
+                                                 : spec.substr(colon + 1);
+                    shop->open_at(tab, name);
+                    for (int i = 0; i < 3; ++i) {
+                        glfwPollEvents();
+                        app.run_one_frame();
+                    }
+                    const bool p2 = shop->probe_press_try(app);
+                    for (int i = 0; i < 4; ++i) {
+                        glfwPollEvents();
+                        app.run_one_frame();
+                    }
+                    std::fprintf(stdout, "[flow] equip2 tab=%s item=%s press=%d\n",
+                                 tab.c_str(), name.c_str(), p2 ? 1 : 0);
+                    std::fflush(stdout);
+                }
                 std::fprintf(stdout, "[flow] ms/frame after-reward=%.2f\n", frame_ms(120));
                 // (g) the stack-depth cost: his late log reached `stack now 13`
                 // and the shop's render time went 8.4 -> 27.6 ms. Push 8 more

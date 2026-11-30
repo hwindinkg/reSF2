@@ -732,6 +732,13 @@ public:
     float subframe_frac() const { return sub_frac_; }
     float anim_time() const;
     int facing() const { return facing_; }
+    // [FIX child effect anchor] A `<CreatePlayer>` child never runs a move, so
+    // `facing_` stayed +1 and `world_x_/world_y_` stayed 0: an `<Effect>` it
+    // emits spawned at the CONTAINER ORIGIN (`(0,0)+shift`) and with a flipped
+    // `ShiftX` sign, and a Follow effect re-anchored to `0 + anchor_dx` (the
+    // player's muzzle + a child-space offset). `advance_child` stamps these
+    // from the child's own slot every frame.
+    void set_facing(int f) { facing_ = f >= 0 ? 1 : -1; }
     // JS `Te.FX` / `hd()` (L547): the CLIP MIRROR (±1). Distinct from the
     // `b6a` facing lock above; the impulse mirror (`wd.Kwb` L509) uses THIS.
     int clip_mirror() const { return clip_mirror_; }

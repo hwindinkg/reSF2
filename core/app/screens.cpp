@@ -1107,6 +1107,12 @@ void draw_ui_wrapped_fit(App& app, float x, float y, float w, float h,
 bool try_draw_atlas_button(App& app, const std::string& frame_name, float cx, float cy,
                            float w, float h, float alpha, bool fill,
                            bool flip_x, bool top_left, float rot_deg);
+
+// The JS shared `np` sprite (`R.$`): `np.la(a / np.fa.y)` scales it by HEIGHT
+// and the width follows the ATLAS frame's aspect (`fa.x/fa.y`). The HUD's
+// "unlimited_energy" and "max" badges are `np` instances; drawing them as
+// squares shrank each wide banner frame to its height.
+bool draw_np_sprite(App& app, const char* frame_name, float x, float y, float h);
 bool load_scroll_atlas(App& app);
 // JS `oe` user image (`res/users/images/<name>.png`, L1823). Defined with the
 // item-image helpers below; the `Ib` bar needs it for the dialog portrait.
@@ -1310,6 +1316,7 @@ void draw_quest_modal(App& app, sf2::render::Renderer& ren, bool is_top = true) 
         // (the reported "white text, no backdrop"). `draw_ui_wrapped` has no
         // alpha, so the text fade is folded into its colour against the black.
         const float dim_a = app.quest_engine().act_overlay_alpha();
+        const float node_a = app.quest_engine().act_overlay_node_alpha();
         const float text_a = app.quest_engine().act_overlay_text_alpha();
         // JS `Rd extends ef` (L2301193): `ef`'s ctor lays an OPAQUE black fill
         // AND two tiled `E.get(817)` = `loader/bg.jpg` sprites (the second
@@ -1324,13 +1331,14 @@ void draw_quest_modal(App& app, sf2::render::Renderer& ren, bool is_top = true) 
                                  kViewW, 0.0f,   kViewW, kViewH, 0.0f,   kViewH};
             ren.draw_triangles(dim, 6, 0.0f, 0.0f, 0.0f, dim_a);
         }
-        // [FIX act backdrop — player report] `draw_ef_backdrop`'s loader tiling
-        // leaves a horizontal BAND (two tiles ~1280x450 at 16:9), so behind it
-        // the black fill showed above/below and the art read as a squashed copy
-        // ("за фоном видно сжатую сверху и снизу копию фона"). The act screen
-        // needs the art to COVER the screen, so the tiles are stretched to
-        // (W/2, H) each.
-        (void)app.draw_ef_backdrop(dim_a, /*with_logo=*/false, /*cover=*/true);
+        // [FIX act plate: no darkening / text before art — measured against
+        // `Rd.aa` L67577-67613] The art belongs to `this.node` and must use the
+        // NODE alpha, not the scrim's: 0 for the first second (the scene darkens
+        // to black under `hf` alone), 0->1 over 1-2 s, 1 through the hold, 1->0
+        // over the last second together with the title. Passing `dim_a` faded
+        // the art in with the scrim (never a dark frame) and kept it at 1 while
+        // the title faded out (the text vanished before the background).
+        (void)app.draw_ef_backdrop(node_a, /*with_logo=*/false, /*cover=*/true);
         // JS `Rd.layout` (L1078843): `this.label.Fa(N.width/this.node.Eb*
         // (.9+(N.lc-.4)/1.6*-.5), 400)` — the label box is 400 tall and
         // MULTILINE (`rd(!0)`), so the localized `{br}` two-line title
@@ -2282,9 +2290,34 @@ void draw_xp_hint(App& app) {
 // `top_left=false` (default) anchors the frame CENTRE at (cx,cy) - the JS
 // `Ga()`/button case (`db`/`Le`/`Qr`). `top_left=true` anchors its LEFT/TOP
 // edge at (cx,cy) - the plain `R.$` case (`wr`/`xr` icons, progress bars).
-bool try_draw_atlas_button(App& app, const std::string& frame_name, float cx, float cy, float w, float h,
-                           float alpha, bool fill, bool flip_x, bool top_left,
-                           float rot_deg) {
+bool draw_np_sprite(App& app, const char* frame_name, float x, float y, float h) {
+    sf2::data::atlas_frame fr{};
+    int tw = 0, th = 0;
+    unsigned int gl = 0;
+    if (frame_name == nullptr ||
+        !app.get_atlas_frame(frame_name, &fr, &tw, &th, &gl) || fr.h <= 0) {
+        return try_draw_atlas_button(app, frame_name == nullptr ? "" : frame_name, x, y,
+                                     h, h, 1.0f, false, false, /*top_left=*/true);
+    }
+    const float w = h * (static_cast<float>(fr.w) / static_cast<float>(fr.h));
+    if (std::getenv("SF2_TRACE_NP") != nullptr) {
+        static std::set<std::string> logged;
+        if (logged.insert(frame_name).second) {
+            std::fprintf(stdout,
+                         "[np] %s frame=%dx%d h=%.1f aspect=%.3f -> w=%.1f\n",
+                         frame_name, fr.w, fr.h, static_cast<double>(h),
+                         static_cast<double>(fr.w) / static_cast<double>(fr.h),
+                         static_cast<double>(w));
+            std::fflush(stdout);
+        }
+    }
+    return try_draw_atlas_button(app, frame_name, x, y, w, h, 1.0f, false, false,
+                                 /*top_left=*/true);
+}
+
+bool try_draw_atlas_button(App& app, const std::string& frame_name, float cx, float cy,
+                           float w, float h, float alpha, bool fill,
+                           bool flip_x, bool top_left, float rot_deg) {
     sf2::data::atlas_frame fr;
     int tw = 0, th = 0;
     unsigned int gl = 0;
@@ -4936,9 +4969,11 @@ void draw_za_chrome(App& app, ScreenId active, const int* badges = nullptr) {
     const int level_cap = max_player_level();
     const bool level_maxed = level_cap > 0 && sv.level >= level_cap;
     if (level_maxed) {
+        // JS `wr.myb` L82709-82725: `np.Pb(iw.qa()/2)` — the "max" sprite is
+        // scaled by HEIGHT to half the level icon, width by the frame's aspect.
+        // [FIX "текстура max уровня слишком маленькая"] a h x h square shrank it.
         const float max_h = icon_level * 0.5f;
-        try_draw_atlas_button(app, "max", lvl_bar_x, cy - max_h * 0.5f, max_h, max_h, 1.0f,
-                              false, false, /*top_left=*/true);
+        draw_np_sprite(app, "max", lvl_bar_x, cy - max_h * 0.5f, max_h);
         static bool logged_max = false;
         if (!logged_max) {
             logged_max = true;
@@ -5027,8 +5062,12 @@ void draw_za_chrome(App& app, ScreenId active, const int* badges = nullptr) {
     // (`np.la(a / np.fa.y)` = the icon's height, `xr.layout` L82595-82597).
     const bool unlimited_energy = sv.unlimited_energy();
     if (unlimited_energy) {
-        try_draw_atlas_button(app, "unlimited_energy", x, cy - icon * 0.5f, icon_energy,
-                              icon, 1.0f, false, false, /*top_left=*/true);
+        // JS `xr.kB` (L82605): the shared `np` sprite shows "unlimited_energy"
+        // scaled by HEIGHT (`np.la(a / np.fa.y)`) — the width follows the ATLAS
+        // frame's aspect. [FIX "текстура бесконечной энергии слишком маленькая"]
+        // The port drew it as a `icon_energy x icon` SQUARE, so a wide banner
+        // frame shrank to its height.
+        draw_np_sprite(app, "unlimited_energy", x, cy - icon * 0.5f, icon);
         static bool logged_unl = false;
         if (!logged_unl) {
             logged_unl = true;
@@ -8720,7 +8759,8 @@ std::string player_weapon_token(App& app) {
 std::string shop_idle_clip_by_locks(
     const std::map<std::string, sf2::scene::MoveDef>& moves,
     const std::map<std::string, sf2::data::anim_clip>& clips,
-    const std::vector<sf2::scene::OwnedItem>& worn, const char* template_tag) {
+    const std::vector<sf2::scene::OwnedItem>& worn, const char* template_tag,
+    const std::vector<std::string>& screens) {
     auto clip_for_move = [&clips](const sf2::scene::MoveDef& m) -> std::string {
         std::string base = m.file_name;
         const std::string suffix = ".bytes";
@@ -8731,27 +8771,36 @@ std::string shop_idle_clip_by_locks(
         if (base.empty()) base = m.name;
         return clips.count(base) != 0 ? base : std::string();
     };
-    // Every screen the shop/Profile `Pi` state is ever entered on (`Oa` tabs
-    // map through `shop_screen_for_type`; the same stance moves also gate
-    // themselves to Profile/Fight).
-    const std::vector<std::string> screens = {
-        "ShopWeapon", "ShopArmor", "ShopHelm", "ShopMissile", "ShopMagic",
-        "ShopOther", "Profile", "Fight"};
+    // The JS `Pi` body carries exactly ONE screen id (`Ca.ul = Pi.hfa(item
+    // type)`, L13512) and the `<Screen>` lock is tested against that scalar
+    // alone (`Gm.he` L23886). The old hardcoded EIGHT-screen union neutralised
+    // the lock, so the equipped weapon's `*StartStance-Left` (Priority 10-21)
+    // always beat `ShopArmor`/`ShopHelm`/`ShopRanged*`/`ShopMagic*` (Priority
+    // 1): EVERY item played the weapon animation (the player's report).
     const sf2::scene::MoveDef* m =
         sf2::scene::Fighter::shop_stage_move(moves, worn, template_tag, screens);
     return m != nullptr ? clip_for_move(*m) : std::string();
+}
+
+// The single `<Screen>` name the shop preview is in for an item type; an empty
+// string means `Pi.hfa` returned 0 (matches no Screen lock).
+std::vector<std::string> shop_screen_set(const char* screen) {
+    std::vector<std::string> out;
+    if (screen != nullptr && *screen != '\0') out.emplace_back(screen);
+    return out;
 }
 
 std::string find_idle_clip_name(
     const std::map<std::string, sf2::scene::MoveDef>& moves,
     const std::map<std::string, sf2::data::anim_clip>& clips,
     const std::string& weapon,
-    const std::vector<sf2::scene::OwnedItem>& worn) {
+    const std::vector<sf2::scene::OwnedItem>& worn,
+    const char* screen) {
     // [FIX model disappeared] Locks first (the JS `StartIdleStance` state:
     // the loop after the draw), name prefix as the fallback below.
     {
-        const std::string by_locks =
-            shop_idle_clip_by_locks(moves, clips, worn, "StartIdleStance");
+        const std::string by_locks = shop_idle_clip_by_locks(
+            moves, clips, worn, "StartIdleStance", shop_screen_set(screen));
         if (!by_locks.empty()) return by_locks;
     }
     // Resolve a move's `FileName` to an existing archive clip (JS `Te.Skb`
@@ -8825,13 +8874,17 @@ std::string find_peaceful_idle_clip_name(
     const std::map<std::string, sf2::scene::MoveDef>& moves,
     const std::map<std::string, sf2::data::anim_clip>& clips,
     const std::string& weapon,
-    const std::vector<sf2::scene::OwnedItem>& worn) {
+    const std::vector<sf2::scene::OwnedItem>& worn,
+    const char* screen) {
     // [FIX model disappeared] The JS selector first: a `ShopPeacefulStart`
     // move whose `<Locks>` admit the worn set (Machete -> Swords*, Kusarigama
-    // -> Kusarigama*, Fists -> Fists*), regardless of the move NAME.
+    // -> Kusarigama*, Fists -> Fists*) AND the ONE `<Screen>` id the `Pi` body
+    // carries (`Ca.ul` = `Pi.hfa(item type)`; an armor/helm/ranged/magic item
+    // picks its own `ShopArmor`/`ShopHelm`/`ShopRanged*`/`ShopMagic*` move, not
+    // the equipped weapon's stance).
     {
-        const std::string by_locks = shop_idle_clip_by_locks(moves, clips, worn,
-                                                            "ShopPeacefulStart");
+        const std::string by_locks = shop_idle_clip_by_locks(
+            moves, clips, worn, "ShopPeacefulStart", shop_screen_set(screen));
         if (!by_locks.empty()) return by_locks;
     }
     auto clip_for_move = [&clips](const sf2::scene::MoveDef& m) -> std::string {
@@ -9088,7 +9141,8 @@ void draw_destination_model(App& app, sf2::render::Renderer& ren,
                             bool& tried, bool& ok, const sf2::data::anim_clip*& idle,
                             const sf2::scene::MoveDef*& move,
                             const sf2::data::anim_clip*& idle_loop,
-                            const sf2::scene::MoveDef*& move_loop) {
+                            const sf2::scene::MoveDef*& move_loop,
+                            const char* screen = "ShopWeapon") {
     if (!app.has_fight_assets()) return;
     if (!tried) {
         tried = true;
@@ -9102,7 +9156,7 @@ void draw_destination_model(App& app, sf2::render::Renderer& ren,
         // not).
         const std::string idle_name = find_peaceful_idle_clip_name(
             assets.moves, assets.clips, player_weapon_token(app),
-            owned_items(app));
+            owned_items(app), screen);
         const auto it = idle_name.empty() ? assets.clips.end()
                                           : assets.clips.find(idle_name);
         if (std::getenv("SF2_TRACE_PI") != nullptr) {
@@ -9132,7 +9186,8 @@ void draw_destination_model(App& app, sf2::render::Renderer& ren,
                 // draw's `AnimationEnd` (see `advance_destination_model`).
                 const std::string idle_loop_name =
                     find_idle_clip_name(assets.moves, assets.clips,
-                                        player_weapon_token(app), owned_items(app));
+                                        player_weapon_token(app), owned_items(app),
+                                        screen);
                 const auto il = idle_loop_name.empty()
                                     ? assets.clips.end()
                                     : assets.clips.find(idle_loop_name);
@@ -9339,9 +9394,21 @@ void advance_destination_model(std::unique_ptr<sf2::scene::Fighter>& fighter,
                             by("NToe_1", t1) & by("NToe_2", t2) &
                             by("NKnee_1", k1) & by("NKnee_2", k2) &
                             by("NPivot", pv);
+            // The HORIZONTAL component too: a sideways 1-frame hop of the feet
+            // is the other candidate for the reported "legs twitch" (the y-only
+            // dump cannot see it).
+            float ax2 = 0.0f, pvx = 0.0f;
+            {
+                const int ba = dm.bone_by_name("NAnkle_2");
+                const int bp = dm.bone_by_name("NPivot");
+                if (ba >= 0 && static_cast<std::size_t>(ba) * 2 < dpp.size())
+                    ax2 = dpp[static_cast<std::size_t>(ba) * 2];
+                if (bp >= 0 && static_cast<std::size_t>(bp) * 2 < dpp.size())
+                    pvx = dpp[static_cast<std::size_t>(bp) * 2];
+            }
             std::fprintf(stdout,
                          "[pvpose] n=%d ok=%d move=%s mf=%d p=%p ankle1=%.2f ankle2=%.2f toe1=%.2f "
-                         "toe2=%.2f knee1=%.2f knee2=%.2f pivot=%.2f\n",
+                         "toe2=%.2f knee1=%.2f knee2=%.2f pivot=%.2f ax2=%.2f px=%.2f\n",
                          ++pvn, ok ? 1 : 0,
                          fighter->current_move() != nullptr
                              ? fighter->current_move()->name.c_str()
@@ -9350,7 +9417,8 @@ void advance_destination_model(std::unique_ptr<sf2::scene::Fighter>& fighter,
                          static_cast<double>(a1),
                          static_cast<double>(a2), static_cast<double>(t1),
                          static_cast<double>(t2), static_cast<double>(k1),
-                         static_cast<double>(k2), static_cast<double>(pv));
+                         static_cast<double>(k2), static_cast<double>(pv),
+                         static_cast<double>(ax2), static_cast<double>(pvx));
             std::fflush(stdout);
         }
         // JS `Te.ia` -> `Te.Lwa` -> `wd.mHa` -> `wd.BNa`: the Pi model's
@@ -11871,6 +11939,18 @@ void DojoScreen::render_impl(App& app) {
             // model scale stays 1). Enemy first (z=-.001), then the player.
             draw_dojo_figure(ren, hub_cam, hub_enemy, 1.0f, container_x, cont_y);
             draw_dojo_figure(ren, hub_cam, hub_player, 1.0f, container_x, cont_y);
+            // [FIX dojo weapon effects] JS `Tf` runs the SAME fight controller
+            // (the `tl` effect containers are appended to the scene there too),
+            // so a `<Effect>` a move spawns (the blaster/tonfa muzzle flash and
+            // bolt, the magic trails) is drawn in the hub exactly as in a
+            // fight. `FightScreen::draw` already renders both passes; the dojo
+            // only drew the `EffectSystem` sparks/flash, so the player's
+            // "в додзё эффектов просто нет, а реакция от груши есть" was this
+            // missing call pair.
+            draw_magic_effects(app, ren, hub_cam, dojo_fight_->magic_fx(),
+                               /*background_pass=*/true, arena_half, cont_y);
+            draw_magic_effects(app, ren, hub_cam, dojo_fight_->magic_fx(),
+                               /*background_pass=*/false, arena_half, cont_y);
             // JS `Ut.UWa` L832 foreground pass: the layers AFTER the
             // ModelsViewer draw OVER the fighters (dojo holder / floor /
             // walls / pixel_1). The `arrow` marker (`Cu`) still draws last.
@@ -22043,18 +22123,23 @@ std::vector<std::string> shop_item_enchants(const CatalogItem& it,
     return out;
 }
 
-// The `<Screen Name>` a shop item's `TryOn` move is gated to (`Gm` L?; the
-// shipped names are ShopWeapon/ShopArmor/ShopHelm/ShopMagic/ShopMissile/
-// ShopOther). The list.xml Type buckets: Weapon->ShopWeapon (58 moves),
-// Ranged->ShopMissile (15), Magic->ShopMagic (32), Armor/Helm their own
-// (2 each); everything else (Seal/RaidItemPack/...) shares `ShopOther`.
+// The `<Screen Name>` a shop item's `TryOn` move is gated to (JS `Pi.hfa`
+// L13621-13648 maps the BODY's item TYPE to the single screen id `Ca.ul`).
+// The shipped names are ShopWeapon/ShopArmor/ShopHelm/ShopMagic/ShopMissile/
+// ShopRuby/ShopRaidItemPack/ShopFree. `Pi.hfa` returns 0 for anything else,
+// which matches NO `<Screen>` lock — so the fallback is "" (not the phantom
+// "ShopOther", which no shipped `<Screen>` uses and which silently neutralised
+// the screen dimension).
 const char* shop_screen_for_type(const std::string& type) {
     if (type == "Weapon") return "ShopWeapon";
     if (type == "Armor") return "ShopArmor";
     if (type == "Helm") return "ShopHelm";
     if (type == "Ranged") return "ShopMissile";
     if (type == "Magic") return "ShopMagic";
-    return "ShopOther";
+    if (type == "Consumable" || type == "RealMoneyItem") return "ShopRuby";
+    if (type == "Free") return "ShopFree";
+    if (type == "RaidConsumable" || type == "RaidItemPack") return "ShopRaidItemPack";
+    return "";
 }
 
 // `FileName` -> anim archive key (JS `Te.Skb` L551: `FileName` minus
@@ -22225,6 +22310,10 @@ void ShopScreen::arm_preview(App& app, const CatalogItem& it) {
 
     const sf2::scene::MoveDef* tm = sf2::scene::Fighter::shop_tryon_move(
         assets.moves, worn, shop_screen_for_type(it.type));
+    // [FIX TryOn-end restore] Remember the TRIED item's screen: the JS
+    // `Oa.aa` restore (`Ex(null, 6)`) re-enters with that screen, so an
+    // armor/helm/ranged/magic try-on returns to its own shop animation.
+    preview_screen_ = shop_screen_for_type(it.type);
     if (tm == nullptr) {
         std::fprintf(stdout, "[shop] Ex(a,7) preview: no TryOn move (screen %s) for %s\n",
                      shop_screen_for_type(it.type), it.name.c_str());
@@ -22414,6 +22503,11 @@ void ShopScreen::press_try_plate(App& app, const CatalogItem& it, WarriorSave& w
         // `$o`/`Qxb` -> `p.o.Ca.hk` + `p.o.setItem` -> `Ca.cM`
         // (L134620): rebuild the player `Pi` body on equip/unequip.
         shop_rebuild_player_model(app);
+        // [FIX shop TryOn per item type] JS y6(a) -> Ex(a) re-enters the
+        // PeacefulStart state with the item's OWN screen (Pi.hfa(type)),
+        // so equipping armor/helm/ranged/magic plays THAT item's animation,
+        // not the equipped weapon's stance.
+        backdrop_screen_ = shop_screen_for_type(it.type);
         backdrop_fig_tried_ = false;
         backdrop_fig_ok_ = false;
         std::fprintf(stdout, "[shop] %s %s -> %s slot %s\n",
@@ -22764,6 +22858,8 @@ bool ShopScreen::purchase_price_plate(App& app, const CatalogItem& bit) {
     // is rebuilt from the new equipment; drop the cached backdrop so the shop
     // draws it.
     shop_rebuild_player_model(app);
+    // [FIX shop TryOn per item type] the bought/equipped item's own screen.
+    backdrop_screen_ = shop_screen_for_type(bit.type);
     backdrop_fig_tried_ = false;
     backdrop_fig_ok_ = false;
     std::fprintf(stdout,
@@ -22853,6 +22949,8 @@ bool ShopScreen::purchase_gem_price_plate(App& app, const CatalogItem& bit) {
     seen_ = bw;
     // `Pa.gI` -> `$o` -> `Ca.cM` (L134620): rebuild the player `Pi` body.
     shop_rebuild_player_model(app);
+    // [FIX shop TryOn per item type] the bought/equipped item's own screen.
+    backdrop_screen_ = shop_screen_for_type(bit.type);
     backdrop_fig_tried_ = false;
     backdrop_fig_ok_ = false;
     std::fprintf(stdout,
@@ -24094,6 +24192,52 @@ void ShopScreen::update_impl(float dt) {
     if (preview_active_ && preview_fighter_ != nullptr) {
             preview_fighter_->advance(dt);
             preview_slide_trace(*preview_fighter_, "tryon");
+            // [probe, authorised] `SF2_DUMP_PREVIEW_POSE`: the TRY-ON model's
+            // own per-frame leg pose (the visible half of the TryOn end: the
+            // `[pvpose]` line only traces the IDLE backdrop, which is frozen
+            // while the preview is up). Format matches `[pvpose]` so one
+            // analysis can join the two streams.
+            if (std::getenv("SF2_DUMP_PREVIEW_POSE") != nullptr) {
+                static int pvn_preview = 0;
+                const sf2::scene::Model& dm = preview_fighter_->model();
+                const std::vector<float>& dpp = preview_fighter_->positions();
+                const auto byv = [&](const char* nm, float& out) -> bool {
+                    const int bi = dm.bone_by_name(nm);
+                    if (bi < 0) return false;
+                    const std::size_t k = static_cast<std::size_t>(bi) * 2 + 1;
+                    if (k >= dpp.size()) return false;
+                    out = dpp[k];
+                    return true;
+                };
+                float a1 = 0, a2 = 0, t1 = 0, t2 = 0, k1 = 0, k2 = 0, pv = 0;
+                const bool ok = byv("NAnkle_1", a1) & byv("NAnkle_2", a2) &
+                                byv("NToe_1", t1) & byv("NToe_2", t2) &
+                                byv("NKnee_1", k1) & byv("NKnee_2", k2) &
+                                byv("NPivot", pv);
+                float ax2 = 0.0f, pvx = 0.0f;
+                {
+                    const int ba = dm.bone_by_name("NAnkle_2");
+                    const int bp = dm.bone_by_name("NPivot");
+                    if (ba >= 0 && static_cast<std::size_t>(ba) * 2 < dpp.size())
+                        ax2 = dpp[static_cast<std::size_t>(ba) * 2];
+                    if (bp >= 0 && static_cast<std::size_t>(bp) * 2 < dpp.size())
+                        pvx = dpp[static_cast<std::size_t>(bp) * 2];
+                }
+                std::fprintf(stdout,
+                             "[pvpv] n=%d ok=%d move=%s mf=%d ankle1=%.2f ankle2=%.2f "
+                             "toe1=%.2f toe2=%.2f knee1=%.2f knee2=%.2f pivot=%.2f "
+                             "ax2=%.2f px=%.2f\n",
+                             ++pvn_preview, ok ? 1 : 0,
+                             preview_fighter_->current_move() != nullptr
+                                 ? preview_fighter_->current_move()->name.c_str()
+                                 : "-",
+                             preview_fighter_->move_frame(), static_cast<double>(a1),
+                             static_cast<double>(a2), static_cast<double>(t1),
+                             static_cast<double>(t2), static_cast<double>(k1),
+                             static_cast<double>(k2), static_cast<double>(pv),
+                             static_cast<double>(ax2), static_cast<double>(pvx));
+                std::fflush(stdout);
+            }
             // [probe, authorised] `SF2_TRACE_EDGES=1` on the SHOP TryOn preview:
             // the same worst-edge stretch report the fight controller prints, so
             // item 2 ("the models look stretched") can be checked on this
@@ -24183,13 +24327,26 @@ void ShopScreen::update_impl(float dt) {
                                  backdrop_move_->name.c_str());
                     std::fflush(stdout);
                 }
-                // JS `Oa.aa` L2293 `Ex(null,6)`: a REBUILT `Pi` (fresh `wd` +
-                // `wI()` = the bind skeleton, then the `oL(J9)` seat). Re-seat
-                // alone kept the TryOn end pose in the solver and the idle
-                // began ~65 units behind the seat (see `fresh_skeleton`).
-                backdrop_fighter_->start_preview_clip(*backdrop_move_, *backdrop_idle_,
-                                                      0.0f, -93.0f, true, true);
-                backdrop_fighter_->advance(0.0f);
+                // [FIX shop TryOn per item type — restore] JS `Oa.aa` L2293
+                // `Ex(null, 6)` re-enters `PeacefulRestore` with the TRIED
+                // item's screen (`c = this.Za.ut()`), so an armor/helm/ranged/
+                // magic try-on returns to THAT item's shop animation, not to
+                // the equipped weapon's stance. The weapon path keeps its
+                // measured fresh-bind re-seat bit-exactly; a non-weapon screen
+                // rebuilds the destination model for its own screen instead.
+                if (preview_screen_ != "ShopWeapon") {
+                    backdrop_screen_ = preview_screen_;
+                    backdrop_fig_tried_ = false;
+                    backdrop_fig_ok_ = false;
+                } else {
+                    // JS `Oa.aa` L2293 `Ex(null,6)`: a REBUILT `Pi` (fresh `wd` +
+                    // `wI()` = the bind skeleton, then the `oL(J9)` seat). Re-seat
+                    // alone kept the TryOn end pose in the solver and the idle
+                    // began ~65 units behind the seat (see `fresh_skeleton`).
+                    backdrop_fighter_->start_preview_clip(*backdrop_move_, *backdrop_idle_,
+                                                          0.0f, -93.0f, true, true);
+                    backdrop_fighter_->advance(0.0f);
+                }
             }
             // JS `Pi.wia` L446 -> `Oa.yS` L2300 -> `fU()`: the body is shown
             // again (`this.bB.node.Rc(!0)`) when the TryOn clip ends.
@@ -24221,7 +24378,8 @@ void ShopScreen::render_impl(App& app) {
     } else {
         draw_destination_model(app, ren, backdrop_fighter_, backdrop_fig_tried_,
                                backdrop_fig_ok_, backdrop_idle_, backdrop_move_,
-                               backdrop_idle_loop_, backdrop_move_loop_);
+                               backdrop_idle_loop_, backdrop_move_loop_,
+                               backdrop_screen_.c_str());
     }
     draw_destination_dim(ren);
     // JS `Oa.Fhb` L2300 -> `this.sab()` L2301 -> `Bcb()` L2301: a TryOn on a
@@ -26358,10 +26516,16 @@ bool EquipmentScreen::ensure_avatar(App& app) {
             avatar_model_ = assets.merge_names(model_names);
         }
         if (avatar_model_.bones.empty()) avatar_model_ = assets.merged;
-        std::string idle =
-            find_peaceful_idle_clip_name(assets.moves, assets.clips, player_weapon_token(app), owned_items(app));
+        // The profile avatar is the JS `XOa(null, 4, I.yoa)` state: the
+        // `Profile` screen id, so `<Screen Name="Profile">` moves are the only
+        // candidates (the item-type screen would be wrong here).
+        std::string idle = find_peaceful_idle_clip_name(
+            assets.moves, assets.clips, player_weapon_token(app),
+            owned_items(app), "Profile");
         if (idle.empty()) {
-            idle = find_idle_clip_name(assets.moves, assets.clips, player_weapon_token(app), owned_items(app));
+            idle = find_idle_clip_name(assets.moves, assets.clips,
+                                       player_weapon_token(app), owned_items(app),
+                                       "Profile");
         }
         const auto it = idle.empty() ? assets.clips.end() : assets.clips.find(idle);
         if (!avatar_model_.bones.empty() && it != assets.clips.end() &&
@@ -26385,7 +26549,9 @@ bool EquipmentScreen::ensure_avatar(App& app) {
             // restarting the draw.
             {
                 const std::string idle_loop =
-                    find_idle_clip_name(assets.moves, assets.clips, player_weapon_token(app), owned_items(app));
+                    find_idle_clip_name(assets.moves, assets.clips,
+                                        player_weapon_token(app), owned_items(app),
+                                        "Profile");
                 const auto il = idle_loop.empty() ? assets.clips.end()
                                                   : assets.clips.find(idle_loop);
                 if (il != assets.clips.end() && !il->second.frames.empty()) {
@@ -26508,7 +26674,9 @@ bool EquipmentScreen::arm_block_preview(App& app) {
     if (md != nullptr) cit = assets.clips.find(shop_clip_key(*md));
     if (cit == assets.clips.end() || cit->second.frames.empty()) {
         const std::string idle =
-            find_peaceful_idle_clip_name(assets.moves, assets.clips, player_weapon_token(app), owned_items(app));
+            find_peaceful_idle_clip_name(assets.moves, assets.clips,
+                                         player_weapon_token(app),
+                                         owned_items(app), "Profile");
         if (!idle.empty()) cit = assets.clips.find(idle);
     }
     if (cit == assets.clips.end() || cit->second.frames.empty()) return false;
@@ -27060,9 +27228,13 @@ void EquipmentScreen::render_impl(App& app) {
         // update_impl).
         draw_pi_fighter(ren, *avatar_fighter_, *avatar_clip_, avatar_frame_);
     } else {
+        // The profile destination model is the JS `XOa(null, 4, I.yoa)` state:
+        // `Pi.hfa(Profile)` = the `Profile` screen id, so the stance moves gated
+        // to `<Screen Name="Profile">` are the only candidates.
         draw_destination_model(app, ren, backdrop_fighter_, backdrop_fig_tried_,
                                backdrop_fig_ok_, backdrop_idle_, backdrop_move_,
-                               backdrop_idle_loop_, backdrop_move_loop_);
+                               backdrop_idle_loop_, backdrop_move_loop_,
+                               "Profile");
     }
     draw_destination_dim(ren);
     // `qab` (L1131112): during the Show only the `Pi` avatar + bg are visible;

@@ -1142,6 +1142,16 @@ public:
     float act_total = 0.0f;              // 1 + hold + 1 (fade-in/out)
     float act_alpha = 0.0f;              // legacy alias (== dim alpha)
     float act_dim_alpha = 0.0f;          // `hf.wa` — the black backdrop
+    // [FIX act plate darkening] JS `Rd` is TWO layers with TWO alphas: `hf`
+    // (an opaque black scrim on the screen root) and `this.node` (the `ef`
+    // art band + the title, the label being a child of node). `Rd.aa`
+    // (L67577-67613): 0-1 s `hf` 0->1 (the SCENE goes dark), 1-2 s
+    // `node` 0->1 (art+title fade in together), hold, 7-8 s `node` 1->0
+    // (art+title fade out together over the still-opaque black), 8-8.5 s
+    // pure black. The port passed the SCRIM's alpha to the art, so the scene
+    // never darkened (a bright image faded in instead) and the text vanished
+    // 1 s before the art. `act_node_alpha` is the `node`/label alpha.
+    float act_node_alpha = 0.0f;         // `this.node.wa` — art band + title
     float act_text_alpha = 0.0f;         // `label` node `wa` — the title text
     float act_complete = 0.0f;           // JS `Rd` step 6 completion (seconds)
     bool act_sound_played = false;       // `Ut` -> `lb.OS("act")`
@@ -1166,10 +1176,12 @@ public:
         act_complete = 3.0e6f;
         act_alpha = 1.0f;
         act_dim_alpha = 1.0f;
+        act_node_alpha = 1.0f;
         act_text_alpha = 1.0f;
     }
     const std::string& act_overlay_text() const { return act_text; }
     float act_overlay_alpha() const { return act_dim_alpha; }
+    float act_overlay_node_alpha() const { return act_node_alpha; }
     float act_overlay_text_alpha() const { return act_text_alpha; }
     // The list.xml `BonusPrice` (`catalog_bonus_price`) — the Ruby price
     // `BuyItem Currency="Ruby"` charges. Public for the probe.

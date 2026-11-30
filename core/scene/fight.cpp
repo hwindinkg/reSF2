@@ -595,6 +595,18 @@ void FightController::init_locks(
     }
     // Magic init (`Ka`: `zL(0)`, `yL($6a)` = InitialCharge table, `LA`).
     init_magic();
+    // [probe, authorised] `SF2_MAGIC_CHARGE=<0..1>`: seed the player's magic
+    // charge at the FIGHT start (normal battles never run `apply_mode_setup`),
+    // so the round-boundary persistence is measurable via
+    // `[magic] round start: charge kept P=...`.
+    if (const char* mc = std::getenv("SF2_MAGIC_CHARGE")) {
+        const double v = std::atof(mc);
+        player_.charge = v < 0.0 ? 0.0 : (v > 1.0 ? 1.0 : v);
+        la_normalize(player_);
+        std::fprintf(stdout, "[magic] probe: player charge seeded %.3f\n",
+                     static_cast<double>(player_.charge));
+        std::fflush(stdout);
+    }
 
     // Camera framing (JS ma.Sya L1833 + the ql dZa intro): the fighters'
     // world anchors are the JS CoM nodes (Eu.ma); the camera starts at the
@@ -1037,7 +1049,10 @@ void FightController::dispatch_move_actions(
                 const bool ok = magic_fx_.spawn_action(
                     act, ax, ay, owner.fighter.facing(), side,
                     act->effect_follow, ax - owner.fighter.world_x(),
-                    ay - owner.fighter.world_y());
+                    ay - owner.fighter.world_y(),
+                    child_owner != nullptr
+                        ? static_cast<int>(child_owner - children_.data())
+                        : -1);
                 std::fprintf(stdout,
                              "[fx] F%d %s %s Effect name=%s seq=%s anchor=%.0f,%.0f "
                              "part=%s follow=%d scale=%.2f,%.2f rot=%.1f -> %s\n",
@@ -1578,6 +1593,10 @@ void FightController::remove_child(std::size_t i) {
     if (i >= children_.size()) return;
     sf2::scene::ChildModel& c = children_[i];
     if (!c.active) return;
+    // [FIX effect lifetime] JS owner death (`wd.iKa` -> `model = null`) drops
+    // every effect the child emitted; a `Looped=1 Follow=1` trail otherwise
+    // outlived it and hung on screen until the round reset.
+    magic_fx_.purge_model_slot(static_cast<int>(i));
     c.active = false;
     c.clip = nullptr;
     c.clip_frame = 0;
@@ -1680,6 +1699,22 @@ void FightController::dispatch_child_actions(
 // `<Delete Player="Me" Event="AnimationEnd"/>`, which removes the child.
 void FightController::advance_child(std::size_t i) {
     sf2::scene::ChildModel& c = children_[i];
+    // [FIX child effect anchor] The child IS the emitting model in the JS
+    // (`bv.model = ih`): its world position + clip mirror are what an
+    // `<Effect>` it spawns anchors to and what a Follow effect re-reads every
+    // tick. The port never wrote them for a child (`world_x_` stayed 0,
+    // `facing_` +1), so e.g. the tonfa/blaster trails spawned at the container
+    // origin and then re-anchored to `0 + anchor_dx` — the player's "эффект
+    // создаётся где-то сбоку и висит".
+    // [A/B] `SF2_CHILD_NOPOSE=1` restores the old child pose fields (world 0 /
+    // facing +1) for the `posevel:challenge` bisect.
+    static const bool child_pose_stamp = [] {
+        return std::getenv("SF2_CHILD_NOPOSE") == nullptr;
+    }();
+    if (child_pose_stamp) {
+        c.fighter.set_world_pos(c.x, c.y);
+        c.fighter.set_facing(c.facing);
+    }
     const std::size_t n = c.clip->frames.size();
     if (n == 0) {
         c.clip = nullptr;
@@ -3895,7 +3930,30 @@ void FightController::apply_mode_setup(const ModeSetup& setup) {
     rebuild_body(player_, enemy_);
     rebuild_body(enemy_, player_);
     setup_bus(perk_setup_);
-    init_magic();
+    // [FIX magic charge across a mode wave] The JS `mfb`/`$fb` wave advance does
+    // NOT reset the player's magic charge (only `Kda`/`Uka` save/restore it,
+    // L13005-13010; the reset `wd.yKa` runs only via the
+    // `ERuleRechargeMagicEachRound` rule, `F1` -> `Oe.fmb` L28693). The
+    // constructor already ran `init_magic()`; re-running it here wiped the
+    // player's charge at EVERY survival wave ("заряд пропадает между раундами").
+    // The NEW enemy is rebuilt fresh by `make_fighter`, so it starts empty.
+    std::fprintf(stdout, "[magic] mode setup: charge kept P=%.3f E=%.3f\n",
+                 static_cast<double>(player_.charge),
+                 static_cast<double>(enemy_.charge));
+    std::fflush(stdout);
+    // [probe, authorised] `SF2_MAGIC_CHARGE=<0..1>`: seed the player's magic
+    // charge after the fight-start init, so the round-boundary persistence can
+    // be measured (`[magic] round start: charge kept P=...`). Without the
+    // removed per-round `init_magic()` the value survives; with it the port
+    // wiped it to the InitialCharge.
+    if (const char* mc = std::getenv("SF2_MAGIC_CHARGE")) {
+        const double v = std::atof(mc);
+        player_.charge = v < 0.0 ? 0.0 : (v > 1.0 ? 1.0 : v);
+        la_normalize(player_);
+        std::fprintf(stdout, "[magic] probe: player charge seeded %.3f\n",
+                     static_cast<double>(player_.charge));
+        std::fflush(stdout);
+    }
     // JS `wd.K0` (L505): the enemy's equipped `NoRanged` item (`parameters.ig`,
     // type `I.Vh`; `vzb` L108540 maps the type to the name "NoRanged"). The
     // app resolves the stage warrior's items to `OwnedItem` rows
@@ -3930,6 +3988,13 @@ void FightController::spawn_next_enemy_wave() {
     const int next = battle_.enemy_wave + 1;
     if (next < 0 || next >= static_cast<int>(battle_.enemy_waves.size())) return;
     battle_.enemy_wave = next;
+    // [FIX survival HUD after a wave] `bea` latches `hud_bars_frozen_` at a
+    // battle end (`yrb` -> `mb.l5(true,true)`), and nothing cleared it for a
+    // WAVE advance: the bars kept the KO'd enemy's 0 HP for every later wave
+    // (the player's "хп противника всегда 0 после первого раунда"). A new
+    // wave is a live enemy again, so release the latch and let the HUD
+    // re-target to its ratio.
+    hud_bars_frozen_ = false;
     const BattleParams::EnemyWave& wv =
         battle_.enemy_waves[static_cast<std::size_t>(next)];
     // JS `var b=this.Zb.ng` — the rounds-won counter carried to the new
@@ -4088,8 +4153,19 @@ void FightController::round_start() {
         }
     }
     magic_fx_.stop_all();
-    // Per-round magic reset (`yKa`: bh=0 + InitialCharge; raid persists).
-    init_magic();
+    // [FIX magic charge between rounds] The JS does NOT reset the magic charge
+    // at a round boundary: the between-round path only PRESERVES it (`Kda`
+    // caches the fighter's `bh`/`my` into `GW`, `Uka` restores them, L13005-
+    // 13010), and the reset (`wd.yKa` -> `bh=0` + InitialCharge) runs ONLY via
+    // the `ERuleRechargeMagicEachRound` fight rule (`F1` -> `Oe.fmb` L28693 ->
+    // `yKa`), which is handled at `FightRuleKind::recharge_magic_each_round`
+    // above. The port called `init_magic()` unconditionally here, wiping the
+    // player's charge every round ("заряд пропадает между раундами, хотя не
+    // должен").
+    std::fprintf(stdout, "[magic] round start: charge kept P=%.3f E=%.3f\n",
+                 static_cast<double>(player_.charge),
+                 static_cast<double>(enemy_.charge));
+    std::fflush(stdout);
     // Per-round bus re-register (JS tb.Yka L401/402/405: cKa + Gf both
     // sides — live timed mods do NOT persist across rounds).
     setup_bus(perk_setup_);
@@ -6940,6 +7016,24 @@ bool FightController::hit_test(FightFighter& atk, FightFighter& def,
     // The capgeom probe showed `capsule_capsule_overlap` entered only twice in a
     // 750-frame fight although 4 parts x 295 target capsules are expected, so
     // the early return that skips the loop has to be visible.
+    if (hit_audit_global() && !gy.empty()) {
+        static std::set<std::string> logged_caps;
+        if (logged_caps.insert(move.name).second) {
+            const sf2::scene::HitCapsule* a0 = gy.front().cap;
+            std::fprintf(stdout,
+                         "[hitaudit]   atkcap move=%s part=%s->%s p1=(%.1f,%.1f) "
+                         "p2=(%.1f,%.1f) r=%.2f m1=%.2f m2=%.2f coll=%d\n",
+                         move.name.c_str(), gy.front().edge.c_str(),
+                         gy.front().ename.c_str(), static_cast<double>(a0->p1.x),
+                         static_cast<double>(a0->p1.y), static_cast<double>(a0->p2.x),
+                         static_cast<double>(a0->p2.y),
+                         static_cast<double>(a0->radius),
+                         static_cast<double>(a0->margin1),
+                         static_cast<double>(a0->margin2),
+                         a0->collidable ? 1 : 0);
+            std::fflush(stdout);
+        }
+    }
     if (std::getenv("SF2_TRACE_HITTEST") != nullptr) {
         std::fprintf(stderr,
                      "[ht] ff=%d atk=%s move=%s mf=%d gy=%zu targets=%zu "
@@ -10299,13 +10393,27 @@ void FightController::update(float dt) {
         y = pos[static_cast<std::size_t>(bi) * 2 + 1];
         return true;
     };
-    sf2::scene::EffectAnchor fx_anchors[2] = {
-        {player_.fighter.world_x(), player_.fighter.world_y(),
-         player_.fighter.facing(), &player_.fighter, part_world},
-        {enemy_.fighter.world_x(), enemy_.fighter.world_y(),
-         enemy_.fighter.facing(), &enemy_.fighter, part_world},
-    };
-    magic_fx_.update(1.0f / game_speed_, fx_anchors, 2);
+    // [FIX effect anchor] The anchor array is [player, enemy, child0..N]: a
+    // child-emitted `<Effect>` re-anchors to its OWN `<CreatePlayer>` model
+    // (JS `bv.model = ih`), indexed by `model_slot` (2 + slot), not to the
+    // fight side. The slot order matches `children_` exactly (an inactive slot
+    // still occupies its index; `remove_child` keeps the slot).
+    std::vector<sf2::scene::EffectAnchor> fx_anchors;
+    fx_anchors.reserve(2 + children_.size());
+    fx_anchors.push_back({player_.fighter.world_x(), player_.fighter.world_y(),
+                          player_.fighter.facing(), &player_.fighter, part_world});
+    fx_anchors.push_back({enemy_.fighter.world_x(), enemy_.fighter.world_y(),
+                          enemy_.fighter.facing(), &enemy_.fighter, part_world});
+    for (const sf2::scene::ChildModel& c : children_) {
+        if (!c.active) {
+            fx_anchors.push_back({0.0f, 0.0f, 1, nullptr, nullptr});
+            continue;
+        }
+        fx_anchors.push_back({c.fighter.world_x(), c.fighter.world_y(), c.facing,
+                              &c.fighter, part_world});
+    }
+    magic_fx_.update(1.0f / game_speed_, fx_anchors.data(),
+                     static_cast<int>(fx_anchors.size()));
     // Child models (JS `wd.vd` — the `<CreatePlayer>` spawns): advance their
     // clips + fire their own `AnimationEnd` actions. Presentation only.
     update_children();

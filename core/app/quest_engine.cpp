@@ -6135,7 +6135,7 @@ void QuestEngine::tick(App& app) {
         act_elapsed += 1.0f / 60.0f;
         if (act_elapsed >= act_total) {
             act_active = false;
-            act_alpha = act_dim_alpha = act_text_alpha = 0.0f;
+            act_alpha = act_dim_alpha = act_node_alpha = act_text_alpha = 0.0f;
             // JS `Rd.end` (L1079355): `ta.ZD||(lb.rJ=!1, lb.OS())` — when MUSIC
             // is not muted, clear the play-once guard (`lb.rJ=!1`) and resume
             // the MENU track (`lb.OS()` -> "menu"). The overlay's `Ut`
@@ -6150,13 +6150,26 @@ void QuestEngine::tick(App& app) {
         } else {
             // step 0: the black backdrop `hf.wa` fades 0 -> 1 over `ed(1)`.
             act_dim_alpha = act_elapsed < 1.0f ? act_elapsed : 1.0f;
-            // step 1: the text node `this.node.wa` fades 0 -> 1 over `ed(1)`.
+            // step 1/5: `this.node.wa` — the `ef` art band AND the title (the
+            // label is a CHILD of `this.node`): 0 until 1 s, 0->1 over 1-2 s,
+            // 1 through the hold, 1->0 over the 1 s before `act_complete`.
+            // Measured divergence: the port gave the art the SCRIM alpha and
+            // faded the text on this ramp while the art stayed at 1 -> no
+            // darkening, text gone before the art.
             if (act_elapsed < 1.0f) {
-                act_text_alpha = 0.0f;
+                act_node_alpha = 0.0f;
             } else if (act_elapsed < 2.0f) {
-                act_text_alpha = act_elapsed - 1.0f;
+                act_node_alpha = act_elapsed - 1.0f;
             } else if (act_elapsed < 2.0f + act_hold) {
-                act_text_alpha = 1.0f;  // steps 2-4 hold
+                act_node_alpha = 1.0f;  // steps 2-4 hold
+            } else {
+                act_node_alpha = 1.0f - (act_elapsed - (2.0f + act_hold));
+                if (act_node_alpha < 0.0f) act_node_alpha = 0.0f;
+            }
+            // The title is the same node -> the same alpha.
+            act_text_alpha = act_node_alpha;
+            // The per-line text switch during the hold (`Rd` steps 2-4).
+            if (act_elapsed >= 2.0f && act_elapsed < 2.0f + act_hold) {
                 const float t = act_elapsed - 2.0f;
                 float acc = 0.0f;
                 for (std::size_t k = 0; k < act_line_secs.size(); ++k) {
@@ -6167,10 +6180,6 @@ void QuestEngine::tick(App& app) {
                     }
                     acc += s;
                 }
-            } else {
-                // step 5: the text node fades out over `ed(1)`.
-                act_text_alpha = 1.0f - (act_elapsed - (2.0f + act_hold));
-                if (act_text_alpha < 0.0f) act_text_alpha = 0.0f;
             }
             act_alpha = act_dim_alpha;  // legacy alias
             // step 0 end (`a==1`): `ta.Zla(); this.Ut()` -> `lb.OS("act",!1)`

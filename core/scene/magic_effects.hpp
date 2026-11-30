@@ -134,6 +134,13 @@ struct MagicInstance {
     // identity used by `LNa`/`Gwb` (`b == f.model`). 0/1 = the native fight
     // sides (player/enemy); -1 = unbound (legacy spawn).
     int owner = -1;
+    // [FIX effect lifetime] The emitting `<CreatePlayer>` child's slot in the
+    // fight's `children_` (JS `bv.model = ih`), or -1 for a fighter/legacy
+    // spawn. `remove_child` purges every instance of that slot, which is the
+    // JS owner-death cleanup (`wd.iKa` -> `model = null` -> `cv.WL`'s
+    // `P1 && model == null` branch) that made a Looped Follow trail live
+    // forever in the port.
+    int model_slot = -1;
     // JS `bv.effect.P1` — a follow/attach effect (set by `<Attach>` or
     // `<Position Follow="true">`, `Yl.parse` L730). Repositioned every tick
     // from the owner's live transform by `bv.update` (L834).
@@ -208,7 +215,7 @@ public:
     // CoM (`cv.lwb` L838) and drive the follow update.
     bool spawn(const std::string& name, float x, float y, int facing,
                int owner = -1, bool follow = false, float anchor_dx = 0.0f,
-               float anchor_dy = 0.0f);
+               float anchor_dy = 0.0f, int model_slot = -1);
 
     // JS-STRICT per-action spawn (JS `Yl.Uh(a){a.gwb(this)}` L728 -> `cv.lwb`
     // reads THAT action instance): spawns the descriptor of the exact authored
@@ -218,7 +225,8 @@ public:
     // `FireballEnd` -> mgc_magic_fireball_end / mgc_magic_ice_ball_end / ...).
     bool spawn_action(const MoveAction* act, float x, float y, int facing,
                       int owner = -1, bool follow = false,
-                      float anchor_dx = 0.0f, float anchor_dy = 0.0f);
+                      float anchor_dx = 0.0f, float anchor_dy = 0.0f,
+                      int model_slot = -1);
 
     // JS `cv.Dwb`/`LNa` (L838): StopEffect. Destroys the FIRST live instance
     // whose `(effect.name == name && model == owner)` matches (the loop
@@ -228,6 +236,10 @@ public:
     // Legacy name-only stop (remove every instance with that name).
     void stop(const std::string& name) { stop(name, -1); }
     void stop_all();
+    // [FIX effect lifetime] JS owner-death cleanup (wd.iKa -> model = null
+    // -> cv.WL's P1 && model == null): drop every instance emitted by the
+    // <CreatePlayer> child in slot slot.
+    void purge_model_slot(int slot);
 
     // JS `cv.Hwb`/`Gwb` (L838): StopFollowEffect. Latches `Yla` on the first
     // live instance whose `(effect.name == name && model == owner)` matches,
@@ -289,7 +301,8 @@ private:
     const MagicEffectDesc* find(const std::string& name) const;
     // Shared body of `spawn`/`spawn_action` (index already resolved).
     bool spawn_index(std::size_t idx, float x, float y, int facing, int owner,
-                     bool follow, float anchor_dx, float anchor_dy);
+                     bool follow, float anchor_dx, float anchor_dy,
+                     int model_slot = -1);
 
     std::vector<MagicEffectDesc> descs_;
     // JS-STRICT: `MoveAction*` (the authored `<Effect>` row) -> its descriptor
