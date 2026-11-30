@@ -6129,6 +6129,17 @@ std::string QuestEngine::resolve_for_test(App& app, const std::string& expr,
 }
 
 void QuestEngine::tick(App& app) {
+    // [probe, authorised] `SF2_ACT_T=<seconds>`: freeze the act overlay at a
+    // given timeline position (the `Rd.aa` cases: 0-1 s scrim only, 1-2 s
+    // art+title fade-in, hold, 7-8 s fade-out), so each phase can be captured
+    // and compared instead of trusted from the alpha formulas.
+    if (const char* at_env = std::getenv("SF2_ACT_T")) {
+        act_active = true;
+        if (act_lines.empty()) act_lines.assign(1, act_text.empty() ? "Act I" : act_text);
+        act_elapsed = static_cast<float>(std::atof(at_env));
+        act_total = 1.0e9f;
+        act_hold = 5.0f;  // the shipped hold; the probe's 1e6 would hide the fade-out
+    }
     // `Rd.aa` (L1078843): advance the live act overlay every fixed step (the
     // app fixed delta is 1/60 s). Runs even headless so the state can't wedge.
     if (act_active) {

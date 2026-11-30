@@ -13723,6 +13723,17 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                          live ? 1 : 0, phase1, p_move.c_str(), e_move.c_str(),
                          fs->probe_phase(), fs->fight_frame());
             std::fflush(stdout);
+            // [probe, authorised] one HUD capture per wave: the enemy HP bar
+            // must be FULL at every wave (the reported defect was "хп
+            // противника всегда 0 после первого раунда").
+            if (std::getenv("SF2_SURV_CAPTURE") != nullptr) {
+                char cpath[256];
+                std::snprintf(cpath, sizeof(cpath),
+                              ".harness/artifacts/surv_wave%d_hud.png", wave + 1);
+                app.capture_png(cpath);
+                std::fprintf(stdout, "[survwave]   hud capture %s\n", cpath);
+                std::fflush(stdout);
+            }
             ++seen;
             if (!live) ++stuck;
             if (p_move.find("StartStance") == std::string::npos) ++missing_intro;
