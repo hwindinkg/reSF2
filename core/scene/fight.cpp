@@ -7742,26 +7742,49 @@ void FightController::apply_hit(FightFighter& atk, FightFighter& def,
         }
     }
 
-    // Magic recharge (`Jma`, lb==null branch — versus has no link model;
-    // the lb!=null delegation is OPEN): attacker charges from dealt
-    // damage while bh==0: `Hwa(2^e*c*b*Zi)` with e = DamageRecharge on
-    // crit else PainRecharge, then `LA()` normalize.
+    // Magic recharge (`Jma`): JS L12057-58 runs it on BOTH models for the SAME
+    // hit —
+    //   `a.model.Jma(c, a.Pd, block, se, !1)` -> the ATTACKER, `PainRecharge`
+    //   `a.Pd.Jma(c, a.model, block, se, !0)` -> the DEFENDER, `DamageRecharge`
+    // (plus `f < 1 && bh >= 1 -> Gj(model, 8)` for each side as it fills).
+    // The port charged only the attacker, so the player's magic never grew
+    // from the hits he TOOK ("магия не заряжается от ударов противника").
     {
         const sf2::scene::FightParams& gfp = sf2::scene::FightParams::defaults();
         if (atk.bullets == 0 && rec.final_damage > 0.0f) {
-            const float e = hit_critical
-                ? sf2::scene::magic_aq(gfp.magic_damage_base, gfp.magic_damage_attr,
-                                       atk.params)
-                : sf2::scene::magic_aq(gfp.magic_pain_base, gfp.magic_pain_attr,
-                                       atk.params);
+            // `!1` branch: always the PainRecharge attr (a crit does NOT switch
+            // it - the old port read DamageRecharge on a crit).
+            const float e = sf2::scene::magic_aq(gfp.magic_pain_base,
+                                                 gfp.magic_pain_attr, atk.params);
             const float b = sf2::scene::block_mult(def.params, hit_blocked, gfp);
             const float c = sf2::scene::crit_mult(atk.params, hit_critical, gfp);
-            const double add = sf2::scene::magic_recharge(static_cast<double>(e),
-                                                          static_cast<double>(b),
-                                                          static_cast<double>(c),
-                                                          static_cast<double>(rec.final_damage));
+            const double add = sf2::scene::magic_recharge(
+                static_cast<double>(e), static_cast<double>(b),
+                static_cast<double>(c), static_cast<double>(rec.final_damage));
             atk.charge = sf2::scene::charge_add(atk.bullets, atk.charge, add);
             la_normalize(atk);
+        }
+        if (def.bullets == 0 && rec.final_damage > 0.0f) {
+            // `!0` branch: the defender charges by its `DamageRecharge`, with
+            // the ATTACKER's damage multipliers (`b.kea(c)`/`b.qea(d)` in the
+            // JS call, where `b = a.model`).
+            const float e2 = sf2::scene::magic_aq(gfp.magic_damage_base,
+                                                  gfp.magic_damage_attr, def.params);
+            const float b2 = sf2::scene::block_mult(atk.params, hit_blocked, gfp);
+            const float c2 = sf2::scene::crit_mult(atk.params, hit_critical, gfp);
+            const double add2 = sf2::scene::magic_recharge(
+                static_cast<double>(e2), static_cast<double>(b2),
+                static_cast<double>(c2), static_cast<double>(rec.final_damage));
+            def.charge = sf2::scene::charge_add(def.bullets, def.charge, add2);
+            la_normalize(def);
+        }
+        if (std::getenv("SF2_TRACE_MAGIC") != nullptr) {
+            std::fprintf(stdout,
+                         "[magic] hit F%d dmg=%.2f -> P.charge=%.3f E.charge=%.3f\n",
+                         frame_, static_cast<double>(rec.final_damage),
+                         static_cast<double>(player_.charge),
+                         static_cast<double>(enemy_.charge));
+            std::fflush(stdout);
         }
     }
 

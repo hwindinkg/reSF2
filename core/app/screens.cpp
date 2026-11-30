@@ -8074,6 +8074,7 @@ std::vector<std::string> fighter_model_names(
     const CatalogItem* weapon_it = nullptr;
     const CatalogItem* armor_it = nullptr;
     const CatalogItem* helm_it = nullptr;
+    const CatalogItem* ranged_it = nullptr;
     std::vector<std::string> extras;
     for (const std::string& name : item_names) {
         if (name.empty()) continue;
@@ -8083,13 +8084,22 @@ std::vector<std::string> fighter_model_names(
         else if (ci->type == "Weapon") weapon_it = ci;
         else if (ci->type == "Armor") armor_it = ci;
         else if (ci->type == "Helm") helm_it = ci;
+        // [FIX ranged weapon not in hand] The equipped RANGED item's `Model` is
+        // part of the character's body merge (JS `Yc.load` of the `ra.Hza`
+        // item set: every equipped item contributes its `<Item Model>` part,
+        // weapons included). The port merged only Skeleton/Weapon/Armor/Helm,
+        // so the blaster/rifle model never existed on the body - it only
+        // appeared as a short-lived `<CreatePlayer>` child during the shot
+        // ("оружие не в руке").
+        else if (ci->type == "Ranged") ranged_it = ci;
         else if (ci->type == "Decorate") extras.push_back(ci->model);
     }
     const auto model_of = [](const CatalogItem* ci) {
         return ci != nullptr ? ci->model : std::string();
     };
     std::vector<std::string> out = {model_of(skeleton_it), model_of(weapon_it),
-                                    model_of(armor_it), model_of(helm_it)};
+                                    model_of(armor_it), model_of(helm_it),
+                                    model_of(ranged_it)};
     for (const std::string& e : extras) {
         if (!e.empty()) out.push_back(e);
     }
@@ -9723,7 +9733,11 @@ void DojoScreen::build_dojo_fight(App& app) {
         std::vector<std::string> player_items;
         try {
             const WarriorSave w = app.save().load();
-            player_items = {w.skeleton, w.weapon, w.armor, w.helm};
+            // [FIX ranged weapon not in hand] the full equipped set, incl. the
+            // ranged/magic slots (the JS body merge takes every equipped item's
+            // `<Item Model>`).
+            player_items = {w.skeleton, w.weapon, w.armor, w.helm, w.ranged,
+                            w.magic};
         } catch (const std::exception&) {
         }
         const std::vector<std::string> pnames = fighter_model_names(app, player_items);
@@ -15879,7 +15893,12 @@ FightScreen::FightScreen(ScreenManager& mgr, const std::string& battle_name,
         std::vector<std::string> player_items;
         try {
             const WarriorSave w = app().save().load();
-            player_items = {w.skeleton, w.weapon, w.armor, w.helm};
+            // [FIX ranged weapon not in hand] The JS `ra.Hza` item set is the
+            // FULL equipped set: the ranged and magic slots are body parts too
+            // (the blaster/rifle/shuriken model is merged into the body, not
+            // spawned only during the shot).
+            player_items = {w.skeleton, w.weapon, w.armor, w.helm, w.ranged,
+                            w.magic};
         } catch (const std::exception&) {
         }
         if (pov.has && !pov.items.empty()) {
