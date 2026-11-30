@@ -1875,7 +1875,19 @@ void FightController::advance_child(std::size_t i) {
             // and the geometric fallback below is the only option.
             bool edges_resolvable = false;
             for (const std::string& part : pick->attacking_parts) {
-                if (c.body.by_name(part) != nullptr) {
+                const sf2::scene::HitCapsule* ac = c.body.by_name(part);
+                if (ac == nullptr) continue;
+                // [FIX projectile passes through the body - measured] A
+                // projectile's model edge ships with `Radius="0"` on some
+                // models (measured: `ShurikenFly`'s `RANGED-Edge1`
+                // `r=0.00` vs a fighter edge's `r=8.00`), so the JS edge test
+                // can never overlap: the closest sampled frame read
+                // `NO-OVERLAP margin=+15.16 d=21.16 rr=6.0` while the drawn
+                // blade is ~78 units wide. A zero-radius attack capsule is not
+                // a hit shape — fall through to the documented geometric
+                // projectile test below (the same path used when no part
+                // resolves at all).
+                if (ac->radius > 0.0f) {
                     edges_resolvable = true;
                     break;
                 }
