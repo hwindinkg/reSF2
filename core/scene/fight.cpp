@@ -1752,6 +1752,28 @@ void FightController::advance_child(std::size_t i) {
         std::fflush(stdout);
     }
     c.fighter.sample(*c.clip, c.clip_frame, c.x, c.y, c.facing);
+    // [probe, authorised] `SF2_CHILD_TICK`: the DRAWN bbox of the child. A
+    // projectile's `c.x` is only its SPAWN anchor (a follow-parent child keeps
+    // it at the muzzle; a `<Velocity>` child integrates it). The drawn pose is
+    // placed by `sample` from the clip's own NPivot + align, so the bbox is the
+    // honest "does the bolt travel across the screen" metric.
+    if (std::getenv("SF2_CHILD_TICK") != nullptr && (c.clip_frame % 6) == 0 &&
+        !c.fighter.positions().empty()) {
+        const std::vector<float>& pp = c.fighter.positions();
+        float lx = 1e9f, hx = -1e9f, ly = 1e9f, hy = -1e9f;
+        for (std::size_t q = 0; q + 1 < pp.size(); q += 2) {
+            lx = std::fmin(lx, pp[q]);
+            hx = std::fmax(hx, pp[q]);
+            ly = std::fmin(ly, pp[q + 1]);
+            hy = std::fmax(hy, pp[q + 1]);
+        }
+        std::fprintf(stdout,
+                     "[child-drawn] F%d #%zu '%s' frame=%d bbox=(%.0f..%.0f, %.0f..%.0f)\n",
+                     frame_, i, c.name.c_str(), c.clip_frame,
+                     static_cast<double>(lx), static_cast<double>(hx),
+                     static_cast<double>(ly), static_cast<double>(hy));
+        std::fflush(stdout);
+    }
     // JS `wd.HZa` (L20684-20702): a child runs its OWN Attack interval
     // (`a.da.yD(4)`) against the opposing model (`Cl.ia` capsule SAT) and
     // `Kwb` (L21034-21043) applies the strike with the child as the attacker.

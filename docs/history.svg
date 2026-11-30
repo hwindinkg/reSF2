@@ -4,38 +4,38 @@
 <text x="24" y="48" fill="#8b949e" font-size="12">commits per day (top) and the survival divergence metric (bottom)</text>
 <rect x="64" y="66" width="672" height="148" fill="#161b22" stroke="#30363d" rx="6"/>
 <text x="76" y="84" fill="#58a6ff" font-size="11" font-weight="600">commits / day</text>
-<rect x="79.7" y="94.0" width="13.3" height="110.0" fill="#58a6ff" rx="1.5"/>
-<rect x="100.5" y="150.8" width="13.3" height="53.2" fill="#58a6ff" rx="1.5"/>
-<rect x="121.3" y="173.8" width="13.3" height="30.2" fill="#58a6ff" rx="1.5"/>
-<rect x="142.1" y="184.5" width="13.3" height="19.5" fill="#58a6ff" rx="1.5"/>
-<rect x="162.8" y="186.3" width="13.3" height="17.7" fill="#58a6ff" rx="1.5"/>
-<rect x="183.6" y="189.8" width="13.3" height="14.2" fill="#58a6ff" rx="1.5"/>
-<rect x="204.4" y="163.2" width="13.3" height="40.8" fill="#58a6ff" rx="1.5"/>
-<rect x="225.2" y="184.5" width="13.3" height="19.5" fill="#58a6ff" rx="1.5"/>
-<rect x="245.9" y="177.4" width="13.3" height="26.6" fill="#58a6ff" rx="1.5"/>
-<rect x="266.7" y="184.5" width="13.3" height="19.5" fill="#58a6ff" rx="1.5"/>
-<rect x="287.5" y="182.7" width="13.3" height="21.3" fill="#58a6ff" rx="1.5"/>
-<rect x="308.3" y="188.0" width="13.3" height="16.0" fill="#58a6ff" rx="1.5"/>
-<rect x="329.0" y="196.9" width="13.3" height="7.1" fill="#58a6ff" rx="1.5"/>
-<rect x="349.8" y="143.7" width="13.3" height="60.3" fill="#58a6ff" rx="1.5"/>
-<rect x="370.6" y="127.7" width="13.3" height="76.3" fill="#58a6ff" rx="1.5"/>
-<rect x="391.4" y="124.2" width="13.3" height="79.8" fill="#58a6ff" rx="1.5"/>
-<rect x="412.1" y="182.7" width="13.3" height="21.3" fill="#58a6ff" rx="1.5"/>
-<rect x="432.9" y="172.1" width="13.3" height="31.9" fill="#58a6ff" rx="1.5"/>
-<rect x="453.7" y="177.4" width="13.3" height="26.6" fill="#58a6ff" rx="1.5"/>
-<rect x="474.4" y="182.7" width="13.3" height="21.3" fill="#58a6ff" rx="1.5"/>
-<rect x="495.2" y="177.4" width="13.3" height="26.6" fill="#58a6ff" rx="1.5"/>
-<rect x="516.0" y="156.1" width="13.3" height="47.9" fill="#58a6ff" rx="1.5"/>
-<rect x="536.8" y="149.0" width="13.3" height="55.0" fill="#58a6ff" rx="1.5"/>
-<rect x="557.5" y="193.4" width="13.3" height="10.6" fill="#58a6ff" rx="1.5"/>
-<rect x="578.3" y="200.5" width="13.3" height="3.5" fill="#58a6ff" rx="1.5"/>
-<rect x="599.1" y="196.9" width="13.3" height="7.1" fill="#58a6ff" rx="1.5"/>
-<rect x="619.9" y="188.0" width="13.3" height="16.0" fill="#58a6ff" rx="1.5"/>
-<rect x="640.6" y="175.6" width="13.3" height="28.4" fill="#58a6ff" rx="1.5"/>
-<rect x="661.4" y="177.4" width="13.3" height="26.6" fill="#58a6ff" rx="1.5"/>
-<rect x="682.2" y="182.7" width="13.3" height="21.3" fill="#58a6ff" rx="1.5"/>
-<rect x="703.0" y="202.2" width="13.3" height="1.8" fill="#58a6ff" rx="1.5"/>
-<text x="70" y="102" fill="#8b949e" font-size="10" text-anchor="end">62</text>
+<rect x="79.7" y="128.2" width="13.3" height="75.8" fill="#58a6ff" rx="1.5"/>
+<rect x="100.5" y="130.7" width="13.3" height="73.3" fill="#58a6ff" rx="1.5"/>
+<rect x="121.3" y="162.4" width="13.3" height="41.6" fill="#58a6ff" rx="1.5"/>
+<rect x="142.1" y="177.1" width="13.3" height="26.9" fill="#58a6ff" rx="1.5"/>
+<rect x="162.8" y="179.6" width="13.3" height="24.4" fill="#58a6ff" rx="1.5"/>
+<rect x="183.6" y="184.4" width="13.3" height="19.6" fill="#58a6ff" rx="1.5"/>
+<rect x="204.4" y="147.8" width="13.3" height="56.2" fill="#58a6ff" rx="1.5"/>
+<rect x="225.2" y="177.1" width="13.3" height="26.9" fill="#58a6ff" rx="1.5"/>
+<rect x="245.9" y="167.3" width="13.3" height="36.7" fill="#58a6ff" rx="1.5"/>
+<rect x="266.7" y="177.1" width="13.3" height="26.9" fill="#58a6ff" rx="1.5"/>
+<rect x="287.5" y="174.7" width="13.3" height="29.3" fill="#58a6ff" rx="1.5"/>
+<rect x="308.3" y="182.0" width="13.3" height="22.0" fill="#58a6ff" rx="1.5"/>
+<rect x="329.0" y="194.2" width="13.3" height="9.8" fill="#58a6ff" rx="1.5"/>
+<rect x="349.8" y="120.9" width="13.3" height="83.1" fill="#58a6ff" rx="1.5"/>
+<rect x="370.6" y="98.9" width="13.3" height="105.1" fill="#58a6ff" rx="1.5"/>
+<rect x="391.4" y="94.0" width="13.3" height="110.0" fill="#58a6ff" rx="1.5"/>
+<rect x="412.1" y="174.7" width="13.3" height="29.3" fill="#58a6ff" rx="1.5"/>
+<rect x="432.9" y="160.0" width="13.3" height="44.0" fill="#58a6ff" rx="1.5"/>
+<rect x="453.7" y="167.3" width="13.3" height="36.7" fill="#58a6ff" rx="1.5"/>
+<rect x="474.4" y="174.7" width="13.3" height="29.3" fill="#58a6ff" rx="1.5"/>
+<rect x="495.2" y="167.3" width="13.3" height="36.7" fill="#58a6ff" rx="1.5"/>
+<rect x="516.0" y="138.0" width="13.3" height="66.0" fill="#58a6ff" rx="1.5"/>
+<rect x="536.8" y="128.2" width="13.3" height="75.8" fill="#58a6ff" rx="1.5"/>
+<rect x="557.5" y="189.3" width="13.3" height="14.7" fill="#58a6ff" rx="1.5"/>
+<rect x="578.3" y="199.1" width="13.3" height="4.9" fill="#58a6ff" rx="1.5"/>
+<rect x="599.1" y="194.2" width="13.3" height="9.8" fill="#58a6ff" rx="1.5"/>
+<rect x="619.9" y="182.0" width="13.3" height="22.0" fill="#58a6ff" rx="1.5"/>
+<rect x="640.6" y="164.9" width="13.3" height="39.1" fill="#58a6ff" rx="1.5"/>
+<rect x="661.4" y="167.3" width="13.3" height="36.7" fill="#58a6ff" rx="1.5"/>
+<rect x="682.2" y="174.7" width="13.3" height="29.3" fill="#58a6ff" rx="1.5"/>
+<rect x="703.0" y="199.1" width="13.3" height="4.9" fill="#58a6ff" rx="1.5"/>
+<text x="70" y="102" fill="#8b949e" font-size="10" text-anchor="end">45</text>
 <text x="70" y="204" fill="#8b949e" font-size="10" text-anchor="end">0</text>
 <text x="76" y="210" fill="#8b949e" font-size="10">2026-10-31</text>
 <text x="720" y="210" fill="#8b949e" font-size="10" text-anchor="end">2026-11-30</text>

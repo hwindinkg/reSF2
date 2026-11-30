@@ -3886,6 +3886,15 @@ void Fighter::start_preview_clip(const MoveDef& move, const sf2::data::anim_clip
     // the `*StartStanceIdle*` loop with the previous `sol_ma_` state). Re-seat
     // on EVERY entry, exactly like the JS `oL`.
     const bool was_preview = preview_mode_;  // the `[pv]` probe still needs it
+    // [probe, authorised] `SF2_TRACE_PI`: every preview-clip (re)start with the
+    // call-site flags, so a pose reset in `[pvpose]` can be attributed.
+    if (std::getenv("SF2_TRACE_PI") != nullptr) {
+        std::fprintf(stdout,
+                     "[pistart] move=%s clip=%s reseat=%d fresh=%d was_preview=%d\n",
+                     move.name.c_str(), clip.name.c_str(), reseat ? 1 : 0,
+                     fresh_skeleton ? 1 : 0, was_preview ? 1 : 0);
+        std::fflush(stdout);
+    }
     // [probe, authorised] SF2_PV_PROBE: capture the last drawn pose so the
     // loop-restart delta (visible jerk) can be measured after the re-seat.
     std::vector<float> pv_last;

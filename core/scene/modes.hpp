@@ -163,6 +163,14 @@ struct StageBattle {
 
 struct TemplateDef {
     std::string name, base, first_name;
+    // [FIX survival identity per wave - measured] The `<Template Avatar=..>`
+    // attr. It is the ONLY thing that tells the survival ninja waves apart:
+    // every `Ninja_Man_*` template carries `FirstName="NAME_NINJA"` and a
+    // DIFFERENT `Avatar` (`ninja_man_knuckles`, `ninja_man_sai`, ...). The mode
+    // resolver dropped it, so `[mode] advance` printed
+    // `avatar='ninja_man_ninja_sword'` on every wave even though the enemy's
+    // weapon subtype changed per wave (measured: Knives -> Swords -> Batons).
+    std::string avatar;
     std::vector<std::string> items;
     // The template's own `<Perks>` (JS `xc.AK`): `battle_warrior` resolves the
     // `<Template>` chain's perks (base-first) and appends the `<Warrior>`'s
@@ -576,6 +584,7 @@ inline bool parse_stages(const std::string& xml_text, std::vector<StageBattle>& 
                 if (t.attribute("Name")) def.name = t.attribute("Name").value();
                 if (t.attribute("Template")) def.base = t.attribute("Template").value();
                 if (t.attribute("FirstName")) def.first_name = t.attribute("FirstName").value();
+                if (t.attribute("Avatar")) def.avatar = t.attribute("Avatar").value();
                 const pugi::xml_node items = t.child("Items");
                 if (items) {
                     for (const pugi::xml_node i : items.children("Item")) {
@@ -701,6 +710,21 @@ inline std::string template_first_name(
     return best;
 }
 
+// `<Template Avatar="...">` along the chain, leaf-first (the JS `ur` merge
+// applies the derived node over its base, so the leaf's value wins).
+inline std::string template_avatar(
+    const std::string& name, const std::map<std::string, TemplateDef>& templates) {
+    std::string cur = name, best;
+    int depth = 0;
+    while (!cur.empty() && depth++ < 8) {
+        const auto it = templates.find(cur);
+        if (it == templates.end()) break;
+        if (!it->second.avatar.empty() && best.empty()) best = it->second.avatar;
+        cur = it->second.base;
+    }
+    return best;
+}
+
 // `z6a`: total survival waves = sum of Warrior Number over Xs.
 inline int survival_waves(const StageFight& fight) {
     int total = 0;
@@ -811,6 +835,20 @@ inline bool resolve_survival_one(
             }
             if (!m.tactic.empty()) out.tactic = m.tactic;
             for (const auto& kv : m.attrs) out.attrs[kv.first] = kv.second;
+            // [FIX per-wave portrait identity] The member's TEMPLATE carries the
+            // `Avatar` (the group members are `<Warrior Template="Ninja_Man_*"/>`,
+            // whose own attrs are empty), and the JS `ur` merge applies each
+            // member over the previous one, so the LAST member's avatar wins —
+            // the same order the `<Items>` below merge in (which is what decides
+            // the equipped weapon the player sees). Stamping it once from the
+            // FIRST member (`out.template_name`) gave an avatar that disagreed
+            // with the visible weapon.
+            if (!m.template_name.empty()) {
+                const std::string mav = template_avatar(m.template_name, templates);
+                if (!mav.empty()) out.attrs["Avatar"] = mav;
+            } else if (const auto av = m.attrs.find("Avatar"); av != m.attrs.end()) {
+                out.attrs["Avatar"] = av->second;
+            }
             // `ur`'s `<Items>` hop (see above): the member's resolved
             // template-chain items then the member's own `<Items>`, in order.
             if (!m.template_name.empty()) {
@@ -960,6 +998,12 @@ inline bool resolve_tournament_fight(const StageBattle& battle, int fight_index,
         if (!w.template_name.empty()) {
             out.enemy.items = template_items(w.template_name, templates);
             out.enemy.first_name = template_first_name(w.template_name, templates);
+            // The template chain's `Avatar` (the same fix as the survival
+            // roster: a tournament opponent's portrait rides on its template).
+            if (!out.enemy.attrs.count("Avatar")) {
+                const std::string av = template_avatar(w.template_name, templates);
+                if (!av.empty()) out.enemy.attrs["Avatar"] = av;
+            }
         }
         // JS `ur` (L7838-7868): the row's own `<Items>` merge ON TOP of the
         // template chain (equip by TYPE), so APPEND (not replace) — the app

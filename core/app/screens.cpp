@@ -9340,9 +9340,14 @@ void advance_destination_model(std::unique_ptr<sf2::scene::Fighter>& fighter,
                             by("NKnee_1", k1) & by("NKnee_2", k2) &
                             by("NPivot", pv);
             std::fprintf(stdout,
-                         "[pvpose] n=%d ok=%d ankle1=%.2f ankle2=%.2f toe1=%.2f "
+                         "[pvpose] n=%d ok=%d move=%s mf=%d p=%p ankle1=%.2f ankle2=%.2f toe1=%.2f "
                          "toe2=%.2f knee1=%.2f knee2=%.2f pivot=%.2f\n",
-                         ++pvn, ok ? 1 : 0, static_cast<double>(a1),
+                         ++pvn, ok ? 1 : 0,
+                         fighter->current_move() != nullptr
+                             ? fighter->current_move()->name.c_str()
+                             : "-",
+                         fighter->move_frame(), static_cast<const void*>(fighter.get()),
+                         static_cast<double>(a1),
                          static_cast<double>(a2), static_cast<double>(t1),
                          static_cast<double>(t2), static_cast<double>(k1),
                          static_cast<double>(k2), static_cast<double>(pv));
@@ -9356,12 +9361,33 @@ void advance_destination_model(std::unique_ptr<sf2::scene::Fighter>& fighter,
         shop_dispatch_model_sounds(*fighter, "idle");
     } else if (move_loop != nullptr && idle_loop != nullptr &&
                !idle_loop->frames.empty()) {
+        // [probe, authorised] `SF2_TRACE_PI`: which branch the idle takes after
+        // a draw clip ends (see the `[piloop]` note in the `else if (move)`
+        // branch).
+        if (std::getenv("SF2_TRACE_PI") != nullptr) {
+            std::fprintf(stdout, "[piloop] idle-loop restart move=%s frames=%zu\n",
+                         move_loop->name.c_str(), idle_loop->frames.size());
+            std::fflush(stdout);
+        }
         // JS `wd.ia` L22813/22834 `Gka(...)` (the `OG` loop restart) re-selects
         // the SAME idle move in place: NO `Pi.job`/`oL` re-seat. Re-seating here
         // lifted the model a few units every loop (the reported "подбрасывает
         // вверх").
         fighter->start_preview_clip(*move_loop, *idle_loop, 0.0f, -93.0f, false);
     } else if (move != nullptr) {
+        // [probe, authorised] `SF2_TRACE_PI`: after the `PeacefulStart` DRAW
+        // ends (it has NO `<AnimationEnd/>`) the JS move selector must pick the
+        // `*StartStanceIdle*` loop. When this branch runs instead, the DRAW is
+        // replayed from frame 0 — a measured one-frame leg hop (the reported
+        // "legs twitch"). Print WHY the loop branch was skipped.
+        if (std::getenv("SF2_TRACE_PI") != nullptr) {
+            std::fprintf(stdout,
+                         "[piloop] DRAW restart move=%s (move_loop=%d idle_loop=%d)\n",
+                         move->name.c_str(), move_loop != nullptr ? 1 : 0,
+                         idle_loop != nullptr ? static_cast<int>(idle_loop->frames.size())
+                                              : -1);
+            std::fflush(stdout);
+        }
         // JS `Oa.lS` (L91178-91190, the shop's `Ad.kg` move-END listener): the
         // TryOn preview's end runs `this.Ad.L4()` — `Pi.L4` L18359 =
         // `Bg.reset(); job(); CNa()` where `job()` (L18364) RE-SEATS the live
@@ -16128,6 +16154,18 @@ bool FightScreen::resolve_mode_setup(int fight_index, int wave,
         // (0.714283016 = the clock seed's first draw) proves it. The round
         // begin reseeds to the same value afterwards (`du.qob`), which is why
         // these setup draws do not leak into the fight's own stream.
+        //
+        // [survival identity - measured] The JS re-seeds this stream from the
+        // WALL CLOCK on every wave (`cl.$fb` L59030 -> `hAa` -> `Da.rL()`), but
+        // the differential harness pins `Date` to `T0` and the native dump
+        // driver steps the app live (`headless_frames_ == 0`), so a wall-clock
+        // seed here desynced `diff:survival` (baseline 0 -> 1795, measured) —
+        // the frozen seed is what the oracle sees. The per-wave variety does NOT
+        // depend on it: the roster pick is wave-indexed (`resolve_survival_one`
+        // index `i`), so the waves already resolve DIFFERENT warriors (measured
+        // weapon subtypes Knives/Swords/Batons). What was constant was the
+        // PORTRAIT: `Avatar` lives on the member's `<Template>` and the mode
+        // resolver dropped it — fixed in `modes.hpp` (`template_avatar`).
         fight_->mode_reseed_stream(static_cast<int>(sf2::scene::kRoundClockSeed));
         std::vector<sf2::scene::ResolvedWarrior> roster;
         const bool ok_a = sf2::scene::resolve_survival_roster(
@@ -24121,6 +24159,14 @@ void ShopScreen::update_impl(float dt) {
             // the same way.
             if (backdrop_fighter_ != nullptr && backdrop_move_ != nullptr &&
                 backdrop_idle_ != nullptr && !backdrop_idle_->frames.empty()) {
+                // [probe, authorised] `SF2_TRACE_PI`: the TryOn-end backdrop
+                // re-entry is the OTHER reset the `[pvpose]` trace shows.
+                if (std::getenv("SF2_TRACE_PI") != nullptr) {
+                    std::fprintf(stdout,
+                                 "[piloop] TryOn-end backdrop re-entry move=%s\n",
+                                 backdrop_move_->name.c_str());
+                    std::fflush(stdout);
+                }
                 // JS `Oa.aa` L2293 `Ex(null,6)`: a REBUILT `Pi` (fresh `wd` +
                 // `wI()` = the bind skeleton, then the `oL(J9)` seat). Re-seat
                 // alone kept the TryOn end pose in the solver and the idle
