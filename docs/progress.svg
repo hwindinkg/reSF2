@@ -2,7 +2,7 @@
 <rect width="760" height="522" rx="10" fill="#0d1117"/>
 <text x="24" y="34" fill="#e6edf3" font-size="20" font-weight="600">Readiness by system</text>
 <text x="24" y="56" fill="#8b949e" font-size="12">treemap: tile area = checklist items in that system; colour = readiness (harness/readme_status.py)</text>
-<text x="736" y="40" fill="#3fb950" font-size="26" font-weight="700" text-anchor="end">96%</text>
+<text x="736" y="40" fill="#3fb950" font-size="26" font-weight="700" text-anchor="end">97%</text>
 <text x="736" y="58" fill="#8b949e" font-size="12" text-anchor="end">overall (all checklist items)</text>
 <g><title>Assets &amp; archives: 5/5 (100%)</title>
 <rect x="461.9" y="225.4" width="99.5" height="136.4" rx="6" fill="#162f21" stroke="#245d31"/>
@@ -76,12 +76,12 @@
 <text x="692.9" y="288.7" fill="#3fb950" font-size="13" font-weight="700" text-anchor="middle">100%</text>
 <text x="692.9" y="302.7" fill="#8b949e" font-size="8" text-anchor="middle">Harness &amp; ve…</text>
 </g>
-<g><title>Player reports (2026-11-29): 8/10 (80%)</title>
+<g><title>Player reports (2026-11-29): 9/10 (90%)</title>
 <rect x="229.4" y="353.0" width="228.5" height="121.0" rx="6" fill="#302919" stroke="#664e1c"/>
 <rect x="229.4" y="353.0" width="228.5" height="3" rx="1.5" fill="#d29922"/>
 <text x="237.4" y="375.0" fill="#e6edf3" font-size="12" font-weight="600">Player reports (2026-…</text>
-<text x="237.4" y="393.0" fill="#d29922" font-size="15" font-weight="700">80%</text>
-<text x="283.4" y="393.0" fill="#8b949e" font-size="11">8/10</text>
+<text x="237.4" y="393.0" fill="#d29922" font-size="15" font-weight="700">90%</text>
+<text x="283.4" y="393.0" fill="#8b949e" font-size="11">9/10</text>
 </g>
 <rect x="24" y="485" width="12" height="12" rx="3" fill="#1e4c2b" stroke="#3fb950"/>
 <text x="42" y="495" fill="#8b949e" font-size="12">≥95% done</text>
@@ -89,6 +89,6 @@
 <text x="150" y="495" fill="#8b949e" font-size="12">70-94%</text>
 <rect x="240" y="485" width="12" height="12" rx="3" fill="#5f2728" stroke="#f85149"/>
 <text x="258" y="495" fill="#8b949e" font-size="12">&lt;70%</text>
-<text x="736" y="495" fill="#8b949e" font-size="12" text-anchor="end">4 open of 98 items</text>
-<text x="24" y="520" fill="#8b949e" font-size="10">tiles (same order): Assets &amp; archives 5/5 · Rendering 4/4 · Animation &amp; physics 26/28 · Combat 6/6 · AI 8/8 · UI &amp; screens 22/22 · Quests &amp; progress 4/4 · Audio 3/3 · Save &amp; input 3/3 · Localization 1/1 · Harness &amp; verification 4/4 · Player reports (2026-11-29) 8/10</text>
+<text x="736" y="495" fill="#8b949e" font-size="12" text-anchor="end">3 open of 98 items</text>
+<text x="24" y="520" fill="#8b949e" font-size="10">tiles (same order): Assets &amp; archives 5/5 · Rendering 4/4 · Animation &amp; physics 26/28 · Combat 6/6 · AI 8/8 · UI &amp; screens 22/22 · Quests &amp; progress 4/4 · Audio 3/3 · Save &amp; input 3/3 · Localization 1/1 · Harness &amp; verification 4/4 · Player reports (2026-11-29) 9/10</text>
 </svg>

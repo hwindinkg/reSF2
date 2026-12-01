@@ -4,11 +4,11 @@
 
 ![gates](https://img.shields.io/badge/gates-106%20%C2%B7%2068%20%C2%B70-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![lang](https://img.shields.io/badge/C%2B%2B-20-00599C) ![api](https://img.shields.io/badge/OpenGL-3.3-5586A4)
 
-### Readiness: 96%
+### Readiness: 97%
 
 ![progress](https://hwindinkg.github.io/reSF2/progress.svg)
 
-94 of 98 checklist items; every gap below is documented in BUGS.md.
+95 of 98 checklist items; every gap below is documented in BUGS.md.
 
 Gates with a baseline: **106** (68 at 0 divergences, 38 known non-zero) · reference: the shipped `sf2.readable.js`
 
@@ -25,10 +25,10 @@ Gates with a baseline: **106** (68 at 0 divergences, 38 known non-zero) · refer
 | **Save & input** | 🟩 | 100% | 3/3 | - |
 | **Localization** | 🟩 | 100% | 1/1 | - |
 | **Harness & verification** | 🟩 | 100% | 4/4 | - |
-| **Player reports (2026-11-29)** | 🟨 | 80% | 8/10 | thrown weapon flight: the missile is jerked across the location (not reproduced yet - needs a `SF2_CHILD_TICK=1` run; the port's own flights measured…; map: the small node icons on the map (12-18 px: 11.7x12.8, 13.9x15.2, 12.5x14.4) are the player's "weapon icon too small"; the eclipse node itself is… (details: BUGS.md) |
-| **overall** | 🟩 | 96% | 94/98 | - |
+| **Player reports (2026-11-29)** | 🟨 | 90% | 9/10 | map: the small node icons on the map (12-18 px: 11.7x12.8, 13.9x15.2, 12.5x14.4) are the player's "weapon icon too small"; the eclipse node itself is… (details: BUGS.md) |
+| **overall** | 🟩 | 97% | 95/98 | - |
 
-The `overall` row is every checklist item at once (94 of 98); a system row counts only that system's own items, so the rows are NOT averaged into the overall.
+The `overall` row is every checklist item at once (95 of 98); a system row counts only that system's own items, so the rows are NOT averaged into the overall.
 
 ### Oracle divergences by scenario
 
