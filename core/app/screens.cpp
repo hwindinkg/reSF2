@@ -10002,6 +10002,16 @@ void DojoScreen::update_impl(float dt) {
         dojo_fight_tried_ = true;
         build_dojo_fight(app());
     }
+    // [probe, authorised] `SF2_DOJO_MOVE=<MoveName>`: re-force a move on the
+    // hub's `FightNone` player so a weapon `<Effect>` fires in the DOJO (the
+    // reported "в додзё эффектов просто нет"). Paired with `SF2_SHOT_AT` to
+    // capture the live flame/muzzle.
+    if (const char* dm = std::getenv("SF2_DOJO_MOVE")) {
+        static int dm_tick = 0;
+        if (dojo_fight_ != nullptr && (dm_tick++ % 20) == 0) {
+            dojo_fight_->debug_force_player_move(dm);
+        }
+    }
     // Location timeline (D6): advance the SimpleEffect Transparency loop
     // (`xl.ia` L478-481) once per frame for the hub backdrop.
     if (app().has_fight_assets()) {

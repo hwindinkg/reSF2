@@ -388,7 +388,6 @@ void MagicEffects::update(float timescale, const EffectAnchor* owners,
             if (in.follow && !in.detached && owners != nullptr &&
                 (in.model_slot >= 0 ? 2 + in.model_slot : in.owner) >= 0 &&
                 (in.model_slot >= 0 ? 2 + in.model_slot : in.owner) < owner_count) {
-                // JS `bv.update` (@424997): the `else` branch runs
                 // `a=this.effect.position.nt(b)` with `b=model.Fc` and writes
                 // `b.translate.x=a.x; b.translate.y=a.y` — the named Part's
                 // LIVE posed world position + facing-scaled ShiftX/Y (`ee.nt`,
@@ -417,6 +416,21 @@ void MagicEffects::update(float timescale, const EffectAnchor* owners,
                     in.y = an.y + in.anchor_dy;
                 }
                 in.facing = fsign;
+                // [probe, authorised] `SF2_TRACE_FX_FOLLOW=1`: a follow effect's
+                // live anchor vs its model slot - proves it rides the emitting
+                // `<CreatePlayer>` child's own part instead of the container
+                // origin (the pre-fix `(0,0)+shift` spawns).
+                if (std::getenv("SF2_TRACE_FX_FOLLOW") != nullptr) {
+                    std::fprintf(stdout,
+                                 "[fxf] %s slot=%d anchor_i=%d part=%s resolved=%d "
+                                 "fx=(%.1f,%.1f) model=(%.1f,%.1f)\n",
+                                 fd.name.c_str(), in.model_slot, ai,
+                                 fd.pos_part.empty() ? "<none>" : fd.pos_part.c_str(),
+                                 resolved ? 1 : 0, static_cast<double>(in.x),
+                                 static_cast<double>(in.y), static_cast<double>(an.x),
+                                 static_cast<double>(an.y));
+                    std::fflush(stdout);
+                }
             }
             in.age += 1.0f;
             // JS `bv.update` (L834) NEVER drifts an effect: a non-follow
