@@ -25,7 +25,7 @@ Gates with a baseline: **106** (68 at 0 divergences, 38 known non-zero) · refer
 | **Save & input** | 🟩 | 100% | 3/3 | - |
 | **Localization** | 🟩 | 100% | 1/1 | - |
 | **Harness & verification** | 🟩 | 100% | 4/4 | - |
-| **Player reports (2026-11-29)** | 🟨 | 90% | 9/10 | map: the small node icons on the map (12-18 px: 11.7x12.8, 13.9x15.2, 12.5x14.4) are the player's "weapon icon too small"; the eclipse node itself is… (details: BUGS.md) |
+| **Player reports (2026-11-29)** | 🟨 | 90% | 9/10 | map: the 12-18 px quads previously read as "node icons" are FONT GLYPHS of the bottom label (tex=3 font atlas; `[uiq] f=242 i=71..82` are the letters… (details: BUGS.md) |
 | **overall** | 🟩 | 97% | 95/98 | - |
 
 The `overall` row is every checklist item at once (95 of 98); a system row counts only that system's own items, so the rows are NOT averaged into the overall.
