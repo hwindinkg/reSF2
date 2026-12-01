@@ -27100,16 +27100,28 @@ void EquipmentScreen::update_impl(float dt) {
                 block_preview_fighter_.reset();
                 block_preview_clip_ = nullptr;
                 block_preview_frame_ = 0;
-                if (show_lesson_) {   // the parked lesson resumes (`oHa`->`Cxa`)
-                    show_lesson_ = false;
+                // [FIX ShowBlock dead UI] JS fires the model's `Ad.kg` END to
+                // BOTH listeners: the profile's `vb.lS` (L70603) restores the
+                // chrome and starts the fade-in (`show_vp_ = 1`) AND the
+                // lesson's `Fo.oHa` (L36326) resumes the tail. The port made
+                // them mutually exclusive: the lesson branch skipped the
+                // fade-back, `show_playing_` stayed true, and `render_impl`'s
+                // `cinematic` early return hid the parchment/tabs/nav every
+                // frame (the reported "after viewing the block the interface
+                // disappeared"). Run the fade-back unconditionally, then the
+                // lesson resume.
+                const bool lesson_resume = show_lesson_;
+                show_lesson_ = false;
+                if (show_playing_) {   // `lS` -> `kvb` (fade the UI back)
+                    show_playing_ = false;
+                    show_vp_ = 1;
+                    show_t_ = 0.0f;
+                }
+                if (lesson_resume) {   // the parked lesson resumes (`oHa`->`Cxa`)
                     std::fprintf(stdout,
                                  "[profile] ShowBlock block anim-end -> lesson resumes\n");
                     std::fflush(stdout);
                     q.on_lesson_anim(app(), std::string(), std::string(), /*end=*/true);
-                } else if (show_playing_) {   // `lS` -> `kvb` (fade the UI back)
-                    show_playing_ = false;
-                    show_vp_ = 1;
-                    show_t_ = 0.0f;
                 }
             }
         }

@@ -1258,6 +1258,21 @@ public:
                 int playhead = 0, float sub_frac = 0.0f,
                 bool tick_ragdoll = true);
 
+    // [FIX child clip-space placement] JS `Te.eda` (L17112-26) draws the pose
+    // as `clip + Fk`, where `Fk` (`Gub` L17224-27 / `bK` L17258-70) is computed
+    // ONCE at clip start. The port's fighter placement (`pos = px - px[anchor]
+    // + x`) re-centres on the anchor bone EVERY tick; for a `<CreatePlayer>`
+    // child whose model has no `NPivot` the fallback bone 0 orbits inside the
+    // clip (shuriken node0 circles at r=100), so the whole child orbited and
+    // the blaster bolt sat ~100 u below the muzzle. In clip-space mode the
+    // origin is captured from the FIRST sample of the clip and kept fixed.
+    void set_clip_space(bool on, int anchor_bone = -1) {
+        clip_space_ = on;
+        clip_origin_pending_ = on;
+        clip_anchor_bone_ = anchor_bone;
+    }
+    bool clip_space() const { return clip_space_; }
+
     // Flat fill color (RGB, 0..255).
     void set_color(std::uint32_t rgb) {
         color_r_ = static_cast<float>((rgb >> 16) & 0xFF) / 255.0f;
@@ -1270,6 +1285,10 @@ public:
 
     const Model& model() const { return model_; }
     const std::vector<float>& positions() const { return pos_; }  // x,y pairs
+    // JS `Te.Fk` (the clip->world origin the child `<Align>` reads as
+    // `Position Object="Animation"`).
+    float fk_x() const { return fk_x_; }
+    float fk_y() const { return fk_y_; }
     // JS `Te.yaa`/`Te.Gla` (L284971/L279707): the persistent MODEL-ROOT offset
     // the `MoveModel` perk tween (`Ow`, L710...) writes — every posed node
     // shifts by (x, y). Applied in `build_vertices` (render path; the solver
@@ -1279,6 +1298,12 @@ public:
     float model_offset_y() const { return model_off_y_; }
     float model_off_x_ = 0.0f;
     float model_off_y_ = 0.0f;
+    // [FIX child clip-space placement] fixed clip->world origin (`Te.Fk`).
+    bool clip_space_ = false;
+    bool clip_origin_pending_ = false;
+    int clip_anchor_bone_ = -1;  // `Te.Gub` pivot node; -1 = EObjectAnimation (d=0)
+    float clip_anchor_x0_ = 0.0f;
+    float clip_anchor_y0_ = 0.0f;
     // [FIX phase-1 f=0 = bind] Overwrite the DRAWN pose (`pos_`) without
     // touching the solver state (`sol_ma_`/`sol_mf_`). `FNa` (JS L409) shows
     // the held bind pose at phase-1 f=0 while the first `wd.ia` step (f=1)

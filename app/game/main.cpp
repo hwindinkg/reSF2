@@ -5682,18 +5682,32 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         es = dynamic_cast<sf2::app::EquipmentScreen*>(app.screens().top());
         const bool completed = es != nullptr && es->block_preview_completed();
         const bool disarmed = es != nullptr && !es->show_armed();
+        // [regression] JS `vb.lS` restores the chrome on EVERY `Ad.kg` end,
+        // lesson or not; `show_running()` = `Vp != 0 || wga` must be false after
+        // the resume, otherwise `render_impl`'s cinematic early return hides the
+        // parchment/tabs/nav forever (the reported dead UI). The 0.5 s fade-in
+        // advances on the real frame dt, so wait until it clears (bounded).
+        int ui_frames = 0;
+        for (; ui_frames < 6000; ++ui_frames) {
+            app.run_one_frame();
+            es = dynamic_cast<sf2::app::EquipmentScreen*>(app.screens().top());
+            if (es == nullptr || !es->show_running()) break;
+        }
+        const bool ui_back = es != nullptr && !es->show_running();
+        app.capture_png(".harness/artifacts/quest_showblock_after.png");
         // No frame bound: beat 4 has NO `TutorialStepTimeout`
         // (`tutorial_gate_tick` skips beats 4/5/6), so a resume can only come
         // from the avatar anim end (`Ad.kg` -> `oHa` -> `Cxa`).
         const bool ok = start_beat == 4 && armed && idle_ok && gate_ok && disarmed &&
-                        started && resumed && completed;
+                        started && resumed && completed && ui_back;
         std::fprintf(stdout,
                      "[sbprobe] %s beat4=%d armed=%d idle(no press)=%d gate=%d "
                      "press=(%.0f,%.0f) started=%d resumed=%d avatar_anim_end=%d "
-                     "frames=%d\n",
+                     "ui_restored=%d frames=%d ui_frames=%d\n",
                      ok ? "PASS" : "FAIL", start_beat, armed ? 1 : 0, idle_ok ? 1 : 0,
                      gate_ok ? 1 : 0, static_cast<double>(pcx), static_cast<double>(pcy),
-                     started ? 1 : 0, resumed ? 1 : 0, completed ? 1 : 0, frames);
+                     started ? 1 : 0, resumed ? 1 : 0, completed ? 1 : 0,
+                     ui_back ? 1 : 0, frames, ui_frames);
         std::fflush(stdout);
         app.shutdown();
         return ok ? 0 : 1;
@@ -6419,6 +6433,8 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             }
             seeded.variables.erase("CurrentZone");       // prove the write
             seeded.variables.erase("_CurrentZone");
+            // `<SessionSettings><Name Value>` map: prove `?SessionSettings[]`.
+            seeded.session_settings["AdvertRate"] = "7";
             app.save().save(seeded);
             const sf2::app::WarriorSave chk = app.save().load();
             std::fprintf(stdout,
@@ -6439,6 +6455,9 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                     "?Fight[ZONE_1|BOSS_LYNX|1].Difficulty",
                     "?Fight[ZONE_1|BOSS_LYNX|2].Difficulty",
                     "?Fight[ZONE_1|Duel|1].Difficulty",
+                    "?SessionSettings[].AdvertRate",
+                    "?SessionSettings[].MissingSetting",
+                    "?AdAvailable[].Any",
                 };
                 for (const char* e : fe) {
                     std::fprintf(stdout, "[qquery] fight AFTER  %-38s = '%s'\n", e,

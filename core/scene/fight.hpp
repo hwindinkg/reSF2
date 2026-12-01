@@ -1666,6 +1666,23 @@ struct ChildModel {
     // `...ArrowStart` -> `...ArrowMiddle` (the flight clip).
     const sf2::scene::MoveDef* move = nullptr;
     int clip_frame = 0;      // frame cursor (60 Hz)
+  // [FIX child clip timing] JS `Te.Skb` starts at `Mq = <Move FirstFrame>`
+  // (L16919-27) and `Te.Gka`/`M0` show each clip frame for `MidFrames+1`
+  // ticks (L17285-303). The port started at 0 and advanced one clip frame per
+  // tick, so the blaster bolt skipped its 22 static frames and flew 3x fast,
+  // and the shuriken spun 3x fast.
+  int sub_tick = 0;        // ticks spent in the current clip frame
+  int mid_frames = 0;      // `<Move MidFrames>` (JS `XJ`)
+  // [FIX child velocity] JS `Te.DM`/`aV` (`Fa.ykb` L22583-96, `Qab`/`Oab`
+  // L17385-413): `DM` is seeded from `<Velocity X/Y/Z>` (x * clip mirror), the
+  // pose advances `j8 += DM` every tick and then `DM += aV`. The old port
+  // integrated the raw X and NEGATED Y; Y is authored in the clip's own
+  // down-positive space and JS never negates it.
+  float vx = 0.0f, vy = 0.0f;  // JS `DM.x`/`DM.y` (per-tick displacement)
+  // [FIX child align] the current clip's `<Position Player="Parent">` already
+  // placed the model on the spawner's origin/hand (`Gub`), so the port-only
+  // parent-delta ride must not add the parent's motion a second time.
+  bool parent_anchored = false;
     float x = 0.0f;          // world anchor (`prb`/`TT` inherit the spawner)
     float y = 0.0f;
     int facing = 1;          // spawner's `facing()` (the model mirror sign)

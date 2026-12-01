@@ -2036,7 +2036,9 @@ private:
     // `show_vp_` = JS `Vp` (0 idle / 2 fade-out-then-play / 1 fade-in);
     // `show_stored_` = `q6` (the move stored by `Zkb`); `show_playing_` = `wga`
     // (the move is on `Ad`); `show_lesson_` = the playback was armed by the
-    // parked lesson (so its end resumes the lesson instead of the UI fade);
+    // parked lesson, so its end also resumes the lesson (`Fo.oHa`). The UI
+    // fade-back (`vb.lS`, `show_vp_=1`) runs on EVERY `Ad.kg` end, lesson or
+    // not - the two listeners are independent in the JS.
     // `show_completed_` latches the chain end for the probe.
     bool start_show(App& app);   // `$r.mhb` -> `vb.Zkb` (store move, Vp=2)
     int show_vp_ = 0;

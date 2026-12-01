@@ -6434,6 +6434,26 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
             pos_[i * 2] = px[i];
             pos_[i * 2 + 1] = py[i];
         }
+    } else if (clip_space_) {
+        // JS `Te.eda`: `ma = clip + Fk`, with `Fk` fixed at clip start. The
+        // first sample captures `Fk = x - raw_anchor` (the child's pivot lands
+        // on the spawn exactly as `Gub`/`bK` do); later samples never re-centre
+        // on the (possibly orbiting) anchor bone.
+        if (clip_origin_pending_) {
+            if (clip_anchor_bone_ >= 0 &&
+                static_cast<std::size_t>(clip_anchor_bone_) < n) {
+                clip_anchor_x0_ = px[static_cast<std::size_t>(clip_anchor_bone_)];
+                clip_anchor_y0_ = py[static_cast<std::size_t>(clip_anchor_bone_)];
+            } else {
+                clip_anchor_x0_ = 0.0f;  // JS `Gub`: EObjectAnimation -> d = 0
+                clip_anchor_y0_ = 0.0f;
+            }
+            clip_origin_pending_ = false;
+        }
+        for (std::size_t i = 0; i < n; ++i) {
+            pos_[i * 2] = px[i] - clip_anchor_x0_ + x;
+            pos_[i * 2 + 1] = py[i] - clip_anchor_y0_ + y;
+        }
     } else {
     const float anchor_y = py[anchor_u];
     const float dy = y - anchor_y;

@@ -2409,6 +2409,28 @@ bool QuestEngine::resolve_query(App& app, const std::string& token, const EvalCt
         note_unanswerable(token);
         return false;
     }
+    // JS `nqb` (L31888-92): `?SessionSettings[].<Field>` reads the save
+    // `<SessionSettings><Name Value>` map — `p.o.Sga(field) ? K.T(gy(jfa)) :
+    // "0"`. Shipped: `advertising.xml:18 ?SessionSettings[].AdvertRate`.
+    if (method == "SessionSettings") {
+        std::string val = "0";
+        try {
+            const WarriorSave& w = ctx.live(app);
+            const auto it = w.session_settings.find(field);
+            if (it != w.session_settings.end() && !it->second.empty()) {
+                val = query_num_to_string(to_number(it->second));
+            }
+        } catch (const std::exception&) {
+        }
+        out = val;
+        return true;
+    }
+    // JS `bWa` (L31976-79): `AdAvailable` is a `debugger` stub that always
+    // answers `"0"` (the web build has no ad SDK).
+    if (method == "AdAvailable") {
+        out = "0";
+        return true;
+    }
     note_unanswerable(token);
     return false;
 }
@@ -4086,6 +4108,7 @@ QuestEngine::ActionRest QuestEngine::run_actions(
                     gi.count = gcount;
                     gi.quantity = quantity;
                     gi.put_on = attr_bool01(attr_or(a.attrs, "PutOn"));
+                    gi.pack_item = attr_bool01(attr_or(a.attrs, "PackItem"));
                     fx.give_items.push_back(std::move(gi));
                 }
             }
@@ -5076,6 +5099,26 @@ QuestEngine::ActionRest QuestEngine::run_actions(
                          "[quest] ResumeQuests resumable=%d scene=%d -> %s\n",
                          resumable, sid, rsuccess ? "Success" : "Error");
             std::fflush(stdout);
+            // JS `jo.S` L35150-62: the winning branch's chain RUNS
+            // (`this.Iy.S(a)` / `this.vv.S(a)`), not just records a verdict.
+            // The shipped `ScriptsResumeOnStart` (`quests.xml:80`) carries
+            // `<Error><Fight/></Error>`, which the old port dropped into
+            // `fx.unknown` — the startup fight never launched from it.
+            {
+                const std::string branch = rsuccess ? "Success" : "Error";
+                for (const QuestAction& ch : a.children) {
+                    if (ch.tag != branch) continue;
+                    ActionRest sub = run_actions(app, ch.children, journal, fx,
+                                                 locals, quest, depth + 1,
+                                                 iterator);
+                    if (sub.suspended) {
+                        sub.rest.insert(sub.rest.end(), acts.begin() + i + 1,
+                                        acts.end());
+                        return sub;
+                    }
+                    break;
+                }
+            }
         } else if (t == "FightRestartRound") {
             // `Un` (`EFightRestartRound` g="1ED", class L549511): `parse` reads
             // `PlayerLife` (absent -> null). `S`: `ca.Ka() != null &&
@@ -5487,12 +5530,25 @@ void QuestEngine::apply_effects(App& app, const QuestSideEffects& fx) {
                 oi.name = gi.name;
                 oi.count = gi.quantity > 0 ? gi.quantity : 1;
                 if (gi.count > 0) oi.upgrade_level = gi.count;  // `Np`
+                // JS `bDa` L39966: `e && b < a.xf*100 ? a.xf*100 + 30 : f.Tg`
+                // — a PackItem below the catalog level is granted at the
+                // level-scaled tier (`xf*100 + 30`).
+                if (gi.pack_item && cat != nullptr &&
+                    gi.count < cat->level * 100) {
+                    oi.upgrade_level = cat->level * 100 + 30;
+                }
                 w.items.push_back(std::move(oi));
                 owned = &w.items.back();
             } else {
                 if (gi.quantity > 0) owned->count += gi.quantity;
                 else if (gi.count > 0) owned->count = gi.count;
-                if (gi.count > 0) owned->upgrade_level = gi.count;
+                if (gi.count > 0) {
+                    owned->upgrade_level = gi.count;
+                    if (gi.pack_item && cat != nullptr &&
+                        gi.count < cat->level * 100) {
+                        owned->upgrade_level = cat->level * 100 + 30;
+                    }
+                }
             }
             if (gi.put_on && cat != nullptr) {
                 if (cat->type == "Weapon") w.weapon = gi.name;
@@ -5507,6 +5563,33 @@ void QuestEngine::apply_effects(App& app, const QuestSideEffects& fx) {
             dirty = true;
             std::fprintf(stdout, "[quest] GiveItem %s count=%d qty=%d putOn=%d\n",
                          gi.name.c_str(), gi.count, gi.quantity, gi.put_on ? 1 : 0);
+        }
+        // `Gf`/`Pa.AYa` -> `gwa`/`hwa` (L39874-98): Deliver a TIMED purchase
+        // immediately for its ruby fee (`BonusDeliveryPrice`/`Od`): clear the
+        // timer, spend rubies, save. A matured timer (`Bh <= p.Dc`) or a
+        // missing one is a JS no-op; an unaffordable fee fires `Bv(…,3)` only.
+        for (const std::string& dname : fx.deliveries) {
+            if (dname.empty() || dname == "0") continue;
+            auto it = w.timers.find(dname);
+            if (it == w.timers.end()) continue;
+            const std::int64_t now = WarriorSave::wall_now();
+            if (it->second <= now) continue;  // `b.Bh <= p.Dc`
+            const CatalogItem* dcat = catalog_find(app, dname);
+            const int fee = dcat != nullptr ? dcat->delivery_gems : 0;
+            if (w.bonus < static_cast<std::int64_t>(fee)) {
+                std::fprintf(stdout,
+                             "[quest] Deliver %s: rubies %lld < fee %d -> no-op\n",
+                             dname.c_str(), static_cast<long long>(w.bonus), fee);
+                std::fflush(stdout);
+                continue;
+            }
+            w.bonus -= fee;
+            w.timers.erase(it);
+            dirty = true;
+            std::fprintf(stdout,
+                         "[quest] Deliver %s: timer cleared, rubies -%d -> %lld\n",
+                         dname.c_str(), fee, static_cast<long long>(w.bonus));
+            std::fflush(stdout);
         }
         for (const std::string& d : fx.fight_end_requests) {
             std::fprintf(stdout,

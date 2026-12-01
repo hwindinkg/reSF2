@@ -1020,7 +1020,14 @@ void FightController::dispatch_move_actions(
         if (act->kind == "Effect") {
             if (!act->name.empty()) {
                 const int side = is_player_side() ? 0 : 1;
-                const int facing = owner.fighter.facing() >= 0 ? 1 : -1;
+                // JS `cv.lwb` L26699: `c.Wl = b.da.hd()` — the CLIP MIRROR
+                // (`hd()`), not the `b6a` facing lock. A child emitter uses its
+                // own `c.mirror` (`ih.da.hd()`). The old port used facing(),
+                // which is the OPPOSITE sign here, so every muzzle/tonfa flame
+                // ShiftX landed 130-160 units on the wrong side.
+                const int facing = child_owner != nullptr
+                                       ? child_owner->mirror
+                                       : owner.fighter.clip_mirror();
                 float ax = owner.fighter.world_x();
                 float ay = owner.fighter.world_y();
                 const std::string& part =
@@ -1047,7 +1054,7 @@ void FightController::dispatch_move_actions(
                 // mgc_magic_fireball_end vs mgc_magic_ice_ball_end) MUST NOT
                 // collapse to the first-authored variant.
                 const bool ok = magic_fx_.spawn_action(
-                    act, ax, ay, owner.fighter.facing(), side,
+                    act, ax, ay, facing, side,
                     act->effect_follow, ax - owner.fighter.world_x(),
                     ay - owner.fighter.world_y(),
                     child_owner != nullptr
@@ -1055,7 +1062,8 @@ void FightController::dispatch_move_actions(
                         : -1);
                 std::fprintf(stdout,
                              "[fx] F%d %s %s Effect name=%s seq=%s anchor=%.0f,%.0f "
-                             "part=%s follow=%d scale=%.2f,%.2f rot=%.1f -> %s\n",
+                             "part=%s follow=%d scale=%.2f,%.2f rot=%.1f -> %s "
+                             "owner_world=%.0f,%.0f P=%.0f,%.0f E=%.0f,%.0f face=%d\n",
                              frame_, owner.name.c_str(), why, act->name.c_str(),
                              act->sequence.c_str(), static_cast<double>(ax),
                              static_cast<double>(ay),
@@ -1065,7 +1073,14 @@ void FightController::dispatch_move_actions(
                              static_cast<double>(act->effect_scale_x),
                              static_cast<double>(act->effect_scale_y),
                              static_cast<double>(act->start_rotation),
-                             ok ? "spawned" : "no descriptor");
+                             ok ? "spawned" : "no descriptor",
+                             static_cast<double>(owner.fighter.world_x()),
+                             static_cast<double>(owner.fighter.world_y()),
+                             static_cast<double>(player_.fighter.world_x()),
+                             static_cast<double>(player_.fighter.world_y()),
+                             static_cast<double>(enemy_.fighter.world_x()),
+                             static_cast<double>(enemy_.fighter.world_y()),
+                             facing);
                 std::fflush(stdout);
             }
             continue;
@@ -1226,6 +1241,10 @@ void FightController::spawn_child(FightFighter& owner,
                                                 owner.owned_items);
         }
         c->fighter.set_model(child_model != nullptr ? *child_model : model_);
+        // [FIX child clip-space placement] JS `Te.eda` draws `clip + Fk`;
+        // `Fk` is captured at clip start (`Gub`/`bK`), never re-centred on the
+        // anchor bone each tick (see `Fighter::set_clip_space`).
+        c->fighter.set_clip_space(true);
         std::fprintf(stdout,
                      "[child] model %s bones=%zu tris=%zu capsules=%zu "
                      "(spawner bones=%zu)\n",
@@ -1455,7 +1474,66 @@ void FightController::play_child_clip(sf2::scene::ChildModel& c,
     }
     c.clip = clip;
     c.clip_name = anim;
-    c.clip_frame = 0;
+    // JS `Skb` L16919-27: `Mq = a.qx` (<Move FirstFrame>), clamped to `Lj-1`;
+    // `Gka`/`M0` then display each frame for `MidFrames+1` ticks.
+    c.clip_frame = std::max(0, std::min(mov->first_frame,
+                                        static_cast<int>(clip->frames.size()) - 1));
+    c.sub_tick = 0;
+    c.mid_frames = mov->mid_frames;
+    // JS `Gub` L17170-57: `Fk = e - d`, where `e` is the `<Position>` point
+    // (`Player="Parent"` = the SPAWNER: `Object="Animation"` -> its `Fk`,
+    // `"Nodes"` -> its posed Part, `"Pivot"` -> its pivot) and `d` is the
+    // `<Pivot>` node of the CHILD clip (`"Animation"` -> 0). The child's
+    // origin is therefore the parent's model origin / hand, not its world
+    // position; the tonfa shot's `Position Parent Nodes Weapon-Node2_1`
+    // starts the bolt in the hand.
+    const sf2::scene::Align& al = mov->align;
+    int pivot_bone = -1;
+    if (al.has_align && (al.pivot_object == "Nodes" || al.pivot_object == "Pivot")) {
+        pivot_bone = c.fighter.model().bone_by_name(al.pivot_part);
+    }
+    float base_x = c.x, base_y = c.y;
+    bool parent_anchored = false;
+    if (al.has_align && al.pos_player == "Parent") {
+        parent_anchored = true;
+        const sf2::scene::Fighter& par = owner.fighter;
+        if (al.pos_object == "Animation") {
+            base_x = par.fk_x();
+            base_y = par.fk_y();
+        } else if (al.pos_object == "Nodes") {
+            const int bi = par.model().bone_by_name(al.pos_part);
+            const std::vector<float>& pp = par.positions();
+            if (bi >= 0 && static_cast<std::size_t>(bi) * 2 + 1 < pp.size()) {
+                base_x = pp[static_cast<std::size_t>(bi) * 2];
+                base_y = pp[static_cast<std::size_t>(bi) * 2 + 1];
+            }
+        } else if (al.pos_object == "Pivot") {
+            base_x = par.world_x();
+            base_y = par.world_y();
+        }
+        base_x += al.shift_x * static_cast<float>(c.mirror);
+        base_y += al.shift_y;
+    }
+    c.x = base_x;
+    c.y = base_y;
+    c.parent_anchored = parent_anchored;
+    // JS `Skb` L16945-50: `j8 = 0; DM = Ua.Qfa()` at EVERY clip start
+    // (`<Velocity>` X scaled by the clip mirror). `SaveVelocity` keeps DM.
+    if (mov->velocity.has_velocity || mov->velocity.ax != 0.0f ||
+        mov->velocity.ay != 0.0f) {
+        c.vx = mov->velocity.x * static_cast<float>(c.mirror >= 0 ? 1 : -1);
+        c.vy = mov->velocity.y;
+        c.sub_tick = 0;
+    }
+    c.fighter.set_clip_space(true, pivot_bone);
+    // JS `Skb` places the child (`Gub`/`bK`) and samples its first pose BEFORE
+    // the frame-1 `<Effect>` actions fire (`Xqb`/`x3` at L16957-58), so a
+    // Birth-time muzzle flash anchors on the placed hand. Without this the
+    // first effect spawned at the child's not-yet-stamped (0,0).
+    c.fighter.set_world_pos(c.x, c.y);
+    c.fighter.set_facing(c.mirror);
+    c.fighter.sample(*clip, c.clip_frame, c.x, c.y, c.mirror, /*interp=*/false,
+                     0, 0, 0.0f, /*tick_ragdoll=*/false);
     c.move = mov;
     std::fprintf(stdout,
                  "[child] F%d %s child '%s' PlayAnimation '%s' frames=%zu\n",
@@ -1737,18 +1815,18 @@ void FightController::advance_child(std::size_t i) {
         c.clip = nullptr;
         return;
     }
-    // JS `fJa` (L20892-20926) -> `Teb` (L23216-23228): a clip's `<Velocity>`
-    // shifts the WHOLE model every frame (`a.x *= b` with `b` = the facing
-    // sign), which is how a missile flies. The port never moved a child, so
-    // the bow's arrow stayed on the bow (`не вылетает стрела`) and the blaster
-    // bolt never left the muzzle. Y is authored up-negative in the XML.
-    if (c.move != nullptr && c.move->velocity.has_velocity) {
-        // JS Ja L20892-20926: .x *= b with  = the CLIP MIRROR
-        // (da.hd()), NOT the acing() sign — the two are opposite in this
-        // port (clip_mirror_ = sign(enemy_x - world_x), measured: the enemy
-        // at x=159 with the player at 607 has facing=-1 / clip_mirror=+1).
-        c.x += c.move->velocity.x * static_cast<float>(c.mirror >= 0 ? 1 : -1);
-        c.y -= c.move->velocity.y;
+    // JS `Te.eda` L17107/L17134: `Pab()` = `j8 += DM` (the pose advances by
+    // the per-tick displacement), then `Nab()` = `DM += aV` (the acceleration).
+    // `DM.x` was seeded from `<Velocity X>` with the clip-mirror sign, and Y is
+    // used as authored (the old `c.y -= vy` flipped it).
+    if (c.move != nullptr &&
+        (c.move->velocity.has_velocity || c.move->velocity.ax != 0.0f ||
+         c.move->velocity.ay != 0.0f)) {
+        c.x += c.vx;
+        c.y += c.vy;
+        c.vx += c.move->velocity.ax *
+                static_cast<float>(c.mirror >= 0 ? 1 : -1);
+        c.vy += c.move->velocity.ay;
     }
     // [FIX follow-parent — the shogun's second blade] A child WITHOUT its own
     // `<Velocity>` is not a projectile: it is a body part of the spawner (the
@@ -1767,7 +1845,8 @@ void FightController::advance_child(std::size_t i) {
         FightFighter& owner = c.is_player ? player_ : enemy_;
         const float px = owner.fighter.world_x();
         const float py = owner.fighter.world_y();
-        if (c.move == nullptr || !c.move->velocity.has_velocity) {
+        if ((c.move == nullptr || !c.move->velocity.has_velocity) &&
+            !c.parent_anchored) {
             c.x += px - c.last_parent_x;
             c.y += py - c.last_parent_y;
         }
@@ -1803,7 +1882,7 @@ void FightController::advance_child(std::size_t i) {
                      static_cast<double>(c.last_parent_x));
         std::fflush(stdout);
     }
-    c.fighter.sample(*c.clip, c.clip_frame, c.x, c.y, c.facing);
+    c.fighter.sample(*c.clip, c.clip_frame, c.x, c.y, c.mirror);
     // [probe, authorised] `SF2_CHILD_TICK`: the DRAWN bbox of the child. A
     // projectile's `c.x` is only its SPAWN anchor (a follow-parent child keeps
     // it at the muzzle; a `<Velocity>` child integrates it). The drawn pose is
@@ -1836,6 +1915,11 @@ void FightController::advance_child(std::size_t i) {
         FightFighter atk;  // the `ih extends wd` view `hit_test` needs
         atk.name = c.name.empty() ? std::string("Child") : c.name;
         atk.fighter = c.fighter;
+        // [FIX projectile edges] the child's own posed capsule set, built in
+        // `advance_child`; `hit_test` resolves `<AttackingParts>` on
+        // `atk.body`, which stayed EMPTY for this local (so a resolved
+        // RANGED-Edge could never hit and the port fell back to a point test).
+        atk.body = c.body;
         atk.params = c.is_player ? player_.params : enemy_.params;
         atk.is_player = c.is_player;
         atk.owned_items = (c.is_player ? player_ : enemy_).owned_items;
@@ -1894,20 +1978,14 @@ void FightController::advance_child(std::size_t i) {
             for (const std::string& part : pick->attacking_parts) {
                 const sf2::scene::HitCapsule* ac = c.body.by_name(part);
                 if (ac == nullptr) continue;
-                // [FIX projectile passes through the body - measured] A
-                // projectile's model edge ships with `Radius="0"` on some
-                // models (measured: `ShurikenFly`'s `RANGED-Edge1`
-                // `r=0.00` vs a fighter edge's `r=8.00`), so the JS edge test
-                // can never overlap: the closest sampled frame read
-                // `NO-OVERLAP margin=+15.16 d=21.16 rr=6.0` while the drawn
-                // blade is ~78 units wide. A zero-radius attack capsule is not
-                // a hit shape — fall through to the documented geometric
-                // projectile test below (the same path used when no part
-                // resolves at all).
-                if (ac->radius > 0.0f) {
-                    edges_resolvable = true;
-                    break;
-                }
+                // JS `Cl.ia` accepts a zero-radius edge: the segment/segment
+                // branch of `capsule_capsule_overlap` (`f2(c)` with c=0) is the
+                // shipped test (`Bz` L254-256 / `Cz` L269-292), and the
+                // shuriken's `RANGED-Edge1/2` ship `Radius="0"`. The old
+                // `radius > 0` gate refused them and fell back to a port-only
+                // 16 u segment at `c.x/c.y`, ignoring the drawn pose.
+                edges_resolvable = true;
+                break;
             }
             if (edges_resolvable) {
                 hit = hit_test(atk, victim, *c.move, c.clip_frame, hit_cap, ch,
@@ -2025,6 +2103,14 @@ void FightController::advance_child(std::size_t i) {
             }
         }
     }
+    // [FIX child clip timing] JS `Te.Gka`/`M0`: a clip frame lasts
+    // `MidFrames+1` 60 Hz ticks (the Bézier is sampled inside that window).
+    // The port stepped one clip frame per tick, so the bolt spun/flew 3x.
+    const int ticks_per_frame = std::max(1, c.mid_frames + 1);
+    if (++c.sub_tick < ticks_per_frame) {
+        return;
+    }
+    c.sub_tick = 0;
     if (static_cast<std::size_t>(c.clip_frame) + 1 < n) {
         ++c.clip_frame;
         return;
@@ -7766,39 +7852,53 @@ void FightController::apply_hit(FightFighter& atk, FightFighter& def,
     // (plus `f < 1 && bh >= 1 -> Gj(model, 8)` for each side as it fills).
     // The port charged only the attacker, so the player's magic never grew
     // from the hits he TOOK ("магия не заряжается от ударов противника").
+    //
+    // [FIX magic charges too slowly] `Jma`'s damage argument is `c.Xb` — the
+    // move's `<Damage Value>` (`HitRecord.base_damage`, `Bb.ODa`), NOT the
+    // damage actually dealt. The old port fed `final_damage`, which already
+    // contains the rating/defense factor AND the block/crit multipliers, so
+    // those were applied a SECOND time by the `kea`/`qea` terms below: the
+    // bar filled ×2 on a clean hit and ×8-20 on a blocked/low-damage one
+    // (his "магия заряжается очень медленно").
+    // The multiplier operands also follow the JS call sites exactly:
+    //   attacker path: c = this.kea(block) [attacker], b = b.qea(crit) [defender]
+    //   defender path: c = b.kea(block)    [attacker], b = this.qea(crit) [defender]
+    // i.e. BOTH branches use the ATTACKER's block row and the DEFENDER's crit
+    // row (the old port had them swapped).
     {
         const sf2::scene::FightParams& gfp = sf2::scene::FightParams::defaults();
-        if (atk.bullets == 0 && rec.final_damage > 0.0f) {
+        if (atk.bullets == 0 && rec.base_damage != 0.0f) {
             // `!1` branch: always the PainRecharge attr (a crit does NOT switch
             // it - the old port read DamageRecharge on a crit).
             const float e = sf2::scene::magic_aq(gfp.magic_pain_base,
                                                  gfp.magic_pain_attr, atk.params);
-            const float b = sf2::scene::block_mult(def.params, hit_blocked, gfp);
-            const float c = sf2::scene::crit_mult(atk.params, hit_critical, gfp);
+            const float b = sf2::scene::block_mult(atk.params, hit_blocked, gfp);
+            const float c = sf2::scene::crit_mult(def.params, hit_critical, gfp);
             const double add = sf2::scene::magic_recharge(
                 static_cast<double>(e), static_cast<double>(b),
-                static_cast<double>(c), static_cast<double>(rec.final_damage));
+                static_cast<double>(c), static_cast<double>(rec.base_damage));
             atk.charge = sf2::scene::charge_add(atk.bullets, atk.charge, add);
             la_normalize(atk);
         }
-        if (def.bullets == 0 && rec.final_damage > 0.0f) {
+        if (def.bullets == 0 && rec.base_damage != 0.0f) {
             // `!0` branch: the defender charges by its `DamageRecharge`, with
-            // the ATTACKER's damage multipliers (`b.kea(c)`/`b.qea(d)` in the
-            // JS call, where `b = a.model`).
+            // the ATTACKER's block row and the DEFENDER's crit row.
             const float e2 = sf2::scene::magic_aq(gfp.magic_damage_base,
                                                   gfp.magic_damage_attr, def.params);
             const float b2 = sf2::scene::block_mult(atk.params, hit_blocked, gfp);
-            const float c2 = sf2::scene::crit_mult(atk.params, hit_critical, gfp);
+            const float c2 = sf2::scene::crit_mult(def.params, hit_critical, gfp);
             const double add2 = sf2::scene::magic_recharge(
                 static_cast<double>(e2), static_cast<double>(b2),
-                static_cast<double>(c2), static_cast<double>(rec.final_damage));
+                static_cast<double>(c2), static_cast<double>(rec.base_damage));
             def.charge = sf2::scene::charge_add(def.bullets, def.charge, add2);
             la_normalize(def);
         }
         if (std::getenv("SF2_TRACE_MAGIC") != nullptr) {
             std::fprintf(stdout,
-                         "[magic] hit F%d dmg=%.2f -> P.charge=%.3f E.charge=%.3f\n",
+                         "[magic] hit F%d dmg=%.2f base=%.2f -> P.charge=%.3f "
+                         "E.charge=%.3f\n",
                          frame_, static_cast<double>(rec.final_damage),
+                         static_cast<double>(rec.base_damage),
                          static_cast<double>(player_.charge),
                          static_cast<double>(enemy_.charge));
             std::fflush(stdout);
@@ -10453,16 +10553,15 @@ void FightController::update(float dt) {
     std::vector<sf2::scene::EffectAnchor> fx_anchors;
     fx_anchors.reserve(2 + children_.size());
     fx_anchors.push_back({player_.fighter.world_x(), player_.fighter.world_y(),
-                          player_.fighter.facing(), &player_.fighter, part_world});
+                          player_.fighter.clip_mirror(), &player_.fighter, part_world});
     fx_anchors.push_back({enemy_.fighter.world_x(), enemy_.fighter.world_y(),
-                          enemy_.fighter.facing(), &enemy_.fighter, part_world});
+                          enemy_.fighter.clip_mirror(), &enemy_.fighter, part_world});
     for (const sf2::scene::ChildModel& c : children_) {
         if (!c.active) {
             fx_anchors.push_back({0.0f, 0.0f, 1, nullptr, nullptr});
             continue;
         }
-        fx_anchors.push_back({c.fighter.world_x(), c.fighter.world_y(), c.facing,
-                              &c.fighter, part_world});
+        fx_anchors.push_back({c.x, c.y, c.mirror, &c.fighter, part_world});
     }
     magic_fx_.update(1.0f / game_speed_, fx_anchors.data(),
                      static_cast<int>(fx_anchors.size()));

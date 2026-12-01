@@ -389,6 +389,9 @@ struct QuestGiveItem {
     int count = 0;         // `|count` (`b`); `>0` -> the stack/upgrade count
     int quantity = 0;      // resolved `Quantity` (`c`)
     bool put_on = false;   // `PutOn` (`d`)
+    // `PackItem` (`e`): JS `bDa` (`L39955-66`) carries it as `v.XQ`, and the
+    // granted tier becomes `e && b < a.xf*100 ? a.xf*100 + 30 : f.Tg`.
+    bool pack_item = false;
 };
 
 // Side effects of one run: save writes (applied) + records (logged only).
