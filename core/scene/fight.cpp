@@ -1234,6 +1234,23 @@ void FightController::spawn_child(FightFighter& owner,
                      c->fighter.model().resolved_tris.size(),
                      c->fighter.model().capsules.size(), model_.bones.size());
         std::fflush(stdout);
+        // [probe, authorised] `SF2_GEAR_PROBE`: a ranged/magic model skins its
+        // macros to `Ranged-Node*`/`Magic-Node*`. Only the missile/magic child
+        // skeleton provides those nodes, so the child must resolve every macro
+        // child (the player body must not, which is why the body merge keeps
+        // only skeleton+weapon+armor+helm).
+        if (std::getenv("SF2_GEAR_PROBE") != nullptr && child_model != nullptr) {
+            int mc_total = 0, mc_res = 0;
+            for (const auto& kv : child_model->macro_children) {
+                for (const std::string& cn : kv.second.child_names) {
+                    ++mc_total;
+                    if (child_model->bone_by_name(cn) >= 0) ++mc_res;
+                }
+            }
+            std::fprintf(stdout, "[child] macro children resolved=%d/%d\n", mc_res,
+                         mc_total);
+            std::fflush(stdout);
+        }
         c->fighter.set_math_random([]() { return FightController::math_random01(); });
         c->fighter.set_color(fighter_color_);
         // `me` — the child's move list. JS `wd.fya` (L22287) -> `a.h7a(items)`

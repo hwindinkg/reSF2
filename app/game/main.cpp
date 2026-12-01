@@ -4272,6 +4272,16 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                              dump_model.c_str(), models.size());
                 return 1;
             }
+            if (const char* rawp = std::getenv("SF2_DUMP_MODEL_XML")) {
+                FILE* rf = std::fopen(rawp, "wb");
+                if (rf != nullptr) {
+                    std::fwrite(e->data.data(), 1, e->data.size(), rf);
+                    std::fclose(rf);
+                    std::fprintf(stdout, "[model] raw xml %s (%zu bytes)\n", rawp,
+                                 e->data.size());
+                    std::fflush(stdout);
+                }
+            }
             const sf2::scene::Model m =
                 sf2::scene::model_parse(e->data.data(), e->data.size());
             std::fprintf(stdout, "[model] %s bones=%zu tris=%zu capsules=%zu edges=%zu\n",
@@ -12011,6 +12021,30 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                     const std::string name = colon == std::string::npos
                                                  ? spec
                                                  : spec.substr(colon + 1);
+                    // [probe, authorised] The shopflow seed above CLEARS the
+                    // items to Fists/Body/Head, so an item from the player's
+                    // save is not owned here and the plate would take the TRY
+                    // branch. Own it first so the press drives the REAL EQUIP
+                    // (`xa.$o`) path the report is about.
+                    {
+                        sf2::app::WarriorSave w = app.save().load();
+                        bool have = false;
+                        for (const auto& oi : w.items) {
+                            if (oi.name == name) { have = true; break; }
+                        }
+                        if (!have) {
+                            sf2::app::WarriorSave::OwnedItem oi;
+                            oi.name = name;
+                            oi.count = 1;
+                            oi.equipped = false;
+                            w.items.push_back(oi);
+                            app.save().save(w);
+                            std::fprintf(stdout, "[flow] equip2 seed owned %s\n",
+                                         name.c_str());
+                            std::fflush(stdout);
+                        }
+                    }
+                    shop->refresh_items();
                     shop->open_at(tab, name);
                     for (int i = 0; i < 3; ++i) {
                         glfwPollEvents();
@@ -12049,6 +12083,83 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                 std::fprintf(stdout, "[flow] ms/frame stack+8=%.2f\n", frame_ms(120));
                 std::fflush(stdout);
             }
+            app.shutdown();
+            return 0;
+        } else if (kind == "equipflow") {
+            // [probe, authorised] `--act-probe equipflow` +
+            // `SF2_EQUIP_ITEM="<Tab>:<ItemName>"`: drive the REAL EQUIP plate
+            // (`Oa.Fhb` owned branch -> `xa.$o` -> `p.o.setItem`) on a save
+            // that ALREADY owns the item, so the report "equipping armor plays
+            // the weapon animation" is measured on the equip path (the
+            // `shopflow` probe seeds a fresh save, so its press can only TRY).
+            // Prints the slot before/after and lets `SF2_TRACE_SHOPMOVE=1`
+            // record which screen/move the rebuild resolved.
+            app.set_headless_frames(0);
+            for (int i = 0; i < 4; ++i) {
+                glfwPollEvents();
+                app.run_one_frame();
+            }
+            app.quest_engine().clear_dialogs();
+            const char* spec_env = std::getenv("SF2_EQUIP_ITEM");
+            const std::string spec = spec_env != nullptr ? std::string(spec_env)
+                                                         : std::string("Armor:ARMOR_ROBE");
+            const std::size_t colon = spec.find(':');
+            const std::string tab = colon == std::string::npos ? std::string("Armor")
+                                                               : spec.substr(0, colon);
+            const std::string name = colon == std::string::npos ? spec
+                                                                : spec.substr(colon + 1);
+            app.screens().push(sf2::app::make_screen(app.screens(), sf2::app::kScreenShop));
+            for (int i = 0; i < 8; ++i) {
+                glfwPollEvents();
+                app.run_one_frame();
+                app.quest_engine().clear_dialogs();
+            }
+            auto* shop = static_cast<sf2::app::ShopScreen*>(app.screens().top());
+            if (shop == nullptr) {
+                std::fprintf(stdout, "[actprobe] equipflow: shop screen missing\n");
+                app.shutdown();
+                return 1;
+            }
+            const auto slot_now = [&app](const std::string& type) -> std::string {
+                try {
+                    const sf2::app::WarriorSave w = app.save().load();
+                    if (type == "Armor") return w.armor;
+                    if (type == "Helm") return w.helm;
+                    if (type == "Ranged") return w.ranged;
+                    if (type == "Magic") return w.magic;
+                    return w.weapon;
+                } catch (const std::exception&) {
+                    return std::string("?");
+                }
+            };
+            const auto owned_now = [&app](const std::string& nm) -> bool {
+                try {
+                    return app.save().load().has_item(nm);
+                } catch (const std::exception&) {
+                    return false;
+                }
+            };
+            std::fprintf(stdout, "[flow] equipflow tab=%s item=%s owned=%d slot_before=%s\n",
+                         tab.c_str(), name.c_str(), owned_now(name) ? 1 : 0,
+                         slot_now(tab).c_str());
+            std::fflush(stdout);
+            shop->refresh_items();
+            for (int i = 0; i < 3; ++i) {
+                glfwPollEvents();
+                app.run_one_frame();
+            }
+            // Select LAST: `update_impl` re-runs `refresh_items` on a save
+            // change and its `f5` clamp leaves `sel_` at the old row, so an
+            // `open_at` before the pump would press the wrong item.
+            shop->open_at(tab, name);
+            const bool pressed = shop->probe_press_try(app);
+            for (int i = 0; i < 40; ++i) {
+                glfwPollEvents();
+                app.run_one_frame();
+            }
+            std::fprintf(stdout, "[flow] equipflow press=%d slot_after=%s\n",
+                         pressed ? 1 : 0, slot_now(tab).c_str());
+            std::fflush(stdout);
             app.shutdown();
             return 0;
         } else if (kind == "shopnav") {

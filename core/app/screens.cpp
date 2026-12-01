@@ -9733,11 +9733,10 @@ void DojoScreen::build_dojo_fight(App& app) {
         std::vector<std::string> player_items;
         try {
             const WarriorSave w = app.save().load();
-            // [FIX ranged weapon not in hand] the full equipped set, incl. the
-            // ranged/magic slots (the JS body merge takes every equipped item's
-            // `<Item Model>`).
-            player_items = {w.skeleton, w.weapon, w.armor, w.helm, w.ranged,
-                            w.magic};
+            // JS `xc.cM` (L25770): skeleton + weapon + armor + helm (+ the
+            // Decorate list). Ranged/Magic are NOT body parts; see the fight
+            // setup comment for the measured collapse of their macro bones.
+            player_items = {w.skeleton, w.weapon, w.armor, w.helm};
         } catch (const std::exception&) {
         }
         const std::vector<std::string> pnames = fighter_model_names(app, player_items);
@@ -15903,12 +15902,16 @@ FightScreen::FightScreen(ScreenManager& mgr, const std::string& battle_name,
         std::vector<std::string> player_items;
         try {
             const WarriorSave w = app().save().load();
-            // [FIX ranged weapon not in hand] The JS `ra.Hza` item set is the
-            // FULL equipped set: the ranged and magic slots are body parts too
-            // (the blaster/rifle/shuriken model is merged into the body, not
-            // spawned only during the shot).
-            player_items = {w.skeleton, w.weapon, w.armor, w.helm, w.ranged,
-                            w.magic};
+            // JS `xc.cM` (beautified L25770-25785) builds the body from
+            // `Of` (skeleton), `Hd` (weapon), `hg` (armor), `Lg` (helm) and
+            // the `Kv` DECORATE list ONLY. The `ig` (Ranged) and `Mg` (Magic)
+            // slots are kept for the move list / shot children but are NOT
+            // body parts: their models (`mdl_ranged_blaster` etc.) skin their
+            // macros to `Ranged-Node*`/`Magic-Node*`, which only the missile
+            // child's `mdl_skeleton_missile` provides. Merging them into the
+            // player body made every one of those macro bones collapse to a
+            // single point (measured: 260 blaster tris at one (705.8,76.5)).
+            player_items = {w.skeleton, w.weapon, w.armor, w.helm};
         } catch (const std::exception&) {
         }
         if (pov.has && !pov.items.empty()) {
@@ -17965,6 +17968,63 @@ void FightScreen::update_impl(float dt) {
             std::fprintf(stdout, "[debug] fight shot %s at fight frame %d\n", cpath,
                          target);
             std::fflush(stdout);
+            // [probe, authorised] `SF2_GEAR_PROBE=<tag>`: where each GEAR part
+            // sits in the drawn pose. The ranged/melee report ("оружие не в
+            // руке") needs the part's bbox next to the hand/wrist bone, not
+            // just "the mesh is merged" (the fight draws silhouettes, so the
+            // PNG cannot show it).
+            if (const char* gp = std::getenv("SF2_GEAR_PROBE")) {
+                const auto& f = fight_->player().fighter;
+                const auto& m = f.model();
+                const auto& pp = f.positions();
+                std::fprintf(stdout,
+                             "[gear] %s parts=%zu bones=%zu tris=%zu\n", gp,
+                             m.part_names.size(), m.bones.size(),
+                             m.resolved_tris.size());
+                for (std::size_t pi = 0; pi < m.part_names.size(); ++pi) {
+                    float lo_x = 1e9f, hi_x = -1e9f, lo_y = 1e9f, hi_y = -1e9f;
+                    std::size_t nt = 0;
+                    for (std::size_t t = 0; t < m.resolved_tris.size(); ++t) {
+                        if (t >= m.tri_part.size() ||
+                            static_cast<std::size_t>(m.tri_part[t]) != pi) {
+                            continue;
+                        }
+                        const sf2::scene::TriResolved& rt = m.resolved_tris[t];
+                        for (int k = 0; k < 3; ++k) {
+                            const int bi = k == 0 ? rt.i1 : (k == 1 ? rt.i2 : rt.i3);
+                            if (bi < 0 ||
+                                static_cast<std::size_t>(bi) * 2 + 1 >= pp.size()) {
+                                continue;
+                            }
+                            const float x = pp[static_cast<std::size_t>(bi) * 2];
+                            const float y = pp[static_cast<std::size_t>(bi) * 2 + 1];
+                            lo_x = std::min(lo_x, x); hi_x = std::max(hi_x, x);
+                            lo_y = std::min(lo_y, y); hi_y = std::max(hi_y, y);
+                        }
+                        ++nt;
+                    }
+                    if (nt == 0) continue;
+                    std::fprintf(stdout,
+                                 "[gear]   part %zu %-28s tris=%zu bbox x=(%.1f..%.1f) "
+                                 "y=(%.1f..%.1f)\n",
+                                 pi, m.part_names[pi].c_str(), nt,
+                                 static_cast<double>(lo_x), static_cast<double>(hi_x),
+                                 static_cast<double>(lo_y), static_cast<double>(hi_y));
+                }
+                for (const char* bn : {"NKnuckles_1", "NWrist_1", "NKnuckles_2",
+                                       "NWrist_2", "Weapon-Node1_1",
+                                       "Weapon-Node2_1"}) {
+                    const int bi = m.bone_by_name(bn);
+                    if (bi < 0 || static_cast<std::size_t>(bi) * 2 + 1 >= pp.size()) {
+                        std::fprintf(stdout, "[gear]   bone %-16s absent\n", bn);
+                        continue;
+                    }
+                    std::fprintf(stdout, "[gear]   bone %-16s at (%.1f,%.1f)\n", bn,
+                                 static_cast<double>(pp[static_cast<std::size_t>(bi) * 2]),
+                                 static_cast<double>(pp[static_cast<std::size_t>(bi) * 2 + 1]));
+                }
+                std::fflush(stdout);
+            }
         }
     }
     if (pending_pose_dump_ > 0 && fight_ != nullptr) {
@@ -22392,7 +22452,8 @@ void ShopScreen::arm_preview(App& app, const CatalogItem& it) {
 }
 
 // Defined further below, with the other shop slot statics.
-void shop_apply_slot(WarriorSave& w, const std::string& type, const std::string& name);
+void shop_apply_slot(WarriorSave& w, const std::string& type, const std::string& name,
+                     const std::vector<CatalogItem>& catalog);
 
 // `p.o.xa.vu()` L301 -> `item.uu(p.o.bb())`: the effective gold price of an
 // item = the live `Discount` offer (`yf.KA`) while one is active, else the
@@ -22526,7 +22587,7 @@ void ShopScreen::press_try_plate(App& app, const CatalogItem& it, WarriorSave& w
         const bool was_equipped = shop_equipped(w, it);
         const std::string new_slot =
             was_equipped ? std::string(shop_default_for_type(it.type)) : it.name;
-        shop_apply_slot(w, it.type, new_slot);
+        shop_apply_slot(w, it.type, new_slot, load_full_catalog(app));
         app.save().save(w);
         seen_ = w;
         // `$o`/`Qxb` -> `p.o.Ca.hk` + `p.o.setItem` -> `Ca.cM`
@@ -22550,6 +22611,23 @@ void ShopScreen::press_try_plate(App& app, const CatalogItem& it, WarriorSave& w
         // is the `M8` price plate (`Ne.Wub` L2254 -> `Pa.iwa`
         // L1228) handled while the panel is armed below; a TRY
         // press never buys directly.
+        // [probe] why the owned branch was skipped (equip-path verification).
+        if (std::getenv("SF2_TRACE_SHOPMOVE") != nullptr) {
+            bool has = false;
+            int count = 0;
+            for (const auto& oi : w.items) {
+                if (oi.name == it.name) {
+                    has = true;
+                    count = oi.count;
+                    break;
+                }
+            }
+            std::fprintf(stdout,
+                         "[shop] Fhb unowned branch: %s has_item=%d count=%d timers=%d\n",
+                         it.name.c_str(), has ? 1 : 0, count,
+                         static_cast<int>(w.timers.count(it.name)));
+            std::fflush(stdout);
+        }
         arm_preview(app, it);
         // JS `Oa.Fhb` L2301 -> `this.sab()` -> `Bcb()` L2301: hide
         // the shop body for a TryOn on a tab OTHER than Armor (1) /
@@ -22585,6 +22663,11 @@ bool ShopScreen::probe_press_try(App& app) {
     if (rows.empty()) return false;
     const int sel = std::clamp(sel_, 0, static_cast<int>(rows.size()) - 1);
     const CatalogItem& it = items_[rows[static_cast<std::size_t>(sel)]];
+    if (std::getenv("SF2_TRACE_SHOPMOVE") != nullptr) {
+        std::fprintf(stdout, "[shopmove] probe press tab=%d sel=%d item=%s type=%s\n", tab_,
+                     sel, it.name.c_str(), it.type.c_str());
+        std::fflush(stdout);
+    }
     WarriorSave w;
     try {
         w = app.save().load();
@@ -22872,7 +22955,7 @@ bool ShopScreen::purchase_price_plate(App& app, const CatalogItem& bit) {
     // `(100*Level) - UpgradeLevel >= 100`; level 1 -> 100-0=100) wrongly
     // FIRED the "outdated equipment" dialog after the tutorial buy.
     oi.upgrade_level = bit.upgrade_level;  // `Np`/`Ce` = catalog `Tg`
-    shop_apply_slot(bw, bit.type, bit.name);
+    shop_apply_slot(bw, bit.type, bit.name, load_full_catalog(app));
     oi.equipped = true;
     // JS `Ao.Qg` (sf2.502f0946.js L1121) does NOT write the story step: the
     // `SetStoryTutorialStep MAP` is the QUEST action (tutorial_quests.xml L109),
@@ -22971,7 +23054,7 @@ bool ShopScreen::purchase_gem_price_plate(App& app, const CatalogItem& bit) {
             oi.upgrade_level = auto_st.next.tc;
         }
     }
-    shop_apply_slot(bw, bit.type, bit.name);
+    shop_apply_slot(bw, bit.type, bit.name, load_full_catalog(app));
     oi.equipped = true;
     bw.items.push_back(oi);
     app.save().save(bw);
@@ -23376,13 +23459,29 @@ std::string shop_action_label(App& app, const WarriorSave& w, const CatalogItem&
 
 // `xc.hk` + `p.bo`/`xa.$o` (SHOP_STATIC §7): write the type slot and sync the
 // owned-item `Equipped` flags (`zf.Ru`). Unequip passes the `p.vzb` default.
-void shop_apply_slot(WarriorSave& w, const std::string& type, const std::string& name) {
+void shop_apply_slot(WarriorSave& w, const std::string& type, const std::string& name,
+                     const std::vector<CatalogItem>& catalog) {
     if (type == "Armor") w.armor = name;
     else if (type == "Helm") w.helm = name;
     else if (type == "Ranged") w.ranged = name;
     else if (type == "Magic") w.magic = name;
     else w.weapon = name;
-    for (auto& oi : w.items) oi.equipped = (oi.name == name);
+    // `$o` L8978: `m.forEach(this.hJ(a.type), d => d.vL(!1))` then
+    // `c.vL(!0)` — the flags are cleared ONLY for the items of the SAME
+    // type (`hJ(a.type)`), not for every owned row. The old blanket clear
+    // unequipped the weapon/helm/armor rows whenever another type was
+    // equipped (`Weapon="Fists"` but `Fists Equipped="0"`), so any
+    // per-item consumer saw an empty loadout.
+    for (auto& oi : w.items) {
+        std::string oi_type;
+        for (const CatalogItem& ci : catalog) {
+            if (ci.name == oi.name) {
+                oi_type = ci.type;
+                break;
+            }
+        }
+        if (oi_type == type) oi.equipped = (oi.name == name);
+    }
 }
 
 // One-line stat (damage/defense by type; Ranged/Magic carry no damage field

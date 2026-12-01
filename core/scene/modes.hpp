@@ -849,6 +849,22 @@ inline bool resolve_survival_one(
             } else if (const auto av = m.attrs.find("Avatar"); av != m.attrs.end()) {
                 out.attrs["Avatar"] = av->second;
             }
+            // [FIX survival enemy named "тень"] The same last-wins rule for the
+            // NAME: `Survival_1`'s members all carry `Template="Default"`, whose
+            // `FirstName` is `NAME_SHADOW` (the PLAYER default), while the
+            // identity-bearing `Generic_1` pick carries `Template="Ninja_*"`
+            // (`FirstName="NAME_NINJA"`). Taking only the FIRST member's
+            // template made every wave the player's own name ("всех противников
+            // зовут тень"). `ur` merges each later member's resolved node on
+            // top, so the LAST member with a FirstName wins (a bare
+            // `Survival_Parameters_1` member has none and does not override).
+            if (!m.template_name.empty()) {
+                const std::string mfn = template_first_name(m.template_name, templates);
+                if (!mfn.empty()) out.first_name = mfn;
+            } else if (const auto fn = m.attrs.find("FirstName");
+                       fn != m.attrs.end() && !fn->second.empty()) {
+                out.first_name = fn->second;
+            }
             // `ur`'s `<Items>` hop (see above): the member's resolved
             // template-chain items then the member's own `<Items>`, in order.
             if (!m.template_name.empty()) {
@@ -881,7 +897,11 @@ inline bool resolve_survival_one(
         // No resolvable group member (and no row items) -> fall back to the
         // row template's chain (the `c.length==0 && c.push(a.clone())` case).
         if (out.items.empty()) out.items = template_items(out.template_name, templates);
-        out.first_name = template_first_name(out.template_name, templates);
+        // Only when the member loop above found no name: the row template's
+        // chain is the last resort (a group member already stamped its own).
+        if (out.first_name.empty()) {
+            out.first_name = template_first_name(out.template_name, templates);
+        }
         // JS `xc.AK` merge (`ur`): the `<Template>` chain's `<Perks>` are the
         // base, the row/group perks append on top (dedup by Name, later `<Set>`
         // wins). Without this a survival warrior lost every template-perk-gated
