@@ -2588,12 +2588,12 @@ int AiController::pqb(const AiFightState& st) {
         if (fca(st, 0) && pqa) {
             vaa(st, 0);
             fk_ = 2;
-            dodge_fired = true;
+            dodge_fired = !wb_.empty();
         }
         if (mqa && fca(st, 1)) {
             vaa(st, 1);
             fk_ = 2;
-            dodge_fired = true;
+            dodge_fired = !wb_.empty();
         }
     }
     if (dodge_fired) {
@@ -2837,23 +2837,17 @@ int AiController::pqb(const AiFightState& st) {
     return static_cast<int>(wb_.size());
 }
 
-// JS `VAa` (L617): the dodge candidates — the enemy's body-part moves the
-// AI dodges with. The native port pushes the dodge animations from the
-// tactic's Evades.
+// JS `VAa` (L617) -> `Gea(part, 1)` (L613): the dodge candidates come from
+// the tactics `.dat` tables (`ds.Z0()[...]`). In the shipped build those arrays
+// are NEVER filled (`P.wO` is written but never read; `jc.Z0()` only creates
+// three empty arrays), so `Gea` returns 0 and the candidate list is EMPTY —
+// the dodge-missile/magic branch does nothing. The old port pushed the
+// tactic's `Evades` slot names (plus a `BackHandflip` fallback), firing a
+// branch the JS never fires and consuming a roulette draw JS never takes.
 void AiController::vaa(const AiFightState& st, int variant) {
     (void)st;
     (void)variant;
     wb_.clear();
-    if (tactic_ != nullptr) {
-        for (const AiAnimSlot& s : tactic_->evades) {
-            for (const std::string& n : s.names) {
-                wb_.push_back({n, 0});
-            }
-        }
-    }
-    if (wb_.empty()) {
-        wb_.push_back({"BackHandflip", 0});
-    }
 }
 
 // JS `de.ia` (L592-594): the per-frame decision.

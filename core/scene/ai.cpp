@@ -707,7 +707,12 @@ void parse_tactic_settings(const std::string& xml_text,
         def.conditional_player = g_cond_player;
         def.conditional_bot = g_cond_bot;
 
-        out[def.name] = std::move(def);
+        // JS `P.mfa` (L19508) returns the FIRST `<Tactic>` with the name;
+        // `Titan_Aggressive` is shipped twice with different weights, so a
+        // last-wins map silently changed the enemy. Keep the first.
+        if (out.find(def.name) == out.end()) {
+            out.emplace(def.name, std::move(def));
+        }
     }
 }
 
