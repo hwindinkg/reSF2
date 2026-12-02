@@ -14806,6 +14806,15 @@ void draw_map_info_panel(App& app, const MapScreen::Node* node, const MapMetrics
         wy = body_h * 0.35f + body_h * 0.05f;  // `c = b*.05`, `b*.35 + c`
     }
     {
+        // JS `Wc` (L69536-69556) draws ONE sprite `Uf(y.wRa, Z.iQa[idx])`, but
+        // every `difficulty_*` frame is a TRIMMED fill (`sourceSize` 501x40,
+        // `spriteSourceSize` x=3..5, y=8, w=196..488, h=24) — the tier art is
+        // an overlay on the empty bar canvas. The port therefore draws
+        // `difficulty_empty` (the full 501x40 canvas) plus the tier frame at
+        // the same 501x40 box; the atlas helper applies the trim offset, so the
+        // fill lands at x=3, y=8 as in JS. Measured quads (SF2_TRACE_UI):
+        // empty = body_w x body_w*40/501; very_easy fill = 0.1996*body_w wide
+        // at body_x+1.6 — i.e. NOT a double draw.
         float fw = 0.0f, fh = 0.0f;
         const float bar_h = map_frame_size(app, "difficulty_empty", fw, fh) && fw > 0.0f
                                 ? body_w * (fh / fw)
