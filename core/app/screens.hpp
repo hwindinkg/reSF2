@@ -2183,6 +2183,10 @@ void close_settings_dialog();
 void settings_dialog_cycle_language(App& app);
 // D15: `Nm`/`Km` visibility (`R(t9)`/`X(t9)`) — hidden until a language change.
 bool settings_dialog_restart_visible();
+// [probe] the BACK plate's `Kb.C(x)` in DESIGN units (JS `EF(3)` = -332 on the
+// first open, -360 with RESTART shown, 0 after the language returns to the
+// saved value). False when the dialog is closed.
+bool settings_back_offset_design(float& dx);
 // The PENDING language $u the dialog shows (before RESTART applies it).
 const std::string& settings_dialog_language();
 

@@ -334,6 +334,17 @@ struct HeadlessLoopDriver {
         if (!clicked) {
             if (cur == s.wait_screen && step_frame >= s.min_delay) {
                 if (s.tab_x != 0.0f && !tab_clicked) {
+                    // The shop list is STABLE-SORTED by tier (JS `Oe.pNa`), so
+                    // `Fists` (tier 0) is row 0 and the shop auto-selects it;
+                    // the TRY/price clicks below assume WEAPON_KNIVES, so select
+                    // its row explicitly before the press.
+                    if (cur == kScreenShop && top != nullptr &&
+                        std::string(s.label).find("buy+equip") != std::string::npos) {
+                        if (auto* shop =
+                                dynamic_cast<sf2::app::ShopScreen*>(top)) {
+                            shop->open_at("Weapon", "WEAPON_KNIVES");
+                        }
+                    }
                     std::fprintf(stdout, "[loop] step %d/%d %s -> tab click (%.0f, %.0f)\n",
                                  step + 1, kLoopStepCount, s.label, s.tab_x, s.tab_y);
                     std::fflush(stdout);
@@ -1615,6 +1626,7 @@ struct QuestVerifyDriver {
     int direct_presses = 0;
     bool direct_owned = false;   // the guided buy completed (press count frozen)
     int direct_owned_at = 0;     // press index that bought the knives
+    bool shop_selected = false;  // the knives row was selected explicitly
 
     // Queue an internal click at the view coordinate (no OS input).
     void tap(sf2::app::App& app, int x, int y, int cd = 8) {
@@ -1801,6 +1813,16 @@ struct QuestVerifyDriver {
         //     owns the knives), then `Qg` -> `sa()`. Perform the buy so the
         //     parked tail (step -> MAP + the Lynx beat) can run.
         if (cur == kScreenShop && !bought_knives) {
+            // The shop list is stable-sorted by tier (JS `Oe.pNa`), so `Fists`
+            // (tier 0) is row 0 and the shop auto-selects it; the TRY/price
+            // taps below assume WEAPON_KNIVES, so select its row first.
+            if (!shop_selected) {
+                shop_selected = true;
+                if (auto* sh =
+                        dynamic_cast<sf2::app::ShopScreen*>(app.screens().top())) {
+                    sh->open_at("Weapon", "WEAPON_KNIVES");
+                }
+            }
             bool owns = false;
             try {
                 for (const auto& oi : app.save().load().items) {
@@ -11815,6 +11837,39 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             std::fflush(stdout);
             app.shutdown();
             return 0;
+        } else if (kind == "settingsback") {
+            // [probe] JS BACK x has THREE states (`un.$i` -> `fm(...,3)` ->
+            // `start()` -> `EF(3)`; `rHa` case 4 L62581-82): -332 on the first
+            // open, -360 with RESTART shown, 0 after the language returns to
+            // the saved value.
+            app.set_headless_frames(100000);
+            for (int i = 0; i < 30; ++i) {
+                glfwPollEvents();
+                app.run_one_frame();
+            }
+            sf2::app::open_settings_dialog(app);
+            for (int i = 0; i < 20; ++i) {
+                glfwPollEvents();
+                app.run_one_frame();
+            }
+            float d0 = 0.0f, d1 = 0.0f, d2 = 0.0f;
+            const bool ok0 = sf2::app::settings_back_offset_design(d0);
+            sf2::app::settings_dialog_cycle_language(app);
+            const bool ok1 = sf2::app::settings_back_offset_design(d1);
+            for (int i = 0; i < 9; ++i) {
+                sf2::app::settings_dialog_cycle_language(app);
+            }
+            const bool ok2 = sf2::app::settings_back_offset_design(d2);
+            const bool pass = ok0 && ok1 && ok2 && std::fabs(d0 + 332.0f) < 1.0f &&
+                              std::fabs(d1 + 360.0f) < 1.0f &&
+                              std::fabs(d2) < 1.0f;
+            std::fprintf(stdout,
+                         "[setback] first=%.1f changed=%.1f back_to_saved=%.1f -> %s\n",
+                         static_cast<double>(d0), static_cast<double>(d1),
+                         static_cast<double>(d2), pass ? "PASS" : "FAIL");
+            std::fflush(stdout);
+            app.shutdown();
+            return pass ? 0 : 1;
         } else if (kind == "settingshit") {
             // [probe] the Settings `un` row hit-rects (JS `c()` 62303-62310):
             // 800x170 from the container x (sound -300, music +300), so the

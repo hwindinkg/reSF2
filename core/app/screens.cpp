@@ -92,6 +92,10 @@ constexpr float kViewH = 720.0f;
 // it differs from the saved `G.Rq()` (`t9`, L1931).
 bool g_settings_dialog_open = false;
 bool g_settings_restart_visible = false;
+// JS `rHa` case 4 (62581-62582): the language was cycled at least once, so a
+// return to the SAVED value hides RESTART and leaves BACK at `C(0)` — the
+// third BACK state (`EF(3)` starts it at -332).
+bool g_settings_lang_cycled = false;
 std::string g_settings_lang;  // `un.$u`
 int g_settings_hover = -1;    // flat-fallback hover (`Kb`/`Km`/rows)
 int g_settings_age = 0;       // frames since open (press debounce)
@@ -1581,13 +1585,26 @@ SettingsLayout settings_layout(float scale_mul = 1.0f) {
     s.btn_w = sprite_w * p.c;
     s.btn_h = sprite_h * p.c;
     s.btn_js_w = 600.0f * p.c;  // `Bb.width` (`xc(600)`; `Pb` leaves it alone)
-    // JS `un.rHa` L80625-80626: `Kb.C(-Kb.width*0.6); Km.C(Km.width*0.6)` where
-    // `Bb.width` is the button's UNSCALED `xc(600)` (the `Pb(150)` only touches
-    // the node scale) -> ±360 design = ±169 px at 1280x720. The port used the
-    // drawn sprite width (600*kNodeScale*c = 378 px) so the plates sat ±227.
+    // JS BACK x, three states (`un.$i` -> `fm(...,3)` -> `start()` -> `EF(3)`;
+    // `rHa` case 4, L62581-62582):
+    //   first open: `EF(3)` -> `Kb.C(-(Kb.width/2 + 32))` = -332 design;
+    //   language changed (`t9`): `Kb.C(-Kb.width*.6)`, `Km.C(Km.width*.6)`
+    //   = ±360;
+    //   language back to the saved value: `Km.X(!1)`, `Kb.C(0)`.
+    // `Bb.width` is the UNSCALED `xc(600)` (the `Pb(150)` only touches the node
+    // scale). The port used `split = restart ? 360 : 0`, so the first open put
+    // BACK at the centre instead of -332 (the plate then overlapped the rows).
     const float split = g_settings_restart_visible ? 360.0f * p.c : 0.0f;
-    s.back_cx = cx - split;
-    s.restart_cx = cx + split;
+    if (g_settings_restart_visible) {
+        s.back_cx = cx - split;
+        s.restart_cx = cx + split;
+    } else if (g_settings_lang_cycled) {
+        s.back_cx = cx;  // `Kb.C(0)`
+        s.restart_cx = cx;
+    } else {
+        s.back_cx = cx - 332.0f * p.c;  // `-(width/2 + 32)`
+        s.restart_cx = cx + 332.0f * p.c;
+    }
     // `od.layout` (L1898): `Cd.D(a + Cd.node.qa()/2)`, `a=Md/2=375`; the button
     // container `Cd`'s height is the button sprite's bounds height `sprite_h`,
     // and the buttons are centred on `Cd`'s origin (`Ga()` sprite, node y=0),
@@ -29361,6 +29378,7 @@ void open_settings_dialog(App& app) {
     app.load_settings_fonts();
     g_settings_lang = app.language().empty() ? "en" : app.language();
     g_settings_restart_visible = false;
+    g_settings_lang_cycled = false;  // `EF(3)` state
     g_settings_age = 0;
     // JS `sc.ckb` (L113759): the save `<Sounds>/<Sound|Music>@Mute` restores the
     // bus mutes on load. Re-apply so the row icons match the persisted state.
@@ -29421,6 +29439,15 @@ int catalog_max_delivery_sec(App& app) {
 // this.t9=G.Rq()!=this.$u;` then `this.t9?(this.Km.X(!0),...)` reveals RESTART.
 const std::string& settings_dialog_language() { return g_settings_lang; }
 
+bool settings_back_offset_design(float& dx) {
+    if (!g_settings_dialog_open) return false;
+    const SettingsLayout s = settings_layout();
+    const float cx = s.panel.px + s.panel.pw * 0.5f;
+    if (s.panel.c <= 0.0f) return false;
+    dx = (s.back_cx - cx) / s.panel.c;
+    return true;
+}
+
 void settings_dialog_cycle_language(App& app) {
     g_settings_row_ua = 1.0f;  // `un.Oyb` L80648/80653/80658/80662 `ua(100)`
     int idx = 0;
@@ -29442,6 +29469,7 @@ void settings_dialog_cycle_language(App& app) {
     }
     const std::string saved = app.language().empty() ? "en" : app.language();
     g_settings_restart_visible = g_settings_lang != saved;  // `t9`
+    g_settings_lang_cycled = true;  // BACK leaves the `EF(3)` -332 state
     const sf2::data::font* f = app.settings_font(g_settings_lang);
     if (f != nullptr) {
         std::fprintf(stdout, "[settings] atlas[%s]: %zu chars %dx%d lh=%d base=%d tex %u\n",
@@ -31592,8 +31620,16 @@ bool run_quest_dialog_selfcheck(App& app) {
         dlg_case("D15 RESTART + notice hidden at open (un `X(!1)`/`R(!1)` L1929/30)",
                  !settings_dialog_restart_visible());
         const SettingsLayout s_hidden = settings_layout();
-        dlg_case("D15 hidden: BACK centred, RESTART not offset (L1930)",
-                 std::fabs(s_hidden.back_cx - s_hidden.restart_cx) < 1e-3f);
+        // JS `un.$i` -> `fm(...,3)` -> `start()` -> `EF(3)` (61810-61811):
+        // `Kb.C(-(Kb.width/2 + 32))` = -332 design on the FIRST open (the
+        // earlier check expected the centre, which was the port's bug).
+        {
+            const float hidden_cx = s_hidden.panel.px + s_hidden.panel.pw * 0.5f;
+            const float first_dx =
+                (s_hidden.back_cx - hidden_cx) / s_hidden.panel.c;
+            dlg_case("D15 first open: BACK at -332 (EF(3), L61810-11)",
+                     std::fabs(first_dx + 332.0f) < 0.5f);
+        }
         settings_dialog_cycle_language(app);
         const std::string saved = app.language().empty() ? "en" : app.language();
         dlg_case("D15 a language change reveals RESTART (`t9`, L1931)",
@@ -31618,6 +31654,17 @@ bool run_quest_dialog_selfcheck(App& app) {
         dlg_case("D15 revealed: BACK/RESTART split by width*.6 (L1931)",
                  s_shown.back_cx < s_shown.restart_cx &&
                      std::fabs(got_split - expect_split) < 1e-2f);
+        // State 3 (`rHa` case 4, L62582 `this.Kb.C(0)`): cycling the language
+        // back to the saved value hides RESTART and puts BACK at the centre.
+        for (int i = 0; i < 9; ++i) settings_dialog_cycle_language(app);
+        const SettingsLayout s_cycled = settings_layout();
+        {
+            const float cycled_cx = s_cycled.panel.px + s_cycled.panel.pw * 0.5f;
+            const float back_dx = (s_cycled.back_cx - cycled_cx) / s_cycled.panel.c;
+            dlg_case("D15 back to saved: BACK centred, RESTART hidden (L62582)",
+                     !settings_dialog_restart_visible() &&
+                         std::fabs(back_dx) < 0.5f);
+        }
         // `un.rHa` case 4 writes the GLOBAL `ea.a1`/`ea.b1` for the PENDING
         // language and the JS keeps them until RESTART — a scenario probe must
         // restore the boot locale, otherwise every later case re-wraps at the
