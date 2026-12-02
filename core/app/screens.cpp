@@ -22402,6 +22402,8 @@ void ShopScreen::cancel_preview() {
     preview_clip_ = nullptr;
     preview_frame_ = 0;
     body_hidden_ = false;
+    preview_children_.clear();
+    preview_fx_.stop_all();
 }
 
 void ShopScreen::arm_preview(App& app, const CatalogItem& it) {
@@ -22410,6 +22412,8 @@ void ShopScreen::arm_preview(App& app, const CatalogItem& it) {
     preview_clip_ = nullptr;
     preview_frame_ = 0;
     preview_active_ = false;
+    preview_children_.clear();
+    preview_fx_.stop_all();
     if (!app.has_fight_assets()) return;
     FightAssets& assets = app.fight_assets();
 
@@ -22426,6 +22430,7 @@ void ShopScreen::arm_preview(App& app, const CatalogItem& it) {
         worn.push_back(o);
     }
     worn.push_back({it.type, it.subtype, it.name});
+    preview_owned_ = worn;
 
     // Body: the save's typed slots with the item swapped into its own
     // (`fighter_model_names` buckets by list.xml Type, last-in wins).
@@ -22512,14 +22517,20 @@ void ShopScreen::arm_preview(App& app, const CatalogItem& it) {
     // was `(MidFrames+1)` = 3x too fast).
     preview_fighter_->start_preview_clip(*tm, *preview_clip_);
     preview_fighter_->advance(0.0f);  // `Pi.Ex`'s internal `this.ia()`
+    // Fresh TryOn: the JS `Pi` model has no children of its own, so every
+    // spawn/effect belongs to THIS preview (the child list and the effect
+    // container are reset with it).
+    preview_children_.clear();
+    preview_fx_.stop_all();
     // JS `Te.ia` dispatches that first frame's `<Actions>` (`Te.Lwa` L563-564)
     // — `Oa.Fhb` L2301 then calls `this.Ad.aa(L.K.sk.Bm)` (a SECOND `ia()`), so
-    // the TryOn move's FIRST frame's sounds (ShopKnivesSuperSlash frame 2:
-    // `snd_m_pl_attack1`) must fire at arm time, not be dropped by the next
-    // `advance`'s `frame_actions_.clear()`.
-    shop_dispatch_model_sounds(*preview_fighter_, "TryOn");
-    preview_frame_ = preview_fighter_->move_frame();
+    // the TryOn move's FIRST frame's sounds/effects (ShopKnivesSuperSlash
+    // frame 2: `snd_m_pl_attack1`; the magic `<CreatePlayer>` at frame 3)
+    // must fire at arm time, not be dropped by the next `advance`'s
+    // `frame_actions_.clear()`.
     preview_active_ = true;
+    preview_frame_ = preview_fighter_->move_frame();
+    preview_fx_tick(app);
     // Preview-owned storage: the shared body (`assets.merged`, used by the
     // dojo/fight and the idle backdrop) is NEVER rebuilt here, so returning
     // to the dojo/fight after a preview shows the same model.
@@ -22531,7 +22542,257 @@ void ShopScreen::arm_preview(App& app, const CatalogItem& it) {
     std::fflush(stdout);
 }
 
-// Defined further below, with the other shop slot statics.
+// --- TryOn effects / children (JS `Pi.ia` runs the whole `Te.ia`) ----------
+namespace {
+// `MagicEffects` follow anchors resolve a Part on a `Fighter` whose
+// `positions()` are already the DRAWN (screen-space) coordinates here.
+bool shop_fx_part(const void* ctx, const char* part, float& x, float& y) {
+    const auto* f = static_cast<const sf2::scene::Fighter*>(ctx);
+    if (f == nullptr || part == nullptr) return false;
+    const int bi = f->model().bone_by_name(part);
+    const std::vector<float>& p = f->positions();
+    if (bi < 0 || p.size() < static_cast<std::size_t>(bi) * 2 + 2) return false;
+    // The TryOn model is DRAWN as `vert*1.8 + offset` (`draw_pi_fighter` ->
+    // `draw_dojo_figure`), so the effect anchors must carry the same transform.
+    const float off_x = sf2::scene::LocationScene::destination_model_offset_x(kViewW, kViewH);
+    x = p[static_cast<std::size_t>(bi) * 2] * kDestinationModelScale + off_x;
+    y = p[static_cast<std::size_t>(bi) * 2 + 1] * kDestinationModelScale + kDestinationModelY;
+    return true;
+}
+
+// JS `cv.lwb` L838: the anchor is the `<Position>` Part (world) + facing-scaled
+// ShiftX, -ShiftY; a Part-less row falls back to the model CoM.
+void shop_fx_spawn(sf2::scene::MagicEffects& fx, const sf2::scene::Fighter& f,
+                   const sf2::scene::MoveAction& a, int model_slot, int side) {
+    if (a.name.empty()) return;
+    const int facing = f.clip_mirror();
+    // Same seat transform the model is drawn with (see `shop_fx_part`).
+    const float off_x = sf2::scene::LocationScene::destination_model_offset_x(kViewW, kViewH);
+    float ax = off_x, ay = kDestinationModelY;
+    const std::string& part = a.has_attach ? a.attach_root_point : a.effect_pos_part;
+    float px = 0.0f, py = 0.0f;
+    if (!part.empty() && shop_fx_part(&f, part.c_str(), px, py)) {
+        ax = px;
+        ay = py;
+    }
+    ax += a.effect_shift_x * static_cast<float>(facing) * kDestinationModelScale;
+    ay -= a.effect_shift_y * kDestinationModelScale;
+    const bool ok = fx.spawn_action(&a, ax, ay, facing, side, a.effect_follow,
+                                    0.0f, 0.0f, model_slot);
+    if (std::getenv("SF2_TRACE_SHOPFX") != nullptr) {
+        std::fprintf(stdout, "[shopfx]   spawn %s seq=%s at=%.0f,%.0f follow=%d ok=%d\n",
+                     a.name.c_str(), a.sequence.c_str(), static_cast<double>(ax),
+                     static_cast<double>(ay), a.effect_follow ? 1 : 0, ok ? 1 : 0);
+        std::fflush(stdout);
+    }
+}
+}  // namespace
+
+void ShopScreen::preview_fx_tick(App& app) {
+    if (!preview_active_ || preview_fighter_ == nullptr || !app.has_fight_assets()) {
+        return;
+    }
+    if (!preview_fx_loaded_) {
+        preview_fx_loaded_ = true;
+        const std::size_t n = preview_fx_.load_descriptors(
+            sf2::scene::magic_atlas_frames(), app.fight_assets().moves, nullptr);
+        if (n == 0) preview_fx_.add_default_descs();
+    }
+    const sf2::scene::MoveDef* pm = preview_fighter_->current_move();
+    (void)pm;
+    // The actions the LAST `advance()` reached (`Te.Lwa` L563-564 builds the
+    // list; `wd.BNa` dispatches it). Using the playhead comparison would MISS a
+    // frame the `MidFrames` pacing skipped (measured: the TryOn `CreatePlayer`
+    // at frame 3 was skipped 2->4 and no child ever spawned).
+    for (const sf2::scene::MoveAction* act : preview_fighter_->take_frame_actions()) {
+        if (act == nullptr) continue;
+        if (std::getenv("SF2_TRACE_SHOPFX") != nullptr) {
+            std::fprintf(stdout, "[shopfx] parent f=%d kind=%s name=%s\n",
+                         preview_fighter_->move_frame(), act->kind.c_str(),
+                         act->name.c_str());
+            std::fflush(stdout);
+        }
+        const sf2::scene::MoveAction& a = *act;
+        // `<Sound>`/`<StopSound>` (voice-gated), exactly like
+        // `shop_dispatch_model_sounds`.
+        if (a.kind == "Sound" || a.kind == "StopSound") {
+            if (a.has_voice && a.voice != preview_fighter_->voice()) continue;
+            if (a.kind == "StopSound") {
+                if (sf2::audio::sfx_stem_for_js(a.name.c_str()) != nullptr) {
+                    sf2::audio::AudioEngine::instance().stop(a.name);
+                }
+            } else if (sf2::audio::sfx_stem_for_js(a.name.c_str()) != nullptr) {
+                sf2::audio::AudioEngine::instance().play(a.name, a.looped);
+            }
+            continue;
+        }
+        if (true) {
+            if (a.kind == "Effect") {
+                shop_fx_spawn(preview_fx_, *preview_fighter_, a, -1, 0);
+            } else if (a.kind == "StopEffect") {
+                preview_fx_.stop(a.name, 0);
+            } else if (a.kind == "StopFollowEffect") {
+                preview_fx_.stop_follow(a.name, 0);
+            } else if (a.kind == "CreatePlayer") {
+                // JS `wd.gwb`/`fya`: a fresh `ih` with its own model + move
+                // list, then the spawned clip (an explicit `StartAnimation`
+                // or the `<Birth>` pick).
+                const std::vector<CatalogItem> cat = load_full_catalog(app);
+                std::vector<std::string> names;
+                for (const sf2::scene::OwnedItem& oi : preview_owned_) {
+                    if (!oi.name.empty()) names.push_back(oi.name);
+                }
+                const sf2::scene::Model* cm =
+                    child_model_for(app.fight_assets(), cat, a, true, names);
+                PreviewChild ch;
+                ch.fighter.set_model(cm != nullptr ? *cm : preview_model_);
+                ch.fighter.set_clip_space(true);
+                ch.fighter.set_world_pos(preview_fighter_->world_x(),
+                                         preview_fighter_->world_y());
+                ch.fighter.set_facing(preview_fighter_->facing());
+                std::vector<sf2::scene::Fighter::OwnedItem> citems;
+                for (const sf2::scene::MoveAction::ChildItem& ci : a.child_items) {
+                    sf2::scene::Fighter::OwnedItem oi;
+                    if (!ci.copy_type.empty()) {
+                        for (const sf2::scene::OwnedItem& po : preview_owned_) {
+                            if (po.type != ci.copy_type) continue;
+                            if (!ci.copy_subtype.empty() &&
+                                po.subtype != ci.copy_subtype) {
+                                continue;
+                            }
+                            oi = po;
+                        }
+                        if (!ci.type.empty()) oi.type = ci.type;
+                        if (oi.subtype.empty()) oi.subtype = oi.name;
+                    } else if (!ci.name.empty()) {
+                        oi.name = ci.name;
+                        oi.type = ci.type;
+                        oi.subtype = ci.name;
+                    }
+                    if (!oi.type.empty()) citems.push_back(std::move(oi));
+                }
+                if (!citems.empty()) {
+                    ch.fighter.build_move_list_locks(app.fight_assets().moves, citems,
+                                                     /*include_universal=*/true, "");
+                } else {
+                    ch.fighter.build_move_list_locks(
+                        app.fight_assets().moves,
+                        std::vector<sf2::scene::Fighter::OwnedItem>{},
+                        /*include_universal=*/true, "");
+                }
+                const auto& hb = ch.fighter.hb();
+                const sf2::scene::MoveDef* mv = nullptr;
+                if (!a.start_animation.empty()) {
+                    for (const sf2::scene::MoveDef* m : hb) {
+                        if (m != nullptr && m->name == a.start_animation) {
+                            mv = m;
+                            break;
+                        }
+                    }
+                }
+                if (mv == nullptr) {
+                    // `<Birth>` pick, max `priority` (JS `Aua`), conditions
+                    // evaluated with the SPAWNER's move as the parent anim.
+                    sf2::scene::FightContext bctx;
+                    bctx.fighter_name = a.create_name;
+                    bctx.anims_other = {pm != nullptr ? pm->name : std::string()};
+                    bctx.stage = sf2::scene::round_stage::fight;
+                    for (const sf2::scene::MoveDef* m : hb) {
+                        if (m == nullptr || m->events.count("Birth") == 0) continue;
+                        if (!sf2::scene::eval_move_conditions(m->conditions, bctx)) {
+                            continue;
+                        }
+                        if (mv == nullptr || m->priority > mv->priority) mv = m;
+                    }
+                }
+                if (mv != nullptr) {
+                    const auto cit2 =
+                        app.fight_assets().clips.find(shop_clip_key(*mv));
+                    if (cit2 != app.fight_assets().clips.end() &&
+                        !cit2->second.frames.empty()) {
+                        ch.move = mv;
+                        ch.clip = &cit2->second;
+                        ch.fighter.start_preview_clip(*mv, cit2->second);
+                        ch.fighter.advance(0.0f);
+                        ch.frame = ch.fighter.move_frame();
+                        ch.active = true;
+                        std::fprintf(stdout,
+                                     "[shopfx] spawn child '%s' move=%s clip=%s\n",
+                                     a.create_name.c_str(), mv->name.c_str(),
+                                     cit2->first.c_str());
+                        std::fflush(stdout);
+                    }
+                }
+                if (ch.active) preview_children_.push_back(std::move(ch));
+            }
+        }
+    }
+    // Children: advance their clips and dispatch their own `<Effect>` rows
+    // (the list is CLEARED by every `advance()`, so dispatch only after it).
+    for (std::size_t i = 0; i < preview_children_.size(); ++i) {
+        PreviewChild& ch = preview_children_[i];
+        if (!ch.active || ch.clip == nullptr) continue;
+        ch.fighter.advance(0.0f);
+        for (const sf2::scene::MoveAction* act : ch.fighter.take_frame_actions()) {
+            if (act == nullptr) continue;
+            if (std::getenv("SF2_TRACE_SHOPFX") != nullptr) {
+                std::fprintf(stdout, "[shopfx] child f=%d kind=%s name=%s\n",
+                             ch.frame, act->kind.c_str(), act->name.c_str());
+                std::fflush(stdout);
+            }
+            if (act->kind == "Effect") {
+                shop_fx_spawn(preview_fx_, ch.fighter, *act, static_cast<int>(i), 0);
+            } else if (act->kind == "StopEffect") {
+                preview_fx_.stop(act->name, 0);
+            } else if (act->kind == "StopFollowEffect") {
+                preview_fx_.stop_follow(act->name, 0);
+            } else if (act->kind == "Delete") {
+                ch.active = false;
+            }
+        }
+        ch.frame = ch.fighter.move_frame();
+        if (!ch.fighter.playing()) ch.active = false;
+    }
+    // Follow anchors: [player, enemy(dummy), child0..N]. Coordinates are the
+    // DRAWN screen space (part_world applies the seat transform).
+    std::vector<sf2::scene::EffectAnchor> anchors;
+    const float seat_x =
+        sf2::scene::LocationScene::destination_model_offset_x(kViewW, kViewH);
+    const auto mk = [seat_x](const sf2::scene::Fighter& f) {
+        sf2::scene::EffectAnchor a;
+        a.x = seat_x;
+        a.y = kDestinationModelY;
+        a.facing = f.clip_mirror();
+        a.ctx = &f;
+        a.part_world = &shop_fx_part;
+        return a;
+    };
+    anchors.push_back(mk(*preview_fighter_));
+    anchors.push_back(mk(*preview_fighter_));
+    for (const PreviewChild& ch : preview_children_) anchors.push_back(mk(ch.fighter));
+    preview_fx_.update(1.0f, anchors.data(), static_cast<int>(anchors.size()));
+}
+
+void ShopScreen::preview_children_draw(App& app, sf2::render::Renderer& ren) {
+    (void)app;
+    for (PreviewChild& ch : preview_children_) {
+        if (!ch.active || ch.clip == nullptr) continue;
+        draw_pi_fighter(ren, ch.fighter, *ch.clip, ch.frame);
+    }
+}
+
+void ShopScreen::preview_fx_draw(App& app, sf2::render::Renderer& ren,
+                                 bool background) {
+    if (preview_fx_.empty()) return;
+    // The TryOn model is drawn through `draw_dojo_figure` with the destination
+    // camera and the `vert*1.8 + offset` seat, and the effect anchors are in
+    // that SAME pre-camera space (`shop_fx_part`), so the effects must use the
+    // identical camera.
+    sf2::render::Camera cam;
+    sf2::scene::LocationScene::destination_camera(cam, kViewW, kViewH);
+    draw_magic_effects(app, ren, cam, preview_fx_, background);
+}
+
 void shop_apply_slot(WarriorSave& w, const std::string& type, const std::string& name,
                      const std::vector<CatalogItem>& catalog);
 
@@ -22789,6 +23050,7 @@ int ShopScreen::probe_preview_frame_after(App& app, const CatalogItem& it, int s
     for (int i = 0; i < steps; ++i) {
         preview_fighter_->advance(0.0f);
         preview_frame_ = preview_fighter_->move_frame();
+        preview_fx_tick(app);
     }
     return preview_frame_;
 }
@@ -24557,6 +24819,11 @@ void ShopScreen::update_impl(float dt) {
     }
     if (preview_active_ && preview_fighter_ != nullptr) {
             preview_fighter_->advance(dt);
+            preview_frame_ = preview_fighter_->move_frame();
+            // JS `Pi.ia` -> `wd.ia` -> `Te.ia` dispatches the TryOn clip's
+            // `<Effect>`/`<CreatePlayer>` rows (the magic bursts live on the
+            // spawned child's clips). The old port only played `<Sound>`.
+            preview_fx_tick(app());
             preview_slide_trace(*preview_fighter_, "tryon");
             // [probe, authorised] `SF2_DUMP_PREVIEW_POSE`: the TRY-ON model's
             // own per-frame leg pose (the visible half of the TryOn end: the
@@ -24739,8 +25006,13 @@ void ShopScreen::render_impl(App& app) {
     draw_destination_backdrop(app, 1.0f);  // JS `Oa.Zkb` resets Qa to white
     if (preview_active_ && preview_fighter_ != nullptr && preview_clip_ != nullptr) {
         // `Oa.Fhb` L2300 unowned -> `Ex(a,7)`: the `Pi` model wears the item
-        // and plays its `TryOn` clip.
+        // and plays its `TryOn` clip, INCLUDING its `<Effect>`/`<CreatePlayer>`
+        // rows (JS `Pi.ia` runs the whole `Te.ia`): background effects first,
+        // then the model + its spawned children, then the foreground effects.
+        preview_fx_draw(app, ren, /*background=*/true);
         draw_pi_fighter(ren, *preview_fighter_, *preview_clip_, preview_frame_);
+        preview_children_draw(app, ren);
+        preview_fx_draw(app, ren, /*background=*/false);
     } else {
         draw_destination_model(app, ren, backdrop_fighter_, backdrop_fig_tried_,
                                backdrop_fig_ok_, backdrop_idle_, backdrop_move_,

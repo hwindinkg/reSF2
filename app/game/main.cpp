@@ -11685,9 +11685,13 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             }
             const std::vector<sf2::app::CatalogItem> cat =
                 sf2::app::load_catalog(app);
+            const char* ti = std::getenv("SF2_TRYON_ITEM");
+            const std::string try_item =
+                (ti != nullptr && ti[0] != '\0') ? std::string(ti)
+                                                 : std::string("WEAPON_KNIVES");
             const sf2::app::CatalogItem* it = nullptr;
             for (const auto& c : cat) {
-                if (c.name == "WEAPON_KNIVES") {
+                if (c.name == try_item) {
                     it = &c;
                     break;
                 }
@@ -11729,6 +11733,27 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                          it->name.c_str(), armed ? 1 : 0,
                          static_cast<double>(x0), shop->preview_frame());
             std::fflush(stdout);
+            // [probe] `SF2_TRYON_SHOT="path"`: capture the live TryOn preview a
+            // few frames in, so the item's `<Effect>`/child bursts are visible
+            // (the magic effects live on the spawned child's clip).
+            if (const char* shot = std::getenv("SF2_TRYON_SHOT")) {
+                const char* fn = std::getenv("SF2_TRYON_SHOT_FRAME");
+                const int want = fn != nullptr ? std::atoi(fn) : 20;
+                // Clear the boot splash first (it covers the whole window at the
+                // start of every run), then tick the SHOP directly (the app loop
+                // only credits a fixed step every few fast frames), then render.
+                for (int i = 0; i < 120; ++i) {
+                    glfwPollEvents();
+                    app.run_one_frame();
+                }
+                for (int i = 0; i < want; ++i) shop->update(1.0f / 60.0f);
+                glfwPollEvents();
+                app.run_one_frame();
+                app.capture_png(shot);
+                std::fprintf(stdout, "[shopfx] captured %s at preview frame %d\n",
+                             shot, shop->preview_frame());
+                std::fflush(stdout);
+            }
             float x_last = x0;
             int f_last = shop->preview_frame();
             int guard = 0;

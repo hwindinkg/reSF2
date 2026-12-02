@@ -48,6 +48,7 @@
 
 #include "app/fight_assets.hpp"
 #include "scene/modes.hpp"
+#include "scene/magic_effects.hpp"
 #include "app/act_player.hpp"
 #include "app/item_catalog.hpp"
 #include "app/save_system.hpp"
@@ -1409,6 +1410,13 @@ public:
     // [probe] arm the preview for `it` and advance it `steps` fixed ticks
     // (plus the arm's own `Pi.Ex` tick); returns the `Te.M0()` clip frame.
     int probe_preview_frame_after(App& app, const CatalogItem& it, int steps);
+    // [shop TryOn effects] JS `Pi.ia` -> `wd.ia` -> `Te.ia` dispatches the TryOn
+    // clip's `<Effect>`/`<CreatePlayer>` rows. These tick/spawn/draw the preview
+    // effects and the spawned child models (the magic bursts live on the child's
+    // clips). Called from `update_impl` and `render_impl`.
+    void preview_fx_tick(App& app);
+    void preview_fx_draw(App& app, sf2::render::Renderer& ren, bool background);
+    void preview_children_draw(App& app, sf2::render::Renderer& ren);
     // [probe] scroll the list so `row` is centred and run the `Gg.aa` (L1886)
     // centre-band auto-selection (two passes: arm + apply, the JS `Oha`
     // deferral); returns the resulting `sel_`.
@@ -1567,6 +1575,25 @@ private:
     const sf2::data::anim_clip* preview_clip_ = nullptr;  // owned by FightAssets
     int preview_frame_ = 0;
     bool preview_active_ = false;
+    // JS `Pi` runs the FULL `Te.ia` (`Pi.ia` -> `wd.ia`), so a TryOn clip's
+    // `<Effect>` and `<CreatePlayer>` actions fire exactly like the fight.
+    // The magic bursts are on the SPAWNED child's clips
+    // (`ShopMagicTryOnMassBombStart/Middle/End`), so the preview needs both a
+    // screen-owned effect container and the child fighters.
+    struct PreviewChild {
+        sf2::scene::Fighter fighter;
+        const sf2::scene::MoveDef* move = nullptr;
+        const sf2::data::anim_clip* clip = nullptr;
+        int frame = 0;
+        bool active = false;
+    };
+    std::vector<PreviewChild> preview_children_;
+    // The preview body's OWN item set (`Pi.Ex` swaps the tried item INTO its
+    // slot), used to resolve a `<CreatePlayer CopyParentType=..>` child's
+    // weapon exactly like the spawner's kit.
+    std::vector<sf2::scene::OwnedItem> preview_owned_;
+    sf2::scene::MagicEffects preview_fx_;
+    bool preview_fx_loaded_ = false;
     // JS `Oa.sab` L2301 -> `Bcb()` L2301 (`switch(this.Hg){case 1:case 2:return
     // !1; default:return !0}`): a TryOn press on a NON-armor/helm tab HIDES the
     // shop body (`this.bB.node.Rc(!1)`) and shows only the `Pi` model; `fU()`
