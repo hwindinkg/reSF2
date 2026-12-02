@@ -1547,15 +1547,19 @@ SettingsLayout settings_layout(float scale_mul = 1.0f) {
     s.credits_cy = y_credits;
     s.lang_cx = cx + icon_x;
     s.lang_cy = y_lang;
-    // `c` hit-rect (L1917): left = icon local x - icon/2, width 800, height
-    // = icon; centre x = left + 400 = icon local x + 315.
+    // `c` hit-rect (JS `c()` 62303-62310): `R.Ed(65280, 800, iconH)` with ONLY
+    // `z.D(k*x*1.25 - x/2)` — no `.C()`, so the rect spans the container's
+    // x ∈ [0, 800]. The containers sit at `e.C(e.ya-300)` = -300 (sound) and
+    // `f.C(f.ya-200)` = +300 (music) (62303-62312 with `C` writing both
+    // `position.x` and `ya`, L2185/52405), while the D's are measured from the
+    // content origin (-375). The rects overlap in [300, 500] and the LATER
+    // listener (music) wins, so `settings_row_at` tests music first.
     s.row_w = 800.0f * p.c;
     s.row_h = s.icon;
-    const float row_off = kIconX + 400.0f - kIcon * 0.5f;  // +315 design
-    s.sound_row_cx = cx + (-300.0f + row_off) * p.c;
-    s.music_row_cx = cx + (300.0f + row_off) * p.c;
-    s.credits_row_cx = cx + row_off * p.c;
-    s.lang_row_cx = cx + row_off * p.c;
+    s.sound_row_cx = cx + (-300.0f + 400.0f) * p.c;
+    s.music_row_cx = cx + (300.0f + 400.0f) * p.c;
+    s.credits_row_cx = cx + 400.0f * p.c;
+    s.lang_row_cx = cx + 400.0f * p.c;
     // Buttons (L1930 `Kb=Bb("EButtonDark")` BACK / `Km=Bb("EButtonBeige")`
     // RESTART, both `Pb(150)`). D15: RESTART is `X(!1)` hidden until the
     // language row changed (`t9`), when `un.rHa` case 4 (L1931) reveals it and
@@ -29421,9 +29425,12 @@ SettingsRow settings_row_at(const SettingsLayout& s, double x, double y) {
     if (g_settings_restart_visible && in(s.restart_cx, s.restart_cy, s.btn_w, s.btn_h)) {
         return SettingsRow::kRestart;
     }
-    // `un`'s `c` hit-rect (L1917): 800 x icon, one per container.
-        if (in(s.sound_row_cx, s.sound_cy, s.row_w, s.row_h)) return SettingsRow::kSound;
+    // `un`'s `c` hit-rect (62303-62310): 800 x icon, one per container. The
+    // sound/music rects overlap in x ∈ [300, 500]; the JS appends sound first
+    // and music second, so the later listener wins the overlap -> test music
+    // first.
     if (in(s.music_row_cx, s.music_cy, s.row_w, s.row_h)) return SettingsRow::kMusic;
+    if (in(s.sound_row_cx, s.sound_cy, s.row_w, s.row_h)) return SettingsRow::kSound;
     if (in(s.lang_row_cx, s.lang_cy, s.row_w, s.row_h)) return SettingsRow::kLanguage;
     // `un`'s `c(2,this.Mta)` credits row (L1929): hit-rect like the other rows.
     if (in(s.credits_row_cx, s.credits_cy, s.row_w, s.row_h)) return SettingsRow::kCredits;

@@ -1498,8 +1498,16 @@ void FightController::play_child_clip(sf2::scene::ChildModel& c,
         parent_anchored = true;
         const sf2::scene::Fighter& par = owner.fighter;
         if (al.pos_object == "Animation") {
-            base_x = par.fk_x();
-            base_y = par.fk_y();
+            // JS `ee.nt` `Object="Animation"`: the PARENT's clip origin. The
+            // child node lives in the parent's CONTAINER (`e.Naa(a.jb)`), so
+            // its position is local to the parent model root: the world base is
+            // the parent's world position PLUS its clip-space `Fk`. The old
+            // `base = fk` dropped the parent world, so every `Parent/Animation`
+            // child (the magic/blaster/throw-in-hand clips, 30+ moves) spawned
+            // at the raw clip offset — the reported "the effect appears in the
+            // wrong place".
+            base_x = par.world_x() + par.fk_x();
+            base_y = par.world_y() + par.fk_y();
         } else if (al.pos_object == "Nodes") {
             const int bi = par.model().bone_by_name(al.pos_part);
             const std::vector<float>& pp = par.positions();
@@ -1845,8 +1853,12 @@ void FightController::advance_child(std::size_t i) {
         FightFighter& owner = c.is_player ? player_ : enemy_;
         const float px = owner.fighter.world_x();
         const float py = owner.fighter.world_y();
-        if ((c.move == nullptr || !c.move->velocity.has_velocity) &&
-            !c.parent_anchored) {
+        // A `Parent/Animation` child is a node of the parent's container, so it
+        // rides the parent's world delta even while `parent_anchored` (the
+        // wakidzashi / magic-in-hand / shot models). The old `!parent_anchored`
+        // gate left them hanging at the spawn point while the parent walked —
+        // the reported "the effect hangs in the air, then moves".
+        if (c.move == nullptr || !c.move->velocity.has_velocity) {
             c.x += px - c.last_parent_x;
             c.y += py - c.last_parent_y;
         }

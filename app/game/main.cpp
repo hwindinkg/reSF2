@@ -11790,6 +11790,60 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             std::fflush(stdout);
             app.shutdown();
             return 0;
+        } else if (kind == "settingshit") {
+            // [probe] the Settings `un` row hit-rects (JS `c()` 62303-62310):
+            // 800x170 from the container x (sound -300, music +300), so the
+            // sound/music row CENTRES toggle their own bus and a tap left of
+            // the sound rect (over the icon) is inert. Music is tested first
+            // (the JS listener order in the [300,500] overlap).
+            app.set_headless_frames(100000);
+            for (int i = 0; i < 30; ++i) {
+                glfwPollEvents();
+                app.run_one_frame();
+            }
+            sf2::app::open_settings_dialog(app);
+            for (int i = 0; i < 30; ++i) {  // pass the age_>10 press debounce
+                glfwPollEvents();
+                app.run_one_frame();
+            }
+            sf2::audio::AudioEngine& au = sf2::audio::AudioEngine::instance();
+            float mcx = 0.0f, mcy = 0.0f, mw = 0.0f, mh = 0.0f;
+            float scx = 0.0f, scy = 0.0f, sw = 0.0f, sh = 0.0f;
+            const bool okm = sf2::app::settings_bus_row_center(true, mcx, mcy, mw, mh);
+            const bool oks = sf2::app::settings_bus_row_center(false, scx, scy, sw, sh);
+            const bool music0 = au.music_muted();
+            const bool sfx0 = au.sfx_muted();
+            app.inject_click(mcx, mcy, 3);
+            for (int i = 0; i < 6; ++i) {
+                glfwPollEvents();
+                app.run_one_frame();
+            }
+            const bool music1 = au.music_muted();
+            app.inject_click(scx, scy, 3);
+            for (int i = 0; i < 6; ++i) {
+                glfwPollEvents();
+                app.run_one_frame();
+            }
+            const bool sfx1 = au.sfx_muted();
+            // A tap over the SOUND ICON (far left of the rect) must be inert.
+            app.inject_click(100.0, scy, 3);
+            for (int i = 0; i < 6; ++i) {
+                glfwPollEvents();
+                app.run_one_frame();
+            }
+            const bool sfx2 = au.sfx_muted();
+            const bool pass = okm && oks && music1 != music0 && sfx1 != sfx0 &&
+                              sfx2 == sfx1;
+            std::fprintf(stdout,
+                         "[sethit] m=(%.0f,%.0f) s=(%.0f,%.0f) music %d->%d sfx %d->%d "
+                         "left_tap_kept=%d -> %s\n",
+                         static_cast<double>(mcx), static_cast<double>(mcy),
+                         static_cast<double>(scx), static_cast<double>(scy),
+                         music0 ? 1 : 0, music1 ? 1 : 0, sfx0 ? 1 : 0, sfx1 ? 1 : 0,
+                         sfx2 == sfx1 ? 1 : 0, pass ? "PASS" : "FAIL");
+            std::fflush(stdout);
+            app.shutdown();
+            return pass ? 0 : 1;
         } else if (kind == "shopxg") {
             // [probe] the `xg` description line (`Ne.Uqb` L72538-72572) on the
             // lucky/RUBY tab: `Pile_Gems` is a RealMoneyItem with
