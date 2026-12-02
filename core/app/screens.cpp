@@ -25237,6 +25237,86 @@ void ShopScreen::render_impl(App& app) {
             }
         }
         const float status_box_h = cw0 * 0.2f;  // `c = a*0.2` (L93272)
+        // `xg` description line (`Ne.Uqb` L72538-72572): only Consumable
+        // (`I.Ox`, `Kqb` L72553), Free (`I.Bu`, `hrb` L72543) and RealMoneyItem
+        // (`I.wk`, `fsb` L72558) rows have it; every other type leaves it
+        // hidden. Font size is `c*0.8` (the layout `xg.ua(c*.8)` L72338), the
+        // box is `a x c` (`xg.Fa(a,c)`), and `Kc` is the line spacing.
+        std::string xg_text;
+        if (sel_it->type == "Consumable") {
+            xg_text = loc(app, sel_it->description, sel_it->description);
+        } else if (sel_it->type == "Free") {
+            // `hrb`: the localized `text`; `{0}` becomes the ruby icon, `{1}`
+            // the ruby amount (`Ip`), plus the `{{img}}` suffix when the row's
+            // currency is ruby (`Aa.Yb == I.$F`).
+            std::string a = sel_it->description;
+            if (sel_it->recieve_bonus > 0) {
+                a += "<image>ruby</image>" + shop_format_number(sel_it->recieve_bonus);
+            }
+            a = loc(app, a, a);
+            for (std::size_t p = a.find("{0}"); p != std::string::npos;
+                 p = a.find("{0}", p + 1)) {
+                a.replace(p, 3, "<image>ruby</image>");
+            }
+            for (std::size_t p = a.find("{1}"); p != std::string::npos;
+                 p = a.find("{1}", p + 1)) {
+                a.replace(p, 3, shop_format_number(sel_it->recieve_bonus));
+            }
+            xg_text = a;
+        } else if (sel_it->type == "RealMoneyItem") {
+            // `fsb`: `b = C0()` (ruby amount), `c = Ip`, `d = aJ()` (gold
+            // amount), `e = Mn`, `Ms` = AddPercent. A row with an offer
+            // override (`b != c`) yields the `BJa()` debugger stub = null ->
+            // hidden. `AJa` prints the pre-discount `owa(b, Ms)` and the
+            // `pieces/Bonus_<Ms>` percent icon; plain rows print the icon +
+            // the amount.
+            const int b = sel_it->recieve_bonus;
+            const int c = sel_it->recieve_bonus;
+            const int d = sel_it->recieve_gold;
+            const int e = sel_it->recieve_gold;
+            const int ms = sel_it->add_percent;
+            const auto sale = [&](const char* icon, int full) {
+                // `owa(a,b) = (trunc(a/(1+b/100))/10|0)*10`
+                const int pre = static_cast<int>(
+                    std::trunc(static_cast<double>(full) /
+                               (1.0 + static_cast<double>(ms) / 100.0)) /
+                        10.0) *
+                    10;
+                const char* pf = ms == 20   ? "pieces/Bonus_20"
+                                 : ms == 35 ? "pieces/Bonus_35"
+                                 : ms == 40 ? "pieces/Bonus_40"
+                                 : ms == 50 ? "pieces/Bonus_50"
+                                 : ms == 55 ? "pieces/Bonus_55"
+                                 : ms == 100 ? "pieces/Bonus_100"
+                                             : nullptr;
+                std::string s = std::string("<image s=0.9>") + icon + "</image> " +
+                                shop_format_number(full) + "\n(" +
+                                shop_format_number(pre) + " <image s=0.5 y=-0.1>";
+                if (pf != nullptr) s += pf;
+                s += "</image>)";
+                return s;
+            };
+            std::string a;
+            if (b > 0) {
+                a = b == c ? (ms > 0 ? sale("ruby", b)
+                                     : "<image>ruby</image> " +
+                                           shop_format_number(b))
+                           : std::string();
+            }
+            if (d > 0) {
+                a = d == e ? (ms > 0 ? sale("gold", d)
+                                     : "<image>gold</image>" +
+                                           shop_format_number(d))
+                           : std::string();
+            }
+            xg_text = a;
+        }
+        const float xg_h = cw0 * 0.2f;  // `c = a*0.2`
+        // The status line may be absent (`Qqb` hides `Sb`), and then `xg` is
+        // pushed down by an extra `a*.14` (`Ne.ba` L72338).
+        const float xg_gap = xg_text.empty()
+                                 ? 0.0f
+                                 : xg_h + (status.empty() ? cw0 * 0.14f : 0.0f);
         // `Tl` (`Ne.Ksb` L93581-93589) sits right AFTER `Sb` in the same
         // running `d`, and the stat rows start below both.
         std::string countdown_str;
@@ -25245,9 +25325,16 @@ void ShopScreen::render_impl(App& app) {
             if (cd_left > 0) countdown_str = shop_countdown(app, cd_left);
         }
         last_countdown_ = countdown_str;  // [probe] `--shop-delivery-probe`
-        const float stat_y = cy0 + ch0 * 0.1f + tfont * 1.3f +
-                             (status.empty() ? 0.0f : status_box_h + cw0 * 0.01f) +
-                             (countdown_str.empty() ? 0.0f : status_box_h + cw0 * 0.01f);
+        // Running layout cursor after the title (`Ne.ba` L72327-72339):
+        // `Sb` first (when visible), then `xg`, then `Tl`; the stat rows follow
+        // the whole stack in the port's order.
+        const float run_y = cy0 + ch0 * 0.1f + tfont * 1.3f;
+        const float sb_off = status.empty() ? 0.0f : status_box_h + cw0 * 0.01f;
+        const float xg_off = xg_text.empty()
+                                 ? 0.0f
+                                 : (status.empty() ? cw0 * 0.14f : 0.0f) + xg_h;
+        const float tl_off = countdown_str.empty() ? 0.0f : status_box_h + cw0 * 0.01f;
+        const float stat_y = run_y + sb_off + xg_off + tl_off;
         // JS `Ne.refresh` L93198: for an OWNED item `Aa` becomes `$e.fw()`
         // (the current tier clone), so the VALUE is the tier's stat. The
         // compare `$e.Qi` (next tier) is drawn only under `qC && gW`.
@@ -25373,7 +25460,7 @@ void ShopScreen::render_impl(App& app) {
         }
         if (!status.empty()) {
             // `Sb.D(d)` right under the title (`Ne.ba` L93264-93275).
-            const float sb_y = cy0 + ch0 * 0.1f + tfont * 1.3f;
+            const float sb_y = run_y;
             // JS `Ne.ba` L93271-93278: `c = a*0.2; Sb.Fa(a, c); Sb.ua(c);
             // Sb.D(d); Sb.mk()` — font size `c` (= the content width * 0.2 px),
             // box `a x c`, `mk()` fits.
@@ -25399,15 +25486,55 @@ void ShopScreen::render_impl(App& app) {
                               0.184f, 0.145f, 0.106f, 1.0f, /*fit=*/true);
             }
         }
-        // `Tl` delivery countdown (`Ne.j7a` L2256 -> `Ksb` L2256, `Ne.aa` L2248):
-        // the remaining seconds of the SELECTED item's delivery, shown inside
-        // the `bc` panel; hidden when `j7a()` == 0. `Xe.qfa` format -> the
-        // port's `shop_countdown` (MM:SS).
+        // `xg` description line (`Ne.Uqb`): Consumable / Free / RealMoneyItem
+        // only, directly under `Sb` (or `a*.14` below the title when `Sb` is
+        // hidden). `xg.Fa(a, c)` + `xg.ua(c*.8)`; no `mk()` in `hrb`/`Kqb`.
+        if (!xg_text.empty()) {
+            const float xg_y = run_y + sb_off + (status.empty() ? cw0 * 0.14f : 0.0f);
+            float xg_ua = xg_h * 0.8f / 100.0f;  // `ua = c*.8`
+            // Fit the widest rich line (the label is centred; `mk()`-like).
+            const auto line_width = [&](const std::string& ln) {
+                return measure_rich_line(app, ln, xg_ua);
+            };
+            float max_w = 0.0f;
+            for (std::size_t p = 0; p <= xg_text.size();) {
+                const std::size_t nl = xg_text.find('\n', p);
+                max_w = std::max(max_w, line_width(xg_text.substr(
+                                              p, nl == std::string::npos ? std::string::npos
+                                                                         : nl - p)));
+                if (nl == std::string::npos) break;
+                p = nl + 1;
+            }
+            if (max_w > cw0 && max_w > 0.0f) xg_ua *= cw0 / max_w;
+            const float xg_step = measure_ui_wrapped(app, "Ag", 1.0e6f, xg_ua, 1.0f);
+            if (std::getenv("SF2_TRACE_SHOP_XG") != nullptr) {
+                std::fprintf(stdout, "[shopxg] item=%s type=%s text='%s' y=%.1f ua=%.3f\n",
+                             sel_it->name.c_str(), sel_it->type.c_str(),
+                             xg_text.c_str(), static_cast<double>(xg_y),
+                             static_cast<double>(xg_ua));
+                std::fflush(stdout);
+            }
+            // `draw_ui_wrapped` renders inline `<image>` sprites only on the
+            // LEFT-aligned rich path, so each line gets its own centred x.
+            float yy = xg_y;
+            for (std::size_t p = 0; p <= xg_text.size();) {
+                const std::size_t nl = xg_text.find('\n', p);
+                const std::string line =
+                    xg_text.substr(p, nl == std::string::npos ? std::string::npos : nl - p);
+                const float lw = line_width(line);
+                draw_ui_wrapped(app, cx0 + std::max(0.0f, (cw0 - lw) * 0.5f), yy,
+                                std::min(cw0, lw + 1.0f), xg_step, line, xg_ua,
+                                UiAlign::Left, 0.184f, 0.145f, 0.106f);
+                yy += xg_step;
+                if (nl == std::string::npos) break;
+                p = nl + 1;
+            }
+        }
         if (!countdown_str.empty()) {
             // `Ne.ba` L93289-93293 `Tl.Fa(a, c); Tl.ua(c); Tl.D(d); Tl.mk()`:
-            // `d` is right after the `Sb` line, and `mk()` fits the text.
-            const float tl_y = cy0 + ch0 * 0.1f + tfont * 1.3f +
-                               (status.empty() ? 0.0f : status_box_h + cw0 * 0.01f);
+            // `d` is right after the `Sb` line (and `xg`, when shown), and
+            // `mk()` fits the text. `Xe.qfa` format -> `shop_countdown`.
+            const float tl_y = run_y + sb_off + xg_off;
             float tl_ua = cw0 * 0.2f / 100.0f;
             const sf2::data::font* tf = app.menu_font();
             const float tw = (tf != nullptr)

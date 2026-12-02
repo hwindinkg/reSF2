@@ -11785,6 +11785,49 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             std::fflush(stdout);
             app.shutdown();
             return 0;
+        } else if (kind == "shopxg") {
+            // [probe] the `xg` description line (`Ne.Uqb` L72538-72572) on the
+            // lucky/RUBY tab: `Pile_Gems` is a RealMoneyItem with
+            // RecieveBonus=250 and no AddPercent.
+            app.set_headless_frames(100000);
+            for (int i = 0; i < 30; ++i) {
+                glfwPollEvents();
+                app.run_one_frame();
+            }
+            float rail_x = 0.0f, rail_y = 0.0f;
+            sf2::app::za_nav_rail_center(app, sf2::app::kScreenDojo, rail_x, rail_y);
+            app.inject_click(rail_x, rail_y);
+            for (int i = 0; i < 40 && app.screens().top() != nullptr; ++i) {
+                app.screens().top()->update(1.0f / 60.0f);
+            }
+            (void)sf2::app::za_nav_try_tap(app, 2);  // SHOP row
+            for (int i = 0; i < 120; ++i) {
+                glfwPollEvents();
+                app.run_one_frame();
+            }
+            auto* shop = dynamic_cast<sf2::app::ShopScreen*>(app.screens().top());
+            if (shop == nullptr) {
+                std::fprintf(stdout, "[shopxg] shop screen missing -> FAIL\n");
+                std::fflush(stdout);
+                app.shutdown();
+                return 1;
+            }
+            const char* xi = std::getenv("SF2_XG_ITEM");
+            shop->open_at("Ruby", xi != nullptr && xi[0] != '\0' ? xi : "Pile_Gems");
+            for (int i = 0; i < 20; ++i) {
+                glfwPollEvents();
+                app.run_one_frame();
+            }
+            const char* xs = std::getenv("SF2_XG_SHOT");
+            const std::string xpath = (xs != nullptr && xs[0] != '\0')
+                                          ? std::string(xs)
+                                          : std::string(".harness/artifacts/shop_xg.png");
+            app.capture_png(xpath);
+            std::fprintf(stdout, "[shopxg] captured %s tab=%s\n", xpath.c_str(),
+                         shop->probe_row_count(5) > 0 ? "ruby" : "?");
+            std::fflush(stdout);
+            app.shutdown();
+            return 0;
         } else if (kind == "shopwheel") {
             // [probe] JS `Gg.aa` state 0 wheel step (L61477-61479): the wheel
             // moves the ACTIVE cell by one (sign only) and the list springs to
