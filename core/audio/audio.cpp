@@ -521,8 +521,7 @@ void AudioEngine::play(const std::string& event, bool loop) {
     // one-shot slots allocated from the `Jy` bitmask; a full pool returns -1
     // and `Ss.play` returns -1 without starting the voice. Slots are freed in
     // `Ss.rhb` when the output ends, so "busy" here is "the sound is still
-    // playing". A looped cue that is ALREADY playing the same id is dropped
-    // first (`Ss.O6a`: `b && this.Hcb(a)` -> -1): the loop is not restarted.
+    // playing". (The JS loop de-dupe `Hcb` is dead for cue ids — see below.)
     // [FIX headless determinism] Game-time end check (see `voice_start`).
     auto voice_busy = [&](std::size_t e2, std::size_t v2) {
         ma_sound* snd = &impl_->sounds[e2][v2];
@@ -543,7 +542,6 @@ void AudioEngine::play(const std::string& event, bool loop) {
     {
         int loop_playing = 0;
         int oneshot_playing = 0;
-        bool same_loop_playing = false;
         for (std::size_t e2 = 0; e2 < impl_->sounds.size(); ++e2) {
             const std::vector<ma_sound>& pool = impl_->sounds[e2];
             for (std::size_t v2 = 0; v2 < pool.size(); ++v2) {
@@ -556,15 +554,20 @@ void AudioEngine::play(const std::string& event, bool loop) {
                     v2 < impl_->loop_flags[e2].size() && impl_->loop_flags[e2][v2] != 0;
                 if (is_loop) {
                     ++loop_playing;
-                    if (e2 == static_cast<std::size_t>(e)) same_loop_playing = true;
                 } else {
                     ++oneshot_playing;
                 }
             }
         }
         const bool over_pool =
-            loop ? (same_loop_playing || loop_playing >= kJsLoopSlots)
+            loop ? (loop_playing >= kJsLoopSlots)   // `J7a(tR=true)` only
                  : (oneshot_playing >= kJsOneShotSlots);
+        // [1:1] JS `Ss.O6a`'s loop de-dupe (`b && this.Hcb(a)`) is DEAD for cue
+        // ids: `Hcb` (L77453-57) matches `a == (a < 4096 ? b.audio.id : b.id)`
+        // with `a` = a `ta.WBa` asset id (65535-65703), so it always compares
+        // against the INSTANCE id (`nfb = 4096`, L77417) and never matches. A
+        // re-triggered loop therefore starts a SECOND copy (slot 1); only a
+        // third one is refused. The old `same_loop_playing` drop was invented.
         if (over_pool) {
             ++dropped_total_;             // JS `Ss.play` returned -1
             ++impl_->dropped_total;

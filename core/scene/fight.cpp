@@ -1161,11 +1161,20 @@ void FightController::dispatch_move_actions(
         }
         if (act->js_type == 3) {  // StopSound — no voice gate (JS `wd.ewb`)
             const char* s_stem = sf2::audio::sfx_stem_for_js(act->name.c_str());
-            std::fprintf(stdout, "[sfx] F%d %s %s %s name=%s stem=%s\n", frame_,
+            std::fprintf(stdout, "[sfx] F%d %s %s %s name=%s stem=%s (inert)\n", frame_,
                          owner.name.c_str(), why, act->kind.c_str(), act->name.c_str(),
                          s_stem != nullptr ? s_stem : "<none>");
             std::fflush(stdout);
-            if (s_stem != nullptr) sf2::audio::AudioEngine::instance().stop(act->name);
+            // [1:1] JS `ta.Jwb` (L41133-35) -> `Ss.stop(a)` with `a` = the
+            // `ta.WBa` ASSET id (65535-65703). `Ss.stop` (L77438-77451) matches
+            // `a == (a < 4096 ? h.audio.id : h.id)`, and instance ids start at
+            // `nfb = 4096` (L77417-18 `a.id = this.nfb++`), so a cue id always
+            // takes the `h.id` branch and never matches: in the reference every
+            // `<StopSound>` is INERT (37 shipped actions, incl. the looped
+            // `snd_blizzard_1..3`). The port used to stop the cue by name — an
+            // invented behaviour. Match JS exactly: log the dispatch, stop
+            // nothing. (`AudioEngine::stop` stays for the MUSIC ids, L41146-50,
+            // which ARE < 4096 and do match.)
             continue;
         }
         // JS `fm.fka(voice)` L735 / `am.fka(voice)` L733:

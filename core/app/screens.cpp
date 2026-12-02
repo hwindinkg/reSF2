@@ -22365,9 +22365,13 @@ void shop_dispatch_model_sounds(sf2::scene::Fighter& f, const char* tag) {
         // fires only when X equals the body's own voice.
         if (act->has_voice && act->voice != f.voice()) continue;
         if (act->kind == "StopSound") {
-            if (sf2::audio::sfx_stem_for_js(act->name.c_str()) != nullptr) {
-                sf2::audio::AudioEngine::instance().stop(act->name);
-            }
+            // [1:1] JS `ta.Jwb` -> `Ss.stop(cue_asset_id)`; the id is 65535+,
+            // so `Ss.stop`'s `a < 4096` branch is never taken and it compares
+            // against the INSTANCE id (4096+) — a `<StopSound>` stops nothing
+            // in the reference. Log only.
+            std::fprintf(stdout, "[shop] %s sfx %s name=%s (inert)\n", tag,
+                         act->kind.c_str(), act->name.c_str());
+            std::fflush(stdout);
             continue;
         }
         if (act->kind == "Sound") {
@@ -22635,9 +22639,7 @@ void ShopScreen::preview_fx_tick(App& app) {
         if (a.kind == "Sound" || a.kind == "StopSound") {
             if (a.has_voice && a.voice != preview_fighter_->voice()) continue;
             if (a.kind == "StopSound") {
-                if (sf2::audio::sfx_stem_for_js(a.name.c_str()) != nullptr) {
-                    sf2::audio::AudioEngine::instance().stop(a.name);
-                }
+                // JS `Ss.stop(cue id)` never matches (see the fight dispatch).
             } else if (sf2::audio::sfx_stem_for_js(a.name.c_str()) != nullptr) {
                 sf2::audio::AudioEngine::instance().play(a.name, a.looped);
             }
