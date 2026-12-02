@@ -783,6 +783,10 @@ public:
     // and on post-fight loot (L106030); the port's single grant point is the
     // shop's ready-delivery claim. Returns the fired quest names.
     std::vector<std::string> deliver(App& app, const std::string& item);
+    // JS `yl.Bma(p.Dc)` (L6212): mature every expired save delivery timer
+    // (grant + `QUEST_EVENT_DELIVERY` + erase), the automatic counterpart of
+    // the shop's manual ready-row claim.
+    void sweep_deliveries(App& app);
 
     // Records the last fight triple (Bj Nb/Qv analog; set on FightEnd).
     // ChangeTab/SceneLoaded journals leave fight empty and inherit this.

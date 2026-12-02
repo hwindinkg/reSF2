@@ -6306,6 +6306,9 @@ void QuestEngine::tick(App& app) {
     // fires `TimerEnd`). Live path only (headless keeps the record-only
     // contract, like the rest of `tick`).
     tick_timers(app, quest_now());
+    // `yl.Bma(p.Dc)` / `yyb` (L5887): mature the SAVE delivery timers too —
+    // `tick_timers` only handles the in-memory quest `<Timer>` rows.
+    sweep_deliveries(app);
     // `Ro.stop` (L1114): a `ControlsLock` wait counts down to `Sb.F().kk(!1)`.
     if (wait_lock_frames_ > 0 && --wait_lock_frames_ <= 0) unlock_controls();
     // `Ro` (L1119): resume every run whose frame delay elapsed.
@@ -7164,6 +7167,65 @@ std::vector<std::string> QuestEngine::deliver(App& app, const std::string& item)
     QuestJournal j;
     j.item = item;  // `ta.item=a.ib`
     return fire(app, "Delivery", j);
+}
+
+// JS `yl.Bma(p.Dc)` (L6212-24, called every frame from L5887): a TIMED purchase
+// matures on its own — for each timer with `Bh > 0 && Bh <= now` the item is
+// granted (`f.type == I.Bu` -> `p.A4a(f)` energy, else `v.fZ(f,13)`), the timer
+// is removed (`xa.Oda`) and the shop refreshes. The port only granted on a
+// manual click on the pending row, so a purchase whose countdown elapsed while
+// the shop was closed stayed "not owned" forever.
+void QuestEngine::sweep_deliveries(App& app) {
+    if (app.headless()) return;  // the record-only headless contract
+    WarriorSave w;
+    try {
+        w = app.save().load();
+    } catch (const std::exception&) {
+        return;
+    }
+    if (std::getenv("SF2_TRACE_TIMERS") != nullptr) {
+        static bool logged = false;
+        if (!logged) {
+            logged = true;
+            std::fprintf(stdout, "[timers] sweep: save timers=%zu path=%s now=%lld\n",
+                         w.timers.size(), app.save_path().c_str(),
+                         static_cast<long long>(WarriorSave::wall_now()));
+            std::fflush(stdout);
+        }
+    }
+    if (w.timers.empty()) return;
+    const std::int64_t now = WarriorSave::wall_now();
+    std::vector<std::string> ready;
+    for (const auto& kv : w.timers) {
+        if (kv.second <= now) ready.push_back(kv.first);  // `Bh <= p.Dc`
+    }
+    if (ready.empty()) return;
+    for (const std::string& name : ready) {
+        const CatalogItem* cat = catalog_find(app, name);
+        bool owned = false;
+        for (const WarriorSave::OwnedItem& it : w.items) {
+            if (it.name == name) {
+                owned = true;
+                break;
+            }
+        }
+        if (!owned) {
+            if (cat != nullptr && cat->type == "Energy") {
+                // JS `p.A4a(f)` — an energy consumable raises `Power`.
+                w.power = std::min(energy_max_value(), w.power + 1);
+            } else {
+                WarriorSave::OwnedItem oi;
+                oi.name = name;
+                oi.count = 1;
+                w.items.push_back(std::move(oi));
+            }
+        }
+        w.timers.erase(name);
+        std::fprintf(stdout, "[quest] delivery matured: %s (Bma)\n", name.c_str());
+        std::fflush(stdout);
+    }
+    app.save().save(w);
+    for (const std::string& name : ready) deliver(app, name);
 }
 
 // `wa.ghb` L934: the scene-scoped UI guidance reset (see the header). Called on
