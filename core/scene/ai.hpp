@@ -971,6 +971,10 @@ private:
     void vaa(const AiFightState& st, int variant);
     // The weighted roulette pick (JS `Md.jL` L640).
     int pick(const std::vector<AiCandidate>& cands) const;
+    // JS `Md.iCa` (L640): the `<AnimationWeights>` weight of one candidate
+    // animation name — the first entry whose key the move's name / template
+    // chain / animation names match (`jc.$k`), or 0 when none matches.
+    float anim_weight(const std::string& anim) const;
     // Diagnostic (`SF2_TRACE_RANDOM=1`): the last `pick` draw — the raw
     // `Da.pg.s4(sum)` value and the weight sum, so the port's `Md.jL`
     // roulette (candidate list + weights + roll + pick) can be compared with

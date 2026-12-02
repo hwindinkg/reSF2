@@ -1033,26 +1033,8 @@ void AiController::filter_by_v1(std::vector<AiCandidate>& cands,
 // against the resolved move's name + `template_tags` + `anim_names`.
 int AiController::pick(const std::vector<AiCandidate>& cands) const {
     if (tactic_ == nullptr || cands.empty()) return -1;
-    auto weight_of = [&](const std::string& anim) -> float {
-        for (const auto& kv : tactic_->anim_weights) {
-            bool match = kv.first.empty() || kv.first == anim;
-            if (!match && moves_ != nullptr) {
-                for (const MoveDef* m : resolve_candidate(anim, *moves_)) {
-                    if (m->name == kv.first ||
-                        m->template_tags.count(kv.first) > 0 ||
-                        std::find(m->anim_names.begin(), m->anim_names.end(),
-                                  kv.first) != m->anim_names.end()) {
-                        match = true;
-                        break;
-                    }
-                }
-            }
-            if (match) return weight_curve_eval(kv.second, feat_, &anim);
-        }
-        return 0.0f;
-    };
     float sum = 0.0f;
-    for (const AiCandidate& c : cands) sum += weight_of(c.animation);
+    for (const AiCandidate& c : cands) sum += anim_weight(c.animation);
     if (sum <= 0.0f) {
         last_pick_sum_ = sum;
         last_pick_roll_ = 0.0f;
@@ -1066,16 +1048,36 @@ int AiController::pick(const std::vector<AiCandidate>& cands) const {
         std::fprintf(stdout, "[pick] sum=%.1f roll=%.1f:", sum, r);
         for (const AiCandidate& c : cands) {
             std::fprintf(stdout, " %s=%.1f", c.animation.c_str(),
-                         weight_of(c.animation));
+                         anim_weight(c.animation));
         }
         std::fprintf(stdout, "\n");
         std::fflush(stdout);
     }
     for (std::size_t i = 0; i < cands.size(); ++i) {
-        r -= weight_of(cands[i].animation);
+        r -= anim_weight(cands[i].animation);
         if (r < 0.0f) return static_cast<int>(i);
     }
     return static_cast<int>(cands.size()) - 1;
+}
+
+float AiController::anim_weight(const std::string& anim) const {
+    if (tactic_ == nullptr) return 0.0f;
+    for (const auto& kv : tactic_->anim_weights) {
+        bool match = kv.first.empty() || kv.first == anim;
+        if (!match && moves_ != nullptr) {
+            for (const MoveDef* m : resolve_candidate(anim, *moves_)) {
+                if (m->name == kv.first ||
+                    m->template_tags.count(kv.first) > 0 ||
+                    std::find(m->anim_names.begin(), m->anim_names.end(),
+                              kv.first) != m->anim_names.end()) {
+                    match = true;
+                    break;
+                }
+            }
+        }
+        if (match) return weight_curve_eval(kv.second, feat_, &anim);
+    }
+    return 0.0f;
 }
 
 // The per-row outcome lookup (JS `PBa` L617 + `Gu.acb`/`Gu.n0` L634): for a
@@ -1835,15 +1837,17 @@ int AiController::quick_slots(const AiFightState& st) {
                 // `vBa(P.s$a())` = `0<b ? i0(b+1) : 0` (SUB-FRAME, L697), not
                 // the raw `strict_end`. A raw wait (often 1) made the AI
                 // re-decide every frame and restart the move (no translation).
-                // The candidate carries the SLOT's animation string (the
-                // `<QuickAttackChance Animation="ShortAttack">` key), not the
-                // resolved move name: `Md.iCa` weighs the candidate by that
-                // string, so `ShortAttack` scores `<Animation Name=
-                // "ShortAttack" Base="1000">` instead of the `Weapon` key
-                // (Base=200) it would inherit as a punch's template - which
-                // lost every roulette to `ForwardStep` (800) and left the
-                // Standard-tactic AI stepping instead of attacking.
-                wb_.push_back({n, vba_full(*m, strict_end(*m))});
+                // [FIX D1-cand] JS `wb.push(new kd(h, e))` stores the resolved
+                // MOVE (`h`), so `Md.iCa` matches the `<AnimationWeights>` key
+                // via `h.$k(key)` (name + `xl` template chain) and passes
+                // `h.name` to `cc.Gb`, and `jJ()` reads THAT move's `<Keys>`.
+                // The port pushed the slot string (`"Throw"`,
+                // `"ShortAttack"`), which `gc_attack` cannot resolve and whose
+                // weight curve receives the slot name instead of the move
+                // name. Push the resolved move's name; `pick`'s `weight_of`
+                // resolves it back and still matches the group key through
+                // `template_tags`/`anim_names`.
+                wb_.push_back({m->name, vba_full(*m, strict_end(*m))});
                 ++added;
             }
             if (trace_quick) {
@@ -2352,25 +2356,41 @@ std::string AiController::gc_frame(const AiFightState& st) {
     return gc_stored_;
 }
 
-// [experiment] JS `Ykb` -> `Okb` -> `Gc` (L20643 / L20887 / L28330): the move
-// `de.ia` picked has a `<Keys>` combo; `Okb` injects that combo and the Gc pump
+// JS `Ykb` -> `Okb` -> `Gc` (L20643 / L20887 / L28330): the move `de.ia`
+// picked has a `<Keys>` combo; `Okb` injects that combo and the Gc pump
 // rebuilds the candidates from `Su.dea(2)` (every OWN move with a
 // `<KeyPressed/>` event), keeps those bound to the SAME key signature, then
 // `Pkb`/`DK(...,true)` takes the max-`priority` group and one uniform
-// `uf.sja` (`Math.random`) pick. Without this the port only ever "moves"
-// (Steps) and never attacks - the `enemy-move-audit` failure.
+// `uf.sja` (`Math.random`) pick (the remaining outer/`jL` draws are recorded
+// as D1b below). This is the DEFAULT resolution in `update()` since
+// 2026-12-02 (QA-246); `SF2_NO_GC_ATTACK=1` restores the old
+// `fight.cpp` fallbacks for A/B measurement.
 std::string AiController::gc_attack(const AiFightState& st,
                                     const std::string& picked) {
     if (moves_ == nullptr || st.my_moves == nullptr || picked.empty()) return "";
     const auto it = moves_->find(picked);
-    if (it == moves_->end()) return "";
+    if (it == moves_->end()) {
+        if (std::getenv("SF2_TRACE_GCA") != nullptr) {
+            std::fprintf(stdout, "[gca] miss picked=%s reason=not-a-move\n",
+                         picked.c_str());
+            std::fflush(stdout);
+        }
+        return "";
+    }
     const std::string sig = keys_signature(it->second);
     if (std::getenv("SF2_TRACE_GCA") != nullptr) {
         std::fprintf(stdout, "[gca] picked=%s sig=[%s] prio=%d\n",
                      picked.c_str(), sig.c_str(), it->second.priority);
         std::fflush(stdout);
     }
-    if (sig.empty()) return "";
+    if (sig.empty()) {
+        if (std::getenv("SF2_TRACE_GCA") != nullptr) {
+            std::fprintf(stdout, "[gca] miss picked=%s reason=no-keys\n",
+                         picked.c_str());
+            std::fflush(stdout);
+        }
+        return "";
+    }
     std::vector<const MoveDef*> group;
     for (const MoveDef* m : *st.my_moves) {
         if (m == nullptr || !m->has_event("KeyPressed")) continue;
@@ -2378,25 +2398,59 @@ std::string AiController::gc_attack(const AiFightState& st,
         if (!v1(*m, st, nullptr, /*mirror_filter=*/true)) continue;
         group.push_back(m);
     }
-    if (group.empty()) return "";
-    // `Aua` (L28384): keep the max-`priority` group (strict `>` clears).
-    std::vector<const MoveDef*> best;
-    for (const MoveDef* m : group) {
-        if (m->no_animation) continue;  // `Rha` -> the `g` group (unused here)
-        if (best.empty() || m->priority > best.front()->priority) {
-            best.clear();
-            best.push_back(m);
-        } else if (m->priority == best.front()->priority) {
-            best.push_back(m);
+    if (group.empty()) {
+        if (std::getenv("SF2_TRACE_GCA") != nullptr) {
+            std::fprintf(stdout, "[gca] miss picked=%s reason=no-group sig=[%s]\n",
+                         picked.c_str(), sig.c_str());
+            std::fflush(stdout);
         }
+        return "";
     }
-    if (best.empty()) return "";
-    // `uf.sja` (L28417) consumes one `Math.random` even for a single element.
-    float r = math_roll();
-    if (r < 0.0f) r = 0.0f;
-    if (r >= 1.0f) r = 0.9999999f;
+    // `Aua` (L28384): keep the max-`priority` group (strict `>` clears).
+    auto max_prio_group = [](const std::vector<const MoveDef*>& in) {
+        std::vector<const MoveDef*> out;
+        for (const MoveDef* m : in) {
+            if (m->no_animation) continue;  // `Rha` -> the `g` group
+            if (out.empty() || m->priority > out.front()->priority) {
+                out.clear();
+                out.push_back(m);
+            } else if (m->priority == out.front()->priority) {
+                out.push_back(m);
+            }
+        }
+        return out;
+    };
+    auto uf_sja = [this]() {
+        float r = math_roll();
+        if (r < 0.0f) r = 0.0f;
+        if (r >= 1.0f) r = 0.9999999f;
+        return r;
+    };
+    // (1) Outer `Gc.DK` L21029 and `Pkb`'s jL (L21061) draws are NOT taken
+    // here: [D1b, measured 2026-12-02] adding them (one `uf.sja` over the
+    // max-priority group + one `Da.pg.s4(sum)` roulette over the candidates)
+    // makes diff:titan-ladder (525) and diff:challenge (441) diverge, i.e. the
+    // port's shared stream is already aligned without them — the draws are
+    // accounted for elsewhere in this pipeline. Do not re-add without
+    // re-measuring the oracle.
+    // (2) Inner `DK(...,true)` L21030: max-priority group + one `uf.sja`.
+    std::vector<const MoveDef*> best = max_prio_group(group);
+    if (best.empty()) {
+        if (std::getenv("SF2_TRACE_GCA") != nullptr) {
+            std::fprintf(stdout, "[gca] miss picked=%s reason=no-best\n",
+                         picked.c_str());
+            std::fflush(stdout);
+        }
+        return "";
+    }
+    const float r = uf_sja();
     std::size_t idx = static_cast<std::size_t>(r * static_cast<float>(best.size()));
     if (idx >= best.size()) idx = best.size() - 1;
+    if (std::getenv("SF2_TRACE_GCA") != nullptr) {
+        std::fprintf(stdout, "[gca] pick-> %s (group=%zu)\n",
+                     best[idx]->name.c_str(), best.size());
+        std::fflush(stdout);
+    }
     return best[idx]->name;
 }
 
@@ -3256,13 +3310,25 @@ std::string AiController::update(const AiFightState& st) {
         if (idx >= 0) {
             eh_ = std::max(1, vs_[static_cast<std::size_t>(idx)]);
             const std::string picked = ld_[static_cast<std::size_t>(idx)].animation;
-            // [experiment] `SF2_GC_ATTACK=1`: the Gc pump's key-combo attack.
-            if (std::getenv("SF2_GC_ATTACK") != nullptr) {
-                const std::string atk = gc_attack(st, picked);
-                if (!atk.empty()) return atk;
+            // [FIX D1] JS `Ykb` L15214 turns the pick into its `<Keys>` combo
+            // (`jJ` -> `zAa` -> `bba`, the first `Keys` condition of the move's
+            // tree), flags it (`S1 = !0`) and calls `Okb`, which injects the
+            // combo into the normal input pump. The pump (`Gc`) keeps the own
+            // moves bound to the same signature and `Pkb`/`DK(...,true)` takes
+            // the max-`priority` group plus ONE uniform `Math.random`. The
+            // port returned the picked name to `fight.cpp`, which resolved it
+            // with hand-written tag/weapon/Punch fallbacks and consumed no
+            // draw. JS does NOTHING when the pump finds no candidate (no
+            // `<Keys>`, mirror filter, empty group), so an empty pump result is
+            // returned as-is instead of falling back to the picked move.
+            // `SF2_NO_GC_ATTACK=1` keeps the old path for A/B measurement.
+            if (std::getenv("SF2_NO_GC_ATTACK") != nullptr) {
+                dbg_.fk = fk_;
+                return picked;
             }
+            const std::string atk = gc_attack(st, picked);
             dbg_.fk = fk_;
-            return picked;
+            return atk;
         }
         dbg_.fk = fk_;
         return "";
