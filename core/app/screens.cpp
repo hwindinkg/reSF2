@@ -18195,8 +18195,10 @@ void FightScreen::update_impl(float dt) {
             if (pause_hit(kPauseDlgPlayX, kPauseDlgRowY, kPauseDlgToggleS,
                           kPauseDlgToggleS)) {
                 // `play` frame = resume (PAUSE_STATIC §3 `tZ`).
+                // JS `Dr.play` (L66707): `Ca.P4a(w(this,this.resume))` — the
+                // resume plate has NO `rb.um()` click (only home/music/sound
+                // do), so the port must not play one here.
                 set_paused(false);
-                sf2::audio::AudioEngine::instance().play("snd_click_1");
                 std::fprintf(stdout, "[fight] pause OFF (resume, Dr.play)\n");
                 std::fflush(stdout);
             } else if (pause_hit(kPauseDlgMusicX, kPauseDlgRowY, kPauseDlgToggleS,
@@ -21670,13 +21672,22 @@ void ResultsScreen::render_impl(App& app) {
             static_cast<std::int64_t>(static_cast<double>(r.value) * count + 0.5);
         const float coin_dx = kKkCoinX - kKkRowX;
         const float val_dx = kKkValX - kKkRowX;
+        // JS `Hg(60)` (`Pr`, the star row, L67127) vs `Hg(50)` (`Or`, the six
+        // value rows, L67240): the counter icon is scaled so its HEIGHT is
+        // `fontSize` design units (`icon.la(fontSize / icon.fa.y)`), and both
+        // `level` (115x111) and `gold` (95x95) atlas frames are UNTRIMMED, so
+        // the box is `h x h*fa.x/fa.y` at `kk_scale`.
+        const float hg_du = r.star ? 60.0f : 50.0f;
+        const float ico_h = hg_du * kk_scale;
+        const float ico_level_w = ico_h * (115.0f / 111.0f);
+        const float ico_gold_w = ico_h;  // 95x95
         if (r.star) {
             // `Pr.exp = new Hg(60,!0); this.exp.nL(y.Zna)` (L2083): the exp
             // counter's ICON frame is `y.Zna` = "level" (L2465), NOT "star"
             // (`y.PRa` = "star" is the PROFILE level bar's star, L2466). The
             // "gold" icon beside it is `p.o.Vf` (L2083; default `Z.Hna` =
             // "gold", L2478) - already correct below.
-            (void)try_draw_atlas_button(app, "level", rx + 26.0f, ry, 52.0f, 48.0f,
+            (void)try_draw_atlas_button(app, "level", rx + 26.0f, ry, ico_level_w, ico_h,
                                         slide);
             // JS `Pr.aa` (L2083): the GOLD value (`this.el`, `w_` = `oc.m6`
             // coins) is `a=dc.Ln()(b); a=Math.round(this.w_*a)` - the
@@ -21691,7 +21702,7 @@ void ResultsScreen::render_impl(App& app) {
             draw_ui_label(app, rx + 60.0f, ry - 16.0f, 120.0f, 32.0f,
                           std::to_string(shown), 0.95f, UiAlign::Left, 0.52941f * slide,
                           0.93333f * slide, 0.98039f * slide);
-            (void)try_draw_atlas_button(app, "gold", rx + coin_dx, ry, 48.0f, 48.0f,
+            (void)try_draw_atlas_button(app, "gold", rx + coin_dx, ry, ico_gold_w, ico_h,
                                         slide);
             // `Pr.aa` L2083: the GOLD value is `this.el.lj(this.eZ(a))` - the
             // `eZ` = `mBa` compact formatter, NOT raw digits.
@@ -21713,7 +21724,7 @@ void ResultsScreen::render_impl(App& app) {
         draw_ui_label(app, rx, ry - 25.0f * kk_scale, 400.0f, 50.0f * kk_scale, lab,
                       0.5f, UiAlign::Left, 1.0f * slide, 0.98824f * slide,
                       0.78039f * slide, 1.0f, /*fit=*/false);
-        (void)try_draw_atlas_button(app, "gold", rx + coin_dx, ry, 48.0f, 48.0f,
+        (void)try_draw_atlas_button(app, "gold", rx + coin_dx, ry, ico_gold_w, ico_h,
                                     slide);
         // JS `Or.nx` L86750-86755: `if (this.w_ > 0 || this.x_ < 1) this.el.X(true)`
         // — the GOLD value is HIDDEN when the row has 0 coins but rubies >= 1
@@ -24909,16 +24920,24 @@ void ShopScreen::render_impl(App& app) {
             draw_flat_button(app, iname, cx, cy, cw, ch, r, g, b, hovered);
         }
         if (it.level > 0) {
-            // `ky.zf(40)` (L2305): the star at the cell's lower-left, the level
-            // number `av` to its right (`av.C(ky.za())`, `av.D(ky.ra+ky.qa()*.2)`).
+            // `ky.zf(40)` (L74090): the star's HEIGHT is 40 units of the cell's
+            // local 400x150 design space, so the on-screen box is
+            // `40 * ch/150`; the width follows the atlas `sourceSize`
+            // (106x95 for the trimmed 88x82 `star` frame, `misc` atlas) and
+            // `try_draw_atlas_button` applies the trim offset. The old 34x32
+            // was a hand-tuned ink size, not the `zf(40)` box.
+            const float star_h = ch * (40.0f / 150.0f);
+            const float star_w = star_h * (106.0f / 95.0f);
             const float sy = cell.W - ch * 0.16f;
             const float sx = cell.J + cw * 0.12f;
-            if (!try_draw_atlas_button(app, "star", sx, sy, 34.0f, 32.0f, 1.0f, false, false)) {
-                draw_ui_label(app, sx - 17.0f, sy - 16.0f, 34.0f, 32.0f, "*", 0.9f,
-                              UiAlign::Center, 1.0f, 0.9f, 0.4f);
+            if (!try_draw_atlas_button(app, "star", sx, sy, star_w, star_h, 1.0f, false,
+                                       false)) {
+                draw_ui_label(app, sx - star_w * 0.5f, sy - star_h * 0.5f, star_w,
+                              star_h, "*", 0.9f, UiAlign::Center, 1.0f, 0.9f, 0.4f);
             }
-            draw_ui_label(app, sx + 20.0f, sy - 16.0f, 60.0f, 32.0f, std::to_string(it.level),
-                          0.8f, UiAlign::Left, 0.184f, 0.145f, 0.106f);
+            draw_ui_label(app, sx + star_w * 0.5f + 6.0f, sy - star_h * 0.5f, 60.0f,
+                          star_h, std::to_string(it.level), 0.8f, UiAlign::Left, 0.184f,
+                          0.145f, 0.106f);
         }
         // --- `ns` remaining frames (JS @1186046-1186300, VERBATIM) ----------
         // The bottom `jw` strip is 40 design units tall (`jw.D(ce.y-40)`,
@@ -29253,9 +29272,22 @@ bool credits_consume(App& app) {
     // `CreditsFamilies` title at +60.
     float total = 220.0f;
     for (const CreditsRow& r : g_credits_rows) {
-        total += measure_ui_wrapped(app, r.value, 500.0f, 0.5f, 0.7f) + 90.0f;
+        // `a += d.height + 90`: the row height is max(name, value) (the JS `d`'s
+        // measured height), matching `credits_draw`.
+        const float vh = measure_ui_wrapped(app, r.value, 500.0f, 0.5f, 0.7f);
+        const float nh = measure_ui_wrapped(app, r.name, 500.0f, 0.6f, 0.6f);
+        total += std::max(nh, vh) + 90.0f;
     }
     total += 60.0f + 120.0f;  // the families title (Fa(1E3,120)) at `a + 60`
+    if (std::getenv("SF2_TRACE_CREDITS") != nullptr) {
+        static int n = 0;
+        if (n++ % 600 == 0) {
+            std::fprintf(stdout, "[credits] scroll=%.1f total=%.1f rows=%zu\n",
+                         static_cast<double>(g_credits_scroll),
+                         static_cast<double>(total), g_credits_rows.size());
+            std::fflush(stdout);
+        }
+    }
     if (g_credits_scroll > total) {
         credits_close();  // `this.pn()`
         return true;
@@ -29358,15 +29390,21 @@ void credits_draw(App& app, sf2::render::Renderer& ren) {
                   1.2f * kEfScale, UiAlign::Center, kCreditsTextR, kCreditsTextG,
                   kCreditsTextB, 1.0f, /*fit=*/false);
     for (const CreditsRow& r : g_credits_rows) {
+        // JS `zx` L77997: name `Fa(500,60) C(-520) Ia(4)` — `Ia(4)` is
+        // RIGHT-aligned (the same `Ia` mapping the zone-strip marker uses), so
+        // the name ends at `-520+500 = -20`, flush against the value gutter.
         draw_ui_label(app, X(cx0 - 520.0f), Y(y), W(500.0f), W(60.0f), r.name,
-                      0.6f * kEfScale, UiAlign::Left, kCreditsTextR, kCreditsTextG,
+                      0.6f * kEfScale, UiAlign::Right, kCreditsTextR, kCreditsTextG,
                       kCreditsTextB, 1.0f, /*fit=*/false);
         // `d.height` = the wrapped value height at `ua(50)`, `Kc(0.7)`.
         const float vh = measure_ui_wrapped(app, r.value, W(500.0f), 0.5f * kEfScale, 0.7f);
         draw_ui_wrapped(app, X(cx0 + 20.0f), Y(y), W(500.0f), vh, r.value,
                         0.5f * kEfScale, UiAlign::Left, kCreditsTextR, kCreditsTextG,
                         kCreditsTextB, 0.7f);
-        y += vh / kEfScale + 90.0f;  // `a += d.height + 90` in DESIGN units
+        // `a += d.height + 90`: the row height is the TALLER of the name and
+        // the (wrapped) value columns, not the value alone.
+        const float nh = measure_ui_wrapped(app, r.name, W(500.0f), 0.6f * kEfScale, 0.6f);
+        y += std::max(nh, vh) / kEfScale + 90.0f;  // DESIGN units
     }
     draw_ui_label(app, X(cx0 - 500.0f), Y(y + 60.0f), W(1000.0f), W(120.0f),
                   loc(app, "CreditsFamilies", "CREDITS"), 1.2f * kEfScale,

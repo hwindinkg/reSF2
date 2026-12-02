@@ -7643,7 +7643,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             std::fflush(stdout);
         }
         int frames = 0;
-        while (sf2::app::credits_view_open() && frames < 6000) {
+        while (sf2::app::credits_view_open() && frames < 8000) {
             glfwPollEvents();
             app.run_one_frame();
             ++frames;
@@ -7877,6 +7877,11 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                 app.run_one_frame();
             }
             const int before = static_cast<int>(app.screens().current_id());
+            if (const char* rs = std::getenv("SF2_RESULT_SHOT")) {
+                app.capture_png(rs);
+                std::fprintf(stdout, "[hitprobe] captured %s\n", rs);
+                std::fflush(stdout);
+            }
             // (a) OFF the plate: the catcher is gone, so nothing may happen.
             app.inject_click(120.0, 120.0, 3);
             for (int i = 0; i < 10; ++i) {
@@ -11813,7 +11818,9 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                 return 1;
             }
             const char* xi = std::getenv("SF2_XG_ITEM");
-            shop->open_at("Ruby", xi != nullptr && xi[0] != '\0' ? xi : "Pile_Gems");
+            const char* xt = std::getenv("SF2_XG_TAB");
+            shop->open_at(xt != nullptr && xt[0] != '\0' ? xt : "Ruby",
+                          xi != nullptr && xi[0] != '\0' ? xi : "Pile_Gems");
             for (int i = 0; i < 20; ++i) {
                 glfwPollEvents();
                 app.run_one_frame();
