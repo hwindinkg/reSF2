@@ -22600,6 +22600,12 @@ void ShopScreen::probe_sync_model(App& app) { shop_rebuild_player_model(app); }
 bool shop_owned_live(const WarriorSave& w, const std::string& name);
 bool shop_equipped(const WarriorSave& w, const CatalogItem& it);
 std::vector<std::size_t> shop_tab_rows(const std::vector<CatalogItem>& items, int tab);
+// JS `Oe.pNa` (L72729-72737): the visible list of every tab is STABLE-SORTED by
+// the item's tier — the OWNED item's `UpgradeLevel` (`Ce`, L8461) when owned,
+// else the catalog `UpgradeLevel` (`Tg`, L9764/overridden by a `<Set>`), ties
+// keeping the catalog order (`pb(index(b), index(c))`).
+std::vector<std::size_t> shop_tab_rows(App& app, const std::vector<CatalogItem>& items,
+                                       int tab);
 // JS `Pa.gwa`/`hwa` (L39877-98): the ruby insta-deliver plate's action.
 bool shop_instant_deliver(App& app, const CatalogItem& it);
 
@@ -22671,11 +22677,11 @@ void ShopScreen::press_try_plate(App& app, const CatalogItem& it, WarriorSave& w
 }
 
 int ShopScreen::probe_row_count(int tab) const {
-    return static_cast<int>(shop_tab_rows(items_, tab).size());
+    return static_cast<int>(shop_tab_rows(app(), items_, tab).size());
 }
 
 std::string ShopScreen::probe_row_name(int tab, int row) const {
-    const std::vector<std::size_t> rows = shop_tab_rows(items_, tab);
+    const std::vector<std::size_t> rows = shop_tab_rows(app(), items_, tab);
     if (row < 0 || row >= static_cast<int>(rows.size())) return std::string();
     return items_[rows[static_cast<std::size_t>(row)]].name;
 }
@@ -22686,7 +22692,7 @@ const sf2::scene::Fighter* ShopScreen::probe_drawn_fighter() const {
 }
 
 bool ShopScreen::probe_press_try(App& app) {
-    const std::vector<std::size_t> rows = shop_tab_rows(items_, tab_);
+    const std::vector<std::size_t> rows = shop_tab_rows(app, items_, tab_);
     if (rows.empty()) return false;
     const int sel = std::clamp(sel_, 0, static_cast<int>(rows.size()) - 1);
     const CatalogItem& it = items_[rows[static_cast<std::size_t>(sel)]];
@@ -22706,7 +22712,7 @@ bool ShopScreen::probe_press_try(App& app) {
 }
 
 bool ShopScreen::probe_instant_deliver(App& app) {
-    const std::vector<std::size_t> rows = shop_tab_rows(items_, tab_);
+    const std::vector<std::size_t> rows = shop_tab_rows(app, items_, tab_);
     if (rows.empty()) return false;
     const int sel = std::clamp(sel_, 0, static_cast<int>(rows.size()) - 1);
     const CatalogItem& it = items_[rows[static_cast<std::size_t>(sel)]];
@@ -22733,9 +22739,8 @@ int ShopScreen::probe_preview_frame_after(App& app, const CatalogItem& it, int s
 }
 std::vector<std::size_t> shop_tab_rows(const std::vector<CatalogItem>& items, int tab);
 int ShopScreen::probe_scroll_select(App& app, int tab, int row) {
-    (void)app;
     const ShopLayout sl = shop_layout(tab);
-    const int nrows = static_cast<int>(shop_tab_rows(items_, tab).size());
+    const int nrows = static_cast<int>(shop_tab_rows(app, items_, tab).size());
     if (row < 0 || row >= nrows) return sel_;
     const float uz = (sl.list_h - sl.cell_h) * 0.5f;  // `Gg.ba` L1885
     scroll_y_ = -(static_cast<float>(row) * sl.cell_step) + uz;
@@ -23462,6 +23467,44 @@ std::vector<std::size_t> shop_tab_rows(const std::vector<CatalogItem>& items, in
     return out;
 }
 
+// JS `Oe.pNa` (L72729-72737): stable sort of the tab list by tier.
+std::vector<std::size_t> shop_tab_rows(App& app, const std::vector<CatalogItem>& items,
+                                       int tab) {
+    std::vector<std::size_t> out = shop_tab_rows(items, tab);
+    if (out.size() < 2) return out;
+    std::map<std::string, int> owned_tier;
+    try {
+        for (const WarriorSave::OwnedItem& oi : app.save().load().items) {
+            owned_tier[oi.name] = oi.upgrade_level;
+        }
+    } catch (const std::exception&) {
+    }
+    std::stable_sort(out.begin(), out.end(),
+                     [&](std::size_t a, std::size_t b) {
+                         const auto ta = owned_tier.find(items[a].name);
+                         const auto tb = owned_tier.find(items[b].name);
+                         const int ka = ta != owned_tier.end() ? ta->second
+                                                              : items[a].upgrade_level;
+                         const int kb = tb != owned_tier.end() ? tb->second
+                                                              : items[b].upgrade_level;
+                         return ka < kb;
+                     });
+    // [probe, authorised] `SF2_TRACE_SHOPSORT=1`: the sorted tab list (tier per
+    // row) so the `Oe.pNa` order can be checked for monotonicity.
+    if (std::getenv("SF2_TRACE_SHOPSORT") != nullptr) {
+        std::fprintf(stdout, "[shopsort] tab=%d rows=%zu:", tab, out.size());
+        for (std::size_t k = 0; k < out.size() && k < 40; ++k) {
+            const auto it2 = owned_tier.find(items[out[k]].name);
+            const int tier = it2 != owned_tier.end() ? it2->second
+                                                    : items[out[k]].upgrade_level;
+            std::fprintf(stdout, " %s=%d", items[out[k]].name.c_str(), tier);
+        }
+        std::fprintf(stdout, "\n");
+        std::fflush(stdout);
+    }
+    return out;
+}
+
 // `ns.j5` (L2308-2309) shop-cell badge resolution, shared by the cell draw and
 // the `--settings-profile-shop-probe`. `art` is the `Di` atlas frame (`pieces/*`
 // from atlas 248 / `E.get(248)`), `text` the `Im` label (`""` = hidden).
@@ -23784,7 +23827,7 @@ ShopScreen::ShopScreen(ScreenManager& mgr) : Screen(mgr, "Shop") {
             (step == "NotStarted" && w.tutorial == "MOVE" && pb.has_result && pb.player_won &&
              pb.battle_name == "Training");
         if (tut_shop) {
-            const std::vector<std::size_t> rows = shop_tab_rows(items_, 0);
+            const std::vector<std::size_t> rows = shop_tab_rows(app(), items_, 0);
             for (std::size_t r = 0; r < rows.size(); ++r) {
                 if (items_[rows[r]].name == "WEAPON_KNIVES") {
                     hover_ = static_cast<int>(r);
@@ -23799,7 +23842,7 @@ ShopScreen::ShopScreen(ScreenManager& mgr) : Screen(mgr, "Shop") {
             // JS `Oa` ctor opens on the EQUIPPED item of the tab, not the first
             // row (reported: "the shop opens the first item instead of the
             // equipped one"). `Oa.f5`'s auto-select (`usb`) then keeps it.
-            const std::vector<std::size_t> rows = shop_tab_rows(items_, 0);
+            const std::vector<std::size_t> rows = shop_tab_rows(app(), items_, 0);
             for (std::size_t r = 0; r < rows.size(); ++r) {
                 if (items_[rows[r]].name == w.weapon) {
                     hover_ = static_cast<int>(r);
@@ -23935,7 +23978,7 @@ void ShopScreen::update_impl(float dt) {
     // `v.Bv(a,2)`). A backdrop tap is `Oa.yS` (close). While the panel is up
     // the tab strip / cells / TRY plate are inert.
     if (buy_armed_ >= 0) {
-        const std::vector<std::size_t> brows = shop_tab_rows(items_, tab_);
+        const std::vector<std::size_t> brows = shop_tab_rows(app(), items_, tab_);
         if (brows.empty() || buy_armed_ >= static_cast<int>(brows.size())) {
             buy_armed_ = -1;  // the list changed under the panel
         } else {
@@ -24013,7 +24056,7 @@ void ShopScreen::update_impl(float dt) {
     // wheel field on `App::PointerState` (app.hpp/app.cpp) — plumbing
     // outside screens.{cpp,hpp} — and is therefore not ported here (OPEN).
     const ShopLayout sl = shop_layout(tab_);
-    const std::vector<std::size_t> rows = shop_tab_rows(items_, tab_);
+    const std::vector<std::size_t> rows = shop_tab_rows(app(), items_, tab_);
     const int nrows = static_cast<int>(rows.size());
     const float list_h = sl.list_h;
     const float uz = (list_h - sl.cell_h) * 0.5f;             // Gg.ba L1885
@@ -24658,7 +24701,7 @@ void ShopScreen::render_impl(App& app) {
     // per-category `LT` spacing; rows past the viewer bottom are hidden
     // (`Gg.aa` `Qk` range, L1886).
     const ShopLayout sl = shop_layout(tab_);
-    const std::vector<std::size_t> rows = shop_tab_rows(items_, tab_);
+    const std::vector<std::size_t> rows = shop_tab_rows(app, items_, tab_);
     const float list_h = sl.list_h;
     const CatalogItem* sel_it = nullptr;
     if (!rows.empty()) {
@@ -30011,7 +30054,7 @@ bool ShopScreen::open_at(const std::string& tab, const std::string& item) {
     sel_ = 0;   // `Oa.f5` -> `usb()` auto-selects the first cell
     hover_ = -1;
     if (!item.empty()) {
-        const std::vector<std::size_t> rows = shop_tab_rows(items_, idx);
+        const std::vector<std::size_t> rows = shop_tab_rows(app(), items_, idx);
         for (std::size_t r = 0; r < rows.size(); ++r) {
             if (items_[rows[r]].name == item) {
                 sel_ = static_cast<int>(r);
@@ -30068,7 +30111,7 @@ void ShopScreen::refresh_items() {
     } catch (const std::exception&) {
     }
     // `f5(tab)`: keep `tab_`, clamp the row selection to the new list.
-    const std::vector<std::size_t> rows = shop_tab_rows(items_, tab_);
+    const std::vector<std::size_t> rows = shop_tab_rows(app(), items_, tab_);
     if (rows.empty()) {
         sel_ = 0;
         hover_ = -1;
@@ -31282,7 +31325,7 @@ int run_shell_probe(App& app) {
             app.save().save(w);
         }
         const std::vector<CatalogItem> cat = load_catalog(app);
-        const std::vector<std::size_t> ruby = shop_tab_rows(cat, 5);
+        const std::vector<std::size_t> ruby = shop_tab_rows(app, cat, 5);
         std::string found;
         for (const std::size_t r : ruby) {
             const CatalogItem& it = cat[r];
