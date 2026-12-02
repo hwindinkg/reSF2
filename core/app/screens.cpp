@@ -21241,7 +21241,18 @@ void ResultsScreen::update_impl(float dt) {
     // (L86468-86472): destroy the item page, then `ZMa()` (the table + its
     // reveal clock).
     if (item_page_) {
-        if (app().pointer().pressed) {
+        // JS `Lr.gvb` (L66984-66992): the item page hides the fullscreen
+        // catcher (`this.fs.X(!1)`) and only the `Bb` OK plate is live
+        // (`$g.pa.addListener(AHa)` L66987), drawn at `C(375)`,
+        // `D(700 - qa()*1.5)`; `$g.X(!1)` until the page's own build shows it.
+        const App::PointerState& ip = app().pointer();
+        const float ipx = kViewW * 0.5f;
+        const float ipy = 645.0f;  // the port's drawn OK centre
+        if (ip.pressed && std::fabs(static_cast<float>(ip.x) - ipx) <= 139.5f &&
+            std::fabs(static_cast<float>(ip.y) - ipy) <= 52.0f) {
+            // JS `Bb.Xw` (L60123-60126) -> `rb.um()` = `snd_click_1`, fired by
+            // the plate's touch-down.
+            sf2::audio::AudioEngine::instance().play("snd_click_1");
             item_page_ = false;
             reveal_t_ = 0.0f;
             reveal_done_ = false;
@@ -21309,48 +21320,77 @@ void ResultsScreen::update_impl(float dt) {
         reveal_done_ = true;
         std::fprintf(stdout, "[result] click -> fast-forward reveal (Efb/Nda)\n");
         std::fflush(stdout);
-    } else if (p.pressed &&
-               results_store_visible(app()) &&
-               std::abs(static_cast<float>(p.x) - (kViewW * 0.5f + 132.0f)) <= 115.0f &&
-               std::abs(static_cast<float>(p.y) - 645.0f) <= 26.0f) {
-        // JS `kk.aab` (L85817-85819): `static aab(){ ha.F().Sf(
-        // "QUEST_EVENT_SHOP_BUTTON_PRESS") }` — the STORE plate ONLY fires the
-        // event. The shipped `quests.xml` has no `ShopButtonPress` listener, so
-        // nothing happens. The port navigated to the Shop (an invention).
-        std::fprintf(stdout, "[result] STORE -> ShopButtonPress event\n");
-        std::fflush(stdout);
-        app().quest_engine().press_shop_button(app());
     } else if (p.pressed) {
-        std::fprintf(stdout, "[result] OK -> back to Map\n");
-        std::fflush(stdout);
-        // JS `qxa` (L1213) pops back to the map: the Results screen sits on
-        // top of the Fight screen it replaced, so both pop (the fight is
-        // done; the map is the caller the flow returns to). Capture the
-        // manager first — the first pop destroys `this`, so a second
-        // `manager()` call would re-read a freed member (use-after-free).
-        ScreenManager& mgr = manager();
-        // JS `ai.B()` fight teardown (L384): `this.Da.type!="FightNone"&&lb.OS()`
-        // — LEAVING the fight restores the MENU track. The Map/Dojo ctors call
-        // `play_music_once("menu")` only at CONSTRUCTION, so popping back to an
-        // already-built Map left the battle track running (the reported "battle
-        // music keeps playing in the menu"). The guard was cleared at the fight
-        // start, so this replays the menu track exactly once.
-        sf2::audio::AudioEngine::instance().play_music_once("menu");
-        mgr.pop();
-        mgr.pop();
-        // JS `v.qxa` (L621993) `a.type!="FightPVP"&&wa.F().mp(5)` -> `mp`
-        // (L529765) `fLa()` -> `Zd.load(5)`: the results OK NAVIGATES to the
-        // Map, which REBUILDS it (`Ya.bKa` L1096408 `this.ue.clear();
-        // this.ue.sY()`). The port reveals the Map instance that sat beneath
-        // the fight, whose node/active/pip state was cached by
-        // `recompute_node_states` at construction. Without re-reading the
-        // save the just-written `<Fights><Fight IDS="ZONE_1|Tournament|N"
-        // CompletedCount="1">` win record never lights its pip until a map
-        // re-entry — the reported "tournament wins are not counted" (the
-        // boss ladder only appeared counted because its win triggers story
-        // navigation, a Dojo round-trip that builds a fresh Map).
-        if (auto* map = dynamic_cast<MapScreen*>(mgr.top())) {
-            map->refresh_nodes();  // JS `bKa` L1096408
+        // JS `Lr.bza` (L67053-67057) shows ONLY the `Bb` plates once the table
+        // settles; `kk.Yub` (L66498-66501) hides the fullscreen catcher
+        // (`this.fs.X(!1)`) right after the reveal, so a press anywhere else
+        // does NOTHING. The plates are the OK box (`screens.cpp` render:
+        // `draw_bb_plate(btnWhite, okx, 643, 279x104)`) and, when `Kub` allows,
+        // STORE (`btnGreen`, `(cx+132, 643)`, 303x104). Their drawn boxes
+        // overlap by ~27 px, so the nearer centre wins (each JS plate owns its
+        // node).
+        const float cx = kViewW * 0.5f;
+        const float oky = 643.0f;
+        const bool store_visible = results_store_visible(app());
+        const float okx = cx - (store_visible ? 132.0f : 0.0f);
+        const float px_ = static_cast<float>(p.x);
+        const float py_ = static_cast<float>(p.y);
+        const bool on_ok =
+            std::fabs(px_ - okx) <= 139.5f && std::fabs(py_ - oky) <= 52.0f;
+        const bool on_store =
+            store_visible && std::fabs(px_ - (cx + 132.0f)) <= 151.5f &&
+            std::fabs(py_ - oky) <= 52.0f;
+        const bool pick_store =
+            on_store && (!on_ok || std::fabs(px_ - (cx + 132.0f)) <
+                                        std::fabs(px_ - okx));
+        if (pick_store) {
+            // JS `Bb.Xw` (L60123-60126): the plate press cue.
+            sf2::audio::AudioEngine::instance().play("snd_click_1");
+            // JS `kk.aab` (L85817-85819): `static aab(){ ha.F().Sf(
+            // "QUEST_EVENT_SHOP_BUTTON_PRESS") }` — the STORE plate ONLY fires the
+            // event. The shipped `quests.xml` has no `ShopButtonPress` listener, so
+            // nothing happens. The port navigated to the Shop (an invention).
+            std::fprintf(stdout, "[result] STORE -> ShopButtonPress event\n");
+            std::fflush(stdout);
+            app().quest_engine().press_shop_button(app());
+        } else if (on_ok) {
+            // JS `Bb.Xw` (L60123-60126): the plate press cue.
+            sf2::audio::AudioEngine::instance().play("snd_click_1");
+            std::fprintf(stdout, "[result] OK -> back to Map\n");
+            std::fflush(stdout);
+            // JS `qxa` (L1213) pops back to the map: the Results screen sits on
+            // top of the Fight screen it replaced, so both pop (the fight is
+            // done; the map is the caller the flow returns to). Capture the
+            // manager first — the first pop destroys `this`, so a second
+            // `manager()` call would re-read a freed member (use-after-free).
+            ScreenManager& mgr = manager();
+            // JS `ai.B()` fight teardown (L384): `this.Da.type!="FightNone"&&lb.OS()`
+            // — LEAVING the fight restores the MENU track. The Map/Dojo ctors call
+            // `play_music_once("menu")` only at CONSTRUCTION, so popping back to an
+            // already-built Map left the battle track running (the reported "battle
+            // music keeps playing in the menu"). The guard was cleared at the fight
+            // start, so this replays the menu track exactly once.
+            sf2::audio::AudioEngine::instance().play_music_once("menu");
+            mgr.pop();
+            mgr.pop();
+            // JS `v.qxa` (L621993) `a.type!="FightPVP"&&wa.F().mp(5)` -> `mp`
+            // (L529765) `fLa()` -> `Zd.load(5)`: the results OK NAVIGATES to the
+            // Map, which REBUILDS it (`Ya.bKa` L1096408 `this.ue.clear();
+            // this.ue.sY()`). The port reveals the Map instance that sat beneath
+            // the fight, whose node/active/pip state was cached by
+            // `recompute_node_states` at construction. Without re-reading the
+            // save the just-written `<Fights><Fight IDS="ZONE_1|Tournament|N"
+            // CompletedCount="1">` win record never lights its pip until a map
+            // re-entry — the reported "tournament wins are not counted" (the
+            // boss ladder only appeared counted because its win triggers story
+            // navigation, a Dojo round-trip that builds a fresh Map).
+            if (auto* map = dynamic_cast<MapScreen*>(mgr.top())) {
+                map->refresh_nodes();  // JS `bKa` L1096408
+            }
+        } else {
+            // No catcher after the reveal: a press off the plates is inert.
+            std::fprintf(stdout, "[result] press off-plate ignored\n");
+            std::fflush(stdout);
         }
     }
 }
@@ -24345,6 +24385,10 @@ void ShopScreen::update_impl(float dt) {
         // availability gate. An unavailable plate never dispatches `Pa.iwa`.
         const bool pavail = shop_detail_buy_available(pit, seen_.level);
         if ((hit_gold || hit_gem) && pavail) {
+            // JS `Bb.Xw` (L60123-60126) -> `rb.um()` = `snd_click_1`: every
+            // `Bb` price plate plays the press cue on touch-down (the port played
+            // it only for the TRY plate).
+            sf2::audio::AudioEngine::instance().play("snd_click_1");
             if (pmaking) {
                 // `aZa` L72434 -> `Pa.gwa` -> `hwa`/`Oda`.
                 if (hit_gem && shop_instant_deliver(app(), pit)) {

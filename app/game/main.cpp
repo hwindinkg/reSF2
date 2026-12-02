@@ -205,7 +205,7 @@ static const LoopStep kLoopSteps[] = {
      "loop_fight_fists.png", 0.0f, 0.0f, true},
     // 2: Results -> Map (click anywhere pops; the results->map flow pops
     //    the dead Fight screen too). Capture loop_results.png on arrival.
-    {1280 * 0.5f, 360.0f, "results->map", kScreenResults, 0, kScreenMap, 0, "loop_results.png"},
+    {1280 * 0.5f, 643.0f, "results->map", kScreenResults, 0, kScreenMap, 0, "loop_results.png"},
     // 3: Map -> BACK to the Dojo hub (top-left).
     {64.0f, 40.0f, "map->dojo (BACK)", kScreenMap, 0, kScreenDojo, 0, nullptr},
     // 4: Dojo -> Shop (the SHOP button). Capture loop_shop.png on arrival.
@@ -245,7 +245,7 @@ static const LoopStep kLoopSteps[] = {
     {0.0f, 0.0f, "map->BOSS_LYNX fight (knives)", kScreenMap, 0, kScreenFight, 0,
      "loop_fight.png", 0.0f, 0.0f, true},
     // 12: Results -> Map (the loop end).
-    {1280 * 0.5f, 360.0f, "results->map (loop end)", kScreenResults, 0, kScreenMap, 0, nullptr},
+    {1280 * 0.5f, 643.0f, "results->map (loop end)", kScreenResults, 0, kScreenMap, 0, nullptr},
 };
 constexpr int kLoopStepCount = static_cast<int>(sizeof(kLoopSteps) / sizeof(kLoopSteps[0]));
 
@@ -581,7 +581,7 @@ struct TourWalkDriver {
                     std::fprintf(stdout, "[walk] iter %d results press (%s)\n", done + 1,
                                  phase_frame == 2 ? "fast-forward" : "OK");
                     std::fflush(stdout);
-                    app.inject_click(640.0f, 360.0f);
+                    app.inject_click(640.0f, phase_frame == 2 ? 360.0f : 643.0f);
                 }
                 break;
             default:
@@ -688,7 +688,7 @@ static const UiTourStep kUiTourSteps[] = {
     {0.0f, 0.0f, "resume->results", 6, 10, 10, 0, "port_results.png", 256},
     // 12: Results -> Map (the tour went Dojo->Map->Fight, so Results pops
     //     back to the map beneath the fight).
-    {640.0f, 360.0f, "results->map", 10, 10, 5, 0, nullptr},
+    {640.0f, 643.0f, "results->map", 10, 10, 5, 0, nullptr},
     // 13: Map -> Dojo (BACK).
     {64.0f, 40.0f, "map->dojo (post-fight)", 5, 10, 3, 0, nullptr},
     // 14: Dojo -> Settings (nav row 4 @184,547). D13: nav #5 opens the `un`
@@ -847,7 +847,7 @@ static const UiTourStep kFidelitySteps[] = {
     // passive in the tested direct fight; the auto fight wins) — closest
     // reachable = the win Results.
     {0.0f, 0.0f, "results_lose (closest: results_win)", 10, 0, -1, 5, "results_lose.png", 0, true},
-    {640.0f, 360.0f, "results->map", 10, 10, 5, 0, nullptr},
+    {640.0f, 643.0f, "results->map", 10, 10, 5, 0, nullptr},
     {64.0f, 40.0f, "map->dojo", 5, 10, 3, 0, nullptr},
     // --- Shop ---------------------------------------------------------------
     {184.0f, 337.0f, "dojo->shop", 3, 10, 4, 60, "shop_tab1.png", 0, false},
@@ -1793,7 +1793,7 @@ struct QuestVerifyDriver {
         }
         // 3. Results -> back (pops to the caller).
         if (cur == kScreenResults) {
-            if (cooldown == 0) tap(app, 640, 360);
+            if (cooldown == 0) tap(app, 640, 643);  // the drawn OK plate (Lr.$g)
             return;
         }
         // 3b. `StoryTutorialBuyItem` (`Ao`, L574833): the guided buy. JS parks
@@ -3039,6 +3039,9 @@ bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     // --results-store-probe: the Results STORE plate only fires
     // `QUEST_EVENT_SHOP_BUTTON_PRESS` (`kk.aab` L85817-85819).
     bool results_store_probe = false;
+    // --results-hit-probe: the settled Results screen only reacts to the drawn
+    // OK/STORE plate boxes (`kk.Yub` hides the catcher, L66498-66501).
+    bool results_hit_probe = false;
     // --credits-probe: the Credits overlay auto-closes when the last title
     // scrolls past the top (`xh.aa` L77942-77946).
     bool credits_probe = false;
@@ -3480,8 +3483,9 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             settings_lang_probe = true;
         } else if (arg == "--profile-tab-probe") {
             profile_tab_probe = true;
-        } else if (arg == "--results-store-probe") {
+        } else if (arg == "--results-store-probe" || arg == "--results-hit-probe") {
             results_store_probe = true;
+            if (arg == "--results-hit-probe") results_hit_probe = true;
         } else if (arg == "--credits-probe") {
             credits_probe = true;
         } else if (arg == "--seal-probe") {
@@ -7852,7 +7856,48 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         std::fflush(stdout);
         return 0;
     } else if (results_store_probe) {
-        // --- `--results-store-probe`: `kk.aab` L85817-85819 -----------------
+        // `--results-hit-probe` reuses this branch (the outer chain is at the
+        // MSVC block-nesting limit): the settled OK/STORE plate hit test.
+        if (results_hit_probe) {
+            glfwHideWindow(app.renderer().window());
+            {
+                sf2::app::PendingBattle& pb = app.pending_battle();
+                pb.battle_name = "BOSS_LYNX";
+                pb.zone = "ZONE_1";
+                pb.player_won = true;  // OK only (STORE is the loss plate)
+                pb.has_result = true;
+                pb.reward_money = 50;
+                pb.reward_exp = 0;
+                pb.reward_applied = true;
+            }
+            app.screens().push(make_screen(app.screens(), kScreenResults));
+            app.set_headless_frames(1);
+            for (int i = 0; i < 500; ++i) {  // settle the 4.5 s reveal
+                glfwPollEvents();
+                app.run_one_frame();
+            }
+            const int before = static_cast<int>(app.screens().current_id());
+            // (a) OFF the plate: the catcher is gone, so nothing may happen.
+            app.inject_click(120.0, 120.0, 3);
+            for (int i = 0; i < 10; ++i) {
+                glfwPollEvents();
+                app.run_one_frame();
+            }
+            const int after_off = static_cast<int>(app.screens().current_id());
+            // (b) ON the drawn OK plate (centre 640, 643, box 279x104).
+            app.inject_click(640.0, 643.0, 3);
+            for (int i = 0; i < 10; ++i) {
+                glfwPollEvents();
+                app.run_one_frame();
+            }
+            const int after_ok = static_cast<int>(app.screens().current_id());
+            const bool pass = before == 10 && after_off == 10 && after_ok != 10;
+            std::fprintf(stdout,
+                         "[hitprobe] before=%d off_plate=%d on_plate=%d -> %s\n",
+                         before, after_off, after_ok, pass ? "PASS" : "FAIL");
+            std::fflush(stdout);
+            return pass ? 0 : 1;
+        }
         glfwHideWindow(app.renderer().window());
         {
             sf2::app::PendingBattle& pb = app.pending_battle();
