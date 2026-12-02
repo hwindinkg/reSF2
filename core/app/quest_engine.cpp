@@ -6283,11 +6283,21 @@ void QuestEngine::tick(App& app) {
             // set, so the shell stayed silent after the title (the reported
             // "музыка меню не восстановилась"). Mirrors `ActPlayer::finish`.
             sf2::audio::AudioEngine& au = sf2::audio::AudioEngine::instance();
+            au.set_music_gain(1.0f);  // never leave the bus below unity
             if (!au.music_muted()) {
                 au.reset_music_guard();
                 au.play_music_once("menu");
             }
         } else {
+            // JS `Rd.aa` step 0 (L67578-67580): `a = this.ed(1);
+            // lb.GMa(1 - a)` — the MUSIC bus fades 1 -> 0 over the first second
+            // while the black scrim fades in; `Ut()` (below) restores `GMa(1)`
+            // and starts the `act` track. The port had no ramp, so whatever was
+            // playing (map/battle) stayed at full volume for that second and
+            // was then cut.
+            if (act_elapsed < 1.0f) {
+                sf2::audio::AudioEngine::instance().set_music_gain(1.0f - act_elapsed);
+            }
             // step 0: the black backdrop `hf.wa` fades 0 -> 1 over `ed(1)`.
             act_dim_alpha = act_elapsed < 1.0f ? act_elapsed : 1.0f;
             // step 1/5: `this.node.wa` — the `ef` art band AND the title (the
@@ -6330,6 +6340,7 @@ void QuestEngine::tick(App& app) {
                 // lb.OS("act",!1)` — restore the music bus, stop the current
                 // track, clear the play-once guard, play `act` non-looping.
                 sf2::audio::AudioEngine& au = sf2::audio::AudioEngine::instance();
+                au.set_music_gain(1.0f);  // lb.GMa(1)
                 au.set_music_ducked(false);
                 au.stop_music();
                 au.reset_music_guard();

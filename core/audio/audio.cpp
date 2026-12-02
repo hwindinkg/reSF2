@@ -754,6 +754,33 @@ void AudioEngine::set_music_muted(bool muted) {
     std::fflush(stdout);
 }
 
+// JS `lb.GMa(a)` (L1276) = `L.K.$f.uF(a)`: the MUSIC bus gain written every frame
+// by `Rd.aa` step 0 (`GMa(1-a)`) and restored by `Rd.Ut` (`GMa(1)`). Fractional,
+// unlike the boolean mute/duck terms, and composed with them.
+void AudioEngine::set_music_gain(float gain) {
+    if (gain < 0.0f) gain = 0.0f;
+    if (gain > 1.0f) gain = 1.0f;
+    const bool was_audible = music_gain_ >= 0.5f;
+    music_gain_ = gain;
+    if (impl_ != nullptr && impl_->music_ok) {
+        ma_sound_set_volume(&impl_->music, music_bus_gain() * kMusicVolume);
+    }
+    // One line at each crossing of the 0.5 midpoint, not per frame.
+    if ((gain >= 0.5f) != was_audible) {
+        std::fprintf(stdout, "[music] gain %.2f\n", static_cast<double>(gain));
+        std::fflush(stdout);
+    }
+    // [probe, authorised] `SF2_TRACE_ACT_GAIN=1`: the `Rd` step-0 ramp, sampled
+    // every 12 calls (0.2 s at 60 Hz), so the fade can be read from a log.
+    if (std::getenv("SF2_TRACE_ACT_GAIN") != nullptr) {
+        static int n = 0;
+        if (n++ % 12 == 0) {
+            std::fprintf(stdout, "[musicgain] %.3f\n", static_cast<double>(gain));
+            std::fflush(stdout);
+        }
+    }
+}
+
 // JS `L.K.$f.uF(0)` / `uF(1)` (L2065-2067): the pause dialog `Dr` writes the
 // MUSIC bus gain directly — `0` in its ctor (dialog open) and `1` in `B()`/
 // `resume()` (dialog closed). The track keeps its position (a bus mute, never a

@@ -116,10 +116,17 @@ public:
     // touch the music bus (JS routes them to separate `uF`/`cMa` gains, L1240811).
     float sfx_bus_gain() const { return sfx_muted_ ? 0.0f : 1.0f; }
     // JS `uF`: 0 while the pause `Dr` dialog is open (its ctor) OR the music bus
-    // is muted (`ta.ZD`); 1 otherwise. Both write the same JS gain node.
+    // is muted (`ta.ZD`); otherwise the fractional `music_gain_` — the continuous
+    // ramp `lb.GMa(a)` writes (act title step 0: `GMa(1-a)` fades the music out
+    // over the first second, `Rd.Ut` restores `GMa(1)`). All three write the same
+    // JS gain node, so they compose.
     float music_bus_gain() const {
-        return (music_muted_ || music_ducked_) ? 0.0f : 1.0f;
+        return (music_muted_ || music_ducked_) ? 0.0f : music_gain_;
     }
+    // JS `lb.GMa(a)` (L1276) = `L.K.$f.uF(a)`: the MUSIC bus gain, 0..1, called
+    // EVERY frame during `Rd` step 0 with `1 - eased_time`.
+    void set_music_gain(float gain);
+    float music_gain() const { return music_gain_; }
     // The miniaudio engine MASTER volume (1.0 = untouched), or -1 while no
     // device runs. JS keeps a master bus (`s0`, type 5, L1240812) that neither
     // `ta.VT` nor `ta.WT` touches; a source-bus mute must leave the master at 1.
@@ -175,6 +182,7 @@ private:
     bool music_muted_ = false;  // JS `ta.ZD` (L1264), `lb.Lz()` (L1276) = MUSIC.
     bool sfx_muted_ = false;    // JS `ta.$D` (L1264), `lb.Mz()` (L1276) = SOUND.
     bool music_ducked_ = false;  // JS `L.K.$f.uF(0)` — the pause `Dr` dialog (L2065).
+    float music_gain_ = 1.0f;    // JS `lb.GMa(a)` ramp (act title step 0).
     std::uint64_t played_total_ = 0;
     std::uint64_t suppressed_total_ = 0;  // JS `Ss.pxb` suppressed plays
     // JS `Ss.J7a` (-1) / `Ss.O6a` (`Hcb` true): a play that found no free
