@@ -785,6 +785,19 @@ bool QuestEngine::ensure_loaded(App& app) {
         }
         load_quest_file(app, "quests.xml");
         loaded_ = true;
+        // [FIX quest timer persistence] JS `yl` IS the save `<Timers>` node
+        // (`p.o.yl.node = a.A("Timers")` L7429-30): on boot every persisted
+        // timer is live again, so `?Timer[...]`/`TimerEnd` survive a restart.
+        // Delivery rows are imported too (one namespace, as in the JS); the
+        // per-frame `sweep_deliveries` matures and removes them BEFORE
+        // `tick_timers`, matching `xx` (`Bma` then `t_a`, L5887-88).
+        try {
+            const WarriorSave w = app.save().load();
+            for (const auto& kv : w.timers) {
+                timers_[kv.first] = static_cast<double>(kv.second);
+            }
+        } catch (const std::exception&) {
+        }
         if (const char* q = std::getenv("SF2_QUEST_Q")) {
             std::string qv;
             const bool ok = resolve_query(app, q, load_ctx_, qv);
@@ -1392,7 +1405,7 @@ bool QuestEngine::offer_try_start(App& app, const CatalogItem& ci) {
     if (!offer_conditions_hold(app, ci)) return false;  // Ti(player)
     // `qwb()`: `N0()>0 ? N0() : p.Dc + F9a()`.
     const double deadline = quest_now() + static_cast<double>(ci.offer_duration);
-    timer_activate("OfferTimer_" + ci.name, deadline);
+    timer_activate(app, "OfferTimer_" + ci.name, deadline);
     st.state = "JustStarted";
     ++st.ox;
     std::fprintf(stdout,
@@ -1479,7 +1492,7 @@ void QuestEngine::offer_purchase(App& app, const std::string& name) {
     if (ci == nullptr) return;
     EngineOfferState& st = offer_states_[name];
     if (st.name.empty()) st.name = name;
-    if (ci->offer_kind != "DailyOffer") timer_end("OfferTimer_" + name);  // D3a
+    if (ci->offer_kind != "DailyOffer") timer_end(app, "OfferTimer_" + name);  // D3a
     st.n4 = static_cast<long long>(std::llround(quest_now()));
     st.state = "Purchased";
     std::fprintf(stdout, "[quest] offer %s purchased (n4=%lld)\n", name.c_str(),
@@ -3888,9 +3901,9 @@ QuestEngine::ActionRest QuestEngine::run_actions(
             const bool abs = attr_bool01(attr_or(a.attrs, "Absolute", "0"));
             if (abs) {
                 const double d = std::trunc(v);
-                if (d != 0.0) timer_activate(tname, d);
+                if (d != 0.0) timer_activate(app, tname, d);
             } else {
-                timer_activate(tname, quest_now() + std::trunc(v));
+                timer_activate(app, tname, quest_now() + std::trunc(v));
             }
             fx.timer_sets.push_back(tname + "=" + tval +
                                     (abs ? " (abs)" : ""));
@@ -3899,7 +3912,7 @@ QuestEngine::ActionRest QuestEngine::run_actions(
             // `H4`'s `swa` is gated off — the timer is removed WITHOUT firing
             // `TimerEnd`. Name is the RAW attribute (JS never `Pc`-resolves it).
             const std::string tname = attr_or(a.attrs, "Name");
-            timer_end(tname);
+            timer_end(app, tname);
             fx.timer_ends.push_back(tname);
         } else if (t == "Foreach") {
             // `zj` L1072 (`EForeach`): `Sl = ha.F().AD(Name)` (`ha.AD`
@@ -5703,16 +5716,31 @@ void QuestEngine::apply_effects(App& app, const QuestSideEffects& fx) {
 }
 
 // --- `Ct` timer registry (JS `p.o.yl`, L291-292) --------------------------
+// [FIX quest timer persistence] The JS `yl` store IS the save `<Timers>` node
+// (`p.o.yl.node = a.A("Timers")`, L7429-30; `bh.hi` appends `<Timer Name
+// EndTime>`, L8662-81), shared with the delivery timers. The port kept quest
+// `<Timer>`s in RAM only, so `?Timer[...]`/`TimerEnd` vanished after a restart.
 // `Uaa` (L291) -> `bva`: `this.H4(a.name); this.tq.set(a.name, a)` — replace.
-void QuestEngine::timer_activate(const std::string& name, double deadline) {
+void QuestEngine::timer_activate(App& app, const std::string& name, double deadline) {
     if (name.empty()) return;
     timers_.erase(name);
     timers_[name] = deadline;
+    try {
+        WarriorSave w = app.save().load();
+        w.timers[name] = static_cast<std::int64_t>(deadline);
+        app.save().save(w);
+    } catch (const std::exception&) {
+    }
 }
 // `H4` (L291): remove by name; the JS 2nd arg (which would `swa`) is absent.
-void QuestEngine::timer_end(const std::string& name) {
+void QuestEngine::timer_end(App& app, const std::string& name) {
     if (name.empty()) return;
     timers_.erase(name);
+    try {
+        WarriorSave w = app.save().load();
+        if (w.timers.erase(name) != 0) app.save().save(w);
+    } catch (const std::exception&) {
+    }
 }
 // `t_a` (L292): fire `TimerEnd` for every `Nv <= now`, THEN remove them.
 void QuestEngine::tick_timers(App& app, double now) {
@@ -5741,6 +5769,20 @@ void QuestEngine::tick_timers(App& app, double now) {
         fire(app, "TimerEnd", j);
     }
     for (const std::string& name : expired) timers_.erase(name);
+    // [FIX quest timer persistence] JS `t_a` removes the rows from the SAME
+    // save `<Timers>` node (`e.H4(f.name)`, L8716-38). Erase them there too so
+    // an expired timer cannot fire again after a restart.
+    if (!expired.empty()) {
+        try {
+            WarriorSave w = app.save().load();
+            bool changed = false;
+            for (const std::string& name : expired) {
+                if (w.timers.erase(name) != 0) changed = true;
+            }
+            if (changed) app.save().save(w);
+        } catch (const std::exception&) {
+        }
+    }
 }
 double QuestEngine::timer_remaining(const std::string& name) const {
     const auto it = timers_.find(name);
@@ -6306,13 +6348,53 @@ void QuestEngine::tick(App& app) {
         return;
     }
     if (!loaded_) return;
+    // [probe, authorised] Restart-persistence proof for quest `<Timer>`s:
+    //   SF2_TIMER_SET="Name:seconds" -> timer_activate (writes the save)
+    //   SF2_TIMER_GET="Name"         -> timer_remaining + the save row
+    // Each runs once per process, so two consecutive runs with the same save
+    // prove that a timer survives a restart (JS `yl` = save `<Timers>`).
+    {
+        static bool timer_probe_done = false;
+        if (!timer_probe_done) {
+            timer_probe_done = true;
+            if (const char* ts = std::getenv("SF2_TIMER_SET")) {
+                const std::string spec(ts);
+                const std::size_t colon = spec.find(':');
+                const std::string name = colon == std::string::npos
+                                             ? spec
+                                             : spec.substr(0, colon);
+                const double secs = colon == std::string::npos
+                                        ? 0.0
+                                        : std::atof(spec.c_str() + colon + 1);
+                timer_activate(app, name, quest_now() + secs);
+                std::fprintf(stdout, "[timerprobe] set %s -> +%.0fs (now=%.0f)\n",
+                             name.c_str(), secs, quest_now());
+                std::fflush(stdout);
+            }
+            if (const char* tg = std::getenv("SF2_TIMER_GET")) {
+                const std::string name(tg);
+                const double rem = timer_remaining(name);
+                bool in_save = false;
+                try {
+                    const WarriorSave w = app.save().load();
+                    in_save = w.timers.count(name) != 0;
+                } catch (const std::exception&) {
+                }
+                std::fprintf(stdout,
+                             "[timerprobe] get %s remaining=%.0f in_save=%d\n",
+                             name.c_str(), rem, in_save ? 1 : 0);
+                std::fflush(stdout);
+            }
+        }
+    }
     // `xx` (L198): `p.o.yl.t_a(p.Dc)` every frame — expire due timers (each
     // fires `TimerEnd`). Live path only (headless keeps the record-only
     // contract, like the rest of `tick`).
-    tick_timers(app, quest_now());
-    // `yl.Bma(p.Dc)` / `yyb` (L5887): mature the SAVE delivery timers too —
-    // `tick_timers` only handles the in-memory quest `<Timer>` rows.
+    // `xx` L5887-88: `Bma(p.Dc)` (mature/erase deliveries) runs BEFORE
+    // `p.o.yl.t_a(p.Dc)` (TimerEnd for whatever remains), so a delivery timer
+    // fires Delivery only, never a spurious TimerEnd.
     sweep_deliveries(app);
+    tick_timers(app, quest_now());
     // `Ro.stop` (L1114): a `ControlsLock` wait counts down to `Sb.F().kk(!1)`.
     if (wait_lock_frames_ > 0 && --wait_lock_frames_ <= 0) unlock_controls();
     // `Ro` (L1119): resume every run whose frame delay elapsed.

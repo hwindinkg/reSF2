@@ -1745,9 +1745,9 @@ private:
     // `v.Q1` (L2480 = !1): set by `v.owb` (L1215) alongside `v.uwb`
     // (`QUEST_EVENT_SESSION`). Read by `_$GameStarted` (`Bj` L962).
     bool game_started_ = false;
-    void timer_activate(const std::string& name, double deadline);  // `Uaa`
-    void timer_end(const std::string& name);                        // `H4`
-    void tick_timers(App& app, double now);                         // `t_a`
+    void timer_activate(App& app, const std::string& name, double deadline);  // `Uaa`
+    void timer_end(App& app, const std::string& name);                       // `H4`
+    void tick_timers(App& app, double now);                                 // `t_a`
 };
 
 // The `<Button Type>` slot census of the shipped quest tree (`quests.xml` plus
