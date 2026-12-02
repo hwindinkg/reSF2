@@ -2426,13 +2426,42 @@ std::string AiController::gc_attack(const AiFightState& st,
         if (r >= 1.0f) r = 0.9999999f;
         return r;
     };
-    // (1) Outer `Gc.DK` L21029 and `Pkb`'s jL (L21061) draws are NOT taken
-    // here: [D1b, measured 2026-12-02] adding them (one `uf.sja` over the
-    // max-priority group + one `Da.pg.s4(sum)` roulette over the candidates)
-    // makes diff:titan-ladder (525) and diff:challenge (441) diverge, i.e. the
-    // port's shared stream is already aligned without them — the draws are
-    // accounted for elsewhere in this pipeline. Do not re-add without
-    // re-measuring the oracle.
+    // [probe, authorised] `SF2_TRACE_GCA_W=1`: the operands the JS `Pkb` jL
+    // roulette would use for this injection (`sum of Md.iCa weights`), printed
+    // WITHOUT consuming a draw. A sum of 0 means `jL` returns -1 and the JS
+    // pump starts nothing for this pick.
+    if (std::getenv("SF2_TRACE_GCA_W") != nullptr) {
+        float sum = 0.0f;
+        for (const MoveDef* m : group) sum += anim_weight(m->name);
+        std::fprintf(stdout, "[gcaw] picked=%s group=%zu wsum=%.3f\n",
+                     picked.c_str(), group.size(), static_cast<double>(sum));
+        std::fflush(stdout);
+    }
+    // (1) `Gc.DK` L21028-31: `d` is filled ONLY with `eb` candidates
+    // (`c || !h.eb || h.animation.Rha || d.push(h)` with `c=false`), and only a
+    // non-empty `d` reaches `Pkb`/`Md.jL` (the `Da.pg.s4(sum)` roulette,
+    // L21061). `eb=true` is set solely by `Ih(a,b,!0)` (L20918-24), whose only
+    // pump caller is `Vkb` (the Random-tactic watch injection, L20926).
+    // `Ykb` -> `Okb` (L15214, L15370-73) writes the injected combo into the
+    // model's REAL key state (`zl.Ptb`/`rwa`), so the pump sees an ordinary
+    // key event (`eb=false`): `f` = max-`priority` group, `e = f[uf.sja]`, and
+    // `d` empty -> the move starts DIRECTLY. Exactly ONE `uf.sja`, NO `Da.pg`.
+    // [D1b resolved 2026-12-02] The synthetic (`eb=true`) path DOES run
+    // `Pkb`/`jL`; the port implements it in `pkb_from` (`pick` = the Da.pg
+    // draw). Adding the jL draw here (`SF2_GCA_DRAWS=2`) measures
+    // diff:titan-ladder 369 / diff:challenge 441 REGRESSION, while the outer
+    // `uf.sja` alone (`SF2_GCA_DRAWS=1`) keeps 0/0 — the oracle confirms the
+    // real-key path spends no shared-stream draw.
+    static const int gca_draws = []() {
+        const char* v = std::getenv("SF2_GCA_DRAWS");
+        return v != nullptr ? std::atoi(v) : 0;
+    }();
+    if ((gca_draws & 1) != 0) (void)uf_sja();
+    if ((gca_draws & 2) != 0) {
+        float sum = 0.0f;
+        for (const MoveDef* m : group) sum += anim_weight(m->name);
+        if (sum > 0.0f) (void)(roll01() * sum);
+    }
     // (2) Inner `DK(...,true)` L21030: max-priority group + one `uf.sja`.
     std::vector<const MoveDef*> best = max_prio_group(group);
     if (best.empty()) {
