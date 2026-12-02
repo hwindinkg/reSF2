@@ -14865,42 +14865,53 @@ void draw_map_info_panel(App& app, const MapScreen::Node* node, const MapMetrics
         map_reward_badge_cached(app, node->name, node->zone, mk_fi, badge_money,
                                 badge_bonus, badge_owned, badge_drop_image,
                                 badge_drop_owned);
+        // [probe, authorised] `SF2_MAPBADGE_FORCE_DROP=<image>`: force the
+        // reward-item icon path on the selected node so its geometry can be
+        // measured with `SF2_TRACE_MAPBADGE` regardless of the fight index.
+        if (const char* fd = std::getenv("SF2_MAPBADGE_FORCE_DROP")) {
+            badge_owned = true;
+            badge_drop_image = fd;
+            badge_drop_owned = false;
+        }
         // JS `bi` (L88619-88648) zeroes the Money/Gems of a `Fga` reward (its
         // `ShowReward` item exists in the catalog) and `ci` then appends that
-        // item's ICON when the player does not own it. The port drew NOTHING
-        // for a boss drop reward (the "boss reward shows no badge" report).
-        if (boss_family && badge_owned && !badge_drop_image.empty() &&
-            !badge_drop_owned) {
-            const float icon_h = body_w * 0.15f;
-            float gw = 0.0f, gh = 0.0f;
-            const float icon_w =
-                (map_frame_size(app, badge_drop_image.c_str(), gw, gh) && gh > 0.0f)
-                    ? icon_h * (gw / gh)
-                    : icon_h;
-            // JS `ci.Oo(a)` resolves the item's `Image` through `Rf` (L2307):
-            // a grouped ref ("Weapon1.img_weapon_x") lives in
-            // `items/images-1x/<group>/`, an ungrouped one (the boss seals:
-            // "img_drop_blue_seal") in `res/users/images/`. Try the atlas
-            // frame, then the item-image helper, then the users atlas.
+        // item's ICON when the player does not own it.
+        // [FIX map weapon icon too small] JS `ci.ba` L69103-69104:
+        // `c = a*.75; sW.kf(c); sW.C(a/2); sW.D(b/2)` — the reward ITEM icon is
+        // `0.75 * body_w` WIDE (196 px at 1280x720), and `Oo` HIDES the
+        // gold/ruby row. The port used `body_w*0.15` (39 px, 5x too small) and
+        // only for boss families (so MINIBOSS_SHROUD lost its seal icon too).
+        bool drew_drop = false;
+        if (badge_owned && !badge_drop_image.empty() && !badge_drop_owned) {
+            const float icon_w = body_w * 0.75f;  // `kf(a*.75)`
             const float bcx = body_x + body_w * 0.5f;
-            const float bcy = body_y + wy + icon_h * 0.5f;
-            if (!try_draw_atlas_button(app, badge_drop_image.c_str(), bcx, bcy,
-                                       icon_w, icon_h, 1.0f) &&
-                !draw_item_image(app, badge_drop_image, bcx, bcy, icon_w, icon_h,
+            const float bcy = body_y + wy + (body_w * 0.15f) * 0.5f;
+            // `ci.Oo` resolves the item's `Image` through `Rf` (L2307): a
+            // grouped ref lives in `items/images-1x/<group>/`, an ungrouped one
+            // (the boss seals) in `res/users/images/`. Width-driven, aspect
+            // from the image itself.
+            if (!draw_item_image(app, badge_drop_image, bcx, bcy, icon_w, icon_w,
                                  1.0f)) {
-                draw_user_image(app, badge_drop_image, bcx, bcy, icon_w, icon_h,
-                                1.0f, /*flip_x=*/false);
+                drew_drop = draw_user_image(app, badge_drop_image, bcx, bcy, icon_w,
+                                            icon_w, 1.0f, /*flip_x=*/false);
+            } else {
+                drew_drop = true;
+            }
+            if (!drew_drop) {
+                drew_drop = try_draw_atlas_button(app, badge_drop_image.c_str(), bcx,
+                                                  bcy, icon_w, icon_w, 1.0f);
             }
             if (std::getenv("SF2_TRACE_MAPBADGE") != nullptr) {
-                std::fprintf(stdout, "[map] badge %s|%s|%d drop=%s owned=%d\n",
+                std::fprintf(stdout,
+                             "[map] badge %s|%s|%d drop=%s owned=%d icon_w=%.1f "
+                             "drawn=%d\n",
                              node->zone.c_str(), node->name.c_str(), mk_fi,
-                             badge_drop_image.c_str(), badge_drop_owned ? 1 : 0);
+                             badge_drop_image.c_str(), badge_drop_owned ? 1 : 0,
+                             static_cast<double>(icon_w), drew_drop ? 1 : 0);
                 std::fflush(stdout);
             }
-            wy += icon_h + body_w * 0.05f;
         }
-        if (!survival_type && !(boss_family && badge_owned) &&
-            (badge_money > 0 || badge_bonus > 0)) {
+        if (!survival_type && !drew_drop && (badge_money > 0 || badge_bonus > 0)) {
             // JS `ci` (L1104923): a horizontal row of `Ig` icon+value badges,
             // appended in order and laid out by `ci.ba` (L1105400): spacing
             // `c = a*.05`, each `Ig.ba` returns `icon_w + text_w`, and the row
@@ -15265,8 +15276,13 @@ void MapScreen::render_impl(App& app) {
         // `Y.na(a.Cg)` (Alias, `Qr.Bka` L2094 / `Lc.Cg` L1403).
         const std::string label_key = n.alias.empty() ? n.name : n.alias;
         draw_ui_label(app, nx - 50.0f * node_ls, n.y + 65.0f * node_ls,
-                      100.0f * node_ls, 55.0f * node_ls, loc(app, label_key, n.name), 0.6f,
-                      UiAlign::Left, 0.0f, 0.0f, 0.0f);
+                      100.0f * node_ls, 55.0f * node_ls, loc(app, label_key, n.name),
+                      // JS `Qr` L67472-78: `ua(60)` is a NODE-LOCAL size, so the
+                      // screen font is `60 * node_ls` (~45.5 px at 16:9), and
+                      // there is NO `mk()` fit clamp. The old `0.6f` was both
+                      // unscaled and width-clamped (≈30 px).
+                      0.6f * node_ls, UiAlign::Left, 0.0f, 0.0f, 0.0f, 1.0f,
+                      /*fit=*/false);
     }
     };
     if (zone_ok) draw_zone_nodes(zones_[zone_sel_], pan_dx, true);
@@ -25953,6 +25969,12 @@ int profile_tab_hit(App& app, double px, double py) {
         const float cx = t.cx0 + static_cast<float>(i) * t.step;
         if (px >= cx - t.btn_w * 0.5f && px <= cx + t.btn_w * 0.5f &&
             py >= t.cy - t.btn_h * 0.5f && py <= t.cy + t.btn_h * 0.5f) {
+            // JS `Hya` L70589-92: `a.Nf = lv.TA.length > 0` — the SEALS tab is
+            // disabled and its tap swallowed when the player owns no seals.
+            if (i == 3) {
+                auto* eq = dynamic_cast<EquipmentScreen*>(app.screens().top());
+                if (eq == nullptr || eq->seal_count() == 0) return -1;
+            }
             return i;
         }
     }
@@ -25972,12 +25994,18 @@ void draw_profile_tabs(App& app, int tab, int hover, const int* badges) {
         const ProfileTabArt& art = kProfileTabs[i];
         const bool sel = i == tab;
         const bool hov = i == hover;
+        // JS `Hya` L70589-92: no owned seals -> the SEALS button is `wa(.5)`
+        // and the tap is swallowed (see `profile_tab_hit`).
+        const bool disabled = (i == 3) && [&] {
+            auto* eq = dynamic_cast<EquipmentScreen*>(app.screens().top());
+            return eq == nullptr || eq->seal_count() == 0;
+        }();
+        const float base_a = disabled ? 0.5f : (sel ? 1.0f : (hov ? 0.9f : 0.75f));
         const char* frame = hov && art.pushed != nullptr
                                 ? art.pushed
                                 : (sel && art.active != nullptr ? art.active : art.normal);
         const float cx = t.cx0 + static_cast<float>(i) * t.step;
-        if (try_draw_atlas_button(app, frame, cx, t.cy, t.btn_w, t.btn_h,
-                                  sel ? 1.0f : (hov ? 0.9f : 0.75f))) {
+        if (try_draw_atlas_button(app, frame, cx, t.cy, t.btn_w, t.btn_h, base_a)) {
             // fall through to the badge only on a hit
         } else {
             draw_flat_button(app, art.label, cx, t.cy, t.btn_w, t.btn_h,
@@ -25999,8 +26027,12 @@ void draw_profile_tabs(App& app, int tab, int hover, const int* badges) {
             const int count = badges[i];
             const float s = t.btn_scale;
             const float bs = 72.0f * s;
-            const float bx = cx - t.btn_w * 0.5f + 71.0f * s;
-            const float by = t.cy - t.btn_h * 0.5f + 48.0f * s;
+            // `Dg` is a CHILD of the button node: `C(71)`/`D(48)` are offsets
+            // from the button CENTRE (`try_draw_atlas_button` also takes a
+            // centre). The old `cx - btn_w/2 + 71*s` put the badge at the
+            // button's upper LEFT, 100*s left / 95*s up of the JS position.
+            const float bx = cx + 71.0f * s;
+            const float by = t.cy + 48.0f * s;
             const char* bframe = count < 10 ? "notification_circle" : "notification_ellipse";
             if (!try_draw_atlas_button(app, bframe, bx, by, bs, bs, 1.0f)) {
                 draw_flat_button(app, "", bx, by, bs * 0.9f, bs * 0.9f, 0.85f, 0.2f, 0.18f,

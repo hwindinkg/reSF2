@@ -708,10 +708,21 @@ bool AiController::fca(const AiFightState& st, int variant) const {
     // groups), read from the shipped file, not hardcoded.
     const std::vector<std::string>& list =
         variant == 0 ? missile_animations() : magic_animations();
+    bool anim_match = false;
     for (const std::string& a : list) {
-        if (st.enemy_anim == a) return true;
+        if (st.enemy_anim == a) {
+            anim_match = true;
+            break;
+        }
     }
-    return false;
+    if (!anim_match) return false;
+    // [FIX fCa facing/reach] JS `fCa` L18628-18639: the dodge is allowed only
+    // when `(myPivotX - enemyNodeX < 0 ? 1 : -1) * enemy.hd() < 0` (the enemy
+    // faces the AI) OR `|enemyX - myX| < 100`. The port checked the animation
+    // name alone, so it fired on an enemy facing away / far away.
+    const float dx = st.my_x - st.enemy_x;
+    const int dir = dx < 0.0f ? 1 : -1;
+    return dir * st.enemy_clip_mirror < 0 || std::fabs(dx) < 100.0f;
 }
 
 // JS `V1` (L601-602): a candidate move must be in `me` (the fighter's move

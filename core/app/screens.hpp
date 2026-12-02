@@ -1911,6 +1911,11 @@ public:
     }
     void probe_list_scroll(int tab, double y0, double y1);
 
+    // JS `Hya` L70589-92: the SEALS tab (`gs`) is enabled only when the
+    // player owns at least one seal (`lv.TA.length > 0`); otherwise the tap is
+    // swallowed and the button is drawn at 0.5 opacity.
+    std::size_t seal_count() const { return seal_rows_.size(); }
+
 private:
     int tab_ = 0;        // `cs` tab index (0 = `ds` leveling .. 3)
     int tab_hover_ = -1;
