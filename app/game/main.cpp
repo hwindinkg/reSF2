@@ -11785,6 +11785,63 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             std::fflush(stdout);
             app.shutdown();
             return 0;
+        } else if (kind == "shopwheel") {
+            // [probe] JS `Gg.aa` state 0 wheel step (L61477-61479): the wheel
+            // moves the ACTIVE cell by one (sign only) and the list springs to
+            // it (`state = 2`). Asserts the selection moves +1 then -1.
+            app.set_headless_frames(100000);
+            for (int i = 0; i < 30; ++i) {
+                glfwPollEvents();
+                app.run_one_frame();
+            }
+            float rail_x = 0.0f, rail_y = 0.0f;
+            sf2::app::za_nav_rail_center(app, sf2::app::kScreenDojo, rail_x, rail_y);
+            app.inject_click(rail_x, rail_y);
+            for (int i = 0; i < 40 && app.screens().top() != nullptr; ++i) {
+                app.screens().top()->update(1.0f / 60.0f);
+            }
+            (void)sf2::app::za_nav_try_tap(app, 2);  // SHOP row
+            for (int i = 0; i < 120; ++i) {
+                glfwPollEvents();
+                app.run_one_frame();
+            }
+            auto* shop = dynamic_cast<sf2::app::ShopScreen*>(app.screens().top());
+            if (shop == nullptr) {
+                std::fprintf(stdout, "[shopwheel] shop screen missing -> FAIL\n");
+                std::fflush(stdout);
+                app.shutdown();
+                return 1;
+            }
+            shop->open_at("Weapon", "WEAPON_KNIVES");
+            // Pointer over the list (the standard layout's cell area) without a
+            // button, so `in_list` is true like a real hover.
+            app.inject_pointer(640.0, 400.0);
+            for (int i = 0; i < 10; ++i) {
+                glfwPollEvents();
+                app.run_one_frame();
+            }
+            const int rows = shop->probe_row_count(0);
+            const int before = shop->probe_sel();
+            app.inject_wheel(1.0f);  // scroll DOWN one notch
+            for (int i = 0; i < 40; ++i) {
+                glfwPollEvents();
+                app.run_one_frame();
+            }
+            const int after = shop->probe_sel();
+            app.inject_wheel(-1.0f);  // back UP one notch
+            for (int i = 0; i < 40; ++i) {
+                glfwPollEvents();
+                app.run_one_frame();
+            }
+            const int back = shop->probe_sel();
+            const bool pass =
+                rows > before + 1 && after == before + 1 && back == before;
+            std::fprintf(stdout,
+                         "[shopwheel] rows=%d before=%d down=%d up=%d -> %s\n",
+                         rows, before, after, back, pass ? "PASS" : "FAIL");
+            std::fflush(stdout);
+            app.shutdown();
+            return pass ? 0 : 1;
         } else if (kind == "shopflow") {
             // [probe, authorised for items (a)-(g), player log 20261129_162804]
             // Drives his session without OS input: seed a fresh save -> buy the

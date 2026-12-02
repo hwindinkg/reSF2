@@ -24232,6 +24232,63 @@ void ShopScreen::update_impl(float dt) {
             drag_vel_ = 0.0f;
             scroll_vel_ = 0.0f;
         }
+        // JS `Gg.aa` state 0 (L61477-61479): the WHEEL steps the active cell by
+        // one. `a = L.K.Lfa().ufa()` (the frame's accumulated `deltaY`); the
+        // guided tutorial lock (`Sb.F().Xva`) zeroes it; `a != 0 && b` (pointer
+        // over the list) moves to `Ac.On + sign(a)` clamped, and when the cell
+        // changes sets `targetY = -cell.ra + uz` + `state = 2` (the spring).
+        // Multiple notches in one frame still move ONE cell (the JS only takes
+        // the sign).
+        if (scroll_state_ == 0 && p.wheel != 0.0f) {
+            // `Sb.F().Xva`: a live guided-control lock zeroes the wheel (global,
+            // not per-control — the JS `Xva` flag).
+            const bool locked = app().quest_engine().any_control_locked();
+            if (std::getenv("SF2_TRACE_SHOPWHEEL") != nullptr) {
+                std::fprintf(stdout,
+                             "[shopwheel] seen delta=%.0f in_list=%d locked=%d rows=%d "
+                             "state=%d cell_cx=%.1f cell_w=%.1f top=%.1f bot=%.1f p=(%.0f,%.0f)\n",
+                             static_cast<double>(p.wheel), in_list ? 1 : 0,
+                             locked ? 1 : 0, nrows, scroll_state_,
+                             static_cast<double>(sl.cell_cx),
+                             static_cast<double>(sl.cell_w),
+                             static_cast<double>(sl.cell_top),
+                             static_cast<double>(shop_list_bottom(sl)),
+                             p.x, p.y);
+                std::fflush(stdout);
+            }
+        }
+        if (scroll_state_ == 0 && p.wheel != 0.0f && in_list && nrows > 0) {
+            // `Sb.F().Xva`: a live guided-control lock zeroes the wheel.
+            const bool locked = !app().quest_engine().control_allowed("ShopBuy");
+            if (!locked) {
+                int cur = 0;
+                float cur_d = 1.0e9f;
+                for (int i = 0; i < nrows; ++i) {
+                    const float qk = list_h * 0.5f -
+                                     (scroll_y_ + static_cast<float>(i) * sl.cell_step +
+                                      sl.cell_h * 0.5f);
+                    if (std::fabs(qk) < cur_d) {
+                        cur_d = std::fabs(qk);
+                        cur = i;
+                    }
+                }
+                const int want =
+                    std::clamp(cur + (p.wheel > 0.0f ? 1 : -1), 0, nrows - 1);
+                if (want != cur) {
+                    scroll_target_ =
+                        std::clamp(-(static_cast<float>(want) * sl.cell_step) + uz, lo, hi);
+                    scroll_vel_ = 0.0f;
+                    scroll_state_ = 2;
+                    if (std::getenv("SF2_TRACE_SHOPWHEEL") != nullptr) {
+                        std::fprintf(stdout,
+                                     "[shopwheel] delta=%.0f cur=%d -> %d target=%.1f\n",
+                                     static_cast<double>(p.wheel), cur, want,
+                                     static_cast<double>(scroll_target_));
+                        std::fflush(stdout);
+                    }
+                }
+            }
+        }
     }
     if (scroll_state_ == 1) {
         if (p.down) {
@@ -25873,7 +25930,8 @@ float profile_list_top(const ShopRect& v, float cell_w, float cell_h) {
 // `pitch` = `cell.qa() + spacing`, `cell_h` = `cell.qa()`.
 void gg_scroll_step(EquipmentScreen::ListScroll& s, const App::PointerState& p,
                     float left, float right, float top, float list_h, float uz,
-                    float lo, float hi, float pitch, float cell_h, int nrows) {
+                    float lo, float hi, float pitch, float cell_h, int nrows,
+                    bool wheel_locked = false) {
     // `Gg.VK`/`ba` (L1891/L1885): a rebuilt list recentres (`gj = uz`).
     if (s.count != nrows) {
         s.count = nrows;
@@ -25917,6 +25975,28 @@ void gg_scroll_step(EquipmentScreen::ListScroll& s, const App::PointerState& p,
             s.drag_prev = local;
             s.drag_vel = 0.0f;
             s.vel = 0.0f;
+        }
+        // JS `Gg.aa` state 0 (L61477-61479): the wheel steps the active cell by
+        // one (`Ac.On + sign(ufa())`, clamped; sign only, so several notches in
+        // one frame still move one cell) and the list springs to it (`state 2`).
+        if (s.state == 0 && p.wheel != 0.0f && in_list && nrows > 0 &&
+            !wheel_locked) {
+            int cur = 0;
+            float cur_d = 1.0e9f;
+            for (int i = 0; i < nrows; ++i) {
+                const float qk = list_h * 0.5f -
+                                 (s.y + static_cast<float>(i) * pitch + cell_h * 0.5f);
+                if (std::fabs(qk) < cur_d) {
+                    cur_d = std::fabs(qk);
+                    cur = i;
+                }
+            }
+            const int want = std::clamp(cur + (p.wheel > 0.0f ? 1 : -1), 0, nrows - 1);
+            if (want != cur) {
+                s.target = std::clamp(uz - static_cast<float>(want) * pitch, lo, hi);
+                s.vel = 0.0f;
+                s.state = 2;
+            }
         }
     }
     if (s.state == 1) {
@@ -27056,7 +27136,8 @@ EquipmentScreen::ListGeom profile_list_geom(const ShopRect& v, float cell_w,
 void EquipmentScreen::advance_list_scroll(int tab, const ListGeom& g) {
     if (tab < 0 || tab >= 4) return;
     gg_scroll_step(list_scroll_[tab], app().pointer(), g.left, g.right, g.top, g.list_h,
-                   g.uz, g.lo, g.hi, g.pitch, g.cell_h, g.nrows);
+                   g.uz, g.lo, g.hi, g.pitch, g.cell_h, g.nrows,
+                   app().quest_engine().any_control_locked());
 }
 
 // [probe] Feed a synthetic down -> move -> release through the SAME

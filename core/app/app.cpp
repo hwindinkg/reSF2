@@ -38,6 +38,12 @@
 #include "texture.hpp"
 #include "xml_archive.hpp"
 #include "xml_doc.hpp"
+
+// JS `b.wheelDelta[1] += a.deltaY | 0` (L78159) + `Lw` (L78231):
+// `wheelDelta[0] = wheelDelta[1]; wheelDelta[1] = 0`. GLFW cannot poll the
+// wheel, so the scroll callback accumulates here and `poll_input` publishes the
+// value for the next `update_fixed`; that step consumes it (`wheel = 0`).
+static double g_wheel_accum = 0.0;
 #include "zstd_stream.hpp"
 
 namespace sf2::app {
@@ -690,6 +696,14 @@ bool App::init(const std::string& res_root, const std::string& save_path,
     if (window != nullptr && !hidden) {
         glfwFocusWindow(window);
     }
+    // The wheel is the one button-less input GLFW cannot poll: accumulate
+    // `deltaY` per notch (the JS `wheel` listener, L78159). Registered for the
+    // hidden driver windows too — the probes inject through `inject_wheel`.
+    if (window != nullptr) {
+        glfwSetScrollCallback(window, [](GLFWwindow*, double, double yoffset) {
+            g_wheel_accum += static_cast<double>(static_cast<int>(yoffset));
+        });
+    }
 
     // Save system — first run uses the users_default template. The shipped
     // res has the hashed name users_default.b7da2019.xml (G.rq[9]); the
@@ -1300,8 +1314,15 @@ void App::finish_tutorial_handoff() {
     std::fflush(stdout);
 }
 
+// JS `b.wheelDelta[1] += a.deltaY | 0` (L78159) + `Lw` (L78231):
+// `wheelDelta[0] = wheelDelta[1]; wheelDelta[1] = 0`. GLFW cannot poll the
+// wheel, so the scroll callback accumulates in `g_wheel_accum` and
+// `poll_input` publishes the value for the next `update_fixed`.
+void App::inject_wheel(float delta) { g_wheel_accum += static_cast<double>(delta); }
+
 void App::poll_input() {
     pointer_.pressed = false;
+    pointer_.wheel = static_cast<float>(g_wheel_accum);
     if (injected_click_pending_) {
         pointer_.x = injected_x_;
         pointer_.y = injected_y_;
@@ -1328,6 +1349,10 @@ void App::poll_input() {
     // one line per real click; the injected path returned above).
     double x = 0.0, y = 0.0;
     glfwGetCursorPos(renderer_->window(), &x, &y);
+    if (injected_pointer_) {
+        x = injected_pointer_x_;
+        y = injected_pointer_y_;
+    }
     pointer_.x = x;
     pointer_.y = y;
     int button = glfwGetMouseButton(renderer_->window(), GLFW_MOUSE_BUTTON_LEFT);
@@ -1533,6 +1558,10 @@ void App::update_fixed(float dt) {
     // the action's `S()`; the port defers to the fixed-step edge). Headless is
     // a no-op inside `tick`.
     if (quest_engine_) quest_engine_->tick(*this);
+    // The wheel delta is consumed by this fixed step (`wheelDelta[0]` is the
+    // frame value and `[1]` the accumulator, L78231).
+    if (pointer_.wheel != 0.0f) pointer_.wheel = 0.0f;
+    g_wheel_accum = 0.0;
 }
 
 

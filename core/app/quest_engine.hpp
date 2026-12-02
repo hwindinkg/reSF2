@@ -1299,6 +1299,9 @@ public:
     bool control_allowed(const std::string& id) const {
         return !controls_locked_ || (!lock_target_.empty() && lock_target_ == id);
     }
+    // JS `Sb.F().Xva` (the global "input locked" flag): the wheel is zeroed
+    // while ANY guided control is locked (`Gg.aa` L61478).
+    bool any_control_locked() const { return controls_locked_; }
     // `Nn.S`/`eo.N3a`/`Cn.S`: `Sb.F().kk(!0)` + arm `target` (`""` = full block).
     void lock_controls(const std::string& target);
     // `Jo.S`/`Nn.Qg`/`eo.XHa`: `Sb.F().kk(!1)`.

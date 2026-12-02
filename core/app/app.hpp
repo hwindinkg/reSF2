@@ -372,6 +372,10 @@ public:
         double y = 0.0;
         bool down = false;       // button held this frame
         bool pressed = false;    // pressed this frame (edge)
+        // JS `L.K.Lfa().ufa()` (L78159/L78236): the wheel delta accumulated
+        // since the previous fixed step (`deltaY` summed, integer-truncated like
+        // `+= a.deltaY | 0`). Consumed once per fixed update and then cleared.
+        float wheel = 0.0f;
     };
     const PointerState& pointer() const { return pointer_; }
     // JS `ma.Bd` single-control dispatch (L77123-77157): the press edge belongs
@@ -389,6 +393,18 @@ public:
         injected_y_ = y;
         injected_click_pending_ = true;
         injected_click_steps_ = steps;
+    }
+
+    // Test hook: inject a wheel delta (the JS canvas `wheel` event). Positive =
+    // scroll down (`deltaY > 0`), like GLFW's `yoffset`.
+    void inject_wheel(float delta);
+    // Test hook: pin the pointer position without a button (the hidden probe
+    // windows have no real cursor, but `Gg.aa` gates the wheel on the pointer
+    // being over the list).
+    void inject_pointer(double x, double y) {
+        injected_pointer_x_ = x;
+        injected_pointer_y_ = y;
+        injected_pointer_ = true;
     }
 
     // Test hook: inject a key press/release (GLFW key code). Routes to the
@@ -633,6 +649,9 @@ private:
     int injected_click_steps_ = 0;  // remaining fixed steps the click stays pressed
     double injected_x_ = 0.0;
     double injected_y_ = 0.0;
+    bool injected_pointer_ = false;  // [probe] pin the pointer position
+    double injected_pointer_x_ = 0.0;
+    double injected_pointer_y_ = 0.0;
 
     // Headless/auto-click verify hooks.
     int headless_frames_ = 0;

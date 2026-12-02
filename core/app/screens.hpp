@@ -1425,6 +1425,8 @@ public:
     // `shop_tab_rows(items_, tab)` gives them (the visible list the grid
     // draws), so a report can assert which items the player can see/select.
     int probe_row_count(int tab) const;
+    // [probe] the current row selection (`sel_`), for the wheel step check.
+    int probe_sel() const { return sel_; }
     std::string probe_row_name(int tab, int row) const;
     // [probe, authorised] the fighter the last render would draw (the TryOn
     // preview while it is live, else the idle backdrop); null when nothing is
