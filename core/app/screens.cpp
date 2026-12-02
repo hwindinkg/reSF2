@@ -22575,6 +22575,8 @@ void ShopScreen::probe_sync_model(App& app) { shop_rebuild_player_model(app); }
 bool shop_owned_live(const WarriorSave& w, const std::string& name);
 bool shop_equipped(const WarriorSave& w, const CatalogItem& it);
 std::vector<std::size_t> shop_tab_rows(const std::vector<CatalogItem>& items, int tab);
+// JS `Pa.gwa`/`hwa` (L39877-98): the ruby insta-deliver plate's action.
+bool shop_instant_deliver(App& app, const CatalogItem& it);
 
 // `Oa.Fhb` (L2300) — the TRY/EQUIP/UNEQUIP plate's action for `it`. Extracted
 // verbatim from the press handler so the probe (`probe_press_try`) drives the
@@ -22676,6 +22678,14 @@ bool ShopScreen::probe_press_try(App& app) {
     }
     press_try_plate(app, it, w, sel);
     return true;
+}
+
+bool ShopScreen::probe_instant_deliver(App& app) {
+    const std::vector<std::size_t> rows = shop_tab_rows(items_, tab_);
+    if (rows.empty()) return false;
+    const int sel = std::clamp(sel_, 0, static_cast<int>(rows.size()) - 1);
+    const CatalogItem& it = items_[rows[static_cast<std::size_t>(sel)]];
+    return shop_instant_deliver(app, it);
 }
 int ShopScreen::player_model_bones(App& app) const {
     return app.has_fight_assets()
@@ -23229,6 +23239,71 @@ bool purchase_upgrade_gem(App& app, const CatalogItem& it, int tier) {
                  "[shop] qVa Pa.FYa -> UPGRADED %s tier %d -> %d price=%dR -> bonus %d\n",
                  it.name.c_str(), tier, st.next.tc, price, bw.bonus);
     log_purchase_fired("Purchase", app.quest_engine().purchase(app, it.name));
+    std::fflush(stdout);
+    return true;
+}
+
+// JS `Ne.Wub` L72511-72520 + `aZa` L72434 -> `Pa.gwa`/`hwa` L39877-98: while
+// a timed order is pending the ONLY plate is the ruby "ImmediatelyDelivery"
+// (`BonusDeliveryPrice`). `hwa`: charge rubies (`vl(fd-Od,11)`), `xa.Oda`
+// (remove the timer, apply the deferred tier `Np(by)`/`zF(-1)`, fire
+// `QUEST_EVENT_DELIVERY`), save, then `Wz` (purchase event).
+bool shop_instant_deliver(App& app, const CatalogItem& it) {
+    WarriorSave bw;
+    try {
+        bw = app.save().load();
+    } catch (const std::exception&) {
+        return false;
+    }
+    const auto t = bw.timers.find(it.name);
+    if (t == bw.timers.end()) return false;                    // `te(a) == null`
+    if (t->second <= WarriorSave::wall_now()) return false;    // `b.Bh <= p.Dc`
+    const int price = it.delivery_gems;                        // `Od`
+    if (price > 0 && bw.bonus < price) {
+        std::fprintf(stdout,
+                     "[shop] JUa Pa.gwa v.Bv(a,3): NOT ENOUGH RUBIES for %s delivery "
+                     "(need %d, have %d)\n",
+                     it.name.c_str(), price, static_cast<int>(bw.bonus));
+        log_purchase_fired(
+            "PurchaseUnsuccessful",
+            app.quest_engine().purchase_unsuccessful(app, it.name, 3));
+        std::fflush(stdout);
+        return false;
+    }
+    if (price > 0) bw.bonus -= price;
+    WarriorSave::OwnedItem* owned = nullptr;
+    for (WarriorSave::OwnedItem& oi : bw.items) {
+        if (oi.name == it.name) {
+            owned = &oi;
+            break;
+        }
+    }
+    if (owned == nullptr) {
+        if (it.type == "Energy") {
+            bw.power = std::min(energy_max_value(), bw.power + 1);  // `A4a`
+        } else {
+            WarriorSave::OwnedItem oi;
+            oi.name = it.name;
+            oi.count = 1;
+            bw.items.push_back(std::move(oi));
+            owned = &bw.items.back();
+        }
+    }
+    if (owned != nullptr) {
+        // `Oda` L9028: `a.by > 0 && a.by > a.Ce && (a.Np(a.by), a.zF(-1))`.
+        // `zF` clears the delivery END TIME (`Bh`), not `DeliveryUpgradeLevel`
+        // (`by`), so the deferred tier stays recorded exactly as in the JS.
+        if (owned->delivery_upgrade_level > owned->upgrade_level) {
+            owned->upgrade_level = owned->delivery_upgrade_level;
+        }
+    }
+    bw.timers.erase(t);
+    app.save().save(bw);
+    std::fprintf(stdout,
+                 "[shop] JUa Pa.gwa instant delivery %s price=%dR -> bonus %d\n",
+                 it.name.c_str(), price, static_cast<int>(bw.bonus));
+    log_purchase_fired("Purchase", app.quest_engine().purchase(app, it.name));
+    app.quest_engine().deliver(app, it.name);
     std::fflush(stdout);
     return true;
 }
@@ -23892,54 +23967,14 @@ void ShopScreen::update_impl(float dt) {
             }
         }
     }
-    // Pending deliveries (top-right, mirrors render): click a READY row to
-    // claim (Vxa-notify analog + QUEST_EVENT_DELIVERY log line). Countdowns
-    // are wall-clock compares — never blocking.
-    {
-        const std::int64_t now = WarriorSave::wall_now();
-        int row = 0;
-        for (const auto& kv : seen_.timers) {
-            if (row >= 3) break;
-            const float ry = 84.0f + static_cast<float>(row) * 24.0f;
-            ++row;
-            if (!(p.x >= 940.0 && p.x <= 1270.0 && p.y >= ry - 12.0 && p.y <= ry + 12.0)) {
-                continue;
-            }
-            if (!p.pressed) break;
-            const std::int64_t left = kv.second - now;
-            if (left > 0) {
-                std::fprintf(stdout, "[shop] delivery %s not ready (%s left)\n",
-                             kv.first.c_str(), shop_countdown(app(), left).c_str());
-                std::fflush(stdout);
-                break;
-            }
-            // `yl.Oda` L153001 fires `QUEST_EVENT_DELIVERY` with `ta.item=a.ib`
-            // at the moment a delivery is granted; capture the name BEFORE
-            // `seen_ = w2` (which replaces the map `kv` references — a latent
-            // use-after-free in the pre-fix log line).
-            const std::string dname = kv.first;
-            WarriorSave w2;
-            try {
-                w2 = app().save().load();
-            } catch (const std::exception&) {
-                break;
-            }
-            WarriorSave::OwnedItem oi;
-            oi.name = dname;
-            oi.count = 1;
-            w2.items.push_back(oi);
-            w2.timers.erase(dname);
-            app().save().save(w2);
-            seen_ = w2;
-            // `yl.Oda` (L153001): `ha.F().ta.item=a.ib; ha.F().Sf(
-            // "QUEST_EVENT_DELIVERY")` -> `NotificationGeneral` (quests.xml
-            // L443-457, `<Delivery/>`).
-            log_purchase_fired("Delivery", app().quest_engine().deliver(app(), dname));
-            std::fprintf(stdout, "[shop] delivery claimed: %s (Oda)\n", dname.c_str());
-            std::fflush(stdout);
-            break;
-        }
-    }
+    // [FIX invented claim zone] The old block here claimed a matured delivery
+    // by an invisible top-right hit rectangle (x 940-1270, y 84-156) that is
+    // never DRAWN. The JS has no delivery list and no claim action at all:
+    // `yl.Bma(p.Dc)` (L6212-24, driven from `xx` L5887) matures every order
+    // automatically, and `xa.Oda` (L9014) fires `QUEST_EVENT_DELIVERY`. The
+    // port's `QuestEngine::sweep_deliveries` now performs that. The zone also
+    // pushed an `OwnedItem` without an ownership check, so claiming a matured
+    // UPGRADE duplicated the row at tier 0.
     // Item cells: the `Oe`/`Gg` single-column list (L2261-2262, L1883-1893).
     // `Gg.aa` (L1886-1890) is the vertical scroller: a drag (`state 1`)
     // shifts the list by `p_ = c.y-Fq` off the grab base `gj`, with momentum
@@ -24200,11 +24235,22 @@ void ShopScreen::update_impl(float dt) {
         // unowned row, or the `FUa`/`qVa` UPGRADE pair for an owned upgradeable
         // one (`k9 && p.o.qC`). `kL` L2254 hides a 0-price plate.
         const bool powned = shop_owned_live(seen_, pit.name);
+        // JS `Ne.Wub` L72511: a pending delivery offers ONLY the ruby
+        // insta-deliver plate (`Pa.gwa`), never the buy/upgrade pair.
+        bool pmaking = false;
+        {
+            const auto tm = seen_.timers.find(pit.name);
+            if (tm != seen_.timers.end() && tm->second > WarriorSave::wall_now()) {
+                pmaking = true;
+            }
+        }
         std::int64_t p_gold = 0;
         int p_gems = 0;
         int up_tier = 0;
         bool up_ok = false;
-        if (powned) {
+        if (pmaking) {
+            p_gems = pit.delivery_gems;  // `Od`
+        } else if (powned) {
             up_tier = shop_owned_tier(seen_, pit);
             const ItemUpgradeState ust =
                 shop_upgrade_state(pit, up_tier, seen_.level, load_upgrade_templates(app()));
@@ -24231,7 +24277,15 @@ void ShopScreen::update_impl(float dt) {
         // availability gate. An unavailable plate never dispatches `Pa.iwa`.
         const bool pavail = shop_detail_buy_available(pit, seen_.level);
         if ((hit_gold || hit_gem) && pavail) {
-            if (powned) {
+            if (pmaking) {
+                // `aZa` L72434 -> `Pa.gwa` -> `hwa`/`Oda`.
+                if (hit_gem && shop_instant_deliver(app(), pit)) {
+                    try {
+                        seen_ = app().save().load();
+                    } catch (const std::exception&) {
+                    }
+                }
+            } else if (powned) {
                 // `Ne.Ehb` cases 8/9 L2250 -> `Pa.DYa`/`Pa.FYa` L1228-1229.
                 if (up_ok) {
                     const bool ok = hit_gem ? purchase_upgrade_gem(app(), pit, up_tier)
@@ -25216,7 +25270,20 @@ void ShopScreen::render_impl(App& app) {
         // buy plates (prices `Aa.jp()`/`Aa.nn()`).
         std::int64_t gold = 0;
         int gems = 0;
-        if (shop_owned_live(seen_, sel_it->name)) {  // `gW` = `re.XDa`
+        // JS `Ne.Wub` L72511-72520: while `kW` (a pending delivery,
+        // `re.xcb`) the ONLY plate is the ruby insta-deliver at
+        // `BonusDeliveryPrice`; the normal buy/upgrade plates are NOT drawn.
+        bool pending_order = false;
+        {
+            const auto tm = seen_.timers.find(sel_it->name);
+            if (tm != seen_.timers.end() && tm->second > WarriorSave::wall_now()) {
+                pending_order = true;
+                gems = sel_it->delivery_gems;  // `a.Od`
+            }
+        }
+        if (pending_order) {
+            // gems only
+        } else if (shop_owned_live(seen_, sel_it->name)) {  // `gW` = `re.XDa`
             const int tier = shop_owned_tier(seen_, *sel_it);
             const ItemUpgradeState ust =
                 shop_upgrade_state(*sel_it, tier, seen_.level, load_upgrade_templates(app));
@@ -30112,7 +30179,50 @@ bool run_quest_dialog_selfcheck(App& app) {
         dlg_case("D1 Left press dispatches the Left action (LEFT_FIRED)", left_fired);
     }
 
-    // --- D2: `He.lea` L1063 -> `nz.hi` L1840 colour->frame.
+    // --- IgnoreBack: JS `od.aa` L61719 + `n_()` L61797 -> `He.dhb(iBa())`.
+    // `iBa()` prefers the LEFT slot (2), else the RIGHT (1); `oEa`
+    // (`IgnoreBack`) keeps the dialog on the back key.
+    {
+        q.clear_dialogs();
+        EngineDialog d = probe_dialog("ib_right");
+        d.ignore_back = false;
+        d.has_right_button = true;
+        d.button_actions.push_back(marker_action("BACK_RIGHT"));
+        d.button_text = "ok";
+        q.push_dialog_for_test(d);
+        // Through the REAL global key path (`App::inject_key` -> Escape 256),
+        // not the engine method directly: proves the hook owns the key.
+        app.inject_key(256, true);
+        const bool closed = q.has_dialog() && !q.dialog().lines.empty() &&
+                            q.dialog().lines[0] == "BACK_RIGHT";
+        const bool fired = closed;
+        dlg_case("IgnoreBack=0: ESC (inject_key) closes + runs the Right slot",
+                 closed && fired);
+    }
+    {
+        q.clear_dialogs();
+        EngineDialog d = probe_dialog("ib_left");
+        d.ignore_back = false;
+        d.left_.present = true;
+        d.has_right_button = true;
+        d.left_.actions.push_back(marker_action("BACK_LEFT"));
+        d.button_actions.push_back(marker_action("BACK_RIGHT2"));
+        q.push_dialog_for_test(d);
+        const bool closed = q.escape_close_dialog(app);
+        const bool fired = q.has_dialog() && !q.dialog().lines.empty() &&
+                           q.dialog().lines[0] == "BACK_LEFT";
+        dlg_case("IgnoreBack=0: ESC prefers the Left slot (iBa)", closed && fired);
+    }
+    {
+        q.clear_dialogs();
+        EngineDialog d = probe_dialog("ib_ignore");
+        d.ignore_back = true;
+        d.button_actions.push_back(marker_action("SHOULD_NOT_FIRE"));
+        q.push_dialog_for_test(d);
+        const bool kept = !q.escape_close_dialog(app) && q.has_dialog();
+        dlg_case("IgnoreBack=1: ESC is ignored (od.oEa)", kept);
+    }
+
     {
         const struct {
             const char* color;

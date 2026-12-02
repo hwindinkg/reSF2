@@ -7207,6 +7207,66 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             std::fflush(stdout);
         }
         run_case(3725, "01:02:05");  // < 86400 -> HH:MM:SS (3 fields)
+        // The ruby "ImmediatelyDelivery" plate (JS `Ne.Wub` L72511 -> `aZa`
+        // L72434 -> `Pa.gwa`/`hwa`/`Oda`): a pending timed UPGRADE must apply
+        // its deferred tier, drop the timer and charge BonusDeliveryPrice.
+        {
+            int want_tier = 0;
+            int before_bonus = 0;
+            try {
+                sf2::app::WarriorSave w = app.save().load();
+                bool have = false;
+                for (auto& oi : w.items) {
+                    if (oi.name != "ARMOR_ROBE") continue;
+                    have = true;
+                    oi.upgrade_level = 200;
+                    oi.delivery_upgrade_level = 300;
+                }
+                if (!have) {
+                    sf2::app::WarriorSave::OwnedItem oi;
+                    oi.name = "ARMOR_ROBE";
+                    oi.count = 1;
+                    oi.upgrade_level = 200;
+                    oi.delivery_upgrade_level = 300;
+                    w.items.push_back(oi);
+                }
+                w.timers["ARMOR_ROBE"] = sf2::app::WarriorSave::wall_now() + 60;
+                w.bonus = 1000;
+                before_bonus = static_cast<int>(w.bonus);
+                app.save().save(w);
+            } catch (const std::exception&) {
+            }
+            if (shop != nullptr) shop->open_at("Armor", "ARMOR_ROBE");
+            for (int i = 0; i < 3; ++i) {
+                glfwPollEvents();
+                app.run_one_frame();
+            }
+            const bool delivered = shop != nullptr && shop->probe_instant_deliver(app);
+            int tier = -1, dlevel = -99, after_bonus = 0;
+            bool timer = true;
+            try {
+                const sf2::app::WarriorSave chk = app.save().load();
+                for (const auto& oi : chk.items) {
+                    if (oi.name == "ARMOR_ROBE") {
+                        tier = oi.upgrade_level;
+                        dlevel = oi.delivery_upgrade_level;
+                    }
+                }
+                timer = chk.timers.count("ARMOR_ROBE") != 0;
+                after_bonus = static_cast<int>(chk.bonus);
+            } catch (const std::exception&) {
+            }
+            (void)want_tier;
+            const bool ok = delivered && tier == 300 && !timer &&
+                            after_bonus <= before_bonus;
+            if (!ok) ++fails;
+            std::fprintf(stdout,
+                         "[cdprobe] instant-deliver: delivered=%d tier=%d/%d "
+                         "pending_level=%d timer=%d bonus %d->%d %s\n",
+                         delivered ? 1 : 0, tier, 300, dlevel, timer ? 1 : 0,
+                         before_bonus, after_bonus, ok ? "PASS" : "FAIL");
+            std::fflush(stdout);
+        }
         std::fprintf(stdout, "[cdprobe] RESULT %s\n", fails == 0 ? "PASS" : "FAIL");
         std::fflush(stdout);
         return fails == 0 ? 0 : 1;

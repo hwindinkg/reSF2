@@ -3342,6 +3342,9 @@ QuestEngine::ActionRest QuestEngine::run_actions(
                 dlg.block_raycast = attr_bool01(attr_or(a.attrs, "BlockRaycast", "1"));
                 dlg.disable_notifications_buttons =
                     attr_bool01(attr_or(a.attrs, "DisableNotificationsButtons"));
+                // `He.zab` L33692 -> `C.oEa` L33826: the back/ESC key does not
+                // close an `IgnoreBack="1"` dialog.
+                dlg.ignore_back = attr_bool01(attr_or(a.attrs, "IgnoreBack"));
                 // D8 `He.SK` L1043: `u.H(ReadTime, ge.ZGa)`.
                 {
                     const std::string rt = attr_or(a.attrs, "ReadTime");
@@ -3462,6 +3465,7 @@ QuestEngine::ActionRest QuestEngine::run_actions(
                             EngineDialogButton& slot = btype == "Left"      ? dlg.left_
                                                       : btype == "Middle" ? dlg.middle_
                                                                           : dlg.close_;
+                            slot.present = true;
                             for (const QuestAction& sub : c.children) {
                                 slot.actions.push_back(sub);
                             }
@@ -6894,6 +6898,32 @@ void QuestEngine::dismiss_dialog(App& app) {
     resume_dialog_chain(app, dlg, nullptr);
 }
 
+// JS `od.aa` L61716-27: `if (this.V7 || this.oEa || this.Aqa ||
+// !L.K.Tj().Db(156))` keeps the dialog; else `this.Aqa=!0;
+// this.Ge(this.iBa())` -> `n_()` -> `gh(0,G7)` -> `He.dhb(iBa())`.
+// `iBa()` = the Left slot (2) when present, else the Right slot (1), else 1
+// (`Kb`/`Rb` are the left/right `vh` slots; a slotless dialog falls to `sa()`).
+bool QuestEngine::escape_close_dialog(App& app) {
+    const EngineDialog* d = modal_top();
+    if (d == nullptr) return false;          // no modal -> the screen handles it
+    if (d->type == "Notification") return false;  // the bar has its own clocks
+    if (d->ignore_back) return false;        // `C.oEa`
+    const std::string title = d->title;      // `press_dialog` erases the record
+    const bool has_left = d->left_.present;
+    const bool has_right = d->has_right_button;
+    if (has_left) {
+        press_dialog(app, 0);                // `iBa` prefers the Left slot (`Ng`)
+    } else if (has_right) {
+        press_dialog(app, 1);                // else the Right slot (`rh`)
+    } else {
+        dismiss_dialog(app);                 // no slot -> `He.gf`/`sa()`
+    }
+    std::fprintf(stdout, "[quest] ESC closed dialog '%s' (IgnoreBack=0)\n",
+                 title.c_str());
+    std::fflush(stdout);
+    return true;
+}
+
 void QuestEngine::attach_dialog_park(
     const ActionRest& rest, const std::map<std::string, std::string>& locals) {
     if (!rest.dialog_parked || rest.dialog_index >= dialogs_.size()) return;
@@ -7202,14 +7232,14 @@ void QuestEngine::sweep_deliveries(App& app) {
     if (ready.empty()) return;
     for (const std::string& name : ready) {
         const CatalogItem* cat = catalog_find(app, name);
-        bool owned = false;
-        for (const WarriorSave::OwnedItem& it : w.items) {
+        WarriorSave::OwnedItem* owned = nullptr;
+        for (WarriorSave::OwnedItem& it : w.items) {
             if (it.name == name) {
-                owned = true;
+                owned = &it;
                 break;
             }
         }
-        if (!owned) {
+        if (owned == nullptr) {
             if (cat != nullptr && cat->type == "Energy") {
                 // JS `p.A4a(f)` — an energy consumable raises `Power`.
                 w.power = std::min(energy_max_value(), w.power + 1);
@@ -7218,6 +7248,16 @@ void QuestEngine::sweep_deliveries(App& app) {
                 oi.name = name;
                 oi.count = 1;
                 w.items.push_back(std::move(oi));
+                owned = &w.items.back();
+            }
+        }
+        if (owned != nullptr) {
+            // `Oda` L9028: `a.by > 0 && a.by > a.Ce && (a.Np(a.by), a.zF(-1))`
+            // — a timed UPGRADE must apply its deferred tier, else the gold
+            // was paid and the gear stayed at the old tier. `zF` clears the
+            // timer, not `DeliveryUpgradeLevel` (`by`).
+            if (owned->delivery_upgrade_level > owned->upgrade_level) {
+                owned->upgrade_level = owned->delivery_upgrade_level;
             }
         }
         w.timers.erase(name);

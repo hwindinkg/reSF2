@@ -191,6 +191,7 @@ struct EngineDialogButton {
     std::string color;                // `vh.color` (`Button Color`)
     std::vector<QuestAction> actions; // `vh.actions` (deferred to the press)
     bool hint = false;                // `vh.aA` (`Button Flashing`)
+    bool present = false;             // the `<Button Type=...>` slot exists
 };
 
 // Structured dialog record for the Sensei modal (He display lives in
@@ -261,6 +262,10 @@ struct EngineDialog {
     bool text_pos_x_by_image = true;
     bool block_raycast = true;
     bool disable_notifications_buttons = false;
+    // `He.zab` L33692: `u.ka(<IgnoreBack>, false)` -> `C.oEa` (L33826). A
+    // dialog with `IgnoreBack="1"` ignores the Escape/back key; the others
+    // close on it (`od.aa` L61719 -> `Ge(iBa())` -> `n_()` -> `He.dhb`).
+    bool ignore_back = false;
     // D8 `He.SK` L1043 (`u.H(ReadTime, ge.ZGa)`): the `Ib` bar's auto-dismiss
     // budget in seconds (`Ib.aa` L1905 `this.SK-=a; this.SK<=0&&(this.qma=!0)`
     // then `OZa` L1908 -> `y4(!1)`). Zero disables the countdown.
@@ -899,6 +904,11 @@ public:
     // Returns the recorded fight-request names (`Sn`) for the caller to
     // launch (the engine never navigates). Save writes are applied.
     std::vector<std::string> press_dialog(App& app, int button_index = 1);
+    // JS `od.aa` L61716-27 + `n_()` L61797: the Escape/back key closes the
+    // modal unless `IgnoreBack` (`C.oEa`) is set, dispatching the `iBa()` slot
+    // (Left -> the port's 0, else Right -> 1, else `sa()`). Returns true when
+    // a dialog consumed the key.
+    bool escape_close_dialog(App& app);
     // The `Ib` bar's own slots (JS `Ib.TL` L80110 -> `He.dhb(a)`, L1061):
     // slot 1 = the OK press (`rh.actions`), slot 0 = the spent ReadTime
     // (`Ng.actions`). The bar is NOT in the `Wb` modal queue, so

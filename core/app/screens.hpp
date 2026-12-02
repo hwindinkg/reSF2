@@ -1440,6 +1440,9 @@ public:
     // row — the same block the press handler runs (`Oa.Fhb` L2300), so the
     // equip path can be driven without OS input.
     bool probe_press_try(App& app);
+    // Probe: the ruby "ImmediatelyDelivery" plate press for the SELECTED row
+    // (JS `aZa` L72434 -> `Pa.gwa`/`hwa`/`Oda`).
+    bool probe_instant_deliver(App& app);
 
 private:
     // `Oa.Fhb` (L2300) body: owned -> `xa.$o` equip / `xa.Qxb` unequip, else

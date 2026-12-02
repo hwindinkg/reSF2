@@ -2394,6 +2394,13 @@ void App::inject_key(int glfw_key, bool down) {
         sf2::app::DebugOverlay::get().handle_key(glfw_key)) {
         return;
     }
+    // JS `od.aa` L61719: the Escape/back key (156) closes the top quest modal
+    // unless `IgnoreBack` is set. It owns the key before the screen sees it
+    // (the modal is global, `Wb`).
+    if (down && glfw_key == 256 && quest_engine_ != nullptr &&
+        quest_engine_->escape_close_dialog(*this)) {
+        return;
+    }
     if (screens_ != nullptr && screens_->top() != nullptr) {
         screens_->top()->on_key(glfw_key, down);
     }
