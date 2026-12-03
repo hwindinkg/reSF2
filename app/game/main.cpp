@@ -12975,6 +12975,32 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                 app.capture_png(name);
                 std::fprintf(stdout, "[actprobe] captured %s\n", name);
                 std::fflush(stdout);
+                // [probe] `SF2_MOVE_TAP_ROW=<i>`: tap a Moves cell through the
+                // real pointer path (`Gg.aa` tap -> centre spring).
+                if (t == 1) {
+                    if (const char* mr = std::getenv("SF2_MOVE_TAP_ROW")) {
+                        const int row = std::atoi(mr);
+                        float mx = 0.0f, my = 0.0f;
+                        if (auto* av = dynamic_cast<sf2::app::EquipmentScreen*>(
+                                app.screens().top())) {
+                            if (av->move_row_center(row, mx, my)) {
+                                app.inject_click(mx, my);
+                                for (int i = 0; i < 12; ++i) {
+                                    glfwPollEvents();
+                                    app.run_one_frame();
+                                }
+                                app.capture_png(
+                                    ".harness/artifacts/profile_lvl2_tab1_tap.png");
+                                std::fprintf(
+                                    stdout,
+                                    "[actprobe] move tap row=%d at=%.1f,%.1f\n",
+                                    row, static_cast<double>(mx),
+                                    static_cast<double>(my));
+                                std::fflush(stdout);
+                            }
+                        }
+                    }
+                }
             }
             // [probe] `SF2_SEAL_TAP_ROW=<i>`: tap a Seals cell through the
             // real pointer path (the `Gg.aa` tap -> centre spring).

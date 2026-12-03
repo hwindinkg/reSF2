@@ -28194,18 +28194,7 @@ void EquipmentScreen::update_impl(float dt) {
                             continue;
                         }
                         move_sel_ = i;
-                        const ShopRect pv = profile_layout().viewer;
-                        const float cell_h =
-                            profile_cell_h(pv, 400.0f, 150.0f);
-                        const float pitch = cell_h + 10.0f;
-                        ListScroll& s = list_scroll_[kProfileTabMoves];
-                        s.y = profile_scroll_h(pv) * 0.5f -
-                              static_cast<float>(i) * pitch -
-                              cell_h * 0.5f;
-                        s.state = 0;
-                        s.vel = 0.0f;
-                        s.target = s.y;
-                        s.count = static_cast<int>(move_rows_.size());
+                        center_move_row(i, /*instant=*/true);
                         std::fprintf(stdout,
                                      "[profile] es.Upb: focus open trick %s "
                                      "(row %d)\n",
@@ -28294,6 +28283,10 @@ void EquipmentScreen::update_impl(float dt) {
                 kProfileTabMoves,
                 profile_list_geom(mv, 400.0f, 150.0f, 10.0f,
                                   static_cast<int>(move_rows_.size())));
+            // JS `Gg.aa` L61444-61453: the 30 px centre rule updates `Ac`
+            // (`es.Cp` -> `vb.hqb`), so the right panel follows the scroll,
+            // not the last press.
+            move_sel_ = current_move_sel();
         }
         for (const MoveCellHit& h : move_cell_hits_) {
             if (h.index < 0) continue;
@@ -28303,6 +28296,9 @@ void EquipmentScreen::update_impl(float dt) {
                 if (p.pressed) {
                     sf2::audio::AudioEngine::instance().play("snd_focus_1");
                     select_move(h.index);  // `vb.uj = a` (L2198)
+                    // `Gg.aa` L61487-61495: a tap springs the tapped cell to
+                    // the centre; the 30 px rule then selects it.
+                    center_move_row(h.index, /*instant=*/false);
                 }
                 return;
             }
@@ -32273,10 +32269,72 @@ void EquipmentScreen::select_move(int index) {
     move_sel_ = index;  // `vb.uj = a` (L2198); the same assignment `update_impl` runs
 }
 
+void EquipmentScreen::center_move_row(int i, bool instant) {
+    if (i < 0 || i >= static_cast<int>(move_rows_.size())) return;
+    const ShopRect v = profile_layout().viewer;
+    const float cell_h = profile_cell_h(v, 400.0f, 150.0f);
+    const float pitch = cell_h + 10.0f;
+    ListScroll& s = list_scroll_[kProfileTabMoves];
+    s.target = profile_scroll_h(v) * 0.5f - static_cast<float>(i) * pitch -
+               cell_h * 0.5f;
+    if (instant) {
+        s.y = s.target;  // `Pa.jj(i, 0)` - instant centre
+        s.state = 0;
+    } else {
+        s.state = 2;     // `Gg.aa` tap spring
+    }
+    s.vel = 0.0f;
+    s.count = static_cast<int>(move_rows_.size());
+}
+
+int EquipmentScreen::current_move_sel() const {
+    if (move_rows_.empty()) return -1;
+    const ShopRect v = profile_layout().viewer;
+    const float cell_h = profile_cell_h(v, 400.0f, 150.0f);
+    const float pitch = cell_h + 10.0f;
+    const ListScroll& s = list_scroll_[kProfileTabMoves];
+    const float base = v.P + kFgRailFrac * v.width();
+    const float sy =
+        s.count >= 0 ? s.y : profile_list_top(v, 400.0f, 150.0f) - base;
+    const float shalf = profile_scroll_h(v) * 0.5f;
+    int sel = std::clamp(move_sel_, 0, static_cast<int>(move_rows_.size()) - 1);
+    for (int i = 0; i < static_cast<int>(move_rows_.size()); ++i) {
+        const float qk = shalf - (sy + static_cast<float>(i) * pitch +
+                                  cell_h * 0.5f);
+        if (std::fabs(qk) < 30.0f) sel = i;  // LAST matching, like `Gg.aa`
+    }
+    return sel;
+}
+
 std::string EquipmentScreen::shown_move() const {
     if (move_rows_.empty()) return std::string();
-    const int sel = std::clamp(move_sel_, 0, static_cast<int>(move_rows_.size()) - 1);
+    const int sel =
+        std::clamp(move_sel_, 0, static_cast<int>(move_rows_.size()) - 1);
     return move_rows_[static_cast<std::size_t>(sel)].name;
+}
+
+bool EquipmentScreen::move_row_center(int i, float& x, float& y) const {
+    if (i < 0 || i >= static_cast<int>(move_rows_.size())) return false;
+    const ShopRect v = profile_layout().viewer;
+    const ListGeom g =
+        profile_list_geom(v, 400.0f, 150.0f, 10.0f,
+                          static_cast<int>(move_rows_.size()));
+    const ListScroll& s = list_scroll_[kProfileTabMoves];
+    const float sy = s.count >= 0 ? s.y : g.uz;
+    x = (g.left + g.right) * 0.5f;
+    y = g.top + sy + g.cell_h * 0.5f + static_cast<float>(i) * g.pitch;
+    return true;
+}
+
+bool EquipmentScreen::select_move_by_name(const std::string& name) {
+    for (std::size_t i = 0; i < move_rows_.size(); ++i) {
+        if (move_rows_[i].name == name) {
+            move_sel_ = static_cast<int>(i);
+            center_move_row(static_cast<int>(i), /*instant=*/true);
+            return true;
+        }
+    }
+    return false;
 }
 
 // [probe] Force the WARRIOR `ShowUpgrades` attr in the save file. The port's

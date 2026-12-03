@@ -1719,15 +1719,14 @@ public:
         return false;
     }
 
-    bool select_move_by_name(const std::string& name) {
-        for (std::size_t i = 0; i < move_rows_.size(); ++i) {
-            if (move_rows_[i].name == name) {
-                move_sel_ = static_cast<int>(i);
-                return true;
-            }
-        }
-        return false;
-    }
+    // [probe] selects a Moves row by NAME and centres it (the panel follows
+    // the centred cell, JS `Gg.aa`/`es.Cp`).
+    bool select_move_by_name(const std::string& name);
+    // JS `Gg.aa` L61487: the Moves selection is the cell at the list centre
+    // (30 px rule), not the last pressed row.
+    int current_move_sel() const;
+    void center_move_row(int i, bool instant = true);
+    bool move_row_center(int i, float& x, float& y) const;
     int first_claimable_achiev() const {
         for (int i = 0; i < static_cast<int>(achiev_rows_.size()); ++i) {
             if (achiev_claimable(i)) return i;
