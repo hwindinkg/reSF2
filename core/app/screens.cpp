@@ -28166,6 +28166,37 @@ void EquipmentScreen::update_impl(float dt) {
             try {
                 WarriorSave w = app().save().load();
                 if (tab_ == kProfileTabMoves && !w.open_tricks.empty()) {
+                    // JS `es.Upb` L72074-72095: before `zha` clears the flags,
+                    // focus the FIRST `<OpenTricks>` move present in the list
+                    // (`Pa.jj(d, 0)` = instant centre); the centred cell is the
+                    // selection that updates the right panel.
+                    for (int i = 0;
+                         i < static_cast<int>(move_rows_.size()); ++i) {
+                        if (std::find(w.open_tricks.begin(), w.open_tricks.end(),
+                                      move_rows_[i].name) ==
+                            w.open_tricks.end()) {
+                            continue;
+                        }
+                        move_sel_ = i;
+                        const ShopRect pv = profile_layout().viewer;
+                        const float cell_h =
+                            profile_cell_h(pv, 400.0f, 150.0f);
+                        const float pitch = cell_h + 10.0f;
+                        ListScroll& s = list_scroll_[kProfileTabMoves];
+                        s.y = profile_scroll_h(pv) * 0.5f -
+                              static_cast<float>(i) * pitch -
+                              cell_h * 0.5f;
+                        s.state = 0;
+                        s.vel = 0.0f;
+                        s.target = s.y;
+                        s.count = static_cast<int>(move_rows_.size());
+                        std::fprintf(stdout,
+                                     "[profile] es.Upb: focus open trick %s "
+                                     "(row %d)\n",
+                                     move_rows_[i].name.c_str(), i);
+                        std::fflush(stdout);
+                        break;
+                    }
                     w.clear_open_tricks();
                     app().save().save(w);
                     tab_badges_[kProfileTabMoves] = 0;

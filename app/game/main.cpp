@@ -12908,6 +12908,21 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                 w.level = 2;
                 w.money = 182;
                 w.bonus = 50;
+                // [probe] `SF2_PROFILE_TRICKS=a,b`: seed `<OpenTricks>` so the
+                // `es.Upb` focus-on-new-move path is measurable.
+                if (const char* tr = std::getenv("SF2_PROFILE_TRICKS")) {
+                    w.open_tricks.clear();
+                    const std::string s = tr;
+                    std::size_t p = 0;
+                    while (p <= s.size()) {
+                        const std::size_t c = s.find(',', p);
+                        const std::string n =
+                            s.substr(p, c == std::string::npos ? c : c - p);
+                        if (!n.empty()) w.open_tricks.push_back(n);
+                        if (c == std::string::npos) break;
+                        p = c + 1;
+                    }
+                }
                 app.save().save(w);
                 std::fprintf(stdout, "[actprobe] profile save level=%d money=%lld bonus=%d\n",
                              w.level, static_cast<long long>(w.money),
