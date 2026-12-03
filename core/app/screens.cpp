@@ -28178,46 +28178,7 @@ void EquipmentScreen::update_impl(float dt) {
         // the `<CounterItems>` flag) + `p.o.save()`. So both badges drop to 0
         // as soon as their tab is opened; `this.zh.GU()` then rebuilds the
         // strip from the cleared values.
-        if (tab_ == kProfileTabMoves || tab_ == kProfileTabSeals) {
-            try {
-                WarriorSave w = app().save().load();
-                if (tab_ == kProfileTabMoves && !w.open_tricks.empty()) {
-                    // JS `es.Upb` L72074-72095: before `zha` clears the flags,
-                    // focus the FIRST `<OpenTricks>` move present in the list
-                    // (`Pa.jj(d, 0)` = instant centre); the centred cell is the
-                    // selection that updates the right panel.
-                    for (int i = 0;
-                         i < static_cast<int>(move_rows_.size()); ++i) {
-                        if (std::find(w.open_tricks.begin(), w.open_tricks.end(),
-                                      move_rows_[i].name) ==
-                            w.open_tricks.end()) {
-                            continue;
-                        }
-                        move_sel_ = i;
-                        center_move_row(i, /*instant=*/true);
-                        std::fprintf(stdout,
-                                     "[profile] es.Upb: focus open trick %s "
-                                     "(row %d)\n",
-                                     move_rows_[i].name.c_str(), i);
-                        std::fflush(stdout);
-                        break;
-                    }
-                    w.clear_open_tricks();
-                    app().save().save(w);
-                    tab_badges_[kProfileTabMoves] = 0;
-                    std::fprintf(stdout, "[profile] es.zha: cleared OpenTricks\n");
-                    std::fflush(stdout);
-                } else if (tab_ == kProfileTabSeals && !w.counter_items.empty()) {
-                    w.counter_items.clear();  // `Ir(!1)` on every owned Seal
-                    app().save().save(w);
-                    tab_badges_[kProfileTabSeals] = 0;
-                    std::fprintf(stdout, "[profile] gs.zha: cleared CounterItems\n");
-                    std::fflush(stdout);
-                }
-            } catch (const std::exception& e) {
-                std::fprintf(stderr, "[profile] zha failed: %s\n", e.what());
-            }
-        }
+        profile_enter_zha();
         }  // tab_hover_ != tab_
         }
     }
@@ -31149,26 +31110,88 @@ bool EquipmentScreen::select_tab(int slot, const std::string& focus) {
     if (slot < 0 || slot > kProfileSlotMax) {
         return false;
     }
+    // JS `vb.hla` (L70397): `if (this.vV == a || a == 5) return;` - a
+    // programmatic entry on the SAME tab skips `zha`/badges/recentre, but
+    // `rF` (L70626) still runs `jq.Dr(b)` afterwards.
+    const bool same = (tab_ == slot);
     tab_ = slot;      // `this.vV=a`
     tab_hover_ = -1;
     hover_ = -1;
-    if (tab_ >= 0 && tab_ < 4) list_scroll_[tab_].count = -1;  // `hla` recentres
+    g_profile_tab = tab_;  // `b.DI` persistence (L90913-90915)
+    if (!same) {
+        if (tab_ >= 0 && tab_ < 4) list_scroll_[tab_].count = -1;  // `hla` recentres
+        profile_enter_zha();  // `zha()` of the new sub-view (L70433)
+    }
     // `rF(a,b){this.hla(a); b!=null&&b!=""&&this.jq.Dr(b)}` (L1131579):
-    // `jq.Dr(name)` (L1140149) SELECTS the cell whose name matches, so the
-    // armed `Zr` improve/learn button (`ZCa()` L1124520) has a selection. The
-    // `StoryTutorialLearnPerk` focus `PERK_DOUBLE_SWEEP` (L1127) rides this.
-    if (slot == 0 && !focus.empty()) {
-        for (std::size_t i = 0; i < perk_rows_.size(); ++i) {
-            if (perk_rows_[i].name == focus) {
-                perk_sel_ = static_cast<int>(i);  // `vb.uj = a` (L2198)
-                break;
+    // `Dr(name)` SELECTS the cell whose name matches. Slot 0 = the perk tree
+    // (`Zr`), slot 1 = Moves (`es.Dr`), slot 3 = Seals (`gs.Dr`).
+    if (!focus.empty()) {
+        if (slot == 0) {
+            for (std::size_t i = 0; i < perk_rows_.size(); ++i) {
+                if (perk_rows_[i].name == focus) {
+                    perk_sel_ = static_cast<int>(i);  // `vb.uj = a`
+                    break;
+                }
+            }
+        } else if (slot == 1) {
+            (void)select_move_by_name(focus);  // centres the row
+        } else if (slot == 3) {
+            for (std::size_t i = 0; i < seal_rows_.size(); ++i) {
+                if (seal_rows_[i].name == focus) {
+                    center_seal_row(static_cast<int>(i), /*instant=*/true);
+                    break;
+                }
             }
         }
     }
-    std::fprintf(stdout, "[profile] rF slot=%d focus=%s -> tab %d (perk_sel=%d)\n", slot,
-                 focus.c_str(), tab_, perk_sel_);
+    std::fprintf(stdout,
+                 "[profile] rF slot=%d focus=%s -> tab %d (perk_sel=%d "
+                 "move_sel=%d)\n",
+                 slot, focus.c_str(), tab_, perk_sel_, move_sel_);
     std::fflush(stdout);
     return true;
+}
+
+void EquipmentScreen::profile_enter_zha() {
+    // JS `vb.hla` (L70433): on entering a sub-view it runs that view's
+    // `zha()` then `zh.GU()`. Moves (`es.zha` L72052) drops every Fight-list
+    // `<Trick>` (after `Upb` focused the first new one); Seals (`gs.zha`
+    // L71772) clears `<CounterItems>`; both zero their badge.
+    if (tab_ != kProfileTabMoves && tab_ != kProfileTabSeals) return;
+    try {
+        WarriorSave w = app().save().load();
+        if (tab_ == kProfileTabMoves && !w.open_tricks.empty()) {
+            // JS `es.Upb` L72074-72095: before `zha` clears the flags, focus
+            // the FIRST `<OpenTricks>` move present in the list
+            // (`Pa.jj(d, 0)` = instant centre).
+            for (int i = 0; i < static_cast<int>(move_rows_.size()); ++i) {
+                if (std::find(w.open_tricks.begin(), w.open_tricks.end(),
+                              move_rows_[i].name) == w.open_tricks.end()) {
+                    continue;
+                }
+                move_sel_ = i;
+                center_move_row(i, /*instant=*/true);
+                std::fprintf(stdout,
+                             "[profile] es.Upb: focus open trick %s (row %d)\n",
+                             move_rows_[i].name.c_str(), i);
+                std::fflush(stdout);
+                break;
+            }
+            w.clear_open_tricks();
+            app().save().save(w);
+            tab_badges_[kProfileTabMoves] = 0;
+            std::fprintf(stdout, "[profile] es.zha: cleared OpenTricks\n");
+            std::fflush(stdout);
+        } else if (tab_ == kProfileTabSeals && !w.counter_items.empty()) {
+            w.counter_items.clear();  // `Ir(!1)` on every owned Seal
+            app().save().save(w);
+            tab_badges_[kProfileTabSeals] = 0;
+            std::fprintf(stdout, "[profile] gs.zha: cleared CounterItems\n");
+            std::fflush(stdout);
+        }
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "[profile] zha failed: %s\n", e.what());
+    }
 }
 
 // --- `--dialog-verify` self-check (see screens.hpp) ------------------------
@@ -32285,6 +32308,23 @@ void EquipmentScreen::center_move_row(int i, bool instant) {
     }
     s.vel = 0.0f;
     s.count = static_cast<int>(move_rows_.size());
+}
+
+void EquipmentScreen::center_seal_row(int i, bool instant) {
+    if (i < 0 || i >= static_cast<int>(seal_rows_.size())) return;
+    const ShopRect v = profile_layout().viewer;
+    const ListGeom g = profile_list_geom(v, 400.0f, 300.0f, 0.0f,
+                                         static_cast<int>(seal_rows_.size()));
+    ListScroll& s = list_scroll_[kProfileTabSeals];
+    s.target = g.uz - static_cast<float>(i) * g.pitch;
+    if (instant) {
+        s.y = s.target;  // `Pa.jj(i, 0)`
+        s.state = 0;
+    } else {
+        s.state = 2;     // `Gg.aa` tap spring
+    }
+    s.vel = 0.0f;
+    s.count = g.nrows;
 }
 
 int EquipmentScreen::current_move_sel() const {

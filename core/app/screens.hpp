@@ -1694,6 +1694,9 @@ public:
     // [probe] the active sub-tab (`vb.hla`), so `--profile-tab-probe` can assert
     // the reopen-on-last-tab behaviour (`vb.init` L91016).
     int tab_index() const { return tab_; }
+    // [probe] the `$r` panel move the last frame showed (`shown_move`), so a
+    // programmatic `rF` focus can be asserted.
+    std::string probe_shown_move() const { return shown_move(); }
 
     // [probe] force the Seals-tab selected cell (`--seal-probe` measures the
     // `gs.Cp` alpha split by switching it); -1 = the derived `Gg.aa` cell.
@@ -1726,6 +1729,11 @@ public:
     // (30 px rule), not the last pressed row.
     int current_move_sel() const;
     void center_move_row(int i, bool instant = true);
+    void center_seal_row(int i, bool instant = true);
+    // JS `vb.hla`'s per-sub-view `zha()` (L70433): clear the Moves/Seals
+    // "new" flags (and focus the first new trick) on tab entry. Shared by the
+    // user press and the programmatic `rF` path (`select_tab`).
+    void profile_enter_zha();
     bool move_row_center(int i, float& x, float& y) const;
     int first_claimable_achiev() const {
         for (int i = 0; i < static_cast<int>(achiev_rows_.size()); ++i) {

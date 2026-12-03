@@ -8271,6 +8271,13 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             dynamic_cast<sf2::app::EquipmentScreen*>(app.screens().top());
         fire("Moves", "", "");
         const int prof_moves = prof != nullptr ? prof->tab() : -1;
+        fire("Moves", "DoublePunch", "");
+        const std::string prof_focus =
+            prof != nullptr ? prof->probe_shown_move() : std::string();
+        std::fprintf(stdout, "[changetab] profile tab Moves=%d focus='%s'\n",
+                     prof_moves, prof_focus.c_str());
+        check(prof_focus == "DoublePunch",
+              "Profile: Moves focus selects DoublePunch");
         fire("Perks", "PERK_DOUBLE_SWEEP", "");
         const int prof_perks = prof != nullptr ? prof->tab() : -1;
         std::fprintf(stdout, "[changetab] profile tab Moves=%d Perks=%d\n",
