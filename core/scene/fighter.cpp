@@ -287,7 +287,8 @@ static bool owned_item_matches(const Lock& l, const Owned& owned) {
 void Fighter::build_move_list_locks(
     const std::map<std::string, MoveDef>& all_moves,
     const std::vector<OwnedItem>& owned,
-    bool include_universal, const std::string& weapon_subtype) {
+    bool include_universal, const std::string& weapon_subtype,
+    const std::string& screen) {
     auto owned_item = [&owned](const Lock& l) {
         return owned_item_matches(l, owned);
     };
@@ -371,7 +372,7 @@ void Fighter::build_move_list_locks(
                 // moves.xml L546), so no throw could ever be selected — the
                 // throw-gate bug. Every other screen name stays fail-closed
                 // (the ShopTryOn moves never belong in a fight list).
-                const bool screen_pass = (l.screen == "Fight");
+                const bool screen_pass = (l.screen == screen);
                 if (l.group >= 0) {
                     if (screen_pass) groups[l.group] = true;
                     else groups.emplace(l.group, false);

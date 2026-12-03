@@ -1112,6 +1112,7 @@ bool parse_moves(const std::string& xml_text, std::map<std::string, MoveDef>& ou
             if (!tag.empty()) def.template_tags.insert(tag);
         }
         if (pugi::xml_attribute t = move.attribute("Type")) def.type = t.value();
+        if (pugi::xml_attribute lb = move.attribute("Labels")) def.labels = lb.value();
         if (pugi::xml_attribute f = move.attribute("FileName")) def.file_name = f.value();
         def.mid_frames = data::xml_attr_int(move, "MidFrames", 0);
         def.first_frame = data::xml_attr_int(move, "FirstFrame", 0);

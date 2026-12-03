@@ -326,8 +326,10 @@ bool quest_modal_consume(App& app, std::string* fight_out = nullptr) {
         std::fprintf(stdout, "[quest] notification advanced: %s\n", d->title.c_str());
         std::fflush(stdout);
         dialog_capture_closing(app, *d);  // `Ib.close` L1911 (0.5 s collapse)
-        // JS `Ib.jgb` L80100 -> `y4(!1)` -> `TL(true)` -> `He.dhb(1)`:
-        // the bar's OK fires the RIGHT slot's nested actions before popping.
+        // JS `Ib.jgb` L80100 -> `y4(!1)` -> `TL(true)` -> `He.dhb(1)`;
+        // the bar's plate is a `Bb`, so touch-down plays `rb.um()`
+        // (`snd_click_1`, `Bb.Xw` L60123-60126).
+        sf2::audio::AudioEngine::instance().play("snd_click_1");
         app.quest_engine().press_notification(app, 1);
         return true;  // the bar's own plate caught the press
     }
@@ -341,6 +343,8 @@ bool quest_modal_consume(App& app, std::string* fight_out = nullptr) {
                      row_id);
         std::fflush(stdout);
         dialog_capture_closing(app, *d);  // `od.Ge(1)` L1898 close tween
+        // Row buttons are `Bb` plates: touch-down plays `rb.um()`.
+        sf2::audio::AudioEngine::instance().play("snd_click_1");
         const std::vector<std::string> fights = app.quest_engine().press_dialog(app, row_id);
         if (fight_out != nullptr && !fights.empty()) *fight_out = fights.front();
         return true;
@@ -370,6 +374,8 @@ bool quest_modal_consume(App& app, std::string* fight_out = nullptr) {
     const int slot = quest_dialog_button_hit_index(app, *d, app.pointer().x, app.pointer().y);
     if (slot >= 0) {
         dialog_capture_closing(app, *d);  // `od.Ge(1)` L1898 close tween
+        // `Bb.Xw` L60123-60126: every dialog plate plays `rb.um()`.
+        sf2::audio::AudioEngine::instance().play("snd_click_1");
         const std::vector<std::string> fights = app.quest_engine().press_dialog(app, slot);
         if (fight_out != nullptr && !fights.empty()) *fight_out = fights.front();
     }
@@ -21784,7 +21790,7 @@ void ResultsScreen::render_impl(App& app) {
         // JS `Or.nx` L86750-86755: `if (this.w_ > 0 || this.x_ < 1) this.el.X(true)`
         // — the GOLD value is HIDDEN when the row has 0 coins but rubies >= 1
         // (the ruby sub-row carries the only number then).
-        const bool show_gold = !(shown <= 0 && prize_ruby_ > 0);
+        const bool show_gold = i != 0 || r.value > 0 || prize_ruby_ < 1;
         if (show_gold) {
             draw_ui_label(app, rx + val_dx, ry - 16.0f, 120.0f, 32.0f,
                           results_coin_text(app, shown), 0.95f, UiAlign::Left,
@@ -22805,6 +22811,23 @@ void ShopScreen::preview_fx_tick(App& app) {
         }
         ch.frame = ch.fighter.move_frame();
         if (!ch.fighter.playing()) ch.active = false;
+    }
+    // [probe] `SF2_TRACE_SHOPKIDS=1`: the TryOn child model's model-space
+    // anchor (oracle `[SHOPKIDS]` logs `wd.oa.Va.all[0].ma`), so the magic
+    // child seat can be compared at a matching clip frame.
+    if (std::getenv("SF2_TRACE_SHOPKIDS") != nullptr) {
+        for (std::size_t i = 0; i < preview_children_.size(); ++i) {
+            const PreviewChild& ch = preview_children_[i];
+            if (!ch.active) continue;
+            const std::vector<float>& p = ch.fighter.positions();
+            std::fprintf(stdout,
+                         "[shopkids] f=%d i=%zu move=%s x0=%.2f y0=%.2f\n",
+                         preview_frame_, i,
+                         ch.move ? ch.move->name.c_str() : "-",
+                         p.size() > 1 ? static_cast<double>(p[0]) : 0.0,
+                         p.size() > 1 ? static_cast<double>(p[1]) : 0.0);
+            std::fflush(stdout);
+        }
     }
     // Follow anchors: [player, enemy(dummy), child0..N]. Coordinates are the
     // DRAWN screen space (part_world applies the seat transform).
@@ -26529,7 +26552,7 @@ float profile_cell_pitch(const ShopRect& v, float cell_w, float cell_h, float sp
 // thickness, L1871) - so the cell list is inset by one rail on the LEFT/TOP
 // and is `Gv - 8` wide (`Xd.Pn` L2185).
 float profile_list_left(const ShopRect& v) {
-    return v.J + kFgRailFrac * v.width();
+    return v.J + kFgRailFrac * v.width() + 4.0f;  // `Xd.Pn` L70184 `Pa.C(4)`
 }
 // `Gg.ba` (L1885) centres the whole cell list in the scroll: `uz`.
 float profile_list_top(const ShopRect& v, float cell_w, float cell_h) {
@@ -27356,7 +27379,9 @@ EquipmentScreen::EquipmentScreen(ScreenManager& mgr) : Screen(mgr, "Equipment") 
         //   - the sort key `v4` is `u.I(Profile/@Rank)`; a missing `Rank`
         //     parses to 0 (`u.I` L2455 default `b = 0`, and `K.parseInt` of
         //     an absent attr is not a number), so `HighBlockProfile` leads.
-        fig.build_move_list_locks(assets.moves, owned_items(app()), /*include_universal=*/true);
+        fig.build_move_list_locks(assets.moves, owned_items(app()), /*include_universal=*/true,
+                                  /*weapon_subtype=*/std::string(),
+                                  /*screen=*/"Profile");
         move_total_ = 0;
         for (const sf2::scene::MoveDef* m : fig.hb()) {
             if (m == nullptr) continue;
@@ -28934,11 +28959,30 @@ void EquipmentScreen::render_impl(App& app) {
         // `hla` L2190-2191); the selected move's name lives in the `$r` right
         // panel below (`Yr.umb` -> `B4`, L2183).
         move_cell_hits_.clear();
+        // JS `Ed.animate` L70814-70819 (the `ls` Moves cell extends `Ed`):
+        // the SELECTED cell's `pieces/icons_kick_glow` (`Ed.GH`, L2202)
+        // pulses between SelectOpacity min/max on the shared animation clock.
+        const sf2::scene::FightParams& fprof = sf2::scene::FightParams::defaults();
+        const float sel_op_max =
+            static_cast<float>(fprof.profile_select_opacity_max) / 255.0f;
+        const float sel_op_min =
+            static_cast<float>(fprof.profile_select_opacity_min) / 255.0f;
+        float sel_glow_alpha = sel_op_max;
+        {
+            float da = sel_op_max - sel_op_min;
+            if (da > 0.0f && fprof.profile_animation_speed > 0.0) {
+                da = da / static_cast<float>(fprof.profile_animation_speed) *
+                     static_cast<float>(profile_anim_frame_);
+                sel_glow_alpha =
+                    profile_anim_phase_ ? sel_op_min + da : sel_op_max - da;
+            }
+        }
+        ren.push_clip(cell_l, list_base, cell_w, profile_scroll_h(v));
         for (std::size_t i = 0; i < move_rows_.size(); ++i) {
             const MoveRow& r = move_rows_[i];
             const float ry = row_top + static_cast<float>(i) * row_h;
             if (ry + cell_h <= list_base) continue;   // scrolled above the viewer
-            if (ry + cell_h > v.W) break;
+            if (ry + cell_h > v.W) continue;  // clipped (Gg draws only visible)
             // `es`/`ks` cell hit rect (captured for the `vb.hqb` L2198
             // selection that refreshes the `$r` right panel).
             move_cell_hits_.push_back({cell_l + cell_w * 0.5f, ry + cell_h * 0.5f,
@@ -28971,17 +29015,20 @@ void EquipmentScreen::render_impl(App& app) {
                 // `zf`'s height-based scale exactly.
                 draw_cell_icon(app, r.image, icon_cx, icon_cy, icon_w, icon_h, 1.0f);
             }
+            // `Ed.tL(!0)` (L70806) shows `Ed.GH` for the selected cell; the
+            // glow is a child of the icon group, so it draws BEFORE the
+            // label/keys (`ls` ctor order icon -> Ff keys -> Zh label).
+            if (static_cast<int>(i) == move_sel_) {
+                (void)try_draw_atlas_button(app, "pieces/icons_kick_glow",
+                                            icon_cx, icon_cy, icon_w, icon_h,
+                                            sel_glow_alpha);
+            }
             // `ls.ymb` (L2238): `this.Zh.V(Y.na(this.Tp.fFa))`, hidden when
             // `fFa` is null/empty; `Zh.C(this.icon.ya + this.icon.za()/2*1.2)`
             // and `Zh.ua(b*.3)`, `D(0)` for a move with no requirement list
             // (`Ck.length == 0` -> the `else` branch of `ls.ba`).
-            if (!r.keys.empty()) {
-                const float label_l = icon_cx + icon_w * 0.6f;  // `+za()/2*1.2`
-                const float label_w = cell_l + cell_w - label_l;
-                draw_ui_label(app, label_l, ry, label_w, cell_h,
-                              loc(app, r.keys, r.keys), ui_ua_scale(app, cell_h * 0.3f),
-                              UiAlign::Left, 0.184f, 0.145f, 0.106f);
-            }
+            // JS `ls` ctor order: icon group -> `Ff` keys -> `Zh` label, so
+            // the LABEL draws OVER the key icons (moved below the key block).
             // JS `ls.ba` L92826-92835: every `Ck` sprite is `zf(b*0.4)` tall,
             // centred on the row (`D(d)`, `d = b/2`), laid out from
             // `Zh.ya + icon.za()*0.25` advancing by `fa.x * Eb` (the drawn
@@ -29029,7 +29076,17 @@ void EquipmentScreen::render_impl(App& app) {
                     draw_one(kv.first);
                 }
             }
+            // `ls.ymb` label after the keys: JS children order icon -> keys
+            // -> label, so the label is drawn last (over the key icons).
+            if (!r.keys.empty()) {
+                const float label_l = icon_cx + icon_w * 0.6f;  // `+za()/2*1.2`
+                const float label_w = cell_l + cell_w - label_l;
+                draw_ui_label(app, label_l, ry, label_w, cell_h,
+                              loc(app, r.keys, r.keys), ui_ua_scale(app, cell_h * 0.3f),
+                              UiAlign::Left, 0.184f, 0.145f, 0.106f);
+            }
         }
+        ren.pop_clip();
         // `zr=Yr` right panel: the selected move name + the `$r.Op`
         // `Y.na("profile_BtnShow")` view button (L2234 `$r.ba`).
         if (!move_rows_.empty()) {
@@ -29244,11 +29301,13 @@ void EquipmentScreen::render_impl(App& app) {
                     std::fflush(stdout);
                 }
             }
+            ren.push_clip(profile_list_left(v), list_base,
+                          profile_list_w(v), profile_scroll_h(v));
             for (std::size_t i = 0; i < seal_rows_.size(); ++i) {
                 const SealRow& s = seal_rows_[i];
                 const float cy = top + chh * 0.5f + static_cast<float>(i) * chh;
                 if (cy + chh * 0.5f <= list_base) continue;  // above the viewer
-                if (cy - chh * 0.5f > v.W) break;
+                if (cy - chh * 0.5f > v.W) continue;  // clipped (Gg mask)
                 const float seal_alpha =
                     (static_cast<int>(i) == seal_sel) ? 1.0f : 0.5f;  // `gs.Cp`
                 if (!draw_user_image(app, s.image, cxc, cy, img_h, img_h,
@@ -29261,6 +29320,7 @@ void EquipmentScreen::render_impl(App& app) {
                 // `js.j5` (L2233) draws ONLY `new oe(a.fileName)`: no name
                 // text, no count. The former "<name> x<count>" row was invented.
             }
+            ren.pop_clip();
             // `vb.ihb` (L91217-91219) -> `zr.wmb(a.bc)` (L90610-90617):
             // `B4(a.name)` sets the right-panel title and `Ds.refresh(a)`
             // (the `bs` panel, L92555-92574) prints the def `text` at
@@ -31087,8 +31147,9 @@ bool run_quest_dialog_selfcheck(App& app) {
     }
 
     // --- IgnoreBack: JS `od.aa` L61719 + `n_()` L61797 -> `He.dhb(iBa())`.
-    // `iBa()` prefers the LEFT slot (2), else the RIGHT (1); `oEa`
-    // (`IgnoreBack`) keeps the dialog on the back key.
+    // `iBa()` prefers the LEFT slot (2); a single Right plate leaves `ee`
+    // null -> no actions. `oEa` (`IgnoreBack`) keeps the dialog on the back
+    // key.
     {
         q.clear_dialogs();
         EngineDialog d = probe_dialog("ib_right");
@@ -31100,11 +31161,12 @@ bool run_quest_dialog_selfcheck(App& app) {
         // Through the REAL global key path (`App::inject_key` -> Escape 256),
         // not the engine method directly: proves the hook owns the key.
         app.inject_key(256, true);
-        const bool closed = q.has_dialog() && !q.dialog().lines.empty() &&
-                            q.dialog().lines[0] == "BACK_RIGHT";
-        const bool fired = closed;
-        dlg_case("IgnoreBack=0: ESC (inject_key) closes + runs the Right slot",
-                 closed && fired);
+        // JS `iBa()` (L61802-61805) returns null for a SINGLE-plate dialog
+        // (`Kb.ee` is never set by `jR`), so `dhb(null)` matches no slot and
+        // the Right actions do NOT run; the dialog closes and `sa()` resumes.
+        const bool no_marker = !q.has_dialog();
+        dlg_case("IgnoreBack=0: ESC (inject_key) closes, NO Right-slot action",
+                 no_marker);
     }
     {
         q.clear_dialogs();

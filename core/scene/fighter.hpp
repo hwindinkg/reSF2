@@ -202,7 +202,8 @@ public:
     void build_move_list_locks(const std::map<std::string, MoveDef>& all_moves,
                                const std::vector<OwnedItem>& owned,
                                bool include_universal = true,
-                               const std::string& weapon_subtype = std::string());
+                               const std::string& weapon_subtype = std::string(),
+                               const std::string& screen = std::string("Fight"));
 
     // The stance move the idle auto-play settles into, resolved from THIS
     // fighter's own unlocked list (`hb_`, JS `ra.Hza` L684-685) instead of a

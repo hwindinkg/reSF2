@@ -583,6 +583,10 @@ struct MoveTransition {
 
 struct MoveDef {
     std::string name;
+    // JS `l.Labels` (`Fa.ycb` L22322-22332 / `Fa.Ueb` L22248-22253): the
+    // mobile F2P build hides a move whose non-empty label list lacks `PAID`
+    // (8 shipped profile moves: MusketSuperSlash, HunterClaws*).
+    std::string labels;
     // JS `jc.p6` (`Fa.xbb` L30213) - the move's own `<Transitions>` list,
     // read by `Gc.Nsb` (L28711-28728) when the move is seated through
     // `Gc.DK`: the FIRST transition whose conditions pass decides the clip's

@@ -7007,13 +7007,15 @@ bool QuestEngine::escape_close_dialog(App& app) {
     if (d->ignore_back) return false;        // `C.oEa`
     const std::string title = d->title;      // `press_dialog` erases the record
     const bool has_left = d->left_.present;
-    const bool has_right = d->has_right_button;
     if (has_left) {
         press_dialog(app, 0);                // `iBa` prefers the Left slot (`Ng`)
-    } else if (has_right) {
-        press_dialog(app, 1);                // else the Right slot (`rh`)
     } else {
-        dismiss_dialog(app);                 // no slot -> `He.gf`/`sa()`
+        // JS `iBa()` (L61802-61805): on a SINGLE-plate dialog `Kb.ee` is null
+        // (`jR` is never configured), so `dhb(null)` matches no slot and runs
+        // NO actions; the dialog still closes and `sa()` resumes. The old
+        // `press_dialog(1)` started the Right slot's nested `<Fight>`/
+        // `<GiveItem>` on Escape.
+        dismiss_dialog(app);
     }
     std::fprintf(stdout, "[quest] ESC closed dialog '%s' (IgnoreBack=0)\n",
                  title.c_str());
