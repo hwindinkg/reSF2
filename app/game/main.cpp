@@ -7578,6 +7578,29 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             app.capture_png(shot);
             std::fprintf(stdout, "[achievprobe] shot %s\n", shot);
         }
+        // `Ed.aa` L70846 -> `Ed.JE` L70853: a press on an achievement cell
+        // selects it (`Vo` -> `vb.hqb` -> `uj`). Press a row OTHER than the
+        // first through the real pointer path and assert the panel selection
+        // moved (the old port derived it from the scroll centre only).
+        if (prof != nullptr && prof->achiev_row_count() > 1) {
+            const int target = 1;  // row 1: the derived centre selection is row 0
+            float tx = 0.0f, ty = 0.0f;
+            const bool got = prof->achiev_row_center(target, tx, ty);
+            if (got) {
+                app.inject_click(tx, ty);
+                for (int i = 0; i < 5; ++i) {
+                    glfwPollEvents();
+                    app.run_one_frame();
+                }
+            }
+            std::fprintf(stdout,
+                         "[achievprobe] row tap target=%d at=%.1f,%.1f -> sel=%d "
+                         "%s\n",
+                         target, static_cast<double>(tx),
+                         static_cast<double>(ty), prof->achiev_sel(),
+                         (got && prof->achiev_sel() == target) ? "PASS" : "FAIL");
+            std::fflush(stdout);
+        }
         // Force the first CLAIMABLE row so the `as.nv` plate is visible, then
         // capture the panel again.
         const int claim_row = prof != nullptr ? prof->first_claimable_achiev() : -1;
@@ -8586,6 +8609,23 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                 app.quest_engine().offer_for(kItem);
             check(oo != nullptr && oo->new_amount == 7 && oo->new_price == "99",
                   "Discount NewAmount/NewPrice -> yf.Aw/yf.KA carried");
+        }
+        fire_action("Discount", {{"Item", kItem}, {"Toggle", "0"}});
+        // Shipped `promotions.xml` L159/L330 use FORMULAS:
+        // `NewAmount="?Multi(_promo_Multiplier,...RecieveBonus)"`,
+        // `Period="?Timer(Timer_FirstPayment).Value"`, etc. JS `Pn.S` runs
+        // every attr through `getParameters` -> the formula lexer, so the port
+        // must resolve `?`/`_` before `strtod` (the old `quest_var` returned
+        // the raw `?Multi[...]` string -> Aw 0 / Period 0).
+        fire_action("Discount", {{"Item", kItem}, {"Percent", "?Sum[10,15]"},
+                                 {"Toggle", "1"}, {"NewAmount", "?Multi[2,250]"},
+                                 {"Period", "?Sum[60,60]"}});
+        {
+            const sf2::app::EngineItemOffer* const oo =
+                app.quest_engine().offer_for(kItem);
+            check(oo != nullptr && oo->new_amount == 500 && oo->percent == 25 &&
+                      oo->end_time > 0,
+                  "Discount ?formula Percent/NewAmount/Period -> 25 / 500 / end");
         }
         fire_action("Discount", {{"Item", kItem}, {"Toggle", "0"}});
         // --- GiveItem (`Yn.S` 554285 -> `Pa.W$a` L631756) -------------------
@@ -11928,6 +11968,50 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             // [probe] the `xg` description line (`Ne.Uqb` L72538-72572) on the
             // lucky/RUBY tab: `Pile_Gems` is a RealMoneyItem with
             // RecieveBonus=250 and no AddPercent.
+            //
+            // `SF2_XG_OFFER=<NewAmount>` fires the shipped `Discount` action
+            // for `Pile_Gems` (`yf.Aw`/`yf.Gp`), exercising `C0()/aJ()`'s
+            // offer override (`b != c` -> `Ne.BJa()` -> null). `SF2_XG_GEMBONUS=1`
+            // writes the save variable `_FirstGemPurchaseBonusActive = "1"`
+            // (`p.o.rt(...,0)` reads `rv`), exercising the `v.UAa` gold-bonus
+            // append. Both are restored before exit.
+            const char* xg_offer = std::getenv("SF2_XG_OFFER");
+            const char* xg_gem = std::getenv("SF2_XG_GEMBONUS");
+            const bool seed_gem = xg_gem != nullptr && xg_gem[0] == '1';
+            bool had_gem_pub = false, had_gem_us = false;
+            std::string old_gem_pub, old_gem_us;
+            if (seed_gem) {
+                try {
+                    sf2::app::WarriorSave w = app.save().load();
+                    // The save map holds BOTH the public and `_`-prefixed key
+                    // (`save_system.cpp` 441-442); seed both so the shop's
+                    // `p.o.rt(...,0)` lookup cannot depend on which twin the
+                    // seed/restore left behind. Restore each key separately.
+                    const auto ip = w.variables.find("FirstGemPurchaseBonusActive");
+                    if (ip != w.variables.end()) {
+                        had_gem_pub = true;
+                        old_gem_pub = ip->second;
+                    }
+                    const auto iu = w.variables.find("_FirstGemPurchaseBonusActive");
+                    if (iu != w.variables.end()) {
+                        had_gem_us = true;
+                        old_gem_us = iu->second;
+                    }
+                    w.variables["FirstGemPurchaseBonusActive"] = "1";
+                    w.variables["_FirstGemPurchaseBonusActive"] = "1";
+                    app.save().save(w);
+                } catch (const std::exception&) {
+                }
+            }
+            if (xg_offer != nullptr && xg_offer[0] != '\0') {
+                sf2::app::QuestAction act;
+                act.tag = "Discount";
+                act.attrs["Item"] = "Pile_Gems";
+                act.attrs["NewAmount"] = xg_offer;
+                act.attrs["Toggle"] = "1";
+                sf2::app::QuestJournal j;
+                app.quest_engine().run_action_probe(app, {act}, j);
+            }
             app.set_headless_frames(100000);
             for (int i = 0; i < 30; ++i) {
                 glfwPollEvents();
@@ -11967,6 +12051,23 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             std::fprintf(stdout, "[shopxg] captured %s tab=%s\n", xpath.c_str(),
                          shop->probe_row_count(5) > 0 ? "ruby" : "?");
             std::fflush(stdout);
+            if (seed_gem) {
+                try {
+                    sf2::app::WarriorSave w = app.save().load();
+                    if (had_gem_pub) {
+                        w.variables["FirstGemPurchaseBonusActive"] = old_gem_pub;
+                    } else {
+                        w.variables.erase("FirstGemPurchaseBonusActive");
+                    }
+                    if (had_gem_us) {
+                        w.variables["_FirstGemPurchaseBonusActive"] = old_gem_us;
+                    } else {
+                        w.variables.erase("_FirstGemPurchaseBonusActive");
+                    }
+                    app.save().save(w);
+                } catch (const std::exception&) {
+                }
+            }
             app.shutdown();
             return 0;
         } else if (kind == "shopwheel") {

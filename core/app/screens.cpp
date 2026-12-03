@@ -8488,6 +8488,32 @@ std::vector<CatalogItem> load_full_catalog(App& app) {
     return cached;
 }
 
+// JS `v.lAa()` (L39631-39643): the cached `Ne.EUa` list — the GOLD
+// `RealMoneyItem` rows (`Yb == I.voa`, "Gold") from the full catalogue
+// (`p.items.Dp`), sorted ascending by live `aJ()` when the shop details panel
+// is built. `stable_sort` matches modern V8's stable `Array.prototype.sort`.
+std::vector<std::string> shop_eua_gold(App& app) {
+    std::vector<std::pair<int, std::string>> rows;
+    for (const CatalogItem& ci : load_full_catalog(app)) {
+        if (ci.type != "RealMoneyItem" || ci.subtype != "Gold") continue;
+        const EngineItemOffer* o = app.quest_engine().offer_for(ci.name);
+        const bool live =
+            o != nullptr &&
+            (o->end_time == 0 || o->end_time > QuestEngine::now_seconds());
+        const int aw = live ? o->new_amount : 0;
+        const int aj = (aw > 0 && ci.recieve_gold > 0) ? aw : ci.recieve_gold;
+        rows.emplace_back(aj, ci.name);
+    }
+    std::stable_sort(rows.begin(), rows.end(),
+                     [](const auto& x, const auto& y) {
+                         return x.first < y.first;
+                     });
+    std::vector<std::string> out;
+    out.reserve(rows.size());
+    for (auto& r : rows) out.push_back(std::move(r.second));
+    return out;
+}
+
 // The player's resolved `UnarmedDamage` (JS `wd.Fm` L811, per attribute
 // name `h`): an explicit node attr wins; otherwise `m7a` (item bonus,
 // L810) + `g8a` (group/move bonus, L810) + `v.GNa` StartingAttributes +
@@ -13399,6 +13425,10 @@ void MapScreen::update_impl(float dt) {
                 pan_sla_ = map_snap_sla(static_cast<int>(zi) - zone_sel_);
                 pan_snap_ = true;
                 zone_sel_ = static_cast<int>(zi);
+                // `Vr.zgb` L68115 -> `qk.mK` L68836: a dot press ends with
+                // `rb.iJa()` (`snd_click_2`). The DRAG-RELEASE path (`qF` ->
+                // `KE`, L68175) stays silent — do not add a cue there.
+                sf2::audio::AudioEngine::instance().play("snd_click_2");
                 hover_ = -1;
                 apply_map_focus(app().quest_engine().last_map_focus());
                 // JS: switching zones is a DRAG of the `Vr` strip and
@@ -13468,6 +13498,10 @@ void MapScreen::update_impl(float dt) {
         if (p.pressed) {
             node_tap = true;
             hover_ = node_hit;  // `qe.jhb` -> `GT(a)`: select on a real press
+            // `qe.jhb` L69038: `this.ve.Kx || (rb.PS(), this.GT(a),
+            // this.wka())` — a battle-node press plays `rb.PS`
+            // (`snd_focus_1`).
+            sf2::audio::AudioEngine::instance().play("snd_focus_1");
             // JS `Ya.Iyb` (L88496-88505): selecting a battle persists it
             // (`p.o.Ttb(b.Nb)` -> `Cr("MapFocus", ...)`, restored by
             // `bKa`/`Px.t5a` on re-entry). The port only set `hover_`.
@@ -23655,6 +23689,12 @@ bool shop_instant_deliver(App& app, const CatalogItem& it) {
             owned = &bw.items.back();
         }
     }
+    // `b.Nz()` (L39881): a PENDING TIER upgrade on the owned entry. `Pa.gwa`
+    // plays `rb.QS` (`snd_upgrade`) for it and `rb.U3` (`snd_buy`) for a plain
+    // purchase (L39884/L39888).
+    const bool was_upgrade =
+        owned != nullptr &&
+        owned->delivery_upgrade_level > owned->upgrade_level;
     if (owned != nullptr) {
         // `Oda` L9028: `a.by > 0 && a.by > a.Ce && (a.Np(a.by), a.zF(-1))`.
         // `zF` clears the delivery END TIME (`Bh`), not `DeliveryUpgradeLevel`
@@ -23669,6 +23709,10 @@ bool shop_instant_deliver(App& app, const CatalogItem& it) {
                  "[shop] JUa Pa.gwa instant delivery %s price=%dR -> bonus %d\n",
                  it.name.c_str(), price, static_cast<int>(bw.bonus));
     log_purchase_fired("Purchase", app.quest_engine().purchase(app, it.name));
+    // `Pa.gwa` L39884/L39888: `... rb.QS(), !0` for a pending tier upgrade,
+    // `... rb.U3(), !0` for a plain item.
+    sf2::audio::AudioEngine::instance().play(was_upgrade ? "snd_upgrade"
+                                                         : "snd_buy");
     app.quest_engine().deliver(app, it.name);
     std::fflush(stdout);
     return true;
@@ -24072,6 +24116,7 @@ ShopScreen::ShopScreen(ScreenManager& mgr) : Screen(mgr, "Shop") {
         std::fflush(stdout);
     }
     items_ = load_catalog(app());
+    eua_gold_ = shop_eua_gold(app());  // `Ne.EUa = v.lAa()` (L72282)
     // JS `Oa` ctor (L2291) -> `new Pi` -> `Pi.Ex`/`XOa` (`new xc(v.cw())` +
     // `Ca.cM` L809-810) builds the destination body from the player's CURRENT
     // save gear on shop ENTRY. The port's shared `assets.merged` was seeded at
@@ -24347,6 +24392,10 @@ void ShopScreen::update_impl(float dt) {
                     return;
                 }
                 app().quest_engine().complete_guided("ShopBuy");
+                // `Bb.Xw` L60123-60126: the armed `M8` plate is still a `Bb`,
+                // so its touch-down plays `rb.um()` (`snd_click_1`) before
+                // `Ao.Qg` runs the purchase.
+                sf2::audio::AudioEngine::instance().play("snd_click_1");
                 // `Pa.iwa` L1228 head + `ZYa` L2251 (`p.o.xa.$o(b,!0)`):
                 // deduct, grant + equip, save. A shortfall (`v.Bv(a,2)`) keeps
                 // the panel open so the player can back out or earn gold.
@@ -24648,8 +24697,7 @@ void ShopScreen::update_impl(float dt) {
         if (!in_list || p.y < cy - sl.cell_h * 0.5f || p.y > cy + sl.cell_h * 0.5f) continue;
         hover_ = i;
         if (p.pressed) {
-            sel_ = i;  // tap-select (`Oa.xA` L2296)
-            sf2::audio::AudioEngine::instance().play("snd_click_2");
+            sel_ = i;  // tap-select (`Oa.xA` L2296); `Gg.aa`/`Oa.xA` are silent
             std::fprintf(stdout, "[shop] select %s\n",
                          items_[rows[static_cast<std::size_t>(i)]].name.c_str());
             std::fflush(stdout);
@@ -25579,15 +25627,28 @@ void ShopScreen::render_impl(App& app) {
             xg_text = a;
         } else if (sel_it->type == "RealMoneyItem") {
             // `fsb`: `b = C0()` (ruby amount), `c = Ip`, `d = aJ()` (gold
-            // amount), `e = Mn`, `Ms` = AddPercent. A row with an offer
-            // override (`b != c`) yields the `BJa()` debugger stub = null ->
-            // hidden. `AJa` prints the pre-discount `owa(b, Ms)` and the
-            // `pieces/Bonus_<Ms>` percent icon; plain rows print the icon +
-            // the amount.
-            const int b = sel_it->recieve_bonus;
-            const int c = sel_it->recieve_bonus;
-            const int d = sel_it->recieve_gold;
-            const int e = sel_it->recieve_gold;
+            // amount), `e = Mn`, `Ms` = AddPercent. `C0()/aJ()` (L9996-10004)
+            // prefer the ACTIVE EDiscount offer's `Aw` (`am()` -> `Gp`/`Fv`,
+            // L9932-9941) when it is > 0 and the base amount is > 0. A row
+            // with an offer override (`b != c`) yields the `BJa()` debugger
+            // stub = null -> hidden. `AJa` prints the pre-discount
+            // `owa(b, Ms)` and the `pieces/Bonus_<Ms>` percent icon; plain
+            // rows print the icon + the amount.
+            const EngineItemOffer* xg_offer =
+                app.quest_engine().offer_for(sel_it->name);
+            const bool xg_offer_live =
+                xg_offer != nullptr &&
+                (xg_offer->end_time == 0 ||
+                 xg_offer->end_time > QuestEngine::now_seconds());
+            const int aw = xg_offer_live ? xg_offer->new_amount : 0;
+            const int b = (aw > 0 && sel_it->recieve_bonus > 0)
+                              ? aw
+                              : sel_it->recieve_bonus;  // `C0()`
+            const int c = sel_it->recieve_bonus;          // `Ip`
+            const int d = (aw > 0 && sel_it->recieve_gold > 0)
+                              ? aw
+                              : sel_it->recieve_gold;     // `aJ()`
+            const int e = sel_it->recieve_gold;           // `Mn`
             const int ms = sel_it->add_percent;
             const auto sale = [&](const char* icon, int full) {
                 // `owa(a,b) = (trunc(a/(1+b/100))/10|0)*10`
@@ -25610,20 +25671,132 @@ void ShopScreen::render_impl(App& app) {
                 s += "</image>)";
                 return s;
             };
+            // `let a = ""`; `a` can become JS `null` (the `BJa()` debugger
+            // stub returns null), and `null + "\n..."` stringifies to
+            // `"null\n..."`. `a_null` tracks that so the final
+            // `a != null && a != ""` gate is reproduced exactly.
             std::string a;
+            bool a_null = false;
+            int xg_a8 = 0;  // [probe] the `v.UAa` bonus, `SF2_TRACE_SHOPXG`
             if (b > 0) {
-                a = b == c ? (ms > 0 ? sale("ruby", b)
-                                     : "<image>ruby</image> " +
-                                           shop_format_number(b))
-                           : std::string();
+                if (b == c) {
+                    a = ms > 0 ? sale("ruby", b)
+                               : "<image>ruby</image> " + shop_format_number(b);
+                } else {
+                    a_null = true;  // `Ne.BJa()` -> null
+                }
+                // `fsb` L72564: `this.A8 = v.UAa(this.Aa, this.EUa)`; when > 0
+                // the GOLD bonus is appended as a second line:
+                // `a += "\n<image>" + p.o.Vf + "</image> " + ie.Or(this.A8)`.
+                // `v.UAa` (L39270-39290) is gated on
+                // `p.o.rt("_FirstGemPurchaseBonusActive", 0)`: mode 0 reads the
+                // SAVE variable `rv` first (L7819-7827), NOT the session
+                // `AG` map, so `seen_.variables` is the correct store. The
+                // port's save map keeps BOTH the public and `_`-prefixed key
+                // (`save_system.cpp` 441-442), so look up the public name and
+                // fall back to its `_` twin.
+                const auto save_var = [&](const std::string& name) {
+                    auto it = seen_.variables.find(name);
+                    if (it == seen_.variables.end()) {
+                        it = seen_.variables.find("_" + name);
+                    }
+                    return it == seen_.variables.end() ? std::string()
+                                                       : it->second;
+                };
+                if (save_var("FirstGemPurchaseBonusActive") == "1") {
+                    const std::vector<CatalogItem> cat = load_full_catalog(app);
+                    std::map<std::string, const CatalogItem*> by_name;
+                    for (const CatalogItem& ci : cat) by_name[ci.name] = &ci;
+                    const auto aw_of = [&](const CatalogItem& ci) {
+                        const EngineItemOffer* o =
+                            app.quest_engine().offer_for(ci.name);
+                        const bool live =
+                            o != nullptr &&
+                            (o->end_time == 0 ||
+                             o->end_time > QuestEngine::now_seconds());
+                        return live ? o->new_amount : 0;
+                    };
+                    // `aJ()` = offer `Aw` when > 0 and `Mn > 0`, else `Mn`.
+                    const auto aj_of = [&](const CatalogItem& ci) {
+                        const int aw = aw_of(ci);
+                        return (aw > 0 && ci.recieve_gold > 0) ? aw
+                                                               : ci.recieve_gold;
+                    };
+                    // `C0()` = offer `Aw` when > 0 and `Ip > 0`, else `Ip`.
+                    const auto c0_of = [&](const CatalogItem& ci) {
+                        const int aw = aw_of(ci);
+                        return (aw > 0 && ci.recieve_bonus > 0)
+                                   ? aw
+                                   : ci.recieve_bonus;
+                    };
+                    std::vector<int> gold_rows;
+                    for (const std::string& n : eua_gold_) {
+                        const auto it = by_name.find(n);
+                        if (it != by_name.end()) gold_rows.push_back(aj_of(*it->second));
+                    }
+                    std::vector<std::pair<int, const CatalogItem*>> bonus_rows;
+                    for (const CatalogItem& ci : cat) {
+                        if (ci.type != "RealMoneyItem" ||
+                            ci.subtype != "Bonus") {
+                            continue;
+                        }
+                        bonus_rows.emplace_back(c0_of(ci), &ci);
+                    }
+                    std::stable_sort(
+                        bonus_rows.begin(), bonus_rows.end(),
+                        [](const auto& x, const auto& y) {
+                            return x.first < y.first;
+                        });
+                    int bonus_rank = 0;
+                    bool found = false;
+                    for (const auto& br : bonus_rows) {
+                        if (br.second->name == sel_it->name) {
+                            found = true;
+                            break;
+                        }
+                        ++bonus_rank;
+                    }
+                    if (!found) bonus_rank = static_cast<int>(bonus_rows.size());
+                    int a8 = 0;
+                    if (!gold_rows.empty()) {
+                        if (bonus_rank >= static_cast<int>(gold_rows.size())) {
+                            a8 = gold_rows.back() * 2;
+                        } else {
+                            a8 = gold_rows[static_cast<std::size_t>(bonus_rank)] /
+                                 2;
+                        }
+                    }
+                    if (a8 > 0) {
+                        xg_a8 = a8;
+                        if (a_null) {
+                            a = "null";  // JS `null + "\n..."` -> "null\n..."
+                            a_null = false;
+                        }
+                        a += "\n<image>gold</image> " + shop_format_number(a8);
+                    }
+                }
             }
             if (d > 0) {
-                a = d == e ? (ms > 0 ? sale("gold", d)
-                                     : "<image>gold</image>" +
-                                           shop_format_number(d))
-                           : std::string();
+                if (d == e) {
+                    a = ms > 0 ? sale("gold", d)
+                               : "<image>gold</image>" + shop_format_number(d);
+                    a_null = false;
+                } else {
+                    a.clear();
+                    a_null = true;  // `Ne.BJa()` -> null
+                }
             }
-            xg_text = a;
+            xg_text = a_null ? std::string() : a;
+            if (std::getenv("SF2_TRACE_SHOPXG") != nullptr) {
+                std::fprintf(stdout,
+                             "[shopxg] item=%s offer_aw=%d live=%d b=%d c=%d "
+                             "d=%d e=%d ms=%d a8=%d null=%d eua=%zu text='%s'\n",
+                             sel_it->name.c_str(), aw,
+                             xg_offer_live ? 1 : 0, b, c, d, e, ms, xg_a8,
+                             a_null ? 1 : 0, eua_gold_.size(),
+                             xg_text.c_str());
+                std::fflush(stdout);
+            }
         }
         const float xg_h = cw0 * 0.2f;  // `c = a*0.2`
         // The status line may be absent (`Qqb` hides `Sb`), and then `xg` is
@@ -27229,6 +27402,16 @@ EquipmentScreen::EquipmentScreen(ScreenManager& mgr) : Screen(mgr, "Equipment") 
 // learned record to `Bla(0)`); `zo` = `uk.k5(p.o.bb()<a.level)` (L2223) = the
 // player level gate. `Bt.L1a` (L306) then writes the `<Perks>`/`<PerkHistory>`
 // record — a type-2 Upgrade (`e&&f` branch) reuses the existing name.
+bool EquipmentScreen::achiev_row_center(int i, float& x, float& y) const {
+    if (i < 0 || i >= static_cast<int>(achiev_rows_.size())) return false;
+    const ProfileLayout pl = profile_layout();
+    const ShopRect r = profile_achiev_row_rect(
+        pl.viewer, i, list_scroll_[kProfileTabAchiev].y);
+    x = (r.J + r.N) * 0.5f;
+    y = (r.P + r.W) * 0.5f;
+    return true;
+}
+
 bool EquipmentScreen::perk_buyable(int index) const {
     if (index < 0 || index >= static_cast<int>(perk_rows_.size())) return false;
     const PerkRow& r = perk_rows_[index];
@@ -27877,7 +28060,15 @@ void EquipmentScreen::update_impl(float dt) {
             std::fflush(stdout);
         } else {
         app().quest_engine().complete_guided(tab_id);
-        sf2::audio::AudioEngine::instance().play("snd_click_2");
+        // `db.aa`: pressing the ACTIVE `Le` is inert — `Gya` clears `Nf`, so
+        // `pa`/`hla` never run. A real switch plays `Eg.pa` -> `rb.iJa` first,
+        // then `vb.hla` -> `Qx.Wja` (PS) for tabs 0/1/2; tab 3 (seals) has no
+        // `Wja` (L70431) and keeps only the click.
+        if (tab_hover_ != tab_) {
+            sf2::audio::AudioEngine::instance().play("snd_click_2");
+            if (tab_hover_ < 3) {
+                sf2::audio::AudioEngine::instance().play("snd_focus_1");
+            }
         std::fprintf(stdout, "[profile] tab %d (%s)\n", tab_hover_,
                      kProfileTabs[tab_hover_].label);
         std::fflush(stdout);
@@ -27916,6 +28107,7 @@ void EquipmentScreen::update_impl(float dt) {
                 std::fprintf(stderr, "[profile] zha failed: %s\n", e.what());
             }
         }
+        }  // tab_hover_ != tab_
         }
     }
     // --- Tab 0 PERK TREE: `uk` cell selection (`vb.hqb` L2198) + the flat
@@ -27937,7 +28129,15 @@ void EquipmentScreen::update_impl(float dt) {
                 p.y >= h.cy - h.half && p.y <= h.cy + h.half) {
                 perk_hover_ = h.index;
                 if (p.pressed) {
-                    sf2::audio::AudioEngine::instance().play("snd_focus_1");
+                    // JS `uk.JE` L71522: `this.r0() || super.JE()`; `r0()`
+                    // (L71499) = `EW || nb == null || nb.Be == 3`, and
+                    // `EW = p.o.bb() < a.level` (L71475). A cell below the
+                    // player's level / an owned placeholder (Be 3) is silent.
+                    const PerkRow& pr =
+                        perk_rows_[static_cast<std::size_t>(h.index)];
+                    if (!(player_level_ < pr.tier || pr.state == 3)) {
+                        sf2::audio::AudioEngine::instance().play("snd_focus_1");
+                    }
                     perk_sel_ = h.index;  // `vb.uj = a` (L2198)
                 }
                 return;
@@ -28025,6 +28225,26 @@ void EquipmentScreen::update_impl(float dt) {
                                   static_cast<int>(achiev_rows_.size())));
         }
         const ProfileLayout pl = profile_layout();
+        // `Ed.aa` L70846 -> `Ed.JE` L70853: a press on the achievement cell's
+        // `icon` selects it (`Vo` -> `vb.hqb` sets `uj`) and plays `rb.PS`
+        // (`snd_focus_1`). The info panel then shows that row; the old port
+        // derived the selection from the scroll centre only, so a tapped card
+        // never changed the panel.
+        {
+            const float asy = list_scroll_[kProfileTabAchiev].y;
+            for (int i = 0; i < static_cast<int>(achiev_rows_.size()); ++i) {
+                const ShopRect rr =
+                    profile_achiev_row_rect(pl.viewer, i, asy);
+                if (p.x < rr.J || p.x > rr.N || p.y < rr.P || p.y > rr.W) {
+                    continue;
+                }
+                if (p.pressed) {
+                    achiev_sel_ = i;
+                    sf2::audio::AudioEngine::instance().play("snd_focus_1");
+                }
+                break;
+            }
+        }
         // The claim plate belongs to the INFO PANEL and claims the SELECTED
         // achievement (`as.zhb` L91768-91772 -> `vb.exb(this.Xr)`).
         int asel = profile_achiev_selected(
@@ -28037,6 +28257,9 @@ void EquipmentScreen::update_impl(float dt) {
             if (p.x >= rb.J && p.x <= rb.N && p.y >= rb.P && p.y <= rb.W) {
                 achiev_hover_ = asel;
                 if (p.pressed) {
+                    // The claim plate is a `Bb`: touch-down plays `rb.um()`
+                    // (`snd_click_1`), then `vb.exb` -> `yt.sca` -> `rb.U3`.
+                    sf2::audio::AudioEngine::instance().play("snd_click_1");
                     sf2::audio::AudioEngine::instance().play("snd_buy");
                     achiev_claim(asel);
                 }
@@ -30695,6 +30918,7 @@ bool shop_open_at(App& app, const std::string& tab, const std::string& item) {
 // remain.
 void ShopScreen::refresh_items() {
     items_ = load_catalog(app());  // `jAa()` L2297
+    eua_gold_ = shop_eua_gold(app());  // `Ne.EUa = v.lAa()` (L72282)
     // `p.o.qC` (the WARRIOR `ShowUpgrades` save attr) — read once here, like
     // the JS world ctor (`Oa.Imb` L2295 -> `jAa`). Gates the upgrade plates.
     show_upgrades_ = shop_show_upgrades(app());

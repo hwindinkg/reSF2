@@ -1643,6 +1643,12 @@ private:
     bool buy_confirm_ = false;
     std::string last_status_;  // [probe] the `Sb` line of the last render
     std::string last_countdown_;  // [probe] the `Tl` countdown of the last render
+    // JS `Ne.EUa = v.lAa()` (L72282, L39631): the GOLD `RealMoneyItem` rows
+    // from the full catalogue, sorted by `aJ()`. `Ne` is constructed once in
+    // the shop init, so the order is a shop-entry snapshot. `v.UAa` ranks the
+    // selected item among the BONUS rows (sorted by `C0()`) and indexes this
+    // list, so the order and the membership both matter.
+    std::vector<std::string> eua_gold_;
     CatalogItem buy_item_;
     std::shared_ptr<EngineDialog> buy_dlg_;
     // the visible dialog is the "not enough money" notice, not the buy confirm
@@ -1725,6 +1731,11 @@ public:
         }
         return -1;
     }
+    // [probe] `Ed.aa`/`Ed.JE`: the tapped achievement cell selection and its
+    // row-rect centre, so `--achiev-probe` can press a row through the REAL
+    // pointer path and assert the panel selection changed.
+    int achiev_sel() const { return achiev_sel_; }
+    bool achiev_row_center(int i, float& x, float& y) const;
 
     void update_impl(float dt) override;
     void render_impl(App& app) override;

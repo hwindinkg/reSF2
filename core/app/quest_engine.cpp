@@ -3800,7 +3800,7 @@ QuestEngine::ActionRest QuestEngine::run_actions(
             // (`Sale`), `f.fE=h.G>0`, and `KA = base*((100-e.G)/100)` ONLY
             // when `e.G>0`; `p.o.xa.vu()` (L301) re-derives. `Toggle="0"`
             // clears it (`b.G.E4()`).
-            const std::string ditem_raw = quest_var(app, locals, attr_or(a.attrs, "Item"));
+            const std::string ditem_raw = resolve_attr(attr_or(a.attrs, "Item"));
             // `getParameters` L1066: `r=l.toString().split("|")`; `a=r[0]`
             // (the item), `q=r[1]` (the `|count`). `q!="" ? c.G=l.Ie|0 :
             // c.G=-1`.
@@ -3817,14 +3817,14 @@ QuestEngine::ActionRest QuestEngine::run_actions(
                     dcount = static_cast<int>(std::strtod(dcount_s.c_str(), nullptr));
                 }
             }
-            const std::string dtgl = quest_var(app, locals, attr_or(a.attrs, "Toggle"));
-            const std::string dpct = quest_var(app, locals, attr_or(a.attrs, "Percent"));
-            const std::string dper = quest_var(app, locals, attr_or(a.attrs, "Period"));
-            const std::string dsale = quest_var(app, locals, attr_or(a.attrs, "Sale"));
+            const std::string dtgl = resolve_attr(attr_or(a.attrs, "Toggle"));
+            const std::string dpct = resolve_attr(attr_or(a.attrs, "Percent"));
+            const std::string dper = resolve_attr(attr_or(a.attrs, "Period"));
+            const std::string dsale = resolve_attr(attr_or(a.attrs, "Sale"));
             // `this.jsa` (`NewAmount`, default "0") -> `f.G=Math.trunc(l.Ie)`;
             // `this.O9` (`NewPrice`, default "") -> `h.G` (the resolved string).
-            const std::string dnamt = quest_var(app, locals, attr_or(a.attrs, "NewAmount", "0"));
-            const std::string dnpr = quest_var(app, locals, attr_or(a.attrs, "NewPrice"));
+            const std::string dnamt = resolve_attr(attr_or(a.attrs, "NewAmount", "0"));
+            const std::string dnpr = resolve_attr(attr_or(a.attrs, "NewPrice"));
             const int percent = static_cast<int>(std::strtod(dpct.c_str(), nullptr));
             const bool don = std::strtod(dtgl.c_str(), nullptr) > 0.0;
             // `g.G=Math.trunc(l.Ie)` (Period) / `k.G=l.Ie>0` (Sale).
@@ -5708,6 +5708,10 @@ void QuestEngine::apply_effects(App& app, const QuestSideEffects& fx) {
         // quest reading `?Purchase(_$Purchase).*` sees the committed state.
         for (const std::string& bought : fx.purchases) {
             ++purchase_actions_;
+            // `sh` `BuyItem` -> `v.fZ` (L39175) -> `VYa` -> `p.Qkb(b)`
+            // (L6383): Coins(1)/Ruby(2) play `rb.U3` (`snd_buy`), once per
+            // bought item. The timer delivery path passes 13 and is SILENT.
+            sf2::audio::AudioEngine::instance().play("snd_buy");
             (void)purchase(app, bought);
         }
     } catch (const std::exception& e) {
