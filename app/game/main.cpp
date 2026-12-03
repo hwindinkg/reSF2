@@ -11747,12 +11747,24 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             }
             const std::vector<sf2::app::CatalogItem> cat =
                 sf2::app::load_catalog(app);
+            const std::vector<sf2::app::CatalogItem> fullcat =
+                sf2::app::load_full_catalog(app);  // items outside the open tab
             const char* ti = std::getenv("SF2_TRYON_ITEM");
             const std::string try_item =
                 (ti != nullptr && ti[0] != '\0') ? std::string(ti)
                                                  : std::string("WEAPON_KNIVES");
             const sf2::app::CatalogItem* it = nullptr;
+            // Look in the FULL catalogue first: a Magic item (e.g.
+            // MAGIC_FIRE_BALL) is not in the current shop tab's visible list,
+            // and the old `cat.front()` fallback silently armed Pile_Gems.
+            for (const auto& c : fullcat) {
+                if (c.name == try_item) {
+                    it = &c;
+                    break;
+                }
+            }
             for (const auto& c : cat) {
+                if (it != nullptr) break;
                 if (c.name == try_item) {
                     it = &c;
                     break;
