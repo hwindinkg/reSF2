@@ -12974,6 +12974,15 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                 "цены на редкие клинки могут меняться."};
             d.button_text = "OK";
             d.button_color = "Dark";
+            // [probe] `SF2_ML_PRICE=1`: append a real `PriceLine` row
+            // (`contentType 1`) so the `zub` bar can be captured/inspected.
+            if (std::getenv("SF2_ML_PRICE") != nullptr) {
+                d.lines = {"LIMITED OFFER: get the starter pack now."};
+                d.line_content_types.assign(d.lines.size(), 0);
+                d.lines.push_back("SPECIAL OFFER <image>ruby</image> 29");
+                d.line_content_types.push_back(1);
+                d.line_font_sizes.assign(d.lines.size(), 0);
+            }
             app.quest_engine().push_dialog_for_test(std::move(d));
         } else {
             // [FIX probe] The act overlay is drawn UNDER the boot splash, so the

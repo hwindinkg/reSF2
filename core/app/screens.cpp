@@ -10648,6 +10648,15 @@ float dialog_content_md(App& app, const EngineDialog& d) {
     float h = 0.0f;
     if (dialog_scrolls_all_lines(d.type)) {
         for (std::size_t i = 0; i < d.lines.size(); ++i) {  // `sqb` L1953 rows
+            // `zub` L63082: a `PriceLine` (contentType 1) contributes its
+            // 114 px bar + 50 px gap to `Md`; a `LineButton` (2) is not drawn.
+            if (i < d.line_content_types.size() &&
+                d.line_content_types[i] != 0) {
+                if (d.line_content_types[i] == 1) {
+                    h += (114.0f + 50.0f) * safe_c;
+                }
+                continue;
+            }
             h += measure_ui_wrapped(
                 app, dialog_line_text(app, d, d.lines[i]), body_w_design * safe_c,
                 dialog_text_ua_scale(app, dialog_row_font_px(d, i, row_font)) * safe_c,
@@ -11401,6 +11410,13 @@ void draw_uj290_dialog(App& app, sf2::render::Renderer& ren, const EngineDialog&
             const float avail = body_bottom - y;
             float need = 0.0f;
             for (std::size_t i = 0; i < d.lines.size(); ++i) {
+                // `uj.sqb` L1953: only plain `<Line>` rows (contentType 0)
+                // enter the text stack; `PriceLine` (1) has its own `zub`
+                // bar below, `LineButton` (2) is not drawn in 290.
+                if (i < d.line_content_types.size() &&
+                    d.line_content_types[i] != 0) {
+                    continue;
+                }
                 need += measure_ui_wrapped(
                     app, dialog_line_text(app, d, d.lines[i]), kOdBodyW * c,
                     dialog_text_ua_scale(app, dialog_row_font_px(d, i, 100.0f)) * c,
@@ -11411,6 +11427,10 @@ void draw_uj290_dialog(App& app, sf2::render::Renderer& ren, const EngineDialog&
             }
         }
         for (std::size_t i = 0; i < d.lines.size(); ++i) {
+            if (i < d.line_content_types.size() &&
+                d.line_content_types[i] != 0) {
+                continue;  // `zub` price bar / non-text row
+            }
             if (y >= body_bottom) break;
             const std::string text = dialog_line_text(app, d, d.lines[i]);
             const float h = measure_ui_wrapped(
@@ -11427,6 +11447,36 @@ void draw_uj290_dialog(App& app, sf2::render::Renderer& ren, const EngineDialog&
                                 UiAlign::Left, rr, gg, bb, kOdBodyKc, 1.0f,
                                 2.0f * L.panel.c);  // JS `jd` — see `draw_od280_dialog`
             y += h;
+        }
+        // JS `uj.zub` L63082-63114: after the text stack, every `PriceLine`
+        // row (`contentType 1`) draws a `pieces/Stripe` bar (`E.get(248)`,
+        // `y.tM`, 1200x114 design) with the centred caption (font
+        // `fontSize||100`, 1680x100 box, `C(-840)` -> panel centre), then
+        // `Md += bar height + 50`.
+        {
+            const float panel_cx = L.sx(0.0f);
+            const float bar_w = 1200.0f * c;
+            const float bar_h = 114.0f * c;
+            for (std::size_t i = 0; i < d.lines.size(); ++i) {
+                if (i >= d.line_content_types.size() ||
+                    d.line_content_types[i] != 1) {
+                    continue;
+                }
+                if (y + bar_h > body_bottom) break;  // the JS scroll clips
+                (void)try_draw_atlas_button(app, "pieces/Stripe", panel_cx,
+                                            y + bar_h * 0.5f, bar_w, bar_h,
+                                            1.0f);
+                float rr = 0.12f, gg = 0.09f, bb = 0.06f;
+                dialog_row_color(d, i, rr, gg, bb);
+                (void)dialog_color_tag(d.lines[i], rr, gg, bb);
+                const float cap_px =
+                    dialog_row_font_px(d, i, 100.0f) * c;  // `ua(fontSize||100)`
+                draw_ui_rich_line_centered(
+                    app, panel_cx, 1680.0f * c, y, bar_h,
+                    dialog_line_text(app, d, d.lines[i]),
+                    dialog_text_ua_scale(app, cap_px), rr, gg, bb);
+                y += bar_h + 50.0f * c;  // `a += e.qa()` then `a += 50`
+            }
         }
     } else {
         const std::size_t uj_page =
