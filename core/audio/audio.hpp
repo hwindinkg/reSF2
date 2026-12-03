@@ -7,13 +7,11 @@
 // it never blocks the 60 Hz game loop.
 //
 // Events map 1:1 to the original's audio triggers:
-//   "hit"   -> a landed hit (FightController::apply_hit; JS ca.Cgb plays
-//              the impact sfx)      -> hit1..hit6.wav   (volume 0.85)
-//   "jump"  -> jumping moves start (JumpUp/Jump*Kick/BackFlip/WallJump;
-//              JS plays the jump whoosh) -> f_pl/m_pl_jump1..3.wav (0.8)
-//   "step"  -> stepping/dash moves start (StepForward/StepBack/
-//              DoubleStep/Dash/Roll) -> swish1..4.wav (0.45 - a step is
-//              quieter than a jump)
+//   "snd_hit1..6" -> a landed hit (`<RandomSound Event="Strike">` rows in the
+//              hit-reaction moves; JS `ta.ak` -> hit1..6.wav at the SAMPLE
+//              gain — the JS has no per-cue volume)
+//   "snd_f_pl_jump*/snd_m_pl_jump*" -> jump moves' `<Sound>` rows
+//   "snd_swish*" -> weapon swing `<Sound>` rows
 //   "snd_click_1" -> UI BUTTON press, the JS `rb.um()` id (65535, played by
 //              `Bb.Xw` for every button) -> click_1.wav
 //   "snd_click_2" -> tab/cell strip selection, JS `rb.iJa()` (65570)
@@ -23,10 +21,11 @@
 // A tap that is not inside a JS sound-triggering widget must play NOTHING —
 // the JS has no background/empty-space tap sound (see sfx_table.hpp).
 //
-// Design: ONE preloaded sample per (event, voice). Every event has a small
-// pool of overlapping voices so rapid re-triggers MIX instead of cutting
-// each other off; a round-robin cursor spreads consecutive plays over the
-// event's candidate files (the game's own hit1..6 / f_pl_jump* pools).
+// Design: ONE preloaded sample per event id. `ta.ak(a,b)` carries no volume
+// and `Ss.play` starts ONE output per call at the sample's own gain, so the
+// engine keeps no per-cue gain and no per-cue voice stack; consecutive plays
+// of one cue reuse its sound (the JS allocates a free bus slot per call, which
+// can overlap a same-cue tail if one is free — see `play`).
 //
 // The engine is a process-wide singleton: App::init() -> init(), the
 // scene/screens call play(...), App::shutdown() -> shutdown(). If no wav

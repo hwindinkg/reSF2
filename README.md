@@ -53,7 +53,7 @@ The `overall` row is every checklist item at once (95 of 98); a system row count
 | `core/scene` | 45298 | 35 |
 | `app/game` | 15642 | 1 |
 | `core/data` | 2162 | 20 |
-| `core/audio` | 1358 | 4 |
+| `core/audio` | 1363 | 4 |
 | `app/ai_golden` | 961 | 1 |
 | `core/render` | 773 | 7 |
 | `app/fight_controller_demo` | 706 | 1 |
@@ -66,5 +66,5 @@ The `overall` row is every checklist item at once (95 of 98); a system row count
 | `app/anim_model_probe` | 335 | 1 |
 | `app/move_probe` | 296 | 1 |
 | `app/asset_explorer` | 263 | 1 |
-| **total** | **124398** | |
+| **total** | **124403** | |
 <!-- STATUS:END -->

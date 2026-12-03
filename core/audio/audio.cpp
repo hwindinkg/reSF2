@@ -45,8 +45,10 @@ namespace {
 struct EventDef {
     const char* name;                // play("name")
     std::vector<const char*> files;  // candidate wav stems (round-robin)
-    float volume = 1.0f;             // the event's loudness (steps/clicks quieter)
-    int voices = 1;                  // overlapping copies per event
+    // [1:1] Always unity / one copy: `ta.ak(a,b)` has no volume and `Ss.play`
+    // starts one output per call at the sample's own gain.
+    float volume = 1.0f;             // the sample's own gain (bus applied on top)
+    int voices = 1;                  // one output per call (no stacking)
 };
 
 // The bus levels JS `ta.WT` (SOUND/`cMa`) and `ta.VT` (MUSIC/`uF`) fade
@@ -88,8 +90,11 @@ const std::vector<EventDef>& events() {
             EventDef e;
             e.name = groups[g].event;
             e.files.push_back(stem);
-            e.volume = groups[g].volume;
-            e.voices = groups[g].voices;
+            // [1:1] `ta.ak(a,b)` has no volume and `Ss.play` starts ONE output
+            // per call at the sample's own gain: no per-cue gain table, no
+            // stacked copies.
+            e.volume = 1.0f;
+            e.voices = 1;
             out.push_back(e);
         }
         return out;
@@ -590,10 +595,11 @@ void AudioEngine::play(const std::string& event, bool loop) {
     // per-frame buffer the fight state harness drains (drain_frame_plays).
     frame_plays_.emplace_back(event, loop ? 1 : 0);
 
-    // Round-robin over the event's voices: voice v always holds the sample
-    // files[v % n], so consecutive plays walk the event's file pool.
+    // One output per call (`Ss.play` starts a single output at the sample's own
+    // gain; `voices` is 1). The slot cursor stays 0.
     const int v = impl_->next_voice[static_cast<std::size_t>(e)];
-    impl_->next_voice[static_cast<std::size_t>(e)] = (v + 1) % ev.voices;
+    impl_->next_voice[static_cast<std::size_t>(e)] =
+        (v + 1) % (ev.voices > 0 ? ev.voices : 1);
     if (impl_->voice_start.size() <= static_cast<std::size_t>(e)) {
         impl_->voice_start.resize(static_cast<std::size_t>(e) + 1);
     }

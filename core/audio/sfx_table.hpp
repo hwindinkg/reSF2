@@ -55,10 +55,8 @@
 //     so `WBa("snd_Roots_start")` returns null. The stems on disk kept the
 //     capital (`Roots_start.wav`) — reproduced 1:1 below.
 //
-// `volume`/`voices` are NATIVE MIXING choices (the JS `ta.ak` has neither):
-// `volume` is the per-event gain and `voices` the number of overlapping
-// `ma_sound` copies so rapid re-triggers mix instead of cutting each other
-// off. They never affect which id resolves.
+// `volume`/`voices` are GONE: the JS `ta.ak` carries neither and `Ss.play`
+// starts one output per call at the sample's own gain (see `SfxGroup`).
 
 #include <cstddef>
 
@@ -75,54 +73,56 @@ constexpr bool eq(const char* a, const char* b) {
 }
 
 // One JS sound id (`ta.WBa` L1265-1274).
+// [1:1] The JS carries NO per-cue gain and NO stacked copies: `ta.ak(a,b)`
+// (L41125-31) has only the name + loop flag and `Ss.play` (L77417-21) starts
+// ONE output per call at the sample's own gain. The old `volume`/`voices`
+// columns were native mixing inventions and are gone.
 struct SfxGroup {
     const char* event;  // the JS `snd_*` id name (`ta.WBa` key) — play(name)
-    float volume;       // native mixing gain (JS carries none)
-    int voices;         // overlapping copies (native mixing)
 };
 
 // The full `ta.WBa` id table (154 rows, L1265-1274), in the JS source order.
 inline const SfxGroup* sfx_groups(std::size_t& count) {
     static constexpr SfxGroup kGroups[] = {
-        {"snd_armor", 0.70f, 1}, {"snd_bodyfall1", 0.70f, 1}, {"snd_bodyfall3", 0.70f, 1}, {"snd_buy", 0.55f, 2},
-        {"snd_click_1", 0.55f, 2}, {"snd_click_2", 0.55f, 2}, {"snd_coin_hit4", 0.60f, 1}, {"snd_disk", 0.60f, 1},
-        {"snd_f_pl_attack1", 0.70f, 2}, {"snd_f_pl_attack2", 0.70f, 2}, {"snd_f_pl_attack3", 0.70f, 2}, {"snd_f_pl_attack4", 0.70f, 2},
-        {"snd_f_pl_attack5", 0.70f, 2}, {"snd_f_pl_attack6", 0.70f, 2}, {"snd_f_pl_death", 0.80f, 1}, {"snd_f_pl_jump1", 0.70f, 2},
-        {"snd_f_pl_jump2", 0.70f, 2}, {"snd_f_pl_jump3", 0.70f, 2}, {"snd_focus_1", 0.55f, 2}, {"snd_gong", 0.80f, 1},
-        {"snd_hit1", 0.85f, 4}, {"snd_hit2", 0.85f, 4}, {"snd_hit3", 0.85f, 4}, {"snd_hit4", 0.85f, 4},
-        {"snd_hit5", 0.85f, 4}, {"snd_hit6", 0.85f, 4}, {"snd_knife", 0.60f, 1}, {"snd_learn", 0.55f, 2},
-        {"snd_m_pl_attack1", 0.70f, 2}, {"snd_m_pl_attack2", 0.70f, 2}, {"snd_m_pl_attack3", 0.70f, 2}, {"snd_m_pl_attack4", 0.70f, 2},
-        {"snd_m_pl_attack5", 0.70f, 2}, {"snd_m_pl_attack6", 0.70f, 2}, {"snd_m_pl_jump1", 0.70f, 2}, {"snd_m_pl_jump2", 0.70f, 2},
-        {"snd_m_pl_jump3", 0.70f, 2}, {"snd_shopshuriken", 0.60f, 1}, {"snd_shopshurikencatch", 0.60f, 1}, {"snd_shuriken_fly", 0.60f, 1},
-        {"snd_smoke_bomb", 0.70f, 1}, {"snd_super_hit1", 0.90f, 2}, {"snd_swish_sword1", 0.45f, 2}, {"snd_swish_sword2", 0.45f, 2},
-        {"snd_swish_sword3", 0.45f, 2}, {"snd_swish1", 0.45f, 2}, {"snd_swish2", 0.45f, 2}, {"snd_swish3", 0.45f, 2},
-        {"snd_swish4", 0.45f, 2}, {"snd_swish5", 0.45f, 2}, {"snd_swish6", 0.45f, 2}, {"snd_swish7", 0.45f, 2},
-        {"snd_throwing", 0.60f, 1}, {"snd_upgrade", 0.55f, 2}, {"snd_wall3", 0.70f, 2}, {"snd_win", 0.80f, 1},
-        {"snd_blizzard_hit", 0.75f, 2}, {"snd_magic_bomb_end", 0.75f, 2}, {"snd_magic_acid_cloud", 0.75f, 2}, {"snd_magic_asteroid_end", 0.75f, 2},
-        {"snd_magic_asteroid_start", 0.75f, 2}, {"snd_magic_asteroid", 0.75f, 2}, {"snd_magic_bomb_middle", 0.75f, 2}, {"snd_magic_bomb_start", 0.75f, 2},
-        {"snd_magic_deathray", 0.75f, 2}, {"snd_magic_energyball_end", 0.75f, 2}, {"snd_magic_energyball_middle", 0.75f, 2}, {"snd_magic_energyball_start", 0.75f, 2},
-        {"snd_magic_fire_splash_end", 0.75f, 2}, {"snd_magic_fire_splash_middle1", 0.75f, 2}, {"snd_magic_fire_splash_middle2", 0.75f, 2}, {"snd_magic_fire_splash_middle3", 0.75f, 2},
-        {"snd_magic_fire_splash_start", 0.75f, 2}, {"snd_magic_fireball_end", 0.75f, 2}, {"snd_magic_fireball_middle", 0.75f, 2}, {"snd_magic_fireball_start", 0.75f, 2},
-        {"snd_magic_firepillar_end", 0.75f, 2}, {"snd_magic_firepillar_start", 0.75f, 2}, {"snd_magic_ice_ball_end", 0.75f, 2}, {"snd_magic_ice_ball_start", 0.75f, 2},
-        {"snd_magic_ice_pins_end", 0.75f, 2}, {"snd_magic_ice_pins_middle", 0.75f, 2}, {"snd_magic_ice_pins_start", 0.75f, 2}, {"snd_magic_lightningarrow_end", 0.75f, 2},
-        {"snd_magic_lightningarrow_middle", 0.75f, 2}, {"snd_magic_lightningarrow_start", 0.75f, 2}, {"snd_magic_massbomb_end", 0.75f, 2}, {"snd_magic_massbomb_middle", 0.75f, 2},
-        {"snd_magic_massbomb_middle2", 0.75f, 2}, {"snd_magic_massbomb_start", 0.75f, 2}, {"snd_magic_mind_throw_hit", 0.75f, 2}, {"snd_magic_mind_throw_start", 0.75f, 2},
-        {"snd_magic_saw_long", 0.75f, 2}, {"snd_magic_water_ball_end", 0.75f, 2}, {"snd_magic_water_ball_start", 0.75f, 2}, {"snd_magic_wave_end", 0.75f, 2},
-        {"snd_magic_wave_start", 0.75f, 2}, {"snd_blizzard_1", 0.75f, 2}, {"snd_blizzard_2", 0.75f, 2}, {"snd_blizzard_3", 0.75f, 2},
-        {"snd_bow_fast", 0.70f, 1}, {"snd_bow_long", 0.70f, 1}, {"snd_bucher_jump_new", 0.70f, 2}, {"snd_bucher_touchdown", 0.70f, 2},
-        {"snd_composite_sword_heavy_slash1", 0.70f, 2}, {"snd_composite_sword_heavy_slash2", 0.70f, 2}, {"snd_composite_sword_heavy_slash3", 0.70f, 2}, {"snd_composite_sword_stance", 0.70f, 2},
-        {"snd_composite_sword_whip", 0.70f, 2}, {"snd_earthquake", 0.70f, 2}, {"snd_f_cough", 0.70f, 1}, {"snd_harpoon_shoot", 0.70f, 2},
-        {"snd_hermit_lightning", 0.70f, 2}, {"snd_hermit_lightning2", 0.70f, 2}, {"snd_hermit_storm_idle", 0.70f, 2}, {"snd_hermit_storm_start", 0.70f, 2},
-        {"snd_m_cough", 0.70f, 1}, {"snd_m_pl_hit2", 0.70f, 2}, {"snd_musket_shot_1", 0.70f, 2}, {"snd_musket_shot_2", 0.70f, 2},
-        {"snd_roots_end", 0.70f, 2}, {"snd_roots_start", 0.70f, 2}, {"snd_sawblade_1", 0.70f, 2}, {"snd_sawblade_2", 0.70f, 2},
-        {"snd_sawblade_3", 0.70f, 2}, {"snd_sawblade_long", 0.70f, 2}, {"snd_shoker2", 0.70f, 2}, {"snd_smallsphere_middle", 0.75f, 2},
-        {"snd_smallsphere_start", 0.75f, 2}, {"snd_spin1", 0.70f, 2}, {"snd_spin2", 0.70f, 2}, {"snd_super_hit2", 0.90f, 2},
-        {"snd_sword_pierce", 0.70f, 2}, {"snd_titan_attack1", 0.80f, 1}, {"snd_titan_attack2", 0.80f, 1}, {"snd_titan_attack3", 0.80f, 1},
-        {"snd_titan_attack4", 0.80f, 1}, {"snd_titan_death", 0.80f, 1}, {"snd_titan_hit1", 0.80f, 2}, {"snd_titan_hit2", 0.80f, 2},
-        {"snd_titan_hit3", 0.80f, 2}, {"snd_titan_hit4", 0.80f, 2}, {"snd_titan_laugh", 0.80f, 1}, {"snd_titan_loose", 0.80f, 1},
-        {"snd_titan_swish1", 0.80f, 2}, {"snd_titan_swish2", 0.80f, 2}, {"snd_titan_swish3", 0.80f, 2}, {"snd_titan_swish4", 0.80f, 2},
-        {"snd_titan_throw_hit", 0.80f, 2}, {"snd_wasp_fly_end", 0.70f, 2}, {"snd_wasp_fly_mid", 0.70f, 2}, {"snd_wasp_fly_start", 0.70f, 2},
-        {"snd_widow_teleport_end", 0.70f, 2}, {"snd_widow_teleport_start", 0.70f, 2},
+        {"snd_armor"}, {"snd_bodyfall1"}, {"snd_bodyfall3"}, {"snd_buy"},
+        {"snd_click_1"}, {"snd_click_2"}, {"snd_coin_hit4"}, {"snd_disk"},
+        {"snd_f_pl_attack1"}, {"snd_f_pl_attack2"}, {"snd_f_pl_attack3"}, {"snd_f_pl_attack4"},
+        {"snd_f_pl_attack5"}, {"snd_f_pl_attack6"}, {"snd_f_pl_death"}, {"snd_f_pl_jump1"},
+        {"snd_f_pl_jump2"}, {"snd_f_pl_jump3"}, {"snd_focus_1"}, {"snd_gong"},
+        {"snd_hit1"}, {"snd_hit2"}, {"snd_hit3"}, {"snd_hit4"},
+        {"snd_hit5"}, {"snd_hit6"}, {"snd_knife"}, {"snd_learn"},
+        {"snd_m_pl_attack1"}, {"snd_m_pl_attack2"}, {"snd_m_pl_attack3"}, {"snd_m_pl_attack4"},
+        {"snd_m_pl_attack5"}, {"snd_m_pl_attack6"}, {"snd_m_pl_jump1"}, {"snd_m_pl_jump2"},
+        {"snd_m_pl_jump3"}, {"snd_shopshuriken"}, {"snd_shopshurikencatch"}, {"snd_shuriken_fly"},
+        {"snd_smoke_bomb"}, {"snd_super_hit1"}, {"snd_swish_sword1"}, {"snd_swish_sword2"},
+        {"snd_swish_sword3"}, {"snd_swish1"}, {"snd_swish2"}, {"snd_swish3"},
+        {"snd_swish4"}, {"snd_swish5"}, {"snd_swish6"}, {"snd_swish7"},
+        {"snd_throwing"}, {"snd_upgrade"}, {"snd_wall3"}, {"snd_win"},
+        {"snd_blizzard_hit"}, {"snd_magic_bomb_end"}, {"snd_magic_acid_cloud"}, {"snd_magic_asteroid_end"},
+        {"snd_magic_asteroid_start"}, {"snd_magic_asteroid"}, {"snd_magic_bomb_middle"}, {"snd_magic_bomb_start"},
+        {"snd_magic_deathray"}, {"snd_magic_energyball_end"}, {"snd_magic_energyball_middle"}, {"snd_magic_energyball_start"},
+        {"snd_magic_fire_splash_end"}, {"snd_magic_fire_splash_middle1"}, {"snd_magic_fire_splash_middle2"}, {"snd_magic_fire_splash_middle3"},
+        {"snd_magic_fire_splash_start"}, {"snd_magic_fireball_end"}, {"snd_magic_fireball_middle"}, {"snd_magic_fireball_start"},
+        {"snd_magic_firepillar_end"}, {"snd_magic_firepillar_start"}, {"snd_magic_ice_ball_end"}, {"snd_magic_ice_ball_start"},
+        {"snd_magic_ice_pins_end"}, {"snd_magic_ice_pins_middle"}, {"snd_magic_ice_pins_start"}, {"snd_magic_lightningarrow_end"},
+        {"snd_magic_lightningarrow_middle"}, {"snd_magic_lightningarrow_start"}, {"snd_magic_massbomb_end"}, {"snd_magic_massbomb_middle"},
+        {"snd_magic_massbomb_middle2"}, {"snd_magic_massbomb_start"}, {"snd_magic_mind_throw_hit"}, {"snd_magic_mind_throw_start"},
+        {"snd_magic_saw_long"}, {"snd_magic_water_ball_end"}, {"snd_magic_water_ball_start"}, {"snd_magic_wave_end"},
+        {"snd_magic_wave_start"}, {"snd_blizzard_1"}, {"snd_blizzard_2"}, {"snd_blizzard_3"},
+        {"snd_bow_fast"}, {"snd_bow_long"}, {"snd_bucher_jump_new"}, {"snd_bucher_touchdown"},
+        {"snd_composite_sword_heavy_slash1"}, {"snd_composite_sword_heavy_slash2"}, {"snd_composite_sword_heavy_slash3"}, {"snd_composite_sword_stance"},
+        {"snd_composite_sword_whip"}, {"snd_earthquake"}, {"snd_f_cough"}, {"snd_harpoon_shoot"},
+        {"snd_hermit_lightning"}, {"snd_hermit_lightning2"}, {"snd_hermit_storm_idle"}, {"snd_hermit_storm_start"},
+        {"snd_m_cough"}, {"snd_m_pl_hit2"}, {"snd_musket_shot_1"}, {"snd_musket_shot_2"},
+        {"snd_roots_end"}, {"snd_roots_start"}, {"snd_sawblade_1"}, {"snd_sawblade_2"},
+        {"snd_sawblade_3"}, {"snd_sawblade_long"}, {"snd_shoker2"}, {"snd_smallsphere_middle"},
+        {"snd_smallsphere_start"}, {"snd_spin1"}, {"snd_spin2"}, {"snd_super_hit2"},
+        {"snd_sword_pierce"}, {"snd_titan_attack1"}, {"snd_titan_attack2"}, {"snd_titan_attack3"},
+        {"snd_titan_attack4"}, {"snd_titan_death"}, {"snd_titan_hit1"}, {"snd_titan_hit2"},
+        {"snd_titan_hit3"}, {"snd_titan_hit4"}, {"snd_titan_laugh"}, {"snd_titan_loose"},
+        {"snd_titan_swish1"}, {"snd_titan_swish2"}, {"snd_titan_swish3"}, {"snd_titan_swish4"},
+        {"snd_titan_throw_hit"}, {"snd_wasp_fly_end"}, {"snd_wasp_fly_mid"}, {"snd_wasp_fly_start"},
+        {"snd_widow_teleport_end"}, {"snd_widow_teleport_start"},
     };
     count = sizeof(kGroups) / sizeof(kGroups[0]);
     return kGroups;
