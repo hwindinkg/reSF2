@@ -1698,6 +1698,9 @@ public:
     // [probe] force the Seals-tab selected cell (`--seal-probe` measures the
     // `gs.Cp` alpha split by switching it); -1 = the derived `Gg.aa` cell.
     void set_seal_sel_for_test(int i) { seal_sel_ = i; }
+    // [probe] the Seals-tab cell's screen centre (same `Gg` geometry the
+    // update uses), so `--act-probe profile` can inject the tap.
+    bool seal_row_center(int i, float& x, float& y) const;
 
     // [probe] force the Achievements-tab selected cell and report the first
     // claimable row (`--achiev-probe` measures the `as.nv` plate position).

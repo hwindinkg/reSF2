@@ -12923,6 +12923,31 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                         p = c + 1;
                     }
                 }
+                // [probe] `SF2_PROFILE_SEALS=a,b`: own seals so the Seals tab
+                // has rows for the tap-to-centre measurement.
+                if (const char* sl = std::getenv("SF2_PROFILE_SEALS")) {
+                    const std::string s = sl;
+                    std::size_t p = 0;
+                    while (p <= s.size()) {
+                        const std::size_t c = s.find(',', p);
+                        const std::string n =
+                            s.substr(p, c == std::string::npos ? c : c - p);
+                        if (!n.empty()) {
+                            bool owned = false;
+                            for (const auto& oi : w.items) {
+                                if (oi.name == n) owned = true;
+                            }
+                            if (!owned) {
+                                sf2::app::WarriorSave::OwnedItem oi;
+                                oi.name = n;
+                                oi.count = 1;
+                                w.items.push_back(oi);
+                            }
+                        }
+                        if (c == std::string::npos) break;
+                        p = c + 1;
+                    }
+                }
                 app.save().save(w);
                 std::fprintf(stdout, "[actprobe] profile save level=%d money=%lld bonus=%d\n",
                              w.level, static_cast<long long>(w.money),
@@ -12950,6 +12975,30 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                 app.capture_png(name);
                 std::fprintf(stdout, "[actprobe] captured %s\n", name);
                 std::fflush(stdout);
+            }
+            // [probe] `SF2_SEAL_TAP_ROW=<i>`: tap a Seals cell through the
+            // real pointer path (the `Gg.aa` tap -> centre spring).
+            if (const char* sr = std::getenv("SF2_SEAL_TAP_ROW")) {
+                const int row = std::atoi(sr);
+                float sx = 0.0f, sy2 = 0.0f;
+                if (auto* av = dynamic_cast<sf2::app::EquipmentScreen*>(
+                        app.screens().top())) {
+                    if (av->seal_row_center(row, sx, sy2)) {
+                        app.inject_click(sx, sy2);
+                        for (int i = 0; i < 12; ++i) {
+                            glfwPollEvents();
+                            app.run_one_frame();
+                        }
+                        app.capture_png(
+                            ".harness/artifacts/profile_lvl2_tab3_tap.png");
+                        std::fprintf(stdout,
+                                     "[actprobe] seal tap row=%d at=%.1f,%.1f "
+                                     "-> shot\n",
+                                     row, static_cast<double>(sx),
+                                     static_cast<double>(sy2));
+                        std::fflush(stdout);
+                    }
+                }
             }
             app.shutdown();
             return 0;

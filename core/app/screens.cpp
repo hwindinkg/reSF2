@@ -26587,6 +26587,10 @@ float profile_list_w(const ShopRect& v) {
 float profile_scroll_h(const ShopRect& v) {
     return v.height() - 2.0f * kFgRailFrac * v.width();
 }
+// Defined with the scroller helpers below; used by `seal_row_center`.
+EquipmentScreen::ListGeom profile_list_geom(const ShopRect& v, float cell_w,
+                                            float cell_h, float spacing,
+                                            int nrows);
 // Rendered cell height: `ff.kf` scales the cell node by `A/ce.x`
 // (`node.Eb`), `ff.qa()` (L1893) is `ce.y * node.Eb`.
 float profile_cell_h(const ShopRect& v, float cell_w, float cell_h) {
@@ -27477,6 +27481,18 @@ EquipmentScreen::EquipmentScreen(ScreenManager& mgr) : Screen(mgr, "Equipment") 
 // learned record to `Bla(0)`); `zo` = `uk.k5(p.o.bb()<a.level)` (L2223) = the
 // player level gate. `Bt.L1a` (L306) then writes the `<Perks>`/`<PerkHistory>`
 // record — a type-2 Upgrade (`e&&f` branch) reuses the existing name.
+bool EquipmentScreen::seal_row_center(int i, float& x, float& y) const {
+    if (i < 0 || i >= static_cast<int>(seal_rows_.size())) return false;
+    const ShopRect sv = profile_layout().viewer;
+    const ListGeom g = profile_list_geom(sv, 400.0f, 300.0f, 0.0f,
+                                         static_cast<int>(seal_rows_.size()));
+    const ListScroll& s = list_scroll_[kProfileTabSeals];
+    const float sy = s.count >= 0 ? s.y : g.uz;
+    x = (g.left + g.right) * 0.5f;
+    y = g.top + sy + g.cell_h * 0.5f + static_cast<float>(i) * g.pitch;
+    return true;
+}
+
 bool EquipmentScreen::achiev_row_center(int i, float& x, float& y) const {
     if (i < 0 || i >= static_cast<int>(achiev_rows_.size())) return false;
     const ProfileLayout pl = profile_layout();
@@ -28378,10 +28394,37 @@ void EquipmentScreen::update_impl(float dt) {
     // scroller runs here.
     if (tab_ == kProfileTabSeals) {
         const ShopRect sv = profile_layout().viewer;
-        advance_list_scroll(
-            kProfileTabSeals,
-            profile_list_geom(sv, 400.0f, 300.0f, 0.0f,
-                              static_cast<int>(seal_rows_.size())));
+        const ListGeom sg = profile_list_geom(
+            sv, 400.0f, 300.0f, 0.0f,
+            static_cast<int>(seal_rows_.size()));
+        advance_list_scroll(kProfileTabSeals, sg);
+        // JS `Gg.aa` L61487-61495: a short tap on an `Xd`/`js` cell springs
+        // the TAPPED cell to the centre (`state 2`); the 30 px centre rule
+        // then derives `gs.Cp` (the right-panel selection). The `js` seal
+        // cell has no own listener, so a tap only centres.
+        if (p.pressed && !seal_rows_.empty() && p.x >= sg.left &&
+            p.x <= sg.right) {
+            const ListScroll& cur = list_scroll_[kProfileTabSeals];
+            const float sy = cur.count >= 0 ? cur.y : sg.uz;
+            for (int i = 0; i < static_cast<int>(seal_rows_.size()); ++i) {
+                const float cy = sg.top + sy + sg.cell_h * 0.5f +
+                                 static_cast<float>(i) * sg.pitch;
+                if (p.y < cy - sg.cell_h * 0.5f ||
+                    p.y > cy + sg.cell_h * 0.5f) {
+                    continue;
+                }
+                ListScroll& s = list_scroll_[kProfileTabSeals];
+                s.target = sg.uz - static_cast<float>(i) * sg.pitch;
+                s.state = 2;
+                s.vel = 0.0f;
+                s.count = sg.nrows;
+                std::fprintf(stdout,
+                             "[profile] seal tap -> row %d (spring centre)\n",
+                             i);
+                std::fflush(stdout);
+                break;
+            }
+        }
     }
     // Shared `za` nav column (JS `ma.D1`): Dojo/Map/Shop/Settings hops. The
     // oracle `profile_tab*` captures show the nav COLLAPSED (the `МЕНО`
