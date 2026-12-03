@@ -10614,6 +10614,87 @@ float dialog_row_font_px(const EngineDialog& d, std::size_t i, float def) {
     return def;
 }
 
+// JS `Xe.qfa` L61244-61279 (`Fj`/`Xe` countdown text). `Fj` defaults
+// (L40678): FJ/zJ/yJ=true, eM/GJ/AJ/WD/RD=true, dD=":", aD="d", ShowDays=xt,
+// C=vka=xt?4:3. Only `ShowDays && days>=1` shows the day component; the hour
+// component appears only when hours>=1; minutes/seconds follow while the
+// component budget (3 or 4) allows.
+std::string format_fj_timer(double secs, bool show_days) {
+    if (!(secs > 0.0)) secs = 0.0;
+    long long s = static_cast<long long>(secs);
+    const long long days = s / 86400;
+    s %= 86400;
+    const long long h = s / 3600;
+    s %= 3600;
+    const long long m = s / 60;
+    const long long sec = s % 60;
+    const int budget = show_days ? 4 : 3;
+    int used = 0;
+    const bool show_d = show_days && days >= 1 && budget > 0;
+    if (show_d) ++used;
+    const bool show_h = (h >= 1) && budget > used;
+    if (show_h) ++used;
+    const bool show_m = budget > used;
+    if (show_m) ++used;
+    const bool show_s = budget > used;
+    const auto p2 = [](long long v) {
+        return (v < 10 ? std::string("0") : std::string()) + std::to_string(v);
+    };
+    std::string out;
+    if (show_d) {
+        out += p2(days) + "d";
+        if (show_h || show_m || show_s) out += ":";
+    }
+    if (show_h) {
+        out += p2(h);
+        if (show_m || show_s) out += ":";
+    }
+    if (show_m) {
+        out += p2(m);
+        if (show_s) out += ":";
+    }
+    if (show_s) out += p2(sec);
+    return out;
+}
+
+// The row text plus its live `<Timer>` countdown (`He.jkb` L33956 -> `kkb` ->
+// `Fj`/`Xe`, appended after the row text). `EnergyRefillTimer` is the special
+// energy clock (`p.F().G3a`); every other name reads the quest timer store
+// (`p.o.yl.gJ`). An absent timer draws nothing (JS `gJ` -> null).
+std::string dialog_row_text(App& app, const EngineDialog& d, std::size_t i) {
+    std::string text = dialog_line_text(app, d, d.lines[i]);
+    if (std::getenv("SF2_TRACE_DLGTIMER") != nullptr) {
+        std::fprintf(stdout,
+                     "[dlgtimer] row=%zu lines=%zu timers=%zu name='%s'\n", i,
+                     d.lines.size(), d.line_timers.size(),
+                     i < d.line_timers.size() ? d.line_timers[i].c_str() : "-");
+        std::fflush(stdout);
+    }
+    if (i >= d.line_timers.size() || d.line_timers[i].empty()) return text;
+    const std::string& tn = d.line_timers[i];
+    double ts = -1.0;
+    try {
+        if (tn == "EnergyRefillTimer") {
+            ts = static_cast<double>(energy_refill_seconds(
+                app.save().load(),
+                static_cast<int>(WarriorSave::wall_now())));
+        } else {
+            ts = app.quest_engine().timer_remaining(tn);
+        }
+    } catch (const std::exception&) {
+    }
+    if (ts >= 0.0) {
+        const bool days = i < d.line_timer_days.size() && d.line_timer_days[i];
+        text += " " + format_fj_timer(ts, days);
+    }
+    if (std::getenv("SF2_TRACE_DLGTIMER") != nullptr) {
+        std::fprintf(stdout, "[dlgtimer] ts=%.1f final='%s'\n",
+                     static_cast<double>(ts), text.c_str());
+        std::fflush(stdout);
+    }
+    return text;
+}
+
 // `Od.Xma` L1948: the CURRENT row's text (`He` pages one `<Line>` at a time
 // via `Od.EF`/`Od.X2` L1946/L1950).
 std::string dialog_page_body(App& app, const EngineDialog& d) {
@@ -10658,7 +10739,7 @@ float dialog_content_md(App& app, const EngineDialog& d) {
                 continue;
             }
             h += measure_ui_wrapped(
-                app, dialog_line_text(app, d, d.lines[i]), body_w_design * safe_c,
+                app, dialog_row_text(app, d, i), body_w_design * safe_c,
                 dialog_text_ua_scale(app, dialog_row_font_px(d, i, row_font)) * safe_c,
                 kc);
         }
@@ -10989,7 +11070,7 @@ std::vector<QuestDialogRowButton> quest_dialog_row_buttons(App& app,
     const bool all = dialog_scrolls_all_lines(d.type);
     float y = L.body_y;
     for (std::size_t i = 0; i < d.lines.size(); ++i) {
-        const float h = all ? measure_ui_wrapped(app, dialog_line_text(app, d, d.lines[i]),
+        const float h = all ? measure_ui_wrapped(app, dialog_row_text(app, d, i),
                                                  kOdBodyW * c,
                                                  dialog_text_ua_scale(
                                                      app, dialog_row_font_px(d, i, 100.0f)) * c,
@@ -11418,7 +11499,7 @@ void draw_uj290_dialog(App& app, sf2::render::Renderer& ren, const EngineDialog&
                     continue;
                 }
                 need += measure_ui_wrapped(
-                    app, dialog_line_text(app, d, d.lines[i]), kOdBodyW * c,
+                    app, dialog_row_text(app, d, i), kOdBodyW * c,
                     dialog_text_ua_scale(app, dialog_row_font_px(d, i, 100.0f)) * c,
                     kOdBodyKc);
             }
@@ -11432,7 +11513,7 @@ void draw_uj290_dialog(App& app, sf2::render::Renderer& ren, const EngineDialog&
                 continue;  // `zub` price bar / non-text row
             }
             if (y >= body_bottom) break;
-            const std::string text = dialog_line_text(app, d, d.lines[i]);
+            const std::string text = dialog_row_text(app, d, i);
             const float h = measure_ui_wrapped(
                 app, text, kOdBodyW * c,
                 dialog_text_ua_scale(app, dialog_row_font_px(d, i, 100.0f)) * c * shrink,

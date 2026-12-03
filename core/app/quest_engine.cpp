@@ -3437,6 +3437,20 @@ QuestEngine::ActionRest QuestEngine::run_actions(
                                 c.tag == "PriceLine"   ? 1
                                 : c.tag == "LineButton" ? 2
                                                         : 0);
+                            // `He.jkb` L33956: `e.name=="Timer" &&
+                            // (c.Le=this.kkb(e))` - the FIRST `<Timer>` child
+                            // (Name + ShowDays).
+                            std::string timer_name;
+                            bool timer_days = false;
+                            for (const QuestAction& ch : c.children) {
+                                if (ch.tag != "Timer") continue;
+                                timer_name = attr_or(ch.attrs, "Name");
+                                timer_days =
+                                    attr_bool01(attr_or(ch.attrs, "ShowDays"));
+                                break;
+                            }
+                            dlg.line_timers.push_back(std::move(timer_name));
+                            dlg.line_timer_days.push_back(timer_days);
                             // `He.jkb` L1056-1057: a row carrying `Item`/
                             // `Enchantment` becomes a row button whose nested
                             // actions are its OWN sub-`Yb` (`this.ima`). The

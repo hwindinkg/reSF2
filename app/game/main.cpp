@@ -13080,6 +13080,24 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                 d.line_content_types.push_back(1);
                 d.line_font_sizes.assign(d.lines.size(), 0);
             }
+            // [probe] `SF2_ML_TIMER=<name>`: a `<Timer>` row (the energy
+            // dialog shape) with a known 3661 s quest timer -> `01:01:01`.
+            if (const char* tm = std::getenv("SF2_ML_TIMER")) {
+                d.lines = {"NEXT ENERGY IN"};
+                d.line_content_types.assign(1, 0);
+                d.line_timers.assign(1, std::string());
+                d.line_timer_days.assign(1, false);
+                sf2::app::QuestAction ta;
+                ta.tag = "ActivateTimer";
+                ta.attrs["Name"] = tm;
+                ta.attrs["Value"] = "3661";
+                sf2::app::QuestJournal tj;
+                app.quest_engine().run_action_probe(app, {ta}, tj);
+                d.line_timers[0] = tm;
+                std::fprintf(stdout, "[actprobe] timer %s remaining=%.1f\n", tm,
+                             app.quest_engine().timer_remaining(tm));
+                std::fflush(stdout);
+            }
             app.quest_engine().push_dialog_for_test(std::move(d));
         } else {
             // [FIX probe] The act overlay is drawn UNDER the boot splash, so the

@@ -298,6 +298,11 @@ struct EngineDialog {
     // `He.jkb` (L1056): the row content type — `PriceLine`->1, `LineButton`->2,
     // every other row tag (`Line`/`DeliveryDelay`)->0. Parallel to `lines`.
     std::vector<int> line_content_types;
+    // `He.jkb` L33956: a row's `<Timer Name ShowDays>` child attaches a live
+    // countdown after the row text (`Fj`/`Xe`, L40678/L61190). Parallel to
+    // `lines`; empty name = no timer.
+    std::vector<std::string> line_timers;
+    std::vector<bool> line_timer_days;
     // `He.jkb` (L1056-1057): a row carrying `Item`/`Enchantment` becomes a row
     // button (`tv`, pushed to `this.ima`) whose nested actions are its own
     // sub-`Yb`; `He.dhb` (L1061 `a<this.eOa`, ids from 5) dispatches it by id.
