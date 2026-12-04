@@ -731,6 +731,21 @@ bool App::init(const std::string& res_root, const std::string& save_path,
         std::fprintf(stderr, "app: save init failed: %s\n", e.what());
         return false;
     }
+    // JS `sc` ctor (L6741-6754): the save's `<Sounds><Sound|Music Mute>` are
+    // applied when the save is PARSED — at boot, before any screen or music
+    // exists (`ta.WT`/`ta.VT` = the SFX/MUSIC bus). The port only applied them
+    // inside `open_settings_dialog`, so a muted save booted AUDIBLE (and the
+    // hub's menu track played unmuted) until Settings was opened once.
+    try {
+        const sf2::app::WarriorSave w = save_->load();
+        sf2::audio::AudioEngine& au = sf2::audio::AudioEngine::instance();
+        if (au.sfx_muted() != w.sound_muted) au.set_sfx_muted(w.sound_muted);
+        if (au.music_muted() != w.music_muted) au.set_music_muted(w.music_muted);
+        std::fprintf(stdout, "[audio] boot mutes: sound=%d music=%d (save)\n",
+                     w.sound_muted ? 1 : 0, w.music_muted ? 1 : 0);
+        std::fflush(stdout);
+    } catch (const std::exception&) {
+    }
 
     // Dojo background (webp + atlas json) — the menu/map backdrop.
     try {

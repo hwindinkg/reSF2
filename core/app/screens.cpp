@@ -92,10 +92,10 @@ constexpr float kViewH = 720.0f;
 // it differs from the saved `G.Rq()` (`t9`, L1931).
 bool g_settings_dialog_open = false;
 bool g_settings_restart_visible = false;
-// JS `rHa` case 4 (62581-62582): the language was cycled at least once, so a
-// return to the SAVED value hides RESTART and leaves BACK at `C(0)` — the
-// third BACK state (`EF(3)` starts it at -332).
-bool g_settings_lang_cycled = false;
+// NOTE: `un` overrides `od.EF` with an empty body (`EF() {}` L62544), so the
+// `EF(3)` split (`Kb.C(-(width/2+32))`) never applies to Settings: BACK is at
+// x=0 on the first open AND after the language returns (only `t9` with a
+// CHANGED language moves it to ±360, see `g_settings_restart_visible`).
 std::string g_settings_lang;  // `un.$u`
 int g_settings_hover = -1;    // flat-fallback hover (`Kb`/`Km`/rows)
 int g_settings_age = 0;       // frames since open (press debounce)
@@ -1591,25 +1591,22 @@ SettingsLayout settings_layout(float scale_mul = 1.0f) {
     s.btn_w = sprite_w * p.c;
     s.btn_h = sprite_h * p.c;
     s.btn_js_w = 600.0f * p.c;  // `Bb.width` (`xc(600)`; `Pb` leaves it alone)
-    // JS BACK x, three states (`un.$i` -> `fm(...,3)` -> `start()` -> `EF(3)`;
-    // `rHa` case 4, L62581-62582):
-    //   first open: `EF(3)` -> `Kb.C(-(Kb.width/2 + 32))` = -332 design;
-    //   language changed (`t9`): `Kb.C(-Kb.width*.6)`, `Km.C(Km.width*.6)`
-    //   = ±360;
-    //   language back to the saved value: `Km.X(!1)`, `Kb.C(0)`.
-    // `Bb.width` is the UNSCALED `xc(600)` (the `Pb(150)` only touches the node
-    // scale). The port used `split = restart ? 360 : 0`, so the first open put
-    // BACK at the centre instead of -332 (the plate then overlapped the rows).
+    // JS BACK x. `un` OVERRIDES `od.EF` with an empty body (`EF() {}`
+    // L62544), so `od.start`'s `EF(Nqa=3)` (`Kb.C(-(width/2+32))` L61811) is a
+    // NO-OP for the settings dialog: on first open `Kb` keeps its ctor x = 0
+    // (panel centre). Only `rHa` case 4 (`t9`, L62581-62582) moves it:
+    //   language changed: `Kb.C(-Kb.width*.6)` = -360, `Km.C(+Km.width*.6)`;
+    //   back to the saved language: `Km.X(!1)`, `Kb.C(0)`.
+    // The port invented a third state (-332) for the first open; a settled
+    // 31.10 capture still had the plate centred (x 493..787).
     const float split = g_settings_restart_visible ? 360.0f * p.c : 0.0f;
     if (g_settings_restart_visible) {
         s.back_cx = cx - split;
         s.restart_cx = cx + split;
-    } else if (g_settings_lang_cycled) {
-        s.back_cx = cx;  // `Kb.C(0)`
-        s.restart_cx = cx;
     } else {
-        s.back_cx = cx - 332.0f * p.c;  // `-(width/2 + 32)`
-        s.restart_cx = cx + 332.0f * p.c;
+        // first open AND after the language returns: `Kb.C(0)`, `Km` hidden.
+        s.back_cx = cx;
+        s.restart_cx = cx;
     }
     // `od.layout` (L1898): `Cd.D(a + Cd.node.qa()/2)`, `a=Md/2=375`; the button
     // container `Cd`'s height is the button sprite's bounds height `sprite_h`,
@@ -29942,7 +29939,6 @@ void open_settings_dialog(App& app) {
     app.load_settings_fonts();
     g_settings_lang = app.language().empty() ? "en" : app.language();
     g_settings_restart_visible = false;
-    g_settings_lang_cycled = false;  // `EF(3)` state
     g_settings_age = 0;
     // JS `sc.ckb` (L113759): the save `<Sounds>/<Sound|Music>@Mute` restores the
     // bus mutes on load. Re-apply so the row icons match the persisted state.
@@ -30033,7 +30029,6 @@ void settings_dialog_cycle_language(App& app) {
     }
     const std::string saved = app.language().empty() ? "en" : app.language();
     g_settings_restart_visible = g_settings_lang != saved;  // `t9`
-    g_settings_lang_cycled = true;  // BACK leaves the `EF(3)` -332 state
     const sf2::data::font* f = app.settings_font(g_settings_lang);
     if (f != nullptr) {
         std::fprintf(stdout, "[settings] atlas[%s]: %zu chars %dx%d lh=%d base=%d tex %u\n",
@@ -30467,11 +30462,14 @@ void draw_settings_dialog(App& app, sf2::render::Renderer& ren) {
         {s.lang_cx, s.lang_cy, loc_lang(app, lang, "Settings_Language", "English")},
     };
     for (const RowLabel& row : labels) {
-        // JS `Bg` ctor sets `this.ua(72)` and `un.Oyb` (L80640-80670) re-sizes
-        // every row to `ua(100)` on a language change; the port drew 60 for
-        // both states.
-        draw_ui_label_font(app, sfont, stex, row.cx + s.icon * 0.7f,
-                           row.cy - s.icon * 0.25f, 596.0f * s.panel.c, s.icon, row.text,
+        // JS `un.a(q,r)` (L62280-62293): `x = icon.za()*.2;
+        // t.Fa(800 - icon.za() - x, icon.qa());
+        // t.C(icon.ya + icon.za()/2 + x*.2); t.D(icon.ra - icon.qa()/2)` —
+        // the label BOX centre is the icon centre + 0.54*icon_w (x) and the
+        // icon TOP edge (y). The port used +0.7 / -0.25 (27 / 42.5 design px
+        // off for the 170 px icon).
+        draw_ui_label_font(app, sfont, stex, row.cx + s.icon * 0.54f,
+                           row.cy - s.icon * 0.5f, 596.0f * s.panel.c, s.icon, row.text,
                            g_settings_row_ua, UiAlign::Left, kSettingsTextR,
                            kSettingsTextG, kSettingsTextB, /*fit=*/true, aa);
     }
@@ -32293,15 +32291,17 @@ bool run_quest_dialog_selfcheck(App& app) {
         dlg_case("D15 RESTART + notice hidden at open (un `X(!1)`/`R(!1)` L1929/30)",
                  !settings_dialog_restart_visible());
         const SettingsLayout s_hidden = settings_layout();
-        // JS `un.$i` -> `fm(...,3)` -> `start()` -> `EF(3)` (61810-61811):
-        // `Kb.C(-(Kb.width/2 + 32))` = -332 design on the FIRST open (the
-        // earlier check expected the centre, which was the port's bug).
+        // JS `un` OVERRIDES `od.EF` with an empty body (`EF() {}` L62544), so
+        // `od.start` -> `EF(3)` (`Kb.C(-(Kb.width/2 + 32))`, L61811) never runs
+        // for the settings dialog: on the FIRST open `Kb` stays at x = 0 (the
+        // panel centre). The old check asserted -332 (the port's invented
+        // third state).
         {
             const float hidden_cx = s_hidden.panel.px + s_hidden.panel.pw * 0.5f;
             const float first_dx =
                 (s_hidden.back_cx - hidden_cx) / s_hidden.panel.c;
-            dlg_case("D15 first open: BACK at -332 (EF(3), L61810-11)",
-                     std::fabs(first_dx + 332.0f) < 0.5f);
+            dlg_case("D15 first open: BACK at 0 (un.EF is a no-op, L62544)",
+                     std::fabs(first_dx) < 0.5f);
         }
         settings_dialog_cycle_language(app);
         const std::string saved = app.language().empty() ? "en" : app.language();

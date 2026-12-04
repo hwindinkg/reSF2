@@ -12160,10 +12160,11 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             app.shutdown();
             return 0;
         } else if (kind == "settingsback") {
-            // [probe] JS BACK x has THREE states (`un.$i` -> `fm(...,3)` ->
-            // `start()` -> `EF(3)`; `rHa` case 4 L62581-82): -332 on the first
-            // open, -360 with RESTART shown, 0 after the language returns to
-            // the saved value.
+            // [probe] JS BACK x has TWO states: `un` OVERRIDES `od.EF` with an
+            // empty body (`EF() {}` L62544), so `od.start`'s `EF(3)` never moves
+            // `Kb` — the first open is x=0 (panel centre). Only `rHa` case 4
+            // (L62581-82) moves it: -360/+360 while the language differs from
+            // the saved one, 0 after it returns.
             app.set_headless_frames(100000);
             for (int i = 0; i < 30; ++i) {
                 glfwPollEvents();
@@ -12182,7 +12183,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                 sf2::app::settings_dialog_cycle_language(app);
             }
             const bool ok2 = sf2::app::settings_back_offset_design(d2);
-            const bool pass = ok0 && ok1 && ok2 && std::fabs(d0 + 332.0f) < 1.0f &&
+            const bool pass = ok0 && ok1 && ok2 && std::fabs(d0) < 1.0f &&
                               std::fabs(d1 + 360.0f) < 1.0f &&
                               std::fabs(d2) < 1.0f;
             std::fprintf(stdout,
@@ -12190,6 +12191,11 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                          static_cast<double>(d0), static_cast<double>(d1),
                          static_cast<double>(d2), pass ? "PASS" : "FAIL");
             std::fflush(stdout);
+            if (const char* shot = std::getenv("SF2_SETTINGS_SHOT")) {
+                app.capture_png(shot);
+                std::fprintf(stdout, "[setback] shot %s\n", shot);
+                std::fflush(stdout);
+            }
             app.shutdown();
             return pass ? 0 : 1;
         } else if (kind == "settingshit") {
