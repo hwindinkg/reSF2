@@ -1537,10 +1537,40 @@ void App::update_fixed(float dt) {
     if (scene_loader_frames_ > 0) {
         --scene_loader_frames_;
     }
+    // [probe, authorised] `SF2_STALL_MS=<ms>`: sleep ONCE inside a fixed step
+    // (after the boot frames), so the port's accumulated game clock (`p.Dc`,
+    // `WarriorSave::live_clock`) and the wall clock can be compared in a single
+    // run. The JS clock is `Math.round(Date.now())` every second, so it never
+    // loses time to a stall; the port's `+= dt` does (the present loop clamps
+    // the frame dt to 0.25 s).
+    long long stall_wall = 0;
+    if (const char* stall_ms = std::getenv("SF2_STALL_MS")) {
+        static bool stall_done = false;
+        int stall_frame = 6;
+        if (const char* sf = std::getenv("SF2_STALL_FRAME")) {
+            stall_frame = std::atoi(sf);
+        }
+        if (!stall_done && frame_count_ > stall_frame) {
+            stall_done = true;
+            const long long w0 = static_cast<long long>(WarriorSave::wall_now());
+            Sleep(static_cast<DWORD>(std::atoi(stall_ms)));
+            stall_wall = static_cast<long long>(WarriorSave::wall_now()) - w0;
+        }
+    }
     // Advance the game clock (`p.Dc`) by the fixed app step — the JS
     // `L.K.time += a` that `Hb.now()` adds (`Hb.getTime()` L... = `ed.getDate(
     // N$+(L.K.time-baa))`). `quest_now()`/`?Fight.TimeLeft`/`Timer` all read it.
     WarriorSave::live_clock() += static_cast<double>(dt);
+    if (stall_wall > 0) {
+        std::fprintf(stdout,
+                     "[clock] injected stall %lld s: game clock += %.3f, wall += %lld"
+                     " -> drift %lld s (live=%.2f wall=%lld)\n",
+                     stall_wall, static_cast<double>(dt), stall_wall,
+                     stall_wall - static_cast<long long>(dt),
+                     WarriorSave::live_clock(),
+                     static_cast<long long>(WarriorSave::wall_now()));
+        std::fflush(stdout);
+    }
     // [FIX headless determinism] The `Ss.pxb` cue throttle reads this clock
     // instead of the wall clock (see `AudioEngine::set_game_clock`).
     sf2::audio::AudioEngine::instance().set_game_clock(WarriorSave::live_clock());

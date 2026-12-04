@@ -33262,7 +33262,15 @@ int run_shell_probe(App& app) {
 void tick_energy(App& app) {
     static int last_sec = 0;
     static bool seeded = false;
-    const int now = static_cast<int>(std::llround(WarriorSave::live_clock()));
+    // JS `xx()` (L100049) passes `p.Dc = Math.round(Hb.instance.getTime())` — the
+    // WALL clock in seconds — to `Zma`, and `aPa`/`EnergyRefillTimer`
+    // (`dialog_row_text`) read the same base. The port used `live_clock()`
+    // (fixed-step accumulation, which is seconds behind wall after the boot
+    // load and after any stalled frame) while the dialog used `wall_now()`, so
+    // the two disagreed: measured `[energy] now=..016 live_raw=..016 wall=..020`
+    // at the first tick (a 4 s boot lag) and a ~3 s stall never reached the
+    // regen boundary. Use the wall clock here, exactly like `p.Dc`.
+    const int now = static_cast<int>(WarriorSave::wall_now());
     if (seeded && now == last_sec) return;
     seeded = true;
     last_sec = now;
@@ -33274,6 +33282,33 @@ void tick_energy(App& app) {
     }
     const int before_power = w.power;
     const int before_sync = w.power_sync_time;
+    // [probe, authorised] `SF2_ENERGY_EDGE=1`: pin the save one second before
+    // the next regen point (`power=0`, `sync=now-(YE-1)`), so one injected
+    // `SF2_STALL_MS` crosses the boundary in WALL time only.
+    if (std::getenv("SF2_ENERGY_EDGE") != nullptr) {
+        static bool edge_done = false;
+        if (!edge_done) {
+            edge_done = true;
+            w.power = 0;
+            w.power_sync_time = now - (energy_time_max() - 1);
+        }
+    }
+    // [probe, authorised] `SF2_TRACE_ENERGY=1`: the tick's own clock against the
+    // wall clock and the regen countdown each would produce (`Zma` uses `p.Dc`
+    // = wall seconds in the JS).
+    if (std::getenv("SF2_TRACE_ENERGY") != nullptr) {
+        const int wall = static_cast<int>(WarriorSave::wall_now());
+        const int live_raw = static_cast<int>(std::llround(WarriorSave::live_clock()));
+        const int interval = energy_time_max();
+        const int d_now = interval > 0 ? (now - w.power_sync_time) / interval : 0;
+        const int d_wall = interval > 0 ? (wall - w.power_sync_time) / interval : 0;
+        std::fprintf(stdout,
+                     "[energy] now=%d live_raw=%d wall=%d sync=%d power=%d/%d"
+                     " d_now=%d d_wall=%d refill_wall=%d\n",
+                     now, live_raw, wall, w.power_sync_time, w.power, energy_max(),
+                     d_now, d_wall, energy_refill_seconds(w, wall));
+        std::fflush(stdout);
+    }
     regen_energy(w, now);  // `this.Zma(p.Dc)`
     if (w.power != before_power || w.power_sync_time != before_sync) {
         try {
