@@ -9944,7 +9944,11 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                          target, dot_x, dot_y);
             std::fflush(stdout);
             app.inject_click(dot_x, dot_y);
-            tick(8);
+            // 60 frames: the `Vr` strip snap is `ca += (Sw-ca)*sLa` with
+            // `sLa = 0.1/(dur/.6)`, `dur = min(50,|dots|*20)/60` — ~37 frames
+            // for a one-dot hop. 8 frames only sampled the first fifth, so a
+            // full-curve probe (`SF2_TRACE_MAPPAN`) could not reach the snap.
+            tick(60);
             check(map_zone_selected(app) == target, "zone dot tap SWITCHES the map zone");
         }
         // ===== NEW (this task): Settings / Pause / shop-confirm gates ========

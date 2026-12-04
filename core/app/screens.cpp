@@ -13518,9 +13518,12 @@ void MapScreen::update_impl(float dt) {
     }
     // JS `Ya` has no zone tab strip (PORT_AUDIT_UI 2.3): zone navigation is
     // the `Ur`/`Vr` zone strip + `Rr` info panel / `Xr` status pip list — all
-    // PORTED (the dots below + `draw_map_info_panel`). The only remaining `Vr`
-    // part is the animated strip SCROLL; the port snaps. `tab_hover_` stays
-    // for the header field but is never set.
+    // PORTED (the dots below + `draw_map_info_panel`). The `Vr` strip SCROLL is
+    // PORTED too: a dot tap sets `pan_ca_` to `(new-old)*strip_w`,
+    // `pan_sla_ = map_snap_sla(dots) = 0.1/(dur/.6)` with `dur =
+    // min(50,|dots|*20)/60` (JS `qF` L68174 / `m4a` L68094-68100) and the
+    // per-frame ease `ca += (Sw-ca)*sLa` snaps below |1| (update: below).
+    // `tab_hover_` stays for the header field but is never set.
     tab_hover_ = -1;
     // BACK (top-left) -> the previous screen (the Dojo home hub — the
     // loop's map -> dojo / map -> equipment legs; the JS map has a
@@ -13691,6 +13694,16 @@ void MapScreen::update_impl(float dt) {
             if (std::fabs(delta) < 1.0f) {
                 pan_ca_ = 0.0f;
                 pan_snap_ = false;
+                if (std::getenv("SF2_TRACE_MAPPAN") != nullptr) {
+                    std::fprintf(stdout, "[mappan] ca=0.00 SNAP (sLa=%.3f)\n",
+                                 static_cast<double>(pan_sla_));
+                    std::fflush(stdout);
+                }
+            } else if (std::getenv("SF2_TRACE_MAPPAN") != nullptr) {
+                std::fprintf(stdout, "[mappan] ca=%.2f (sLa=%.3f)\n",
+                             static_cast<double>(pan_ca_),
+                             static_cast<double>(pan_sla_));
+                std::fflush(stdout);
             }
             std::fprintf(stdout, "[map] pan snap ca=%.1f (sLa=%.3f)\n",
                          static_cast<double>(pan_ca_),
