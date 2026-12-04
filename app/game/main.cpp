@@ -3200,6 +3200,12 @@ bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     // dojo hub section.
     bool input_tape = false;
     bool input_tape_js_table = false;
+    // `--magic-cast-probe`: boot the dojo fight with the save's MAGIC slot,
+    // wait for the magic charge (`bullets >= 1`), press key 12, and let the
+    // existing `[create]`/`[fx]` logs show the FireballPlayer child nodes and
+    // anchors. The input tape's 6-frame tap never charged the `<Bullets
+    // Min="1">` condition.
+    bool magic_cast_probe = false;
     // `--verify-place <me_x> <enemy_x>`: boot the direct fight, park the two
     // fighters at explicit world x, and run the mirror / throw / interval
     // proof probes. The caller must pass the enemy on the player's LEFT
@@ -4079,6 +4085,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             act_probe = true;
             if (i + 1 < argc && argv[i + 1][0] != '-') {
                 act_probe_kind = argv[++i];
+                if (act_probe_kind == "magiccast") magic_cast_probe = true;
             }
         } else if (arg == "--d3-probe-move" && i + 1 < argc) {
             d3_probe_move = argv[++i];
@@ -11160,6 +11167,85 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         std::fflush(stdout);
         app.shutdown();
         return 0;
+    } else if (magic_cast_probe) {
+        // `--magic-cast-probe`: the charge test. Boot the dojo fight with the
+        // save's MAGIC slot (`--equip-probe magic:MAGIC_ENERGY_BALL`), wait
+        // until the magic charge reaches `bullets >= 1`, then press key 12.
+        // The tape's 6-frame P tap never satisfied `<Bullets Min="1">`.
+        {
+            PendingBattle& pb = app.pending_battle();
+            pb.battle_name = "Training";
+            pb.zone.clear();
+            pb.location = "dojo";
+            pb.has_result = false;
+            pb.reward_money = 0;
+            pb.reward_exp = 0;
+            pb.owned.clear();
+        }
+        app.screens().push(make_screen(app.screens(), kScreenFight));
+        app.set_headless_frames(1);
+        auto* fs = static_cast<sf2::app::FightScreen*>(app.screens().top());
+        if (fs == nullptr) {
+            std::fprintf(stderr, "[magiccast] no fight screen\n");
+            return 1;
+        }
+        bool fired = false;
+        int fire_i = -1;
+        for (int i = 0; i < 4000; ++i) {
+            app.run_one_frame();
+            auto* fc = fs->fight_controller();
+            if (fc == nullptr) continue;
+            const auto& p = fc->player();
+            if ((i % 60) == 0) {
+                std::fprintf(stdout,
+                             "[magiccast] f=%d phase=%d bullets=%d charge=%.3f\n",
+                             i, static_cast<int>(fc->phase()), p.bullets,
+                             static_cast<double>(p.charge));
+                std::fflush(stdout);
+            }
+            const auto* cur = p.fighter.current_move();
+            const bool ready_idle =
+                cur == nullptr || cur->name.find("StanceIdle") != std::string::npos;
+            if (!fired && static_cast<int>(fc->phase()) == 2 &&
+                p.bullets < 1 && (i % 90) == 0) {
+                // The magic bar fills from LANDED HITS (`magic_recharge` on
+                // strike, fight.cpp:7910), not from time: punch the dummy.
+                fs->inject_game_key(9, true);
+                app.run_one_frame();
+                fs->inject_game_key(9, false);
+            }
+            if (!fired && static_cast<int>(fc->phase()) == 2 &&
+                p.bullets >= 1 && ready_idle) {
+                std::fprintf(stdout,
+                             "[magiccast] CAST f=%d bullets=%d charge=%.3f\n", i,
+                             p.bullets, static_cast<double>(p.charge));
+                std::fflush(stdout);
+                fs->inject_game_key(12, true);
+                app.run_one_frame();
+                fs->inject_game_key(12, false);
+                fired = true;
+                fire_i = i;
+            }
+            if (fired && fire_i >= 0 && (i % 30) == 0) {
+                for (const auto& ch : fc->children()) {
+                    if (!ch.active) continue;
+                    const auto& pp = ch.fighter.positions();
+                    std::fprintf(stdout,
+                                 "[magiccast] child '%s' at=%.1f,%.1f node0=%.2f,%.2f\n",
+                                 ch.name.c_str(), static_cast<double>(ch.x),
+                                 static_cast<double>(ch.y),
+                                 static_cast<double>(pp.size() > 1 ? pp[0] : 0.0f),
+                                 static_cast<double>(pp.size() > 1 ? pp[1] : 0.0f));
+                    std::fflush(stdout);
+                }
+            }
+            if (fired && fire_i >= 0 && i > fire_i + 120) break;
+        }
+        for (int i = 0; i < 240; ++i) app.run_one_frame();
+        std::fprintf(stdout, "[magiccast] done fired=%d\n", fired ? 1 : 0);
+        std::fflush(stdout);
+        app.shutdown();
+        return fired ? 0 : 1;
     } else if (fight_mode) {
         // [Phase 4c] --fight: boot DIRECTLY into the dojo fight, bypassing
         // the menu/map (which are flat-rectangle placeholders). The user is

@@ -803,6 +803,10 @@ public:
     // Keyboard -> game key types (JS `Ik` key events -> the fight input).
     void on_key(int glfw_key, bool down);
 
+    // Probe-only: the live controller (null before the fight starts). Used by
+    // `--magic-cast-probe` to poll the charge and inject the magic edge.
+    sf2::scene::FightController* fight_controller() { return fight_.get(); }
+
     // The GLFW -> game key_type id map (0 = unbound), from the JS `sc.OD`
     // table (`Af.oUa` L2472) — EXACTLY the ten keys the JS binds. Exposed so
     // the key-map verification can assert the binding without running a fight.
