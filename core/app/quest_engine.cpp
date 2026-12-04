@@ -3143,7 +3143,10 @@ QuestEngine::ActionRest QuestEngine::run_actions(
     // port previously read it raw.
     auto resolve_attr = [&](const std::string& raw) -> std::string {
         if (raw.empty()) return raw;
-        if (raw.find('?') == std::string::npos && raw[0] != '_') return raw;
+        if (raw.find('?') == std::string::npos && raw[0] != '_' &&
+            raw.find('{') == std::string::npos) {
+            return raw;
+        }
         EvalCtx c;
         c.journal = journal;
         c.iterator = iterator;
@@ -3158,7 +3161,18 @@ QuestEngine::ActionRest QuestEngine::run_actions(
         } catch (const std::exception&) {
         }
         std::string out = raw;
-        if (resolve_token(app, raw, c, out)) return out;
+        if ((raw[0] == '?' || raw[0] == '_') &&
+            resolve_token(app, raw, c, out)) {
+            return out;
+        }
+        // `ba.Fz` (L32577): a string that EMBEDS `{?query}`/`{_$ref}`
+        // arguments expands each one with the live action stack. The
+        // draw-time formatter (`screens.cpp` `loc_na`/`na_convert_arg`)
+        // only substitutes `img::`/prefab args and `{n}` placeholders, so
+        // without this pass 40 shipped dialog rows rendered the raw token.
+        if (raw.find('{') != std::string::npos) {
+            return expand_text_args(app, raw, c);
+        }
         return raw;
     };
     for (std::size_t i = 0; i < acts.size(); ++i) {
@@ -3560,8 +3574,13 @@ QuestEngine::ActionRest QuestEngine::run_actions(
                         std::fprintf(stdout, "[quest] dialog queue full, dropping oldest\n");
                         dialogs_.erase(oldest);
                     }
-                    std::fprintf(stdout, "[quest] dialog queued (%s/%s): %zu lines\n",
-                                 dlg.type.c_str(), dlg.title.c_str(), dlg.lines.size());
+                    std::fprintf(stdout,
+                                 "[quest] dialog queued (%s/%s): %zu lines%s%s\n",
+                                 dlg.type.c_str(), dlg.title.c_str(),
+                                 dlg.lines.size(),
+                                 dlg.lines.empty() ? "" : " first=",
+                                 dlg.lines.empty() ? ""
+                                                   : dlg.lines.front().c_str());
                     ++dialog_post_seq_;  // `Ib.Qhb` resets the ReadTime on every post
                     dialogs_.push_back(std::move(dlg));
                     dlg_queued = true;
@@ -3955,11 +3974,12 @@ QuestEngine::ActionRest QuestEngine::run_actions(
                 // EndedOffers 13, Items 1, JustStartedOffers 9,
                 // LastChanceOffers 12, NotStartedOffers 8, Offers 7, Packs 14,
                 // PaidItems 4, PurchasedOffers 11, default 0.
-                // The port models `Battles` (`Tob`) and `Items` (`$ob`). The
-                // delivery/offer/pack collections read JS lists the port has no
-                // source for (`p.o.xa.e_`/`f_`/`Vca`, `p.items.Dp`,
-                // `parameters.tm`) — left unmodelled (logged, never silently
-                // wrong) rather than invented.
+                // The port models `Battles` (`Tob`), `Items` (`$ob`) and
+                // `DeliveryItems`/`DeliveryUpgrades` (`e_`/`f_`, fed by
+                // `deliver` from the save row's `AcquireType`). Still
+                // unmodelled: `DeliveryEnchantments` (`Vca`), the offer lists
+                // (`.Vca`/`p.items.Dp`) and `Packs` (`parameters.tm`) — logged,
+                // never silently wrong.
                 const bool only_active =
                     attr_bool01(attr_or(a.attrs, "OnlyActiveBattles", "0"));
                 const bool non_raid =
@@ -3998,11 +4018,37 @@ QuestEngine::ActionRest QuestEngine::run_actions(
                         "Head",  "Fists", "Body",  "Armor", "Weapon",
                         "Helm",  "Ranged", "Magic", "NoRanged", "NoMagic"};
                     for (const char* s : kSlots) items.push_back(s);
+                } else if (ftype == "DeliveryItems") {
+                    // `$Ka(!1)` L34568: `p.o.xa.e_` — the delivered
+                    // non-upgrade orders `Oda` collected.
+                    items = delivery_items_;
+                    std::fprintf(stdout, "[quest] Foreach:DeliveryItems n=%zu\n",
+                                 items.size());
+                    std::fflush(stdout);
+                } else if (ftype == "DeliveryUpgrades") {
+                    // `$Ka(!0)` L34568: `p.o.xa.f_`.
+                    items = delivery_upgrades_;
+                    std::fprintf(stdout, "[quest] Foreach:DeliveryUpgrades n=%zu\n",
+                                 items.size());
+                    std::fflush(stdout);
                 } else {
                     fx.unknown.push_back("Foreach:" + ftype + "/" + fname +
                                          " (collection not modelled)");
                 }
-                for (const std::string& item : items) {
+                // JS `Qh` (L34552-34557) CONTINUES the iteration when a parked
+                // dialog is dismissed (`Mt` -> `dLa` -> `Qh`), so a suspend
+                // must leave the remaining iterator values runnable. The port
+                // resumes a chain by re-running `rest`, so the remainder is a
+                // synthetic `Foreach` on the same collection with
+                // `_Cont = <next index>` (never present in shipped XML).
+                int start_at = 0;
+                {
+                    const std::string cont = attr_or(a.attrs, "_Cont");
+                    if (!cont.empty()) start_at = parse_int_or(cont, 0);
+                }
+                for (std::size_t k = static_cast<std::size_t>(std::max(0, start_at));
+                     k < items.size(); ++k) {
+                    const std::string& item = items[k];
                     EvalCtx c;
                     c.journal = journal;
                     c.level = journal.player_level;
@@ -4020,12 +4066,33 @@ QuestEngine::ActionRest QuestEngine::run_actions(
                     ActionRest s = run_actions(app, sub->actions, journal, fx, locals,
                                                fname, depth + 1, item);
                     if (s.suspended) {
+                        QuestAction cont;
+                        cont.tag = "Foreach";
+                        cont.attrs = a.attrs;
+                        cont.attrs["_Cont"] = std::to_string(k + 1);
+                        // Order: the sub-quest's own remainder first (`s.rest`
+                        // as returned), then the next iteration, then the
+                        // ENCLOSING list's tail (`Yb` composition).
+                        const std::size_t sub_tail = s.rest.size();
                         s.rest.insert(s.rest.end(), acts.begin() + i + 1, acts.end());
+                        s.rest.insert(s.rest.begin() +
+                                          static_cast<std::ptrdiff_t>(sub_tail),
+                                      std::move(cont));
                         return s;
                     }
                     ++foreach_matches_;
                     fx.foreach_runs.push_back(ftype + "/" + fname + ":" + item);
                 }
+            }
+            // `Qh` L34555: once the iteration completes the JS clears the
+            // collection it drained (`this.type==2 ? e_.length=0 :
+            // this.type==3 && f_.length=0`); it does so for a missing
+            // sub-quest too (`Sl == null || ...`). A suspended iteration
+            // returned above, so this only runs on full completion.
+            if (ftype == "DeliveryItems") {
+                delivery_items_.clear();
+            } else if (ftype == "DeliveryUpgrades") {
+                delivery_upgrades_.clear();
             }
         } else if (t == "ClearQuestQueue") {
             // `Mn.parse` (L43707): `m.addRange(this.names, (Name ?? "").split(
@@ -7307,9 +7374,84 @@ std::vector<std::string> QuestEngine::purchase_unsuccessful(
 // "QUEST_EVENT_DELIVERY")`. Both set `ta.item` to the delivered item (`a.ib`)
 // then fire the event. The port's grant point (shop claim) is the analog.
 std::vector<std::string> QuestEngine::deliver(App& app, const std::string& item) {
+    // `Oda` L9028 pushes the order into the collection BEFORE firing the
+    // event: `a.Nz() ? this.f_.push(a) : this.e_.push(a), this.pK.Z(a), ...,
+    // Sf("QUEST_EVENT_DELIVERY")`. `Nz()` (L40819) is `AcquireType` ==
+    // "Upgrade" (`j7`, persisted into the `<Item>` row by `gla` L40825-40827),
+    // so the save row is the exact source — no runtime-only state needed.
+    std::string acquire = "Item";
+    try {
+        for (const WarriorSave::OwnedItem& oi : app.save().load().items) {
+            if (oi.name == item) {
+                acquire = oi.acquire_type;
+                break;
+            }
+        }
+    } catch (const std::exception&) {
+    }
+    if (acquire == "Upgrade") {
+        delivery_upgrades_.push_back(item);  // `f_`
+    } else {
+        delivery_items_.push_back(item);  // `e_`
+    }
     QuestJournal j;
     j.item = item;  // `ta.item=a.ib`
     return fire(app, "Delivery", j);
+}
+
+// JS `ba.Fz` (L32577-32592), reached for every dialog row: for each `{...}`
+// group the INNER text is evaluated as an expression with the action bound
+// (`_$Iterator`/`_Local` resolve; `?query` too) and the inner text is replaced
+// by the value while the braces stay (`..{_$Iterator}` -> `..{ARMOR_ROBE}`).
+// The draw-time `Y.na`/`Cc.ln` (L917/L29536-29595) then looks the base key up
+// and substitutes `{0}` with that argument (and resolves `%key`).
+// The port did the base lookup + `{n}` substitution in `screens.cpp`
+// (`loc_na`), but `na_convert_arg` has no action stack, so it leaves `?`/`_$`
+// arguments raw: 40 shipped dialog rows rendered the token. Dialog rows are
+// created inside `run_actions`, where the iterator/locals ARE live.
+std::string QuestEngine::expand_text_args(App& app, const std::string& text,
+                                         EvalCtx& ctx) {
+    std::string out;
+    out.reserve(text.size() + 16);
+    std::size_t i = 0;
+    while (i < text.size()) {
+        const std::size_t open = text.find('{', i);
+        if (open == std::string::npos) {
+            out.append(text, i, std::string::npos);
+            break;
+        }
+        out.append(text, i, open - i);
+        const std::size_t close = text.find('}', open + 1);
+        const std::size_t next_open = text.find('{', open + 1);
+        // `ln` breaks on a nested `{` before the `}`: the brace is literal.
+        if (close == std::string::npos ||
+            (next_open != std::string::npos && next_open < close)) {
+            out.push_back('{');
+            i = open + 1;
+            continue;
+        }
+        const std::string inner = text.substr(open + 1, close - open - 1);
+        if (!inner.empty() && (inner[0] == '?' || inner[0] == '_')) {
+            std::string v;
+            if (resolve_token(app, inner, ctx, v)) {
+                // `ba.Fz` (L32577-32592) replaces the INNER token text with the
+                // evaluated value and KEEPS the braces: `..{_$Iterator}` ->
+                // `..{ARMOR_ROBE}`. The draw-time `ln` then looks the base up
+                // and substitutes `{0}` with that value, so the braces must
+                // survive this pass.
+                out.push_back('{');
+                out += v;
+                out.push_back('}');
+                i = close + 1;
+                continue;
+            }
+        }
+        // `img::`/prefab/texture args and unresolved expressions stay literal
+        // (the draw formatter owns them).
+        out.append(text, open, close - open + 1);
+        i = close + 1;
+    }
+    return out;
 }
 
 // JS `yl.Bma(p.Dc)` (L6212-24, called every frame from L5887): a TIMED purchase

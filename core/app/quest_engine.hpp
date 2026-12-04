@@ -1747,12 +1747,30 @@ private:
     std::map<std::string, double> timers_;
     std::string timer_end_name_;       // `ha.F().ta.dza`
     std::size_t timer_end_fires_ = 0;  // `Sf("QUEST_EVENT_TIMER_END")` count
+    // JS `$g.e_`/`$g.f_` (L8904-8905): orders delivered since the last
+    // `NotificationGeneral` pass. `Oda` (L9028) pushes to `f_` when the owned
+    // row is an UPGRADE (`Nz()` = `AcquireType=="Upgrade"`, L40819-40827) and
+    // to `e_` otherwise, right before `Sf("QUEST_EVENT_DELIVERY")`. The
+    // chain's `<Foreach Type="DeliveryItems">`/`"DeliveryUpgrades"`
+    // (quests.xml L1334/L1336) drains them and the iteration clears the list
+    // on completion (L34555: `this.type==2 ? e_.length=0 : f_.length=0`).
+    // The lists outlive the event because the chain defers the Foreach by
+    // `<Wait Frames="1"/>`.
+    std::vector<std::string> delivery_items_;
+    std::vector<std::string> delivery_upgrades_;
     // `ha.F().ta.Xo` (ctor L1004 `this.Xo="None"`; `wa.ghb` L934 writes it):
     // the current scene NAME read by `_$CurrentScene` (`Bj` L961).
     std::string current_scene_ = "None";
     // `v.Q1` (L2480 = !1): set by `v.owb` (L1215) alongside `v.uwb`
     // (`QUEST_EVENT_SESSION`). Read by `_$GameStarted` (`Bj` L962).
     bool game_started_ = false;
+    // JS `ba.Fz` (L32577-32592), reached from `He.S` for every dialog row:
+    // evaluate each `{...}` token as an expression with the LIVE action stack
+    // (iterator + locals) and replace the token text with its value, KEEPING
+    // the braces (`..{_$Iterator}` -> `..{ARMOR_ROBE}`); the draw-time `Y.na`
+    // then looks the base key up and substitutes `{n}` with that value.
+    // `img::`/prefab/texture tokens are not expressions and stay untouched.
+    std::string expand_text_args(App& app, const std::string& text, EvalCtx& ctx);
     void timer_activate(App& app, const std::string& name, double deadline);  // `Uaa`
     void timer_end(App& app, const std::string& name);                       // `H4`
     void tick_timers(App& app, double now);                                 // `t_a`
