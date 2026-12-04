@@ -1411,15 +1411,17 @@ void App::poll_input() {
         if (now_down && !was_down) {
             fight_keys_down_.insert(glfw_key);
             record_edge(glfw_key, true);
-            if (screens_ != nullptr && screens_->top() != nullptr) {
-                screens_->top()->on_key(glfw_key, true);
-            }
+            // Route the edge through the GLOBAL key dispatcher, like the digit
+            // keys below: the JS dialog owns Escape (`od.aa` L61719) on EVERY
+            // screen, so a windowed Esc must close the open quest modal before
+            // the fight screen can see it. The old direct `on_key` call skipped
+            // `App::inject_key` and left 551 of 702 dialogs un-closable with
+            // the keyboard in a real window (the gate only drives inject_key).
+            dispatch_polled_key(glfw_key, true);
         } else if (!now_down && was_down) {
             fight_keys_down_.erase(glfw_key);
             record_edge(glfw_key, false);
-            if (screens_ != nullptr && screens_->top() != nullptr) {
-                screens_->top()->on_key(glfw_key, false);
-            }
+            dispatch_polled_key(glfw_key, false);
         }
     }
 
@@ -2444,6 +2446,14 @@ bool App::capture_png(const std::string& path) {
     const bool ok = sf2::render::gl_capture_png(renderer_->window(), path);
     sf2::render::gl_read_buffer_back(renderer_->window());
     return ok;
+}
+
+void App::dispatch_polled_key(int glfw_key, bool down) {
+    // The windowed poll loop's single edge. The JS dispatches the keyboard
+    // through the global level/queue (`od.aa` L61716-61728 closes the open
+    // modal on 156), not through the mounted screen, so this MUST be the same
+    // entry `inject_key` provides to the harness/pad injection.
+    inject_key(glfw_key, down);
 }
 
 void App::inject_key(int glfw_key, bool down) {

@@ -411,6 +411,12 @@ public:
     // top screen's `on_key` (the FightScreen's input path). Defined in
     // app.cpp (needs the full ScreenManager type).
     void inject_key(int glfw_key, bool down);
+    // One GLFW key edge exactly as the WINDOWED poll loop delivers it: the
+    // global dispatcher (`inject_key`: quest modal/dialog first, then the top
+    // screen). Extracted so a probe can drive the same path the real window
+    // uses — the old loop called `screens_->top()->on_key` directly, which
+    // skipped the global Escape/dialog handler.
+    void dispatch_polled_key(int glfw_key, bool down);
 
     // Test hook: inject a raw gamepad button edge (JS `rf`/`hu`). `index` is a
     // `Gamepad.buttons` index 0..15 or an `rf.Y3` axis pseudo-button 100..103.

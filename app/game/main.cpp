@@ -7850,19 +7850,39 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             app.shutdown();
             return 1;
         }
+        int pause_fails = 0;
         for (int i = 0; i < 150; ++i) {
             glfwPollEvents();
             app.run_one_frame();
         }
+        // Hold D (forward) BEFORE pausing: JS `n3` (L12949-12957) clears the
+        // held state on keyup with no pause guard, so a key let go while the
+        // pause dialog is up must not stay held (the old `paused_` swallow left
+        // the fighter walking on resume).
+        app.inject_key(68, true);
+        for (int i = 0; i < 3; ++i) {
+            glfwPollEvents();
+            app.run_one_frame();
+        }
+        const int held_before_pause = fs->key_sector_for_probe();
         // Esc -> the `Dr` pause dialog (`ha.Aia`).
         app.inject_key(GLFW_KEY_ESCAPE, true);
         glfwPollEvents();
         app.run_one_frame();
         app.inject_key(GLFW_KEY_ESCAPE, false);
+        app.inject_key(68, false);  // released WHILE paused
         for (int i = 0; i < 4; ++i) {
             glfwPollEvents();
             app.run_one_frame();
         }
+        const int held_after_pause = fs->key_sector_for_probe();
+        std::fprintf(stdout,
+                     "[pauseprobe] release-while-paused sector %d -> %d %s\n",
+                     held_before_pause, held_after_pause,
+                     (held_before_pause != 0 && held_after_pause == 0) ? "PASS"
+                                                                      : "FAIL");
+        std::fflush(stdout);
+        if (held_before_pause == 0 || held_after_pause != 0) ++pause_fails;
         // Hold the MUSIC plate -> `Pause_selected` at 0.5 alpha.
         double hold_x = 561.25;
         if (const char* hx = std::getenv("SF2_PAUSE_HOLD")) hold_x = std::atof(hx);
@@ -7906,6 +7926,27 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             app.shutdown();
             return 1;
         }
+        // Esc must NOT cancel or bypass the QUIT confirm: JS `sn` (`Wb.Xob`
+        // case 40) has no key-156 handler — `od`/`y4` are the only 156 readers.
+        app.inject_key(256, true);
+        glfwPollEvents();
+        app.run_one_frame();
+        app.inject_key(256, false);
+        for (int i = 0; i < 2; ++i) {
+            glfwPollEvents();
+            app.run_one_frame();
+        }
+        {
+            float a1 = 0.0f, a2 = 0.0f, a3 = 0.0f, a4 = 0.0f;
+            const bool still_confirm = fs->exit_confirm_plates(app, a1, a2, a3, a4);
+            const bool still_paused = fs->paused_for_probe();
+            std::fprintf(stdout,
+                         "[pauseprobe] Esc on QUIT confirm: confirm=%d paused=%d %s\n",
+                         still_confirm ? 1 : 0, still_paused ? 1 : 0,
+                         (still_confirm && still_paused) ? "PASS" : "FAIL");
+            std::fflush(stdout);
+            if (!(still_confirm && still_paused)) ++pause_fails;
+        }
         // CANCEL first: the dialog closes, the pause stays.
         app.inject_click(ccx, ccy, 3);
         for (int i = 0; i < 4; ++i) {
@@ -7916,6 +7957,39 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         const bool still = fs->exit_confirm_plates(app, okx2, oky2, ccx2, ccy2);
         std::fprintf(stdout, "[pauseprobe] after CANCEL dialog=%d screen=%d\n",
                      still ? 1 : 0, static_cast<int>(app.screens().current_id()));
+        // Esc resumes, then Esc pauses again: the NEW pause must be a fresh
+        // `Dr` with no stale confirm (JS `Ar.Aia` recreates it; the confirm
+        // was its child). Measured before the fix: the confirm re-appeared and
+        // swallowed one click.
+        app.inject_key(256, true);
+        glfwPollEvents();
+        app.run_one_frame();
+        app.inject_key(256, false);
+        for (int i = 0; i < 2; ++i) {
+            glfwPollEvents();
+            app.run_one_frame();
+        }
+        const bool resumed = !fs->paused_for_probe();
+        app.inject_key(256, true);
+        glfwPollEvents();
+        app.run_one_frame();
+        app.inject_key(256, false);
+        for (int i = 0; i < 2; ++i) {
+            glfwPollEvents();
+            app.run_one_frame();
+        }
+        {
+            float r1 = 0.0f, r2 = 0.0f, r3 = 0.0f, r4 = 0.0f;
+            const bool stale = fs->exit_confirm_plates(app, r1, r2, r3, r4);
+            const bool repaused = fs->paused_for_probe();
+            std::fprintf(stdout,
+                         "[pauseprobe] re-pause: resumed=%d paused=%d "
+                         "stale_confirm=%d %s\n",
+                         resumed ? 1 : 0, repaused ? 1 : 0, stale ? 1 : 0,
+                         (resumed && repaused && !stale) ? "PASS" : "FAIL");
+            std::fflush(stdout);
+            if (!(resumed && repaused && !stale)) ++pause_fails;
+        }
         // Re-open and confirm.
         app.inject_click(403.75, 396.0, 3);
         for (int i = 0; i < 4; ++i) {
@@ -7930,7 +8004,10 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         std::fprintf(stdout, "[pauseprobe] after OK screen=%d (fight=6)\n",
                      static_cast<int>(app.screens().current_id()));
         std::fflush(stdout);
-        return 0;
+        std::fprintf(stdout, "[pauseprobe] RESULT %s (fails=%d)\n",
+                     pause_fails == 0 ? "PASS" : "FAIL", pause_fails);
+        std::fflush(stdout);
+        return pause_fails == 0 ? 0 : 1;
     } else if (results_store_probe) {
         // `--results-hit-probe` reuses this branch (the outer chain is at the
         // MSVC block-nesting limit): the settled OK/STORE plate hit test.

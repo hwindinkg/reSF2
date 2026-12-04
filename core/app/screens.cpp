@@ -16766,6 +16766,15 @@ FightScreen::~FightScreen() {
 void FightScreen::set_paused(bool p) {
     if (p == paused_) return;
     paused_ = p;
+    if (p) {
+        // JS `Ar.Aia` (L2018) CREATES a fresh `Dr` pause dialog each time, and
+        // the QUIT confirm (`sn`) is its child (`Wb.openDialog(40)` from
+        // `Xc.Zhb`). A leftover confirm from a previous pause must not survive
+        // into the new one (measured: Esc-resume left `exit_confirm_` true, so
+        // the next pause instantly re-showed the confirm and swallowed a click).
+        exit_confirm_ = false;
+        exit_dlg_.reset();
+    }
     // JS `Dr` ctor (L2065-2066): the dialog reads the LIVE mute state when it
     // opens (`this.tp=a(lb.Lz()?y.Mna:y.Nna)`), so a mute set in Settings shows
     // the right icon the moment the pause opens.
@@ -16789,6 +16798,11 @@ void FightScreen::on_key(int glfw_key, bool down) {
     // `Aia()` L425, drawn by this screen); Esc (256) is a desktop alias. The
     // headless drivers inject the disc click, never keys.
     if (aliases && down && glfw_key == 256) {
+        // JS `sn` (the QUIT confirm, `Wb.Xob` case 40) has NO key-156 handler
+        // (`od`/`y4` are the only 156 readers), so Escape does nothing while
+        // the confirm is up; the old code resumed the fight and left the
+        // confirm flag set.
+        if (exit_confirm_) return;
         if (fight_ != nullptr && !fight_->round_wait() && !fight_->battle_over()) {
             set_paused(!paused_);
             sf2::audio::AudioEngine::instance().play("snd_click_1");
@@ -16797,9 +16811,12 @@ void FightScreen::on_key(int glfw_key, bool down) {
         }
         return;
     }
-    // While paused, swallow every fight key (no sim input leak — the update
-    // is frozen too, so buffered keys would otherwise fire on resume).
-    if (paused_) return;
+    // While paused the SIM is frozen, but the JS key handlers keep running:
+    // `n3` (L12949-12957) clears the held state on every keyup with no pause
+    // guard. Swallow only PRESSES; a release must still reach the input state,
+    // otherwise a key let go during the pause stays held and the fighter walks
+    // (or punches) on resume.
+    if (paused_ && down) return;
     // (The old Space/Enter "Next round" alias is GONE: the JS has no such
     // binding — the round auto-advances through the banner machine, so a
     // key-driven advance would double-step the round.)
@@ -31475,6 +31492,23 @@ bool run_quest_dialog_selfcheck(App& app) {
         const bool no_marker = !q.has_dialog();
         dlg_case("IgnoreBack=0: ESC (inject_key) closes, NO Right-slot action",
                  no_marker);
+    }
+    {
+        q.clear_dialogs();
+        EngineDialog d = probe_dialog("ib_raw");
+        d.ignore_back = false;
+        d.has_right_button = true;
+        d.button_actions.push_back(marker_action("RAW_RIGHT"));
+        q.push_dialog_for_test(d);
+        // The WINDOWED poll dispatch (`App::dispatch_polled_key`, the exact
+        // entry the GLFW poll loop uses) must reach the same global Escape
+        // handler. The old loop called `screens_->top()->on_key` directly, so a
+        // real-window Esc never closed a quest dialog (the inject_key cases
+        // above stayed green because they bypassed the poll).
+        app.dispatch_polled_key(256, true);
+        const bool raw_closed = !q.has_dialog();
+        dlg_case("IgnoreBack=0: ESC via the windowed poll dispatch closes",
+                 raw_closed);
     }
     {
         q.clear_dialogs();

@@ -1099,6 +1099,11 @@ public:
     // `--pause-probe` can press them without guessing the od layout.
     bool exit_confirm_plates(App& app, float& ok_x, float& ok_y, float& cancel_x,
                              float& cancel_y) const;
+    // [probe] `--pause-probe`: the pause flag and the held keyboard sector
+    // (`Za.bbb` `gu` state) so a key released WHILE PAUSED can be proven to
+    // clear (JS `n3` L12949-12957 has no pause guard).
+    bool paused_for_probe() const { return paused_; }
+    int key_sector_for_probe() const { return keys_.sector; }
 private:
     // `EngineDialog` is only forward-declared here (line ~1969); a shared_ptr
     // keeps the header light and the ctor in screens.cpp sees the full type.
