@@ -1758,6 +1758,12 @@ private:
     // `<Wait Frames="1"/>`.
     std::vector<std::string> delivery_items_;
     std::vector<std::string> delivery_upgrades_;
+    // JS `$g.d_` (L8926): the session list of owned rows with a pending
+    // delivery (`Bh > 0`) that `Bma` has not matured yet; the JS removes each
+    // matured row from `d_` (`J.remove(f.d_, g)` L6224). The port re-scans the
+    // save every tick, so this list is the "already handled this session" set
+    // (a stackable repurchase keeps `Bh`, exactly like the JS).
+    std::vector<std::string> delivery_swept_;
     // `ha.F().ta.Xo` (ctor L1004 `this.Xo="None"`; `wa.ghb` L934 writes it):
     // the current scene NAME read by `_$CurrentScene` (`Bj` L961).
     std::string current_scene_ = "None";

@@ -158,6 +158,12 @@ struct WarriorSave {
         // `u.I(...,-1)`). `Pa.z2a` writes it (`UT(a.Tg)`) on the timed upgrade
         // path; `Pa.Cba` leaves it untouched.
         int delivery_upgrade_level = -1;
+        // JS `$g` item `Bh` (DeliveryTime): the pending-delivery deadline in
+        // `p.Dc` seconds, parsed by `zf.oqb` (`xb(attr)`), written by `zF`
+        // (`node.set("DeliveryTime", ...)`). `$g.Oo` feeds every row with
+        // `Bh > 0` into `d_`, which `Bma` (L6212) sweeps when `Bh <= p.Dc` and
+        // `Oda` clears with `zF(-1)`. NOT the quest `<Timers>` store.
+        std::int64_t delivery_time = 0;
         // `<Enchantments>` rows (JS item `aJa` via `Kia`/`xe.Qd` L692882;
         // `<Perk Name><Set k=v/>`). Empty for a plain owned row; the writer
         // materializes the `<Enchantments>` node only when non-empty.

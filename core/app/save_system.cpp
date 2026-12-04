@@ -252,6 +252,11 @@ WarriorSave parse_save_text(const std::string& text_in, const std::string& path)
         oi.delivery_upgrade_level = item.attribute("DeliveryUpgradeLevel")
                                         ? item.attribute("DeliveryUpgradeLevel").as_int(-1)
                                         : -1;
+        // JS `zf.oqb` L40837: `f = xb(a.attributes.get("DeliveryTime"))` —
+        // default 0, the `Bh` the `Bma` sweep and `?Purchase[].Timeout` use.
+        oi.delivery_time = item.attribute("DeliveryTime")
+                               ? item.attribute("DeliveryTime").as_llong()
+                               : 0;
         // `<Enchantments>` rows (JS item `aJa` via `Kia`, `xe.Qd` L692882):
         // each `<Perk Name>` + its `<Set>` override attrs. Mirrors the
         // `<Perks>` read just above. `<Set>` attr values are raw expressions
@@ -871,7 +876,8 @@ void SaveSystem::save(const WarriorSave& w) {
             item.append_attribute("Count").set_value(oi.count);
             item.append_attribute("UpgradeLevel").set_value(oi.upgrade_level);
             item.append_attribute("Equipped").set_value(oi.equipped ? "1" : "0");
-            item.append_attribute("DeliveryTime").set_value("0");
+            item.append_attribute("DeliveryTime")
+                .set_value(static_cast<long long>(oi.delivery_time));
             item.append_attribute("DeliveryUpgradeLevel")
                 .set_value(oi.delivery_upgrade_level);
             item.append_attribute("AcquireType")
@@ -897,6 +903,13 @@ void SaveSystem::save(const WarriorSave& w) {
                 pugi::xml_attribute a = item.attribute("DeliveryUpgradeLevel");
                 if (!a) a = item.append_attribute("DeliveryUpgradeLevel");
                 a.set_value(oi.delivery_upgrade_level);
+            }
+            // `zf.zF` (`DeliveryTime` = `Bh`): the pending-delivery deadline,
+            // the store the JS `Bma` sweep and `?Purchase[].Timeout` read.
+            if (oi.delivery_time != 0 || item.attribute("DeliveryTime")) {
+                pugi::xml_attribute a = item.attribute("DeliveryTime");
+                if (!a) a = item.append_attribute("DeliveryTime");
+                a.set_value(static_cast<long long>(oi.delivery_time));
             }
         }
         placed_items.push_back(oi.name);

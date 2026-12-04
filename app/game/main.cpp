@@ -7224,17 +7224,22 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             try {
                 sf2::app::WarriorSave w = app.save().load();
                 bool have = false;
-                for (const auto& oi : w.items) {
-                    if (oi.name == "ARMOR_ROBE") have = true;
+                const std::int64_t deadline =
+                    sf2::app::WarriorSave::wall_now() + seconds;
+                for (auto& oi : w.items) {
+                    if (oi.name == "ARMOR_ROBE") {
+                        have = true;
+                        oi.delivery_time = deadline;  // `zf.zF` (`Bh`)
+                    }
                 }
                 if (!have) {
                     sf2::app::WarriorSave::OwnedItem oi;
                     oi.name = "ARMOR_ROBE";
                     oi.count = 1;
                     oi.upgrade_level = 200;
+                    oi.delivery_time = deadline;
                     w.items.push_back(oi);
                 }
-                w.timers["ARMOR_ROBE"] = sf2::app::WarriorSave::wall_now() + seconds;
                 app.save().save(w);
             } catch (const std::exception&) {
             }
@@ -7272,6 +7277,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                     have = true;
                     oi.upgrade_level = 200;
                     oi.delivery_upgrade_level = 300;
+                    oi.delivery_time = sf2::app::WarriorSave::wall_now() + 60;
                 }
                 if (!have) {
                     sf2::app::WarriorSave::OwnedItem oi;
@@ -7279,9 +7285,9 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                     oi.count = 1;
                     oi.upgrade_level = 200;
                     oi.delivery_upgrade_level = 300;
+                    oi.delivery_time = sf2::app::WarriorSave::wall_now() + 60;
                     w.items.push_back(oi);
                 }
-                w.timers["ARMOR_ROBE"] = sf2::app::WarriorSave::wall_now() + 60;
                 w.bonus = 1000;
                 before_bonus = static_cast<int>(w.bonus);
                 app.save().save(w);

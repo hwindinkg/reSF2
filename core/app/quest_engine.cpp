@@ -2081,16 +2081,18 @@ bool QuestEngine::resolve_query(App& app, const std::string& token, const EvalCt
         }
         if (field == "Timeout") {
             // `IJa` L980: `case "Timeout":a=e!=null?e.Bh:0;d=v.f0();
-            // b.result=K.T(a>d?a-d:0)`. `e.Bh` = the owned item's DeliveryTime
-            // (`zF` L643170), `v.f0()` = `p.Dc`. The port keys pending
-            // deliveries by item name in `WarriorSave::timers` (wall clock), so
-            // the remaining seconds are the same countdown (0 when absent).
+            // b.result=K.T(a>d?a-d:0)`. `e.Bh` is the OWNED item's
+            // `DeliveryTime` (`zf.zF`), `v.f0()` = `p.Dc` (wall seconds).
             const WarriorSave& w = ctx.live(app);
-            const auto it = w.timers.find(name);
+            std::int64_t deadline = 0;
+            for (const WarriorSave::OwnedItem& oi : w.items) {
+                if (oi.name == name) {
+                    deadline = oi.delivery_time;
+                    break;
+                }
+            }
             const std::int64_t now = WarriorSave::wall_now();
-            const std::int64_t left =
-                (it != w.timers.end() && it->second > now) ? it->second - now : 0;
-            out = std::to_string(left);
+            out = std::to_string(deadline > now ? deadline - now : 0);
             return true;
         }
         note_unanswerable(token);
@@ -5668,10 +5670,20 @@ void QuestEngine::apply_effects(App& app, const QuestSideEffects& fx) {
         // missing one is a JS no-op; an unaffordable fee fires `Bv(…,3)` only.
         for (const std::string& dname : fx.deliveries) {
             if (dname.empty() || dname == "0") continue;
-            auto it = w.timers.find(dname);
-            if (it == w.timers.end()) continue;
+            // JS `Pa.AYa` -> `gwa` -> `hwa`: `te(a)` is the OWNED ROW and the
+            // pending predicate is `b.Bh > p.Dc` (`DeliveryTime`, not a
+            // `<Timer>`); `hwa` then spends and calls `xa.Oda(a)` (`zF(-1)` +
+            // the deferred tier).
+            WarriorSave::OwnedItem* ditem = nullptr;
+            for (WarriorSave::OwnedItem& oi : w.items) {
+                if (oi.name == dname) {
+                    ditem = &oi;
+                    break;
+                }
+            }
+            if (ditem == nullptr || ditem->delivery_time <= 0) continue;
             const std::int64_t now = WarriorSave::wall_now();
-            if (it->second <= now) continue;  // `b.Bh <= p.Dc`
+            if (ditem->delivery_time <= now) continue;  // `b.Bh <= p.Dc`
             const CatalogItem* dcat = catalog_find(app, dname);
             const int fee = dcat != nullptr ? dcat->delivery_gems : 0;
             if (w.bonus < static_cast<std::int64_t>(fee)) {
@@ -5682,7 +5694,11 @@ void QuestEngine::apply_effects(App& app, const QuestSideEffects& fx) {
                 continue;
             }
             w.bonus -= fee;
-            w.timers.erase(it);
+            ditem->delivery_time = -1;  // `zF(-1)`
+            if (ditem->count <= 0) ditem->count = 1;  // `lk(1)`
+            if (ditem->delivery_upgrade_level > ditem->upgrade_level) {
+                ditem->upgrade_level = ditem->delivery_upgrade_level;  // `Np(by)`
+            }
             dirty = true;
             std::fprintf(stdout,
                          "[quest] Deliver %s: timer cleared, rubies -%d -> %lld\n",
@@ -7455,11 +7471,14 @@ std::string QuestEngine::expand_text_args(App& app, const std::string& text,
 }
 
 // JS `yl.Bma(p.Dc)` (L6212-24, called every frame from L5887): a TIMED purchase
-// matures on its own — for each timer with `Bh > 0 && Bh <= now` the item is
-// granted (`f.type == I.Bu` -> `p.A4a(f)` energy, else `v.fZ(f,13)`), the timer
-// is removed (`xa.Oda`) and the shop refreshes. The port only granted on a
-// manual click on the pending row, so a purchase whose countdown elapsed while
-// the shop was closed stayed "not owned" forever.
+// matures on its own. The pending orders are NOT the quest `<Timers>` store:
+// `$g.d_` (L8926) is the OWNED ROWS with `Bh > 0` (the `<Item DeliveryTime>`
+// attribute, `zf.zF` L40803-40806), and `Bma` matures those with `Bh <= p.Dc`
+// (`Oda` L9028 then grants/counts, applies the pending tier `by`, clears `Bh`
+// with `zF(-1)`, pushes to `e_`/`f_` and fires `QUEST_EVENT_DELIVERY`).
+// The port kept delivery deadlines in `<Timers>` (the QUEST timer store, `yl`
+// in JS), so a save written by the JS game (delivery on the item row) never
+// matured and a port save was invisible to the JS.
 void QuestEngine::sweep_deliveries(App& app) {
     if (app.headless()) return;  // the record-only headless contract
     WarriorSave w;
@@ -7468,21 +7487,29 @@ void QuestEngine::sweep_deliveries(App& app) {
     } catch (const std::exception&) {
         return;
     }
+    const std::int64_t now = WarriorSave::wall_now();
+    // `$g.d_` = the rows with `Bh > 0`, in item order. `Bma` removes each one
+    // it matured from `d_`, so a stackable repurchase (JS leaves `Bh` set)
+    // does not re-fire within the session — `delivery_swept_` is that `d_`.
+    std::vector<std::string> ready;
+    for (const WarriorSave::OwnedItem& it : w.items) {
+        if (it.delivery_time <= 0 || it.delivery_time > now) continue;
+        if (std::find(delivery_swept_.begin(), delivery_swept_.end(), it.name) !=
+            delivery_swept_.end()) {
+            continue;
+        }
+        ready.push_back(it.name);
+    }
     if (std::getenv("SF2_TRACE_TIMERS") != nullptr) {
         static bool logged = false;
         if (!logged) {
             logged = true;
-            std::fprintf(stdout, "[timers] sweep: save timers=%zu path=%s now=%lld\n",
-                         w.timers.size(), app.save_path().c_str(),
-                         static_cast<long long>(WarriorSave::wall_now()));
+            std::fprintf(stdout,
+                         "[timers] sweep: save delivery rows=%zu timers=%zu path=%s now=%lld\n",
+                         ready.size(), w.timers.size(), app.save_path().c_str(),
+                         static_cast<long long>(now));
             std::fflush(stdout);
         }
-    }
-    if (w.timers.empty()) return;
-    const std::int64_t now = WarriorSave::wall_now();
-    std::vector<std::string> ready;
-    for (const auto& kv : w.timers) {
-        if (kv.second <= now) ready.push_back(kv.first);  // `Bh <= p.Dc`
     }
     if (ready.empty()) return;
     for (const std::string& name : ready) {
@@ -7494,28 +7521,37 @@ void QuestEngine::sweep_deliveries(App& app) {
                 break;
             }
         }
+        // `Bma` L6221: `f.type == I.Bu ? p.A4a(f) : (v.fZ(f,13), xa.Oda(e))`.
+        // An ENERGY order only raises `Power` and never fires `Delivery`.
+        if (cat != nullptr && cat->type == "Energy") {
+            w.power = std::min(energy_max_value(), w.power + 1);
+            if (owned != nullptr) owned->delivery_time = -1;
+            delivery_swept_.push_back(name);
+            std::fprintf(stdout, "[quest] delivery matured: %s (Bma, energy)\n",
+                         name.c_str());
+            std::fflush(stdout);
+            continue;
+        }
         if (owned == nullptr) {
-            if (cat != nullptr && cat->type == "Energy") {
-                // JS `p.A4a(f)` — an energy consumable raises `Power`.
-                w.power = std::min(energy_max_value(), w.power + 1);
-            } else {
-                WarriorSave::OwnedItem oi;
-                oi.name = name;
-                oi.count = 1;
-                w.items.push_back(std::move(oi));
-                owned = &w.items.back();
-            }
+            // `Pa.y2a` creates the row (count 0) at ORDER time; a save from a
+            // build that did not write it still needs the grant.
+            WarriorSave::OwnedItem oi;
+            oi.name = name;
+            oi.count = 0;
+            w.items.push_back(std::move(oi));
+            owned = &w.items.back();
         }
-        if (owned != nullptr) {
-            // `Oda` L9028: `a.by > 0 && a.by > a.Ce && (a.Np(a.by), a.zF(-1))`
-            // — a timed UPGRADE must apply its deferred tier, else the gold
-            // was paid and the gear stayed at the old tier. `zF` clears the
-            // timer, not `DeliveryUpgradeLevel` (`by`).
-            if (owned->delivery_upgrade_level > owned->upgrade_level) {
-                owned->upgrade_level = owned->delivery_upgrade_level;
-            }
+        // `Oda` L9028: `a.pd() <= 0 && (a.lk(1), a.zF(-1))` then
+        // `a.by > 0 && a.by > a.Ce && (a.Np(a.by), a.zF(-1))`.
+        if (owned->count <= 0) {
+            owned->count = 1;
+            owned->delivery_time = -1;
         }
-        w.timers.erase(name);
+        if (owned->delivery_upgrade_level > owned->upgrade_level) {
+            owned->upgrade_level = owned->delivery_upgrade_level;
+            owned->delivery_time = -1;
+        }
+        delivery_swept_.push_back(name);
         std::fprintf(stdout, "[quest] delivery matured: %s (Bma)\n", name.c_str());
         std::fflush(stdout);
     }

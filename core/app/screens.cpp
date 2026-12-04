@@ -23210,17 +23210,20 @@ void ShopScreen::press_try_plate(App& app, const CatalogItem& it, WarriorSave& w
         if (std::getenv("SF2_TRACE_SHOPMOVE") != nullptr) {
             bool has = false;
             int count = 0;
+            std::int64_t pending = 0;
             for (const auto& oi : w.items) {
                 if (oi.name == it.name) {
                     has = true;
                     count = oi.count;
+                    pending = oi.delivery_time;
                     break;
                 }
             }
             std::fprintf(stdout,
-                         "[shop] Fhb unowned branch: %s has_item=%d count=%d timers=%d\n",
+                         "[shop] Fhb unowned branch: %s has_item=%d count=%d "
+                         "delivery_time=%lld\n",
                          it.name.c_str(), has ? 1 : 0, count,
-                         static_cast<int>(w.timers.count(it.name)));
+                         static_cast<long long>(pending));
             std::fflush(stdout);
         }
         arm_preview(app, it);
@@ -23533,7 +23536,26 @@ bool ShopScreen::purchase_price_plate(App& app, const CatalogItem& bit) {
     if (bit.delivery_sec > 0) {
         // `Pa.iwa` L1228: `a.Ec>0 ? d=Pa.y2a(a)` — the timed order leaves the
         // grant flag false, so the `$o` equip after `Pa.iwa` is SKIPPED.
-        bw.timers[bit.name] = WarriorSave::wall_now() + bit.delivery_sec;
+        // `Pa.y2a` L1227: `d.wT(..., count 0, UpgradeLevel -1, p.Dc+a.Ec)` +
+        // `BF(!1)` ("Item"); the deadline lives on the ITEM row (`zF`).
+        WarriorSave::OwnedItem* oi = nullptr;
+        for (WarriorSave::OwnedItem& row : bw.items) {
+            if (row.name == bit.name) {
+                oi = &row;
+                break;
+            }
+        }
+        if (oi == nullptr) {
+            WarriorSave::OwnedItem nw;
+            nw.name = bit.name;
+            nw.count = 0;
+            nw.upgrade_level = -1;
+            nw.delivery_time = WarriorSave::wall_now() + bit.delivery_sec;
+            nw.acquire_type = "Item";
+            bw.items.push_back(std::move(nw));
+        } else {
+            oi->delivery_time = WarriorSave::wall_now() + bit.delivery_sec;
+        }
         app.save().save(bw);
         seen_ = bw;
         std::fprintf(stdout,
@@ -23753,7 +23775,7 @@ void shop_apply_upgrade_timed(WarriorSave& w, const CatalogItem& it,
         if (oi.name != it.name) continue;
         oi.acquire_type = "Upgrade";         // `BF(!0)`
         oi.delivery_upgrade_level = row.tc;  // `UT(a.Tg)`
-        w.timers[it.name] = WarriorSave::wall_now() + row.delivery_sec;  // `zF`
+        oi.delivery_time = WarriorSave::wall_now() + row.delivery_sec;  // `zF`
         break;
     }
 }
@@ -23848,9 +23870,17 @@ bool shop_instant_deliver(App& app, const CatalogItem& it) {
     } catch (const std::exception&) {
         return false;
     }
-    const auto t = bw.timers.find(it.name);
-    if (t == bw.timers.end()) return false;                    // `te(a) == null`
-    if (t->second <= WarriorSave::wall_now()) return false;    // `b.Bh <= p.Dc`
+    // `Pa.gwa` L39877-98: `b = te(a)` (the OWNED ROW) and `b.Bh > p.Dc` is the
+    // pending predicate (`DeliveryTime` on the item, not a `<Timer>`).
+    WarriorSave::OwnedItem* owned = nullptr;
+    for (WarriorSave::OwnedItem& oi : bw.items) {
+        if (oi.name == it.name) {
+            owned = &oi;
+            break;
+        }
+    }
+    if (owned == nullptr || owned->delivery_time <= 0) return false;  // `te(a)==null`
+    if (owned->delivery_time <= WarriorSave::wall_now()) return false;  // `b.Bh <= p.Dc`
     const int price = it.delivery_gems;                        // `Od`
     if (price > 0 && bw.bonus < price) {
         std::fprintf(stdout,
@@ -23864,24 +23894,6 @@ bool shop_instant_deliver(App& app, const CatalogItem& it) {
         return false;
     }
     if (price > 0) bw.bonus -= price;
-    WarriorSave::OwnedItem* owned = nullptr;
-    for (WarriorSave::OwnedItem& oi : bw.items) {
-        if (oi.name == it.name) {
-            owned = &oi;
-            break;
-        }
-    }
-    if (owned == nullptr) {
-        if (it.type == "Energy") {
-            bw.power = std::min(energy_max_value(), bw.power + 1);  // `A4a`
-        } else {
-            WarriorSave::OwnedItem oi;
-            oi.name = it.name;
-            oi.count = 1;
-            bw.items.push_back(std::move(oi));
-            owned = &bw.items.back();
-        }
-    }
     // `b.Nz()` (L39881): a PENDING TIER upgrade on the owned entry. `Pa.gwa`
     // plays `rb.QS` (`snd_upgrade`) for it and `rb.U3` (`snd_buy`) for a plain
     // purchase (L39884/L39888).
@@ -23895,8 +23907,8 @@ bool shop_instant_deliver(App& app, const CatalogItem& it) {
         if (owned->delivery_upgrade_level > owned->upgrade_level) {
             owned->upgrade_level = owned->delivery_upgrade_level;
         }
+        owned->delivery_time = -1;  // `zF(-1)`
     }
-    bw.timers.erase(t);
     app.save().save(bw);
     std::fprintf(stdout,
                  "[shop] JUa Pa.gwa instant delivery %s price=%dR -> bonus %d\n",
@@ -24149,10 +24161,16 @@ const std::string& shop_slot_for(const WarriorSave& w, const std::string& type) 
     return w.weapon;
 }
 
-// `re.XDa` (L2285): live-owned = owned and not awaiting delivery (`Bh<=Dc`).
+// `re.XDa` (L73480): `a != null ? (a.Bh <= p.Dc ? !0 : a.Nz()) : !1` — the row
+// counts as live-owned when its delivery deadline has passed OR the order is
+// an UPGRADE (`Nz()` = `AcquireType == "Upgrade"`, the base item is owned).
 bool shop_owned_live(const WarriorSave& w, const std::string& name) {
-    if (!w.has_item(name)) return false;
-    return w.timers.find(name) == w.timers.end();
+    const std::int64_t now = WarriorSave::wall_now();
+    for (const WarriorSave::OwnedItem& oi : w.items) {
+        if (oi.name != name) continue;
+        return oi.delivery_time <= now || oi.acquire_type == "Upgrade";
+    }
+    return false;
 }
 
 // `re.rga`/`c.G` (L2285): the item occupies its type slot (`zf.Ru`).
@@ -24941,9 +24959,12 @@ void ShopScreen::update_impl(float dt) {
         // insta-deliver plate (`Pa.gwa`), never the buy/upgrade pair.
         bool pmaking = false;
         {
-            const auto tm = seen_.timers.find(pit.name);
-            if (tm != seen_.timers.end() && tm->second > WarriorSave::wall_now()) {
-                pmaking = true;
+            const std::int64_t now = WarriorSave::wall_now();
+            for (const WarriorSave::OwnedItem& oi : seen_.items) {
+                if (oi.name == pit.name) {
+                    pmaking = oi.delivery_time > now;  // `b.Bh > p.Dc`
+                    break;
+                }
             }
         }
         std::int64_t p_gold = 0;
@@ -25735,8 +25756,16 @@ void ShopScreen::render_impl(App& app) {
         // delivery); `re.Ccb` L2285: `tra = $e==null && Aa.Ec > 0` (no owned
         // save entry and the item carries a `DeliveryTime`).
         const std::int64_t shop_now = WarriorSave::wall_now();
-        const auto sel_timer = seen_.timers.find(sel_it->name);
-        const bool making = sel_timer != seen_.timers.end() && sel_timer->second > shop_now;
+        // JS `Ne.ba` L93256: `making` = the owned row's `Bh > p.Dc` (the ITEM's
+        // `DeliveryTime`, `zf.zF`) — the port used the quest `<Timers>` store.
+        std::int64_t sel_delivery = 0;
+        for (const WarriorSave::OwnedItem& oi : seen_.items) {
+            if (oi.name == sel_it->name) {
+                sel_delivery = oi.delivery_time;
+                break;
+            }
+        }
+        const bool making = sel_delivery > shop_now;
         const bool order = !seen_.has_item(sel_it->name) && sel_it->delivery_sec > 0;
         std::string status;
         if (making) {
@@ -26012,7 +26041,7 @@ void ShopScreen::render_impl(App& app) {
         // running `d`, and the stat rows start below both.
         std::string countdown_str;
         if (making) {
-            const std::int64_t cd_left = sel_timer->second - shop_now;
+            const std::int64_t cd_left = sel_delivery - shop_now;
             if (cd_left > 0) countdown_str = shop_countdown(app, cd_left);
         }
         last_countdown_ = countdown_str;  // [probe] `--shop-delivery-probe`
@@ -26262,10 +26291,15 @@ void ShopScreen::render_impl(App& app) {
         // `BonusDeliveryPrice`; the normal buy/upgrade plates are NOT drawn.
         bool pending_order = false;
         {
-            const auto tm = seen_.timers.find(sel_it->name);
-            if (tm != seen_.timers.end() && tm->second > WarriorSave::wall_now()) {
-                pending_order = true;
-                gems = sel_it->delivery_gems;  // `a.Od`
+            const std::int64_t now = WarriorSave::wall_now();
+            for (const WarriorSave::OwnedItem& oi : seen_.items) {
+                if (oi.name == sel_it->name) {
+                    if (oi.delivery_time > now) {  // `b.Bh > p.Dc`
+                        pending_order = true;
+                        gems = sel_it->delivery_gems;  // `a.Od`
+                    }
+                    break;
+                }
             }
         }
         if (pending_order) {
