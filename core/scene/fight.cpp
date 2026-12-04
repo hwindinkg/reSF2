@@ -9990,7 +9990,7 @@ void FightController::update_fighter(FightFighter& me, FightFighter& foe, float 
         st.my_event_types.clear();
         {
             const int my_side = me.is_player ? 0 : 1;
-            for (const auto& ev : ai_events_prev_) {
+            for (const auto& ev : bus_.frame_events) {
                 if (ev.side == my_side) {
                     st.my_event_types.push_back({ev.slot, ev.name});
                 }
@@ -11642,7 +11642,7 @@ void FightController::update(float dt) {
                 live.push_back(ty);
             }
         };
-        for (const auto& ev : ai_events_prev_) {
+        for (const auto& ev : bus_.frame_events) {
             if (ev.side == 0) add_type(slot_type(ev.slot));
         }
         sf2::scene::FightContext pc;
