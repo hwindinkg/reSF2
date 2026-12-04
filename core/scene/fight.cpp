@@ -1498,8 +1498,19 @@ void FightController::play_child_clip(sf2::scene::ChildModel& c,
     // starts the bolt in the hand.
     const sf2::scene::Align& al = mov->align;
     int pivot_bone = -1;
-    if (al.has_align && (al.pivot_object == "Nodes" || al.pivot_object == "Pivot")) {
-        pivot_bone = c.fighter.model().bone_by_name(al.pivot_part);
+    if (al.has_align) {
+        // JS `Gub` `Fla` (L17229-17256): a `ShiftModelNode` names the model
+        // node the clip's space was authored against, and `Gub` re-seats the
+        // whole skeleton on it. The port's equivalent is to use that node as
+        // the clip-space origin: `pos = px - px[node] + base`. Without it the
+        // blaster/plasma child (Align Pivot=Animation, ShiftModelNode=
+        // Ranged-Node2_1) kept its raw authored offset: measured muzzle
+        // anchor=1468 while the hand/world was 614.
+        if (!al.shift_model_node.empty()) {
+            pivot_bone = c.fighter.model().bone_by_name(al.shift_model_node);
+        } else if (al.pivot_object == "Nodes" || al.pivot_object == "Pivot") {
+            pivot_bone = c.fighter.model().bone_by_name(al.pivot_part);
+        }
     }
     float base_x = c.x, base_y = c.y;
     bool parent_anchored = false;
@@ -1507,16 +1518,17 @@ void FightController::play_child_clip(sf2::scene::ChildModel& c,
         parent_anchored = true;
         const sf2::scene::Fighter& par = owner.fighter;
         if (al.pos_object == "Animation") {
-            // JS `ee.nt` `Object="Animation"`: the PARENT's clip origin. The
-            // child node lives in the parent's CONTAINER (`e.Naa(a.jb)`), so
-            // its position is local to the parent model root: the world base is
-            // the parent's world position PLUS its clip-space `Fk`. The old
-            // `base = fk` dropped the parent world, so every `Parent/Animation`
-            // child (the magic/blaster/throw-in-hand clips, 30+ moves) spawned
-            // at the raw clip offset — the reported "the effect appears in the
-            // wrong place".
-            base_x = par.world_x() + par.fk_x();
-            base_y = par.world_y() + par.fk_y();
+            // JS `Gub` `Position Player="Parent" Object="Animation"`: `e` is
+            // the parent's `Fk`, which is already a BUFFER->WORLD origin
+            // (`Te.Gub` sets `Fk = posed_world - raw_clip`). The child is a
+            // node of the parent's container (`e.Naa(a.jb)`), so its world is
+            // exactly that `Fk` - adding `par.world` again put every
+            // magic/blaster/shot child at `2*world` (measured Blaster
+            // `x=1247` while `player.world=614`, muzzle 1494 instead of the
+            // hand). The old `world+fk` was added to "restore the dropped
+            // world"; the measurement shows `fk` already carries it.
+            base_x = par.fk_x();
+            base_y = par.fk_y();
         } else if (al.pos_object == "Nodes") {
             const int bi = par.model().bone_by_name(al.pos_part);
             const std::vector<float>& pp = par.positions();

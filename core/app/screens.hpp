@@ -1586,6 +1586,11 @@ private:
         const sf2::data::anim_clip* clip = nullptr;
         int frame = 0;
         bool active = false;
+        // The child's own resolved item set (`wd.h7a(items)`): `<CreatePlayer>`
+        // copies the spawner's magic/ranged item into it. Action `<Conditions>`
+        // (`<Item Type="Weapon" SubType="EnergyBall"/>` ...) are evaluated
+        // against THIS set, exactly like the fight's `dispatch_move_actions`.
+        std::vector<sf2::scene::OwnedItem> items;
     };
     std::vector<PreviewChild> preview_children_;
     // The preview body's OWN item set (`Pi.Ex` swaps the tried item INTO its

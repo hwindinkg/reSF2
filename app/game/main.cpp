@@ -4911,21 +4911,38 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         try {
             sf2::app::SaveSystem ss(save_path, save_path);
             sf2::app::WarriorSave w = ss.load();
-            w.weapon = equip_probe_item;
+            // `--equip-probe weapon:X` (default), `ranged:X`, `magic:X`: JS
+            // `xc.hk(type,item)` writes each slot independently (`Hd`/`ig`/
+            // `Mg`), so a deterministic fight cast needs the Ranged/Magic slot
+            // too (the `--input-tape` Ranged key only fires when `ig` is set).
+            std::string slot = "weapon";
+            std::string item = equip_probe_item;
+            if (item.rfind("ranged:", 0) == 0) {
+                slot = "ranged";
+                item = item.substr(7);
+            } else if (item.rfind("magic:", 0) == 0) {
+                slot = "magic";
+                item = item.substr(6);
+            } else if (item.rfind("weapon:", 0) == 0) {
+                item = item.substr(7);
+            }
+            if (slot == "ranged") w.ranged = item;
+            else if (slot == "magic") w.magic = item;
+            else w.weapon = item;
             // [probe, authorised] SF2_EQUIP_TIER=N: give the equipped weapon a
             // concrete UpgradeLevel (the tier -> fight-stat measurement).
             if (const char* tp = std::getenv("SF2_EQUIP_TIER")) {
                 const int tier = std::atoi(tp);
                 bool found = false;
                 for (auto& oi : w.items) {
-                    if (oi.name != equip_probe_item) continue;
+                    if (oi.name != item) continue;
                     oi.upgrade_level = tier;
                     found = true;
                     break;
                 }
                 if (!found) {
                     sf2::app::WarriorSave::OwnedItem oi;
-                    oi.name = equip_probe_item;
+                    oi.name = item;
                     oi.count = 1;
                     oi.equipped = true;
                     oi.upgrade_level = tier;
@@ -4933,7 +4950,8 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                 }
             }
             ss.save(w);
-            std::fprintf(stdout, "[probe] equip -> %s\n", equip_probe_item.c_str());
+            std::fprintf(stdout, "[probe] equip %s -> %s\n", slot.c_str(),
+                         item.c_str());
             std::fflush(stdout);
         } catch (const std::exception& e) {
             std::fprintf(stderr, "[probe] equip failed: %s\n", e.what());

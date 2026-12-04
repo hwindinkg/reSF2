@@ -8101,7 +8101,6 @@ std::vector<std::string> fighter_model_names(
     const CatalogItem* weapon_it = nullptr;
     const CatalogItem* armor_it = nullptr;
     const CatalogItem* helm_it = nullptr;
-    const CatalogItem* ranged_it = nullptr;
     std::vector<std::string> extras;
     for (const std::string& name : item_names) {
         if (name.empty()) continue;
@@ -8111,22 +8110,22 @@ std::vector<std::string> fighter_model_names(
         else if (ci->type == "Weapon") weapon_it = ci;
         else if (ci->type == "Armor") armor_it = ci;
         else if (ci->type == "Helm") helm_it = ci;
-        // [FIX ranged weapon not in hand] The equipped RANGED item's `Model` is
-        // part of the character's body merge (JS `Yc.load` of the `ra.Hza`
-        // item set: every equipped item contributes its `<Item Model>` part,
-        // weapons included). The port merged only Skeleton/Weapon/Armor/Helm,
-        // so the blaster/rifle model never existed on the body - it only
-        // appeared as a short-lived `<CreatePlayer>` child during the shot
-        // ("оружие не в руке").
-        else if (ci->type == "Ranged") ranged_it = ci;
+        // [FIX JS `cM` body list] `xc.cM` (L25770-25786) merges ONLY
+        // Of/Hd/hg/Lg + `Kv` (Decorate) into the RENDERED body (`lx`).
+        // Ranged (`ig`) and Magic (`Mg`) are real slots but are deliberately
+        // NOT in `lx`; their models reach the screen only as `<CreatePlayer>`
+        // children (`moves.xml` `CopyParentType="Ranged"/"Magic"`). The old
+        // port merged the Ranged item into the body, adding its 212-node
+        // namespace to a 205-bone body and collapsing its triangles onto one
+        // node (`[gear] part 3 mdl_ranged_blaster tris=260 bbox 1x1`) - the
+        // reported "the ranged/plasma weapon model flies away".
         else if (ci->type == "Decorate") extras.push_back(ci->model);
     }
     const auto model_of = [](const CatalogItem* ci) {
         return ci != nullptr ? ci->model : std::string();
     };
     std::vector<std::string> out = {model_of(skeleton_it), model_of(weapon_it),
-                                    model_of(armor_it), model_of(helm_it),
-                                    model_of(ranged_it)};
+                                    model_of(armor_it), model_of(helm_it)};
     for (const std::string& e : extras) {
         if (!e.empty()) out.push_back(e);
     }
@@ -22780,6 +22779,25 @@ void shop_fx_spawn(sf2::scene::MagicEffects& fx, const sf2::scene::Fighter& f,
 }
 }  // namespace
 
+// JS `cb.Ti(a,b)` (L30578-30593): every `<Effect>`/`<Sound>`/`<CreatePlayer>`
+// action's own `<Conditions>` tree is evaluated against the EMITTING model's
+// item set (`b.parameters.jt()`). The shop preview is not a fight, so the port
+// previously dispatched EVERY variant of a multi-item row: an Energy Ball
+// TryOn spawned the fireball, ice and snowball effects too (measured 4
+// `[shopfx] ... seq=` rows for one magic). Evaluate the item gates here.
+bool preview_action_conditions(
+    const sf2::scene::MoveAction& a,
+    const std::vector<sf2::scene::OwnedItem>& items,
+    const std::string& fighter_name) {
+    if (a.conditions.empty()) return true;
+    sf2::scene::FightContext ctx;
+    ctx.fighter_name = fighter_name;
+    for (const sf2::scene::OwnedItem& oi : items) {
+        ctx.items.push_back({oi.type, oi.subtype, oi.name});
+    }
+    return sf2::scene::eval_move_conditions(a.conditions, ctx);
+}
+
 void ShopScreen::preview_fx_tick(App& app) {
     if (!preview_active_ || preview_fighter_ == nullptr || !app.has_fight_assets()) {
         return;
@@ -22798,13 +22816,14 @@ void ShopScreen::preview_fx_tick(App& app) {
     // at frame 3 was skipped 2->4 and no child ever spawned).
     for (const sf2::scene::MoveAction* act : preview_fighter_->take_frame_actions()) {
         if (act == nullptr) continue;
+        const sf2::scene::MoveAction& a = *act;
+        if (!preview_action_conditions(a, preview_owned_, "")) continue;
         if (std::getenv("SF2_TRACE_SHOPFX") != nullptr) {
             std::fprintf(stdout, "[shopfx] parent f=%d kind=%s name=%s\n",
                          preview_fighter_->move_frame(), act->kind.c_str(),
                          act->name.c_str());
             std::fflush(stdout);
         }
-        const sf2::scene::MoveAction& a = *act;
         // `<Sound>`/`<StopSound>` (voice-gated), exactly like
         // `shop_dispatch_model_sounds`.
         if (a.kind == "Sound" || a.kind == "StopSound") {
@@ -22910,8 +22929,16 @@ void ShopScreen::preview_fx_tick(App& app) {
                         ch.move = mv;
                         ch.clip = &cit2->second;
                         ch.fighter.start_preview_clip(*mv, cit2->second, 0.0f, 0.0f);
-                        ch.fighter.advance(0.0f);
+                        // Do NOT advance here: `preview_fx_tick`'s child loop
+                        // advances and dispatches this same tick. The old extra
+                        // `advance(0)` collected the clip's FIRST-frame actions
+                        // (`<Effect Frame="FirstFrame">`, e.g. the magic
+                        // `mgc_magic_energy_ball_start` at Frame=2/4) and the
+                        // loop's next `advance` cleared them undispatched -
+                        // measured: the magic TryOn spawned sounds but no
+                        // effect, while the child model alone was drawn.
                         ch.frame = ch.fighter.move_frame();
+                        ch.items = citems;
                         ch.active = true;
                         std::fprintf(stdout,
                                      "[shopfx] spawn child '%s' move=%s clip=%s\n",
@@ -22932,6 +22959,11 @@ void ShopScreen::preview_fx_tick(App& app) {
         ch.fighter.advance(0.0f);
         for (const sf2::scene::MoveAction* act : ch.fighter.take_frame_actions()) {
             if (act == nullptr) continue;
+            if (!preview_action_conditions(*act, ch.items,
+                                           ch.move != nullptr ? ch.move->name
+                                                              : std::string())) {
+                continue;
+            }
             if (std::getenv("SF2_TRACE_SHOPFX") != nullptr) {
                 std::fprintf(stdout, "[shopfx] child f=%d kind=%s name=%s\n",
                              ch.frame, act->kind.c_str(), act->name.c_str());
@@ -25424,24 +25456,35 @@ void ShopScreen::render_impl(App& app) {
             draw_flat_button(app, iname, cx, cy, cw, ch, r, g, b, hovered);
         }
         if (it.level > 0) {
-            // `ky.zf(40)` (L74090): the star's HEIGHT is 40 units of the cell's
-            // local 400x150 design space, so the on-screen box is
-            // `40 * ch/150`; the width follows the atlas `sourceSize`
-            // (106x95 for the trimmed 88x82 `star` frame, `misc` atlas) and
-            // `try_draw_atlas_button` applies the trim offset. The old 34x32
-            // was a hand-tuned ink size, not the `zf(40)` box.
-            const float star_h = ch * (40.0f / 150.0f);
+            // `ns.ba` (@1186046): `this.ky.zf(40)` — the star's height is 40
+            // units of the CELL's local design space (`ce`), not 40/150 of the
+            // screen cell. The old `ch * (40/150)` used an invented 150-tall
+            // cell, so armor stars drew 2.7x too large (measured 121 px vs the
+            // JS ~45 px for `uw=(300,400)`). `cell_scale = cw / uw_x` is the
+            // same factor the `jw` strip below uses (`fr_h = 40 * cell_scale`).
+            const ShopViewerParams cvp0 =
+                kShopViewer[std::clamp(tab_, 0, kShopTabCount - 1)];
+            const float cell_scale_star = cvp0.uw_x > 0.0f ? cw / cvp0.uw_x : 1.0f;
+            const float star_h = 40.0f * cell_scale_star;  // `zf(40)`
             const float star_w = star_h * (106.0f / 95.0f);
-            const float sy = cell.W - ch * 0.16f;
+            // `ns.ba` places `ky` in the bottom strip (`ce.y-40`): the star box
+            // BOTTOM sits on the cell bottom, so its CENTRE is half a box up.
+            // The old `cell.W - ch*0.16` put it ~30 px too high (measured).
+            const float sy = cell.W - star_h * 0.5f;
             const float sx = cell.J + cw * 0.12f;
-            if (!try_draw_atlas_button(app, "star", sx, sy, star_w, star_h, 1.0f, false,
-                                       false)) {
+            // `Oe.NC` draws the whole cell at 0.3 while level-locked; the old
+            // port faded only the art, so the star/label stayed opaque black
+            // (the oracle's badge is grey on the parchment).
+            const float badge_alpha = level_locked ? 0.3f : 1.0f;
+            if (!try_draw_atlas_button(app, "star", sx, sy, star_w, star_h, badge_alpha,
+                                       false, false)) {
                 draw_ui_label(app, sx - star_w * 0.5f, sy - star_h * 0.5f, star_w,
-                              star_h, "*", 0.9f, UiAlign::Center, 1.0f, 0.9f, 0.4f);
+                              star_h, "*", 0.9f, UiAlign::Center, 1.0f, 0.9f, 0.4f,
+                              badge_alpha);
             }
             draw_ui_label(app, sx + star_w * 0.5f + 6.0f, sy - star_h * 0.5f, 60.0f,
                           star_h, std::to_string(it.level), 0.8f, UiAlign::Left, 0.184f,
-                          0.145f, 0.106f);
+                          0.145f, 0.106f, badge_alpha);
         }
         // --- `ns` remaining frames (JS @1186046-1186300, VERBATIM) ----------
         // The bottom `jw` strip is 40 design units tall (`jw.D(ce.y-40)`,

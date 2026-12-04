@@ -4024,8 +4024,44 @@ void Fighter::start_preview_clip(const MoveDef& move, const sf2::data::anim_clip
     // the `J9=(0,-93)` seat — the reported knives sink (bind NPivot y ~ -169
     // vs the clip pivot). Mirror `start_move_impl`'s exact order.
     compute_align(move);
+    // [FIX child clip origin - JS `Gub` `Fla` L17229-17256] A `ShiftModelNode`
+    // names the node the clip was authored against; JS re-seats the whole
+    // skeleton on it. For a clip-space child the same rule means: use that
+    // node (or the `<Pivot Part>` when the pivot is Nodes/Pivot) as the clip
+    // origin, not node 0. The old default anchor 0 left the blaster/plasma
+    // child at its raw authored offset (measured muzzle at 1468 vs hand 614).
+    if (clip_space_) {
+        int ab = clip_anchor_bone_;
+        if (!move.align.shift_model_node.empty()) {
+            const int sm = model_.bone_by_name(move.align.shift_model_node);
+            if (sm >= 0) ab = sm;
+        } else if (move.align.has_align &&
+                   (move.align.pivot_object == "Nodes" ||
+                    move.align.pivot_object == "Pivot")) {
+            const int pb = model_.bone_by_name(move.align.pivot_part);
+            if (pb >= 0) ab = pb;
+        }
+        if (ab != clip_anchor_bone_) {
+            clip_anchor_bone_ = ab;
+            clip_origin_pending_ = true;
+        }
+    }
     build_prepend(move);
     sample_current();  // the first `Te.eda` pose
+    // [FIX TryOn-end 1-frame leg snap — JS `Oa.aa` L73721] On the restore
+    // frame the JS runs BOTH `Pi.Ex`'s internal `ia()` (L13526) and `Pi.aa`'s
+    // `ia()` (L13482), so the pose DRAWN that frame is `fq[1]` (t=2/3), not
+    // `fq[0]`. `sample_current()` above produced `fq[0]`; consume one subframe
+    // here so the caller's `advance(0.0f)` samples `fq[1]` instead of
+    // re-sampling `fq[0]`. Without this the first drawn pose is
+    // `(bind - clip0)/6` behind (measured ankle 12.08 / knee 12.56 / pivot
+    // 52.66 on the knives `shopflow` clip joints), then converges — the
+    // reported one-frame leg snap.
+    ++subframe_;
+    if (subframe_ >= sub_) {
+        subframe_ = 0;
+        ++playhead_;
+    }
     // [probe, authorised] SF2_PV_PROBE: the visible bone delta across the
     // preview loop restart (last drawn pose -> restarted frame-0 pose).
     if (!pv_last.empty() && pos_.size() == pv_last.size()) {
@@ -4224,17 +4260,51 @@ void Fighter::compute_align(const MoveDef& move) {
     };
     if (jk == 1) {        // EObjectNodes: posed Position-Part bone
         // JS L559: `c.L7a(c.rw&&a.bja>-1 ? a.bja : a.TS).ma` — the Position
-        // Part's own mirror partner when `rw` (`bja` = `NQ(TS)`).
-        int pi = model_.bone_by_name(al.pos_part);
-        if (mirror_swap_ && pi >= 0) {
-            const int j = mirror_partner(pi);
+        // Part's own mirror partner when `rw` (`bja` = `NQ(TS)`). `c` is the
+        // Position-side controller (`BBa(a.b4)`), NOT always `this`.
+        const Fighter* pc = this;
+        if (al.pos_player == "Enemy" && opponent_ != nullptr) pc = opponent_;
+        else if (al.pos_player == "Parent" && parent_controller_ != nullptr) pc = parent_controller_;
+        int pi = pc->model_.bone_by_name(al.pos_part);
+        if (pc->mirror_swap_ && pi >= 0) {
+            const int j = pc->mirror_partner(pi);
             if (j >= 0) pi = j;
         }
-        posed(pi, ex, ey, ez);
-        e_idx = pi;
+        if (pc != this) {
+            // [FIX cross-controller Position] JS reads the OTHER controller's
+            // posed node (`c.L7a(...).ma`). The port's `pos_` is that drawn
+            // node (a display preview's body is model-space: `world == pivot`).
+            // Using `this` looked up the part on the CHILD model, so the tonfa
+            // shot's `Position Parent Nodes Weapon-Node2_1` fell back to the
+            // child origin (effects/weapon at the feet).
+            const std::vector<float>& pp = pc->pos_;
+            if (pi >= 0 && static_cast<std::size_t>(pi) * 2 + 1 < pp.size()) {
+                ex = pp[static_cast<std::size_t>(pi) * 2];
+                ey = pp[static_cast<std::size_t>(pi) * 2 + 1];
+                ez = 0.0f;
+                e_idx = -1;  // already a posed node, do not re-convert
+            }
+        } else {
+            posed(pi, ex, ey, ez);
+            e_idx = pi;
+        }
     } else if (jk == 4) { // EObjectPivot: posed pivot node (`currentNode.ma`)
-        posed(align_ref, ex, ey, ez);
-        e_idx = align_ref;
+        const Fighter* pc = this;
+        if (al.pos_player == "Enemy" && opponent_ != nullptr) pc = opponent_;
+        else if (al.pos_player == "Parent" && parent_controller_ != nullptr) pc = parent_controller_;
+        if (pc != this) {
+            const int ref = pc->align_ref_u_;
+            const std::vector<float>& pp = pc->pos_;
+            if (ref >= 0 && static_cast<std::size_t>(ref) * 2 + 1 < pp.size()) {
+                ex = pp[static_cast<std::size_t>(ref) * 2];
+                ey = pp[static_cast<std::size_t>(ref) * 2 + 1];
+                ez = 0.0f;
+                e_idx = -1;
+            }
+        } else {
+            posed(align_ref, ex, ey, ez);
+            e_idx = align_ref;
+        }
     } else if (jk == 2) { // EObjectAnimation: ANOTHER controller's `Fk`
         // JS `Gub` L559 `case "EObjectAnimation": g=c.Fk; e=g.x; f=g.y;
         // g=g.z;` where `c = this.BBa(a.b4)` (L563). `BBa` maps the resolved
