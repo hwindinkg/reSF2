@@ -1555,14 +1555,17 @@ void FightController::play_child_clip(sf2::scene::ChildModel& c,
         c.sub_tick = 0;
     }
     c.fighter.set_clip_space(true, pivot_bone);
-    // JS `Skb` places the child (`Gub`/`bK`) and samples its first pose BEFORE
-    // the frame-1 `<Effect>` actions fire (`Xqb`/`x3` at L16957-58), so a
-    // Birth-time muzzle flash anchors on the placed hand. Without this the
-    // first effect spawned at the child's not-yet-stamped (0,0).
+    // JS `Skb` L550-551: `Gub` (align) + `Pka`/`qrb` prepend + the first
+    // `eda`. The child's buffer shift is folded into `c.x/c.y` by
+    // `play_child_clip`; `prepare_child_clip` builds the prepend so the first
+    // span is `[pre,pre,clip[FirstFrame]]`, and the sample below is the JS
+    // interpolated `fq[0]` (t=1/3), not the raw clip frame.
+    c.fighter.prepare_child_clip(*mov, *clip);
     c.fighter.set_world_pos(c.x, c.y);
     c.fighter.set_facing(c.mirror);
-    c.fighter.sample(*clip, c.clip_frame, c.x, c.y, c.mirror, /*interp=*/false,
-                     0, 0, 0.0f, /*tick_ragdoll=*/false);
+    c.fighter.sample(*clip, c.clip_frame, c.x, c.y, c.mirror, /*interp=*/true,
+                     std::max(0, mov->first_frame), /*playhead=*/0,
+                     /*sub_frac=*/0.0f, /*tick_ragdoll=*/false);
     c.move = mov;
     std::fprintf(stdout,
                  "[child] F%d %s child '%s' PlayAnimation '%s' frames=%zu\n",
@@ -1915,7 +1918,19 @@ void FightController::advance_child(std::size_t i) {
                      static_cast<double>(c.last_parent_x));
         std::fflush(stdout);
     }
-    c.fighter.sample(*c.clip, c.clip_frame, c.x, c.y, c.mirror);
+    // JS `Te.eda` L17106: the pose is `fq[mo]` - the interpolated span
+    // `[Kh(Xh),Kh(Xh+1),Kh(Xh+2)]` at `t=(mo+1)/UM`. The old raw
+    // `sample(interp=false)` read `clip[clip_frame]`, so a child's first span
+    // was the raw `FirstFrame` (211.9 on `fireball_start`) instead of the
+    // oracle's Pka+Bezier sample (188.73).
+    {
+        const int cf_first = c.move != nullptr ? std::max(0, c.move->first_frame) : 0;
+        const int span = std::max(0, c.clip_frame - cf_first);
+        c.fighter.sample(*c.clip, c.clip_frame, c.x, c.y, c.mirror,
+                         /*interp=*/true, cf_first, span,
+                         static_cast<float>(c.sub_tick),
+                         /*tick_ragdoll=*/false);
+    }
     // [probe, authorised] `SF2_CHILD_TICK`: the DRAWN bbox of the child. A
     // projectile's `c.x` is only its SPAWN anchor (a follow-parent child keeps
     // it at the muzzle; a `<Velocity>` child integrates it). The drawn pose is

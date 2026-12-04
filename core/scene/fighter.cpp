@@ -4679,6 +4679,26 @@ void Fighter::build_prepend(const MoveDef& move) {
     }
 }
 
+// [FIX fight-child interpolation] Prepare a `<CreatePlayer>` child's clip for
+// the JS `Te.eda` sampling (`fq[mo]`): the move/clip, the `MidFrames+1`
+// subframes, and the `Pka`/`qrb` prepend. `play_child_clip` samples with
+// `interp=true` and `advance_child` passes the span/subtick, so the child's
+// first span is `[pre,pre,clip[FirstFrame]]` exactly like `Te.Skb`.
+void Fighter::prepare_child_clip(const MoveDef& move,
+                                 const data::anim_clip& clip) {
+    current_move_ = &move;
+    current_clip_ = &clip;
+    move_base_ = std::max(0, move.first_frame);
+    sub_ = std::max(1, move.mid_frames + 1);
+    // `play_child_clip` already sets the child's world/base to the `<Align
+    // Position Parent>` `Fk`; the port's buffer shift (`align_*`) is ZERO.
+    align_x_ = 0.0f;
+    align_y_ = 0.0f;
+    align_z_ = 0.0f;
+    mirror_prepend_ = false;
+    build_prepend(move);
+}
+
 // [perf] Build the per-model solver index caches (the JS `Al` holds DIRECT
 // node references, so its per-frame `jE`/`Qja` never resolves a name; the
 // port previously re-hashed strings every frame).

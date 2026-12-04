@@ -1273,6 +1273,12 @@ public:
         clip_anchor_bone_ = anchor_bone;
     }
     bool clip_space() const { return clip_space_; }
+    // [FIX fight-child interpolation] Prepare a `<CreatePlayer>` child's clip
+    // for the JS `Te.eda` sampling: capture the move/clip + `MidFrames`
+    // subframes and build the `Pka`/`qrb` prepend. `play_child_clip` then
+    // calls `sample(interp=true)` and `advance_child` passes the span/subtick,
+    // so the child reads the same interpolated `fq[mo]` the JS `ih` does.
+    void prepare_child_clip(const MoveDef& move, const data::anim_clip& clip);
     // [FIX TryOn child seat] the `<CreatePlayer>` child's `<Align>` uses
     // `Position Player="Parent" Object="Animation"` (JS `Te.Gub` L17258-70:
     // `BBa(3)` -> the parent controller's `Fk`). Set by the shop at spawn.

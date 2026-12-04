@@ -11226,14 +11226,16 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                 fired = true;
                 fire_i = i;
             }
-            if (fired && fire_i >= 0 && (i % 30) == 0) {
+            if (fired && fire_i >= 0 &&
+                (i <= fire_i + 30 || (i % 30) == 0)) {
                 for (const auto& ch : fc->children()) {
                     if (!ch.active) continue;
                     const auto& pp = ch.fighter.positions();
                     std::fprintf(stdout,
-                                 "[magiccast] child '%s' at=%.1f,%.1f node0=%.2f,%.2f\n",
+                                 "[magiccast] child '%s' at=%.1f,%.1f cf=%d clip=%s sub=%d node0=%.2f,%.2f\n",
                                  ch.name.c_str(), static_cast<double>(ch.x),
-                                 static_cast<double>(ch.y),
+                                 static_cast<double>(ch.y), ch.clip_frame,
+                                 ch.clip_name.c_str(), ch.sub_tick,
                                  static_cast<double>(pp.size() > 1 ? pp[0] : 0.0f),
                                  static_cast<double>(pp.size() > 1 ? pp[1] : 0.0f));
                     std::fflush(stdout);
