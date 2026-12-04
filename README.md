@@ -4,11 +4,11 @@
 
 ![gates](https://img.shields.io/badge/gates-106%20%C2%B7%2068%20%C2%B70-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![lang](https://img.shields.io/badge/C%2B%2B-20-00599C) ![api](https://img.shields.io/badge/OpenGL-3.3-5586A4)
 
-### Readiness: 97%
+### Readiness: 98%
 
 ![progress](https://hwindinkg.github.io/reSF2/progress.svg)
 
-95 of 98 checklist items; every gap below is documented in BUGS.md.
+96 of 98 checklist items; every gap below is documented in BUGS.md.
 
 Gates with a baseline: **106** (68 at 0 divergences, 38 known non-zero) · reference: the shipped `sf2.readable.js`
 
@@ -25,10 +25,10 @@ Gates with a baseline: **106** (68 at 0 divergences, 38 known non-zero) · refer
 | **Save & input** | 🟩 | 100% | 3/3 | - |
 | **Localization** | 🟩 | 100% | 1/1 | - |
 | **Harness & verification** | 🟩 | 100% | 4/4 | - |
-| **Player reports (2026-11-29)** | 🟨 | 90% | 9/10 | map: the 12-18 px quads previously read as "node icons" are FONT GLYPHS of the bottom label (tex=3 font atlas; `[uiq] f=242 i=71..82` are the letters… (details: BUGS.md) |
-| **overall** | 🟩 | 97% | 95/98 | - |
+| **Player reports (2026-11-29)** | 🟩 | 100% | 10/10 | - |
+| **overall** | 🟩 | 98% | 96/98 | - |
 
-The `overall` row is every checklist item at once (95 of 98); a system row counts only that system's own items, so the rows are NOT averaged into the overall.
+The `overall` row is every checklist item at once (96 of 98); a system row counts only that system's own items, so the rows are NOT averaged into the overall.
 
 ### Oracle divergences by scenario
 
@@ -49,7 +49,7 @@ The `overall` row is every checklist item at once (95 of 98); a system row count
 
 | Module | Lines | Files |
 |---|---:|---:|
-| `core/app` | 54016 | 18 |
+| `core/app` | 54095 | 18 |
 | `core/scene` | 45449 | 35 |
 | `app/game` | 15985 | 1 |
 | `core/data` | 2162 | 20 |
@@ -66,5 +66,5 @@ The `overall` row is every checklist item at once (95 of 98); a system row count
 | `app/anim_model_probe` | 335 | 1 |
 | `app/move_probe` | 296 | 1 |
 | `app/asset_explorer` | 263 | 1 |
-| **total** | **125591** | |
+| **total** | **125670** | |
 <!-- STATUS:END -->
