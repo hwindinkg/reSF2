@@ -10674,9 +10674,12 @@ std::string dialog_row_text(App& app, const EngineDialog& d, std::size_t i) {
     double ts = -1.0;
     try {
         if (tn == "EnergyRefillTimer") {
+            // `aPa` is `p.Dc`-based (`v.f0()`), the SAME clock as `Zma`; the
+            // dialog used `wall_now()` while the regen used `live_clock`, so
+            // the countdown and the bar disagreed (endpoint `refill_wall`).
             ts = static_cast<double>(energy_refill_seconds(
                 app.save().load(),
-                static_cast<int>(WarriorSave::wall_now())));
+                static_cast<int>(std::llround(WarriorSave::live_clock()))));
         } else {
             ts = app.quest_engine().timer_remaining(tn);
         }
@@ -33357,15 +33360,14 @@ int run_shell_probe(App& app) {
 void tick_energy(App& app) {
     static int last_sec = 0;
     static bool seeded = false;
-    // JS `xx()` (L100049) passes `p.Dc = Math.round(Hb.instance.getTime())` — the
-    // WALL clock in seconds — to `Zma`, and `aPa`/`EnergyRefillTimer`
-    // (`dialog_row_text`) read the same base. The port used `live_clock()`
-    // (fixed-step accumulation, which is seconds behind wall after the boot
-    // load and after any stalled frame) while the dialog used `wall_now()`, so
-    // the two disagreed: measured `[energy] now=..016 live_raw=..016 wall=..020`
-    // at the first tick (a 4 s boot lag) and a ~3 s stall never reached the
-    // regen boundary. Use the wall clock here, exactly like `p.Dc`.
-    const int now = static_cast<int>(WarriorSave::wall_now());
+    // JS `xx()` (L100049) passes `p.Dc` to `Zma`, and `p.Dc` is
+    // `boot_wall + L.K.time` (`Pg.xeb` L1638 advances it by the RAW frame
+    // delta), NOT `Date.now()` per frame. The port's `live_clock` is that
+    // clock (now advanced unclamped in `App::update`), so energy and the
+    // dialog's `EnergyRefillTimer` share it — the earlier `wall_now()` switch
+    // was based on a wrong premise and made the regen count time the JS does
+    // not (a minimised/stopped game keeps `L.K.time` still).
+    const int now = static_cast<int>(std::llround(WarriorSave::live_clock()));
     if (seeded && now == last_sec) return;
     seeded = true;
     last_sec = now;

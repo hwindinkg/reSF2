@@ -674,6 +674,12 @@ private:
     std::string pending_shop_item_;
     int frame_count_ = 0;
     int auto_click_stage_ = 0;
+    // [FIX headless determinism] The `Ss.pxb` SFX-throttle clock: a SEPARATE
+    // fixed-step accumulator. `live_clock` now tracks the raw presented dt
+    // (JS `Pg.xeb`), which makes the throttle compose with boot/stall jumps and
+    // shifted 2 extra audio events in the oracle diff; the throttle's own
+    // determinism was a deliberate choice, so it keeps the fixed-step deltas.
+    double audio_clock_ = 0.0;
 };
 
 } // namespace sf2::app

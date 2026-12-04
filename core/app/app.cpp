@@ -56,6 +56,11 @@ namespace sf2::app {
 
 namespace {
 
+// [probe, authorised] One-shot flag set by the `SF2_STALL_MS` stall in
+// `update_fixed`; the NEXT presented frame (`App::update`) adds the raw delta,
+// so the catch-up is logged there (the in-step line shows the pre-add value).
+bool g_clock_stall_pending = false;
+
 std::vector<std::uint8_t> read_file_bytes(const std::string& path) {
     std::ifstream in(path, std::ios::binary | std::ios::ate);
     if (!in) {
@@ -1559,11 +1564,11 @@ void App::update_fixed(float dt) {
             stall_wall = static_cast<long long>(WarriorSave::wall_now()) - w0;
         }
     }
-    // Advance the game clock (`p.Dc`) by the fixed app step — the JS
-    // `L.K.time += a` that `Hb.now()` adds (`Hb.getTime()` L... = `ed.getDate(
-    // N$+(L.K.time-baa))`). `quest_now()`/`?Fight.TimeLeft`/`Timer` all read it.
-    WarriorSave::live_clock() += static_cast<double>(dt);
+    // Advance the game clock: DONE once per presented frame in `update()`
+    // (raw, unclamped — JS `Pg.xeb` L1638). `update_fixed` must NOT add the
+    // fixed step again (that both double-counted and lost stalls).
     if (stall_wall > 0) {
+        g_clock_stall_pending = true;
         std::fprintf(stdout,
                      "[clock] injected stall %lld s: game clock += %.3f, wall += %lld"
                      " -> drift %lld s (live=%.2f wall=%lld)\n",
@@ -1573,9 +1578,12 @@ void App::update_fixed(float dt) {
                      static_cast<long long>(WarriorSave::wall_now()));
         std::fflush(stdout);
     }
-    // [FIX headless determinism] The `Ss.pxb` cue throttle reads this clock
-    // instead of the wall clock (see `AudioEngine::set_game_clock`).
-    sf2::audio::AudioEngine::instance().set_game_clock(WarriorSave::live_clock());
+    // [FIX headless determinism] The `Ss.pxb` cue throttle keeps its OWN
+    // fixed-step clock (see `audio_clock_`): `live_clock` now tracks the raw
+    // presented dt, and feeding that into the throttle shifted the audio
+    // event counts (measured boss-lynx 3->5, kusarigama 4->6).
+    audio_clock_ += static_cast<double>(dt);
+    sf2::audio::AudioEngine::instance().set_game_clock(audio_clock_);
     // JS `Hb.Oh` listener `xx()` (L100049): `this.Zma(p.Dc)` — the energy
     // regeneration tick (`p.o.dk` toward `v.$Ca()`, one unit per `v.YE`).
     sf2::app::tick_energy(*this);
@@ -2364,6 +2372,36 @@ void App::run_one_frame() {
     const double now = glfwGetTime();
     double dt = now - last_time_;
     last_time_ = now;
+    // JS `Pg.xeb` L1638: `this.time += a` — the game clock (`p.Dc`) advances by
+    // the REAL frame delta, UNCLAMPED; only the simulation step is clamped to
+    // 0.25 s (L1642-1644 `b.Gy > .25 && (b.Gy = .25)`). The port added the
+    // clamped fixed step inside `update_fixed`, so a stalled frame lost the
+    // excess and `p.Dc` drifted behind wall (measured `[clock] ... drift 3 s`).
+    {
+        const double raw_dt = dt;
+        static bool clock_seeded = false;
+        if (!clock_seeded) {
+            clock_seeded = true;
+            // Base = wall at the FIRST presented frame (JS `N$` is computed when
+            // the loop starts), not at save-load: the boot asset load then
+            // counts, exactly like `L.K.time` during the loader (the old
+            // load-time seed left the clock ~4 s behind wall for the session).
+            WarriorSave::live_clock() =
+                static_cast<double>(WarriorSave::wall_now());
+        } else {
+            WarriorSave::live_clock() += raw_dt;
+        }
+    }
+    if (g_clock_stall_pending) {
+        g_clock_stall_pending = false;
+        std::fprintf(stdout,
+                     "[clock] after stall add: live=%.2f wall=%lld drift=%.2f\n",
+                     WarriorSave::live_clock(),
+                     static_cast<long long>(WarriorSave::wall_now()),
+                     static_cast<double>(WarriorSave::wall_now()) -
+                         WarriorSave::live_clock());
+        std::fflush(stdout);
+    }
     if (dt > 0.25) dt = 0.25;
     if (headless_frames_ > 0) {
         // Headless runs uncapped: force one fixed step per frame so the
