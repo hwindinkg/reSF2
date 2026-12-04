@@ -10008,7 +10008,13 @@ void FightController::update_fighter(FightFighter& me, FightFighter& foe, float 
         // branch the AI audit needs to see (`gate=$x<kJ&&!Ycb`, JS L604).
         const sf2::scene::AiFeatureState& ff = me.ai->features();
         const sf2::scene::AiController::AiDebug& d = me.ai->last_debug();
-        if (decision != last_ai_log_ || d.gate) {
+        // [probe, authorised] `SF2_TRACE_AI_FRAME=1`: emit the `[ai]` line on
+        // EVERY frame (the default dedup on `decision`/`gate` hides the idle
+        // frames the oracle's per-frame `chances{CZ,bda,tba,...}` comparison
+        // needs — the `Gc` pump draw cadence is decided on exactly those).
+        static const bool trace_ai_frame =
+            std::getenv("SF2_TRACE_AI_FRAME") != nullptr;
+        if (decision != last_ai_log_ || d.gate || trace_ai_frame) {
             std::fprintf(stdout,
                          "[ai] F%d %s K2=%d (ranged_available=%d:"
                          " true->-1, false(NoRanged)->+1; alt=%d)"

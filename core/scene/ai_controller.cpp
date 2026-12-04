@@ -3247,6 +3247,15 @@ std::string AiController::update(const AiFightState& st) {
     // first, so every gated (`hcb` false) frame consumed one extra
     // `Da.jf()` roll and shifted the whole shared stream.
     dbg_.hcb = hcb(st);
+    if (std::getenv("SF2_TRACE_AI_PH") != nullptr) {
+        std::fprintf(stdout,
+                     "[aiph] f=%d hcb=%d reason=%d playing=%d reacting=%d cm=%s\n",
+                     st.fight_frame, dbg_.hcb ? 1 : 0, dbg_.hcb_reason,
+                     st.playing ? 1 : 0, st.my_reacting ? 1 : 0,
+                     st.current_move != nullptr ? st.current_move->name.c_str()
+                                                : "(null)");
+        std::fflush(stdout);
+    }
     if (!dbg_.hcb) return "";
 
     // The distance category + chance draw (JS L593: `this.aqa=this.dqb(a)`).
