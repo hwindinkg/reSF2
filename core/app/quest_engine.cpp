@@ -7135,6 +7135,26 @@ bool QuestEngine::escape_close_dialog(App& app) {
     return true;
 }
 
+// `Od.aa` L62946-62948: Space (32) fires the dialog's RIGHT plate
+// (`this.Rb.active && Db(32) && this.Rb.pa.Z(this.Rb.ee)`). `od` hides `Rb`
+// when a dialog has no right plate (`X(!1)` L61810), so `Rb.active` is the
+// port's `has_right_button`. Only the `Od` class (280: the port's
+// "Regular"/empty type) overrides `aa` this way — a Notification bar and the
+// Stranger/Multiline dialogs have their own key paths.
+bool QuestEngine::space_press_dialog(App& app) {
+    const std::size_t mi = modal_index();
+    if (mi >= dialogs_.size()) return false;
+    const EngineDialog& d = dialogs_[mi];
+    if (!(d.type.empty() || d.type == "Regular")) return false;
+    if (!d.has_right_button) return false;  // `Rb.X(!1)` -> not active
+    const std::string title = d.title;      // `press_dialog` erases the record
+    press_dialog(app, 1);                   // `Rb.pa.Z(Rb.ee)` = the right plate
+    std::fprintf(stdout, "[quest] SPACE -> Right slot (Od.aa) '%s'\n",
+                 title.c_str());
+    std::fflush(stdout);
+    return true;
+}
+
 void QuestEngine::attach_dialog_park(
     const ActionRest& rest, const std::map<std::string, std::string>& locals) {
     if (!rest.dialog_parked || rest.dialog_index >= dialogs_.size()) return;

@@ -918,6 +918,14 @@ public:
     // (Left -> the port's 0, else Right -> 1, else `sa()`). Returns true when
     // a dialog consumed the key.
     bool escape_close_dialog(App& app);
+    // `Od.aa` L62946-62948: `this.Rb.active && L.K.Tj().Db(32) &&
+    // this.Rb.pa.Z(this.Rb.ee)` — Space presses the dialog's RIGHT plate
+    // (`Rb` is the `Bb` right plate; `Rb.pa.Z` is its click event). `od`
+    // hides `Rb` (`X(!1)`, L61810) when the dialog has no right plate, so
+    // `Rb.active` gates it on `has_right_button`. Only the `Od` class
+    // (280 = the port's "Regular"/empty type) runs `aa` this way. Returns
+    // true when a dialog consumed the key.
+    bool space_press_dialog(App& app);
     // The `Ib` bar's own slots (JS `Ib.TL` L80110 -> `He.dhb(a)`, L1061):
     // slot 1 = the OK press (`rh.actions`), slot 0 = the spent ReadTime
     // (`Ng.actions`). The bar is NOT in the `Wb` modal queue, so

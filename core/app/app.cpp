@@ -2470,6 +2470,12 @@ void App::inject_key(int glfw_key, bool down) {
         quest_engine_->escape_close_dialog(*this)) {
         return;
     }
+    // JS `Od.aa` L62948: Space presses the open `Od` dialog's RIGHT plate
+    // (`this.Rb.active && ... Db(32) && this.Rb.pa.Z(this.Rb.ee)`).
+    if (down && glfw_key == 32 && quest_engine_ != nullptr &&
+        quest_engine_->space_press_dialog(*this)) {
+        return;
+    }
     if (screens_ != nullptr && screens_->top() != nullptr) {
         screens_->top()->on_key(glfw_key, down);
     }

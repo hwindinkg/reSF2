@@ -5916,7 +5916,14 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         std::string sensei_title;
         int last_beat = -1;
         bool move_held = false;
-        for (int f = 0; f < 4000; ++f) {
+        // The frame cap is a SAFETY bound, not the clock: the shipped lesson
+        // steps advance on game-time conditions/timeouts (`TutorialStepTimeout`
+        // 15 s), so the loop must allow enough WALL time (~15 ms/frame here).
+        // The old 4000-frame cap ended at ~60 s, just before the sensei modal on
+        // a fast machine, and the gate flipped red purely by frame rate
+        // (measured: beat2 at f=3000..3096, sensei never reached). The early
+        // `saw_beat1 && saw_beat2 && saw_sensei` break still ends a normal run.
+        for (int f = 0; f < 20000; ++f) {
             if (glfwWindowShouldClose(app.renderer().window())) break;
             // [lesson-anim proof] Perform a MOVE in the dojo so the parked
             // lesson resumes on the REAL animation condition (JS `Do.Pf`
@@ -6376,6 +6383,12 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             if (buy_only && !quest_verify_buy) return "n/a";
             return v ? "PASS" : "FAIL";
         };
+        // `quest_chain_full` (`--tutorial-chain-verify`) stops as soon as
+        // STEP_BUY_ITEM + MAP are reached (`break` above) — BEFORE the
+        // training fight — so `saw_fight` is out of scope in that mode; it
+        // used to print FAIL and the gate counted it as a regression.
+        const char* training_label =
+            quest_chain_full ? "n/a" : (ok_fight ? "PASS" : "FAIL");
         std::fprintf(stdout,
                      "[qverify] RESULT chain=%s ChangeScene=%s navflash=%s Shop=%s "
                      "OpenShop=%s LynxDialog=%s ShinFight=%s trainingFight=%s "
@@ -6383,7 +6396,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                      in_scope(ok_chain, false), in_scope(ok_change, false),
                      in_scope(ok_flash, true), in_scope(ok_shop, true),
                      in_scope(ok_open, true), in_scope(ok_lynx, true),
-                     in_scope(ok_shin, true), in_scope(ok_fight, false),
+                     in_scope(ok_shin, true), training_label,
                      in_scope(ok_story_advance, true),
                      all ? "PASS" : "FAIL");
         if (quest_chain_full) {

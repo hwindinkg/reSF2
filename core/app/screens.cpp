@@ -31512,6 +31512,33 @@ bool run_quest_dialog_selfcheck(App& app) {
     }
     {
         q.clear_dialogs();
+        EngineDialog d = probe_dialog("space_right");
+        d.has_right_button = true;
+        d.button_actions.push_back(marker_action("SPACE_RIGHT"));
+        d.left_.present = true;
+        d.left_.actions.push_back(marker_action("SPACE_LEFT"));
+        q.push_dialog_for_test(d);
+        // The WINDOWED poll dispatch: `Od.aa` L62948 fires the RIGHT plate
+        // (`Rb.pa.Z(Rb.ee)`), not the Left one and not a plain dismiss.
+        app.dispatch_polled_key(32, true);
+        const bool fired = q.has_dialog() && !q.dialog().lines.empty() &&
+                           q.dialog().lines[0] == "SPACE_RIGHT";
+        dlg_case("Od.aa: SPACE presses the RIGHT plate", fired);
+    }
+    {
+        q.clear_dialogs();
+        EngineDialog d = probe_dialog("space_left_only");
+        d.left_.present = true;
+        d.left_.actions.push_back(marker_action("SPACE_LEFT_ONLY"));
+        q.push_dialog_for_test(d);  // no right plate: `od` hides `Rb`
+        app.dispatch_polled_key(32, true);
+        const bool still_open =
+            q.has_dialog() && !q.dialog().lines.empty() &&
+            q.dialog().lines[0] == "space_left_only_line";
+        dlg_case("Od.aa: SPACE does nothing without a right plate", still_open);
+    }
+    {
+        q.clear_dialogs();
         EngineDialog d = probe_dialog("ib_left");
         d.ignore_back = false;
         d.left_.present = true;
