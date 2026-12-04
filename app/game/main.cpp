@@ -8999,13 +8999,26 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             std::fprintf(stdout,
                          "[qa] DoubleSweep lock probe skipped (no fight assets)\n");
         }
+        // The two checks below grant `Energy_Refill`; with a FULL power bar the
+        // granted energy is consumed instead of stored (`v.Am`), so the
+        // "owned" counts never move and both checks read as failures. Seed the
+        // power bar below its cap for these blocks.
+        try {
+            sf2::app::WarriorSave w = app.save().load();
+            w.power = 0;
+            // `Zma` refills on the next tick if the sync stamp is ancient.
+            w.power_sync_time =
+                static_cast<int>(sf2::app::WarriorSave::wall_now());
+            app.save().save(w);
+        } catch (const std::exception&) {
+        }
         // --- `He.jkb` L1056-1057 row-button: the `DeliveryDelay` bug ---------
         // Before the fix a `DeliveryDelay` row was not a row at all, so its
         // nested `<GiveItem>` NEVER ran (the shipped quests.xml L1395 shape).
         // Prove the child now runs through the row-button dispatch
         // (`He.dhb` L1061 `a<this.eOa`, first row id 5).
         {
-            const int before_cnt = owned_count("Energy_Refill");
+            const int before_pow = app.save().load().power;
             sf2::app::QuestAction dlg;
             dlg.tag = "Dialog";
             dlg.attrs["Type"] = "Multiline";
@@ -9025,7 +9038,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             sf2::app::QuestJournal dj;
             app.quest_engine().run_action_probe(app, {dlg}, dj);
             const bool queued = app.quest_engine().has_dialog();
-            const int mid_cnt = owned_count("Energy_Refill");
+            const int mid_pow = app.save().load().power;
             // REAL click: hit-test the row's own box and inject the tap
             // through the app's own pointer path (`inject_click` ->
             // `poll_input` -> the screen's `quest_modal_consume` ->
@@ -9041,13 +9054,13 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             for (int f = 0; f < 4 && app.quest_engine().has_dialog(); ++f) {
                 app.run_one_frame();
             }
-            const int after_cnt = owned_count("Energy_Refill");
+            const int after_pow = app.save().load().power;
             std::fprintf(stdout,
-                         "[qa] DELIVERYDELAY row: queued=%d owned %d->%d "
+                         "[qa] DELIVERYDELAY row: queued=%d power %d->%d "
                          "(after row click %.1f,%.1f -> id5) ->%d\n",
-                         queued ? 1 : 0, before_cnt, mid_cnt, row_cx, row_cy, after_cnt);
+                         queued ? 1 : 0, before_pow, mid_pow, row_cx, row_cy, after_pow);
             std::fflush(stdout);
-            check(queued && mid_cnt == before_cnt && after_cnt > before_cnt,
+            check(queued && mid_pow == before_pow && after_pow == before_pow + 1,
                   "DeliveryDelay nested <GiveItem> runs (real row click id 5)");
         }
         // --- `sh` `BuyItem` (`EBuyItem` g="1D4" L526589) Ruby path ----------
@@ -9060,7 +9073,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             w.bonus += 100;  // seed the Ruby (bonus) balance
             app.save().save(w);
             const int bonus_before = app.save().load().bonus;
-            const int cnt_before = owned_count("Energy_Refill");
+            const int pow_before = app.save().load().power;
             const std::size_t buys_before = app.quest_engine().purchase_actions();
             sf2::app::QuestAction dlg;
             dlg.tag = "Dialog";
@@ -9085,19 +9098,20 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             app.quest_engine().run_action_probe(app, {dlg}, bj);
             app.quest_engine().press_dialog(app, 1);  // the Right plate
             const int bonus_after = app.save().load().bonus;
-            const int cnt_after = owned_count("Energy_Refill");
+            const int pow_after = app.save().load().power;
             const std::size_t buys_after = app.quest_engine().purchase_actions();
             const int price =
                 app.quest_engine().bonus_price(app, "Energy_Refill");
             std::fprintf(stdout,
-                         "[qa] BUYITEM Ruby: bonus %d->%d (price=%d) owned %d->%d "
+                         "[qa] BUYITEM Ruby: bonus %d->%d (price=%d) power %d->%d "
                          "purchase %zu->%zu\n",
-                         bonus_before, bonus_after, price, cnt_before, cnt_after,
+                         bonus_before, bonus_after, price, pow_before, pow_after,
                          buys_before, buys_after);
             std::fflush(stdout);
             check(price > 0 && bonus_after == bonus_before - price &&
-                      cnt_after > cnt_before && buys_after == buys_before + 1,
-                  "BuyItem Ruby (Energy_Refill) -> deduct bonus + grant + Purchase");
+                      pow_after == pow_before + 1 &&
+                      buys_after == buys_before + 1,
+                  "BuyItem Ruby (Energy_Refill) -> deduct bonus + refill power + Purchase");
         }
         // --- Checkpoint (`Ln` L531194 -> `iLa`): the resume point -----------
         // `iLa(a)`: `b=p.o.HBa(ZE); b==null&&(b=p.o.WO(ZE,K_)); b.setParameters
@@ -9460,7 +9474,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                          unknown_has("Deliver") ? 1 : 0);
             std::fflush(stdout);
             check(rec && !unknown_has("Deliver"),
-                  "Deliver -> recorded (no port delivery timer)");
+                  "Deliver -> recorded (Item resolved; store lives on the item)");
         }
         // --- `th` OpenUrl (`EOpenUrl` g="1F9" L557895) ----------------------
         {
@@ -9685,6 +9699,49 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             std::fflush(stdout);
             check(fx.validate_packs.size() == 1 && !unknown_has("ValidatePacks"),
                   "ValidatePacks -> recorded (we.LU native pack manager absent)");
+        }
+        // `<Deliver Item>` (JS `Gf.S` -> `Pa.AYa` -> `gwa`/`hwa` -> `Oda`):
+        // `Oda` clears `DeliveryTime` (`zF(-1)`), applies the deferred tier and
+        // fires `QUEST_EVENT_DELIVERY`. The port queues the event
+        // (`apply_effects` must not re-enter `fire`) and `tick` drains it.
+        {
+            try {
+                sf2::app::WarriorSave w = app.save().load();
+                bool have = false;
+                for (auto& oi : w.items) {
+                    if (oi.name == kItem) {
+                        have = true;
+                        oi.delivery_time = sf2::app::WarriorSave::wall_now() + 3600;
+                    }
+                }
+                if (!have) {
+                    sf2::app::WarriorSave::OwnedItem oi;
+                    oi.name = kItem;
+                    oi.count = 1;
+                    oi.delivery_time = sf2::app::WarriorSave::wall_now() + 3600;
+                    w.items.push_back(oi);
+                }
+                w.bonus = 1000;
+                app.save().save(w);
+            } catch (const std::exception&) {
+            }
+            const std::size_t fires_before = app.quest_engine().delivery_fires();
+            fire_action("Deliver", {{"Item", kItem}});
+            const std::size_t fires_after = app.quest_engine().delivery_fires();
+            std::int64_t delivered_at = 0;
+            try {
+                for (const auto& oi : app.save().load().items) {
+                    if (oi.name == kItem) delivered_at = oi.delivery_time;
+                }
+            } catch (const std::exception&) {
+            }
+            std::fprintf(stdout,
+                         "[qa] DELIVER fires %zu->%zu DeliveryTime=%lld\n",
+                         fires_before, fires_after,
+                         static_cast<long long>(delivered_at));
+            std::fflush(stdout);
+            check(fires_after == fires_before + 1 && delivered_at == -1,
+                  "Deliver -> DeliveryTime=-1 + QUEST_EVENT_DELIVERY (queued)");
         }
         // Restore the profile exactly as found.
         if (have_original) {

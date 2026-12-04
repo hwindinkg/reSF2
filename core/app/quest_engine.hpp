@@ -640,8 +640,12 @@ struct QuestSideEffects {
     std::vector<DenominationWrite> denominations;
     // `Gf` (`EDeliver` g="1E1", class L534002): resolved `Item`/`Enchantment`.
     // The JS delivers a pending shop purchase (`Pa.AYa` -> `gwa` L630684) or an
-    // enchantment (`v.x2a`); the port's shop grants instantly (no `xa.te`
-    // delivery timer) -> record only.
+    // enchantment (`v.x2a`); `gwa`/`hwa` then call `xa.Oda` (L9028), which
+    // writes `DeliveryTime = -1`, applies the deferred tier and fires
+    // `QUEST_EVENT_DELIVERY`. `apply_effects` performs the store changes and
+    // pushes the name into `QuestEngine::queued_deliveries_`; `tick` fires the
+    // event (a nested `fire` from `apply_effects` would re-enter the running
+    // quest loop).
     std::vector<std::string> deliveries;
     // `th` (`EOpenUrl` g="1F9", class L557895): resolved `URL`/`ALT_URL`;
     // `L.K.sIa` (`window.open`, L27258) has no port equivalent -> record only.
@@ -1149,6 +1153,9 @@ public:
     // `sh` `BuyItem` `SB!=3`: purchased items whose `QUEST_EVENT_PURCHASE` was
     // fired (the `v.fZ` commit path). Monotonic; used by `--quest-action-probe`.
     std::size_t purchase_actions() const { return purchase_actions_; }
+    // Number of `QUEST_EVENT_DELIVERY` fires (`yl.Oda` / the queued
+    // `<Deliver>` drain). Probe observation for `--quest-action-probe`.
+    std::size_t delivery_fires() const { return delivery_fires_; }
 
     // --- `zn` (`EActScreen`) live overlay (JS `Rd` L1078843) --------------
     // One `Rd` instance per ActScreen (JS `Rd.create()` keeps them on
@@ -1736,6 +1743,7 @@ private:
     std::size_t foreach_matches_ = 0;        // `zj.Qh` sub-quest match count
     std::size_t fight_end_actions_ = 0;      // `Tn` (`EFightEnd`) action count
     std::size_t purchase_actions_ = 0;       // `sh` BuyItem purchase fires
+    std::size_t delivery_fires_ = 0;         // `QUEST_EVENT_DELIVERY` fires
     // The side effects of the last `run_action_probe` (probe observation).
     QuestSideEffects last_probe_effects_;
     std::string tab_owner_;                  // `Bj.DI` (ctor L1005)
@@ -1764,6 +1772,10 @@ private:
     // save every tick, so this list is the "already handled this session" set
     // (a stackable repurchase keeps `Bh`, exactly like the JS).
     std::vector<std::string> delivery_swept_;
+    // Delivery events raised by a quest `<Deliver>` action (JS `Oda` fires
+    // `QUEST_EVENT_DELIVERY` inline; the port must not re-enter `fire` from
+    // `apply_effects`, so the names are queued and drained by `tick`).
+    std::vector<std::string> queued_deliveries_;
     // `ha.F().ta.Xo` (ctor L1004 `this.Xo="None"`; `wa.ghb` L934 writes it):
     // the current scene NAME read by `_$CurrentScene` (`Bj` L961).
     std::string current_scene_ = "None";

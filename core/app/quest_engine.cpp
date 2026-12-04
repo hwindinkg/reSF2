@@ -5075,8 +5075,9 @@ QuestEngine::ActionRest QuestEngine::run_actions(
             // `ah`, `Enchantment` -> `u8`. `S`: `b = ba.cg(a, this.ah)`;
             // `Gf.rEa(b)` (`b != "0"`) -> `Pa.AYa(b)` (deliver the pending
             // purchase) + screen refresh, else `v.x2a(ba.cg(a, this.u8))`
-            // (deliver the enchantment). The port's shop grants instantly (no
-            // `p.o.xa.te` delivery timer) -> record only.
+            // (deliver the enchantment). The store change (`DeliveryTime=-1`,
+            // deferred tier, ruby fee) lands in `apply_effects`; the
+            // `QUEST_EVENT_DELIVERY` it implies is queued and fired from `tick`.
             EvalCtx dc;
             dc.journal = journal;
             dc.iterator = iterator;
@@ -5101,8 +5102,7 @@ QuestEngine::ActionRest QuestEngine::run_actions(
             const std::string dench = d_res(attr_or(a.attrs, "Enchantment"));
             const std::string dval = ditem != "0" ? ditem : dench;
             std::fprintf(stdout,
-                         "[quest] Deliver %s -> no port delivery timer "
-                         "(recorded)\n",
+                         "[quest] Deliver %s -> queued (Item/Enchantment)\n",
                          dval.empty() ? "(none)" : dval.c_str());
             std::fflush(stdout);
             fx.deliveries.push_back(dval);
@@ -5699,6 +5699,10 @@ void QuestEngine::apply_effects(App& app, const QuestSideEffects& fx) {
             if (ditem->delivery_upgrade_level > ditem->upgrade_level) {
                 ditem->upgrade_level = ditem->delivery_upgrade_level;  // `Np(by)`
             }
+            // `Oda` L9028 ends with `Sf("QUEST_EVENT_DELIVERY")`; the event is
+            // queued (`apply_effects` must not re-enter `fire`) and fired from
+            // `tick` after this pass.
+            queued_deliveries_.push_back(dname);
             dirty = true;
             std::fprintf(stdout,
                          "[quest] Deliver %s: timer cleared, rubies -%d -> %lld\n",
@@ -5819,8 +5823,10 @@ void QuestEngine::apply_effects(App& app, const QuestSideEffects& fx) {
 // --- `Ct` timer registry (JS `p.o.yl`, L291-292) --------------------------
 // [FIX quest timer persistence] The JS `yl` store IS the save `<Timers>` node
 // (`p.o.yl.node = a.A("Timers")`, L7429-30; `bh.hi` appends `<Timer Name
-// EndTime>`, L8662-81), shared with the delivery timers. The port kept quest
-// `<Timer>`s in RAM only, so `?Timer[...]`/`TimerEnd` vanished after a restart.
+// EndTime>`, L8662-81). Delivery deadlines are NOT here — they live on the
+// item row (`<Item DeliveryTime>`, `zf.zF`) — see `sweep_deliveries`. The port
+// kept quest `<Timer>`s in RAM only, so `?Timer[...]`/`TimerEnd` vanished after
+// a restart.
 // `Uaa` (L291) -> `bva`: `this.H4(a.name); this.tq.set(a.name, a)` — replace.
 void QuestEngine::timer_activate(App& app, const std::string& name, double deadline) {
     if (name.empty()) return;
@@ -6520,6 +6526,15 @@ void QuestEngine::tick(App& app) {
         }
     }
     for (PendingRun& run : due) resume_run(app, run);
+    // JS `gwa`/`hwa` -> `Oda` L9028 fires `QUEST_EVENT_DELIVERY` inline. The
+    // `<Deliver>` action queues the name (`fx.delivery_events`) because
+    // `apply_effects` cannot re-enter `fire`; drain it here, outside the pass
+    // and BEFORE the navigation drain (the notification chain may navigate).
+    if (!queued_deliveries_.empty()) {
+        std::vector<std::string> due_deliveries;
+        due_deliveries.swap(queued_deliveries_);
+        for (const std::string& dname : due_deliveries) deliver(app, dname);
+    }
     // `Gn`/`go`/`eo`: perform the queued navigation. Bounded drain — a push
     // fires ChangeTab/SceneLoaded, which may enqueue more work.
     for (int pass = 0; pass < 16; ++pass) {
@@ -7410,6 +7425,7 @@ std::vector<std::string> QuestEngine::deliver(App& app, const std::string& item)
     } else {
         delivery_items_.push_back(item);  // `e_`
     }
+    ++delivery_fires_;
     QuestJournal j;
     j.item = item;  // `ta.item=a.ib`
     return fire(app, "Delivery", j);
