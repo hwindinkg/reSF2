@@ -22837,8 +22837,15 @@ void ShopScreen::preview_fx_tick(App& app) {
                 PreviewChild ch;
                 ch.fighter.set_model(cm != nullptr ? *cm : preview_model_);
                 ch.fighter.set_clip_space(true);
-                ch.fighter.set_world_pos(preview_fighter_->world_x(),
-                                         preview_fighter_->world_y());
+                // [FIX TryOn child seat] JS `Te.Gub`'s `<Align Position
+                // Player="Parent" Object="Animation">` stores `Fk = parent.Fk`
+                // and `Gla` shifts the child's OWN clip buffer by it; the child
+                // then draws in the SAME model space as the parent (`Te.eda`
+                // writes `node.ma = buffer + j8` for both). The port's parent is
+                // drawn at its raw clip coords too (`world = px[anchor]`), so the
+                // child's seat is the ORIGIN, not the parent's world.
+                ch.fighter.set_parent_controller(preview_fighter_.get());
+                ch.fighter.set_world_pos(0.0f, 0.0f);
                 ch.fighter.set_facing(preview_fighter_->facing());
                 std::vector<sf2::scene::Fighter::OwnedItem> citems;
                 for (const sf2::scene::MoveAction::ChildItem& ci : a.child_items) {
@@ -22902,7 +22909,7 @@ void ShopScreen::preview_fx_tick(App& app) {
                         !cit2->second.frames.empty()) {
                         ch.move = mv;
                         ch.clip = &cit2->second;
-                        ch.fighter.start_preview_clip(*mv, cit2->second);
+                        ch.fighter.start_preview_clip(*mv, cit2->second, 0.0f, 0.0f);
                         ch.fighter.advance(0.0f);
                         ch.frame = ch.fighter.move_frame();
                         ch.active = true;

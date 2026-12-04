@@ -1273,6 +1273,10 @@ public:
         clip_anchor_bone_ = anchor_bone;
     }
     bool clip_space() const { return clip_space_; }
+    // [FIX TryOn child seat] the `<CreatePlayer>` child's `<Align>` uses
+    // `Position Player="Parent" Object="Animation"` (JS `Te.Gub` L17258-70:
+    // `BBa(3)` -> the parent controller's `Fk`). Set by the shop at spawn.
+    void set_parent_controller(const Fighter* f) { parent_controller_ = f; }
 
     // Flat fill color (RGB, 0..255).
     void set_color(std::uint32_t rgb) {
@@ -1305,6 +1309,10 @@ public:
     int clip_anchor_bone_ = -1;  // `Te.Gub` pivot node; -1 = EObjectAnimation (d=0)
     float clip_anchor_x0_ = 0.0f;
     float clip_anchor_y0_ = 0.0f;
+    // [FIX TryOn child seat] JS `Te.Gub` `BBa(Player="Parent")` resolves the
+    // OTHER controller (`this.F3`); a `<CreatePlayer>` child computes
+    // `Fk = parent.Fk - pivot`. The port's `compute_align` needs that parent.
+    const Fighter* parent_controller_ = nullptr;
     // [FIX phase-1 f=0 = bind] Overwrite the DRAWN pose (`pos_`) without
     // touching the solver state (`sol_ma_`/`sol_mf_`). `FNa` (JS L409) shows
     // the held bind pose at phase-1 f=0 while the first `wd.ia` step (f=1)

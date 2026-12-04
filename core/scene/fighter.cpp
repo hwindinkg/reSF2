@@ -4245,6 +4245,10 @@ void Fighter::compute_align(const MoveDef& move) {
         // the JS does when `F3` is null.
         const Fighter* c = this;
         if (al.pos_player == "Enemy" && opponent_ != nullptr) c = opponent_;
+        // [FIX TryOn child seat] JS `BBa` L17351 case 3 ("Parent") returns
+        // `this.F3` - the controller that spawned this `<CreatePlayer>` child.
+        // A null F3 falls back to `this` (JS `c==null&&(c=this)` L17178).
+        else if (al.pos_player == "Parent" && parent_controller_ != nullptr) c = parent_controller_;
         ex = c->fk_x_;
         ey = c->fk_y_;
         ez = c->fk_z_;
@@ -5377,7 +5381,14 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
                     std::fflush(stdout);
                 }
             }
-            world_x_ = wx_new;
+            // [FIX TryOn child seat] JS `Te.eda` writes `ma = buffer + j8` for
+            // every node; the OBJECT's placement is NOT re-anchored per frame.
+            // A clip-space `<CreatePlayer>` child (weapon projectile / shop
+            // TryOn magic) keeps the fixed origin captured at clip start
+            // (`Te.Fk`); driving `world_x_` to the posed anchor made
+            // `pos = px - anchor + world` evaluate to `2*px` (measured TryOn
+            // fireball `-486.38` vs the clip's `-243.19`).
+            if (!clip_space_) world_x_ = wx_new;
             prev_abs_placement_ = align_absolute_ || walljump_abs_ || wall_pin_;
             if (clip_hold_pending_) {
                 render_offset_ += clip_hold_x_ - world_x_;
@@ -5633,7 +5644,9 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
         // then floated by the clip's pivot travel (dojo `FistsStartStance-Left`
         // pivot y runs -135..-84 against a -93 spawn, i.e. +42..-9 world units
         // ≈ ±33 px at the fight zoom 1.3 — the reported float/twitch).
-        if (align_absolute_ && abs_mode == 0) {
+        if (clip_space_) {
+            // [FIX TryOn child seat] keep the fixed clip origin (see x above).
+        } else if (align_absolute_ && abs_mode == 0) {
             world_y_ = align_own_y_;  // see the x branch above (`Dl.oL`)
         } else {
             world_y_ = py[anchor_u] + render_offset_y_;
