@@ -3499,7 +3499,16 @@ void Fighter::advance_step(int slot) {
     // sampled at `Xh = 0 .. (clip_len - ff - 1)` (the first two `Xh` ranges
     // read the prepend slots — JS `vu.Pka` L340543 / `Te.qrb` L282683), each
     // at `sub` subframes.
-    if (playhead_ >= clip_len - ff) {
+    // The LAST playable frame is the move's `<EndFrame>` when it ships one,
+    // NOT the clip file's last frame: `spear_stance_idle` has 43 file frames
+    // but `EndFrame="41"`, and `Da.jh()`/`Te.ia` ends at `Xh = EndFrame -
+    // FirstFrame + 1` (= 40). The old `clip_len - ff` ended at 41, one frame
+    // late (Wasp f6: `SpearStartStanceIdle` af 41 vs the oracle's 40).
+    int end_play = clip_len - ff;
+    if (current_move_ != nullptr && current_move_->end_frame > ff) {
+        end_play = current_move_->end_frame - ff + 1;
+    }
+    if (playhead_ >= end_play) {
         // The clip has fully played (the last play buffer range's subframes).
         // JS `Te.lS` L553 (`gh("EStopAnimationEvent", Ua)`) -> `wd.eIa` ->
         // `Gc.kg` L671 `Ih(10,..)` -> `Gnb` L672 `CZa(10)` reads `this.Ua`,
