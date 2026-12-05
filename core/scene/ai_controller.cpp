@@ -2345,7 +2345,13 @@ std::string AiController::gc_frame(const AiFightState& st) {
         if (r2 >= 1.0f) r2 = 0.9999999f;
         (void)r2;
     }
-    if (!best.empty() && !keypress_owned) {
+    // JS `Gnb` spends ONE union `DK` draw per AI model per frame (outer `f`)
+    // plus the `Pkb` inner `f` (`eb=1`). `pkb_from` already owns that pair
+    // (`drew_this_frame_`); a `best` pick on top of it would be a third draw.
+    // Today the hit pass runs after the AI (`fight.cpp`), so `best` is empty
+    // here on a decision frame and this guard is inert; it becomes load-
+    // bearing if the hit pass is moved before the AI to match JS order.
+    if (!best.empty() && !keypress_owned && !drew_this_frame_) {
         float r = math_roll();
         if (r < 0.0f) r = 0.0f;
         if (r >= 1.0f) r = 0.9999999f;
