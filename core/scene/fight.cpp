@@ -9418,6 +9418,7 @@ void FightController::update_fighter(FightFighter& me, FightFighter& foe, float 
         // -> `CZa(10)`; `KNa` leaves `Ua` set, which is why the ended move is
         // captured in `Fighter::take_ended_move`).
         if (const sf2::scene::MoveDef* ended = me.fighter.take_ended_move()) {
+            if (me.is_player) player_ended_anim_names_ = ended->anim_names;
             // JS `Uza` (L258171): `let a=this.Sj(), b=this.jb; b!=null &&
             // b.Kf().Cn.v_(!0,a); this.Kf().Cn.v_(!1,a)` — commit the
             // buffered strike memory for the move that just ended, on BOTH
@@ -10538,6 +10539,7 @@ void FightController::banner_expire() {
 void FightController::update(float dt) {
     style_double_tick_ = false;  // `lk.ia(round.Vt)`: only phase 2 doubles
     player_animend_drew_ = false;  // one `Gc`/`DK` walk per model per frame
+    player_ended_anim_names_.clear();
     // The fight frame counter (JS `ca.frame`): counts the LIVE phases only.
     // The idle lead-in (the ROUND plate, before phase 1) keeps it at 0 so
     // `frame_ == 0` coincides with phase 1 (`enter_start_stance` resets it).
@@ -11689,27 +11691,37 @@ void FightController::update(float dt) {
         for (const std::string& n : enemy_.fighter.active_intervals()) {
             pc.intervals_enemy.push_back({n, 0, true});
         }
+        // JS `Gc.Rwa` (L21070) unions EVERY `Tu` event's `EZa` hits into the
+        // model's ONE candidate bucket; `dxa` (L21126) then calls `DK` once
+        // per non-empty bucket and `DK` spends at most one `uf.sja` for `f`
+        // and one for `g`. The old per-TYPE loop spent one `want` per event
+        // type, which over-draws whenever two types both have candidates on
+        // the same frame (dummy f=134: AnimationEnd + RoundStageStart).
+        bool union_nonrha = false, union_rha = false;
         for (int ty : live) {
             if (ty == 10 && player_animend_drew_) continue;
             const char* nm = type_name(ty);
             if (nm == nullptr) continue;
-            bool nonrha = false, rha = false;
             for (const sf2::scene::MoveDef* m : player_.fighter.hb()) {
                 if (m == nullptr) continue;
                 if (!m->has_event(nm)) continue;
+                if (ty == 10 && !m->anim_end_matches(player_ended_anim_names_)) {
+                    continue;  // JS `Im.compare`: named spec must match the end
+                }
                 if (!sf2::scene::eval_move_conditions(m->conditions, pc)) {
                     continue;
                 }
                 if (m->no_animation) {
-                    rha = true;
+                    union_rha = true;
                 } else {
-                    nonrha = true;
+                    union_nonrha = true;
                 }
-                if (nonrha && rha) break;
+                if (union_nonrha && union_rha) break;
             }
-            const int want = (nonrha ? 1 : 0) + (rha ? 1 : 0);
-            for (int k = 0; k < want; ++k) (void)math_random01();
+            if (union_nonrha && union_rha) break;
         }
+        if (union_nonrha) (void)math_random01();  // `DK` `f` (L21029)
+        if (union_rha) (void)math_random01();     // `DK` `g` (L21030)
     }
     // The events raised this frame are dispatched by `Gc.ia` on the NEXT one.
     ai_events_prev_ = bus_.frame_events;

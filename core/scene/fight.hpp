@@ -2453,6 +2453,11 @@ private:
     // the same type-10 bucket again (oracle bucket f=372/455 has ONE `Me`
     // DK call; the port doubled it at f=242/325).
     bool player_animend_drew_ = false;
+    // The ended clip's animation-name list on this frame's player type-10
+    // event (JS `Gc.EZa` -> `Im.compare`). The pump's type-10 bucket must run
+    // the SAME `anim_end_matches` filter as the clip-end pass, else a named
+    // `<AnimationEnd Name="ThrowFall"/>` spec is admitted on an unrelated end.
+    std::vector<std::string> player_ended_anim_names_;
     std::function<void(int)> after_round_seed_;
     // The shared fight draw (JS `Da.pg.jf()`, L2352): the external override
     // when installed, else the owned `prng_` (`Rk.s4(1)` == `Rk.jf`).
