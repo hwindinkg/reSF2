@@ -11653,6 +11653,13 @@ void FightController::update(float dt) {
         pc.health_ratio =
             player_.max_hp > 0.0f ? player_.hp / player_.max_hp : 0.0f;
         fill_ctx_cond_state(pc, player_, enemy_, 0);
+        // JS `Dm.he` (`<Player Number="1"/>`): `aLUa == a.qb`, `qb` = the
+        // CONTROLLED flag (true for the player). The shared fill leaves the
+        // default `false` (the AI decision contexts depend on it), so stamp it
+        // for THIS player-pump context. Without it `FistsStartStanceIdle-Left`
+        // (`<Player Number="1"/>`, `<CurrentAnimation Win Not/>`,
+        // OR{StanceLeft, StanceRight, Win, $Move}) can never pass.
+        pc.qb = player_.is_player;
         for (const std::string& n : player_.fighter.active_intervals()) {
             pc.intervals.push_back({n, player_.fighter.interval_type(n), true});
         }
