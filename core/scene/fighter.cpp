@@ -911,6 +911,12 @@ void Fighter::ragdoll_start(const std::string& reaction, float wall_min,
     clip_mirror_ = 1;
     mirror_x_ = false;
     ragdoll_frame_count_ = 0;
+    // JS `Qnb` L258045 `this.da.reset()` -> `Te.reset` (L16832) zeroes the
+    // animator's `Xh`/`fG`/`Mq`; the physics start above has already dropped
+    // the clip, so `af` counts the ragdoll frames from 0 like `fG`.
+    playhead_ = 0;
+    subframe_ = 0;
+    move_frame_ = 0;
     ragdoll_names_.clear();
     if (!reaction.empty()) ragdoll_names_.push_back(reaction);
     // JS `Al.start` (L582) tail: `this.oa.BKa()` -> every node `Vc.oob()`
@@ -3156,6 +3162,28 @@ std::string Fighter::process_reaction_queues(sf2::scene::FightContext& ctx,
         ml_shift_rel_ = false;  // `Ml.clear()` drops `Ml.VD`/`Ml.pD` too
         ml_shift_ = -1;
         if (ai_start_move(*m, ctx)) {
+            // JS `Qnb` (L258045): `j$a()` -> `Mwb` -> `Lwb` -> `da.Sca()`,
+            // `Nd.start(names)`, `Bva`; then `da.reset()`, `da.etb(qs.animation)`,
+            // `f0a()`. It NEVER calls `NS`/`Te.Skb`, so a physics reaction has
+            // NO clip (`Pe=false`): `Te.ia` then only runs the `Nnb` branch
+            // (`Xh++`), which is what the state dump's `af` follows.
+            // `start_move_impl` above attached a clip via its generic Skb path;
+            // drop it for `MS` moves so the ragdoll `af` is `fG`, like JS.
+            if (m->physics) {
+                current_clip_ = nullptr;
+                playhead_ = 0;   // `Te.reset` (`Xh=0`)
+                subframe_ = 0;
+                move_frame_ = 0;
+                move_start_ = 0;  // `Te.reset` (`Mq=0`)
+                // JS `Te.reset` -> `stop()` + `Ua=null`; with no clip the
+                // interval rebuild (`vp` -> `c7a`) re-adds nothing, so the
+                // oracle's ragdoll `iv` is `[]` on every ragdoll frame. The
+                // generic `Skb` start above populated these from the physics
+                // move; drop them (measured: 28/28 ragdoll frames).
+                active_intervals_.clear();
+                active_interval_list_.clear();
+                ended_intervals_.clear();
+            }
             // `Qnb` -> `Mwb` -> `Lwb` -> `Nd.start(a)` (`Al.start`, L582):
             // the physics/getup reaction starts the ragdoll. `Al.P6a` pins
             // with a HARD `a.y=0` (floor = world origin, see `apply_hit`).
@@ -3328,6 +3356,16 @@ void Fighter::advance_step(int slot) {
                 }
             }
             vn_pending_ = false;
+        }
+        // JS `fighter.ia` L15189: `!this.da.Pe && this.Nd.nk && this.da.Nnb()`
+        // -> `Nnb` L16810 `fG++; Xh++; vp()`. While a ragdoll is live and no
+        // clip plays, `da.Xh` (the state dump's `af`) climbs one per frame —
+        // the physics start now leaves `current_clip_ == nullptr`, so this
+        // branch is the ragdoll's per-frame `Te.ia`. GATED on `QD`: `da.ia()`
+        // itself is `this.parameters.QD && (...)`, so a NotAnimation dummy
+        // (the dojo bag) never ticks `Xh`.
+        if (!not_animation_ && ragdoll_active() && current_clip_ == nullptr) {
+            ++playhead_;
         }
         // JS `ia` (L499): `this.parameters.QD && (this.da.ia(), ...)` gates
         // ONLY the clip advance (`da.ia`); `this.Nd.ia()` (the ragdoll
