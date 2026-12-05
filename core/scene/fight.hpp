@@ -2446,6 +2446,13 @@ private:
     // dispatched at N+1, where the same pass also carries the watch's
     // synthetic `KeyPressed` (and `Pkb` wins over the type-10 bucket).
     std::vector<sf2::scene::TrigBus::FrameEvent> ai_events_prev_;
+    // JS `Gc.Gnb` runs ONE `dxa`/`DK` walk per frame over the union of that
+    // frame's events; the port splits it into the clip-end pass
+    // (`try_select_move("AnimationEnd")`) and the player `Gc` pump. When the
+    // clip-end pass already drew the model's `uf.sja`, the pump must not draw
+    // the same type-10 bucket again (oracle bucket f=372/455 has ONE `Me`
+    // DK call; the port doubled it at f=242/325).
+    bool player_animend_drew_ = false;
     std::function<void(int)> after_round_seed_;
     // The shared fight draw (JS `Da.pg.jf()`, L2352): the external override
     // when installed, else the owned `prng_` (`Rk.s4(1)` == `Rk.jf`).

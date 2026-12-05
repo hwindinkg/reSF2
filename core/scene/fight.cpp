@@ -9483,7 +9483,13 @@ void FightController::update_fighter(FightFighter& me, FightFighter& foe, float 
                 // `uf.sja` (`Math.random`) draw the way a phase-2 pick does;
                 // suppressing it keeps the shared `Math.random` stream aligned
                 // (`--verify-input`'s decision-draw probes).
-                ectx.no_draw = (phase_ != fight_phase::fight);
+                // An AI-controlled model is drawn by the AI pass (`Gc.Vkb`
+                // `eb=1`: outer `f` + `Pkb` inner `f`, measured 2 at oracle
+                // bucket f=378), and `Gc.Rwa` folds this clip-end candidate
+                // into that SAME outer union. A separate draw here spent a
+                // third tick (kusarigama port f=248: `aua`+`ai,ai` vs oracle
+                // 2) and shifted every later pick/sound.
+                ectx.no_draw = (phase_ != fight_phase::fight) || me.ai != nullptr;
                 ectx.anims_enemy = anim_names_of(foe.fighter);
                 ectx.qb = me.is_player;
                 fill_ctx_geometry(ectx, me, foe);
@@ -9499,6 +9505,12 @@ void FightController::update_fighter(FightFighter& me, FightFighter& foe, float 
                     me.max_hp > 0.0f ? me.hp / me.max_hp : 0.0f;
                 const std::string again =
                     me.fighter.try_select_move(ectx, "AnimationEnd");
+                if (me.is_player && me.fighter.last_decision().drew) {
+                    // The clip-end pass IS this frame's `Gc.dxa` for the player
+                    // model: the pump below must not draw the same type-10
+                    // bucket a second time.
+                    player_animend_drew_ = true;
+                }
                 if (!again.empty()) {
                     ++me.moves_started;
                     me.last_decision = "end:" + again;
@@ -10525,6 +10537,7 @@ void FightController::banner_expire() {
 // JS `ca.Ea` (L385) + `ia` (L388): the per-frame fight update.
 void FightController::update(float dt) {
     style_double_tick_ = false;  // `lk.ia(round.Vt)`: only phase 2 doubles
+    player_animend_drew_ = false;  // one `Gc`/`DK` walk per model per frame
     // The fight frame counter (JS `ca.frame`): counts the LIVE phases only.
     // The idle lead-in (the ROUND plate, before phase 1) keeps it at 0 so
     // `frame_ == 0` coincides with phase 1 (`enter_start_stance` resets it).
@@ -11643,7 +11656,17 @@ void FightController::update(float dt) {
             }
         };
         for (const auto& ev : bus_.frame_events) {
-            if (ev.side == 0) add_type(slot_type(ev.slot));
+            if (ev.side == 0) {
+                // Type 13 (`IntervalEnd`) is NOT a pump bucket: JS queues the
+                // `EStopIntervalEvent` into `GB`, and `Gnb` appends it to `Tu`
+                // for the NEXT frame's pass (`Gc.ia` L20981 end), so the human
+                // never spends `uf.sja` on a type-13-only frame. The port runs
+                // that next-frame pass as `try_select_move("IntervalEnd")`
+                // (pending_interval_ends, L8932). Processing it here as well
+                // over-drew (oracle: 14 type-13-only Me frames, 0 draws).
+                if (slot_type(ev.slot) == 13) continue;
+                add_type(slot_type(ev.slot));
+            }
         }
         sf2::scene::FightContext pc;
         pc.stage = static_cast<sf2::scene::round_stage>(phase_);
@@ -11667,6 +11690,7 @@ void FightController::update(float dt) {
             pc.intervals_enemy.push_back({n, 0, true});
         }
         for (int ty : live) {
+            if (ty == 10 && player_animend_drew_) continue;
             const char* nm = type_name(ty);
             if (nm == nullptr) continue;
             bool nonrha = false, rha = false;

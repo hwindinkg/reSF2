@@ -2318,7 +2318,7 @@ std::string AiController::gc_frame(const AiFightState& st) {
         }
         const int want = (yz_nonrha ? 1 : 0) + (yz_rha ? 1 : 0);
         const int have = (!best.empty() ? 1 : 0) + (!rha_best.empty() ? 1 : 0);
-        for (int k = have; k < want; ++k) {
+        for (int k = have; k < want && !drew_this_frame_; ++k) {
             float ry = math_roll();
             if (ry < 0.0f) ry = 0.0f;
             if (ry >= 1.0f) ry = 0.9999999f;
@@ -2987,6 +2987,7 @@ std::string AiController::update(const AiFightState& st) {
     // mt19937); otherwise ALL draws come from `prng_` in JS call order.
     roll01_fn_ = st.roll01;
     math_random_fn_ = st.math_random;
+    drew_this_frame_ = false;
     // No decision on a phase-1 (event-only) pass, so clear the previous
     // decision's debug snapshot — the fight's `[ai]` log gates on `d.gate`.
     dbg_ = AiDebug{};
@@ -3578,6 +3579,7 @@ std::string AiController::pkb_from(const AiFightState& st,
     if (!aua_f.empty()) {
         // `uf.sja` (L115) calls `uf.OKa.RGa()` unconditionally, so the draw is
         // consumed even for a single-element group (`floor(r*1) == 0`).
+        drew_this_frame_ = true;
         float r = math_roll();
         if (r < 0.0f) r = 0.0f;
         if (r >= 1.0f) r = 0.9999999f;
@@ -3699,6 +3701,7 @@ std::string AiController::pkb_from(const AiFightState& st,
         // (`floor(r*1) == 0` -> index 0, but the stream advances). The old
         // `f.size() > 1` guard skipped it and left the port's stream one draw
         // behind the JS after the first decision.
+        drew_this_frame_ = true;
         float r = math_roll();
         if (r < 0.0f) r = 0.0f;
         if (r >= 1.0f) r = 0.9999999f;

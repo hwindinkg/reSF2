@@ -1070,6 +1070,7 @@ private:
     // never starting a move, (a) alone never fires again after the first pick).
     int tG_ = -1;
     bool wN_ = false;
+    bool drew_this_frame_ = false;
     const MoveDef* last_random_opp_move_ = nullptr;
     std::string last_random_opp_anim_;
     // The `Te.Skb` clip-start serial seen last frame (the `wd.x3`/`mwb` arm).
