@@ -11083,6 +11083,12 @@ void FightController::update(float dt) {
             // the EndStance. No AI (`de.ia`/`Anb` is `Je==2` only) and no
             // hit pass (`kh` latched by `E3a`). The clips therefore play out
             // exactly as the JS EndStance.
+            // [FIX stale end-stance events] The fight phase clears the bus at
+            // its start (`fight.cpp:10748`); this phase did not, so the
+            // killing hit's slot-5/6 event stayed in `frame_events` and the
+            // AI's `gc_frame` `best` bucket re-fired its `uf.sja` draw on
+            // EVERY EndStance frame (JS `Tu` is per frame). Clear it here.
+            bus_.clear_frame_events();
             ++end_stance_frames_;
             bool stance_ended = false;
             for (FightFighter* f : {&player_, &enemy_}) {
