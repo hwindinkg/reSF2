@@ -3985,6 +3985,28 @@ void FightController::apply_mode_setup(const ModeSetup& setup) {
     battle_.rounds = setup.rounds;
     battle_.round_time = setup.round_time;
     battle_.health_recovery = static_cast<float>(setup.health_recovery);
+    // JS `Da.jh()` (L59361) is the SELECTED FIGHT's rule list (`IIa` parses
+    // each `<Fight><Rules>` into that fight). The port used the BATTLE-level
+    // `rule_children`, so every fight's state dump reported the battle's 2-3
+    // rules instead of the fight's own (BOSS_WASP fight 6: 2 vs the oracle's
+    // 4). Gameplay keeps its existing fold (`player_damage_factor` etc.); this
+    // rebuilds only the unsplit dump mirror, exactly like the loader does.
+    if (!setup.rules.empty()) {
+        battle_.rule_children.clear();
+        std::map<int, int> group_seen_fight;
+        for (const sf2::scene::StageRule& sr : setup.rules) {
+            const sf2::scene::FightRule r = sf2::scene::parse_fight_rule(sr);
+            if (r.kind == sf2::scene::FightRuleKind::none) continue;
+            if (r.random_group < 0) {
+                battle_.rule_children.push_back(r);
+            } else if (group_seen_fight.find(r.random_group) ==
+                       group_seen_fight.end()) {
+                group_seen_fight[r.random_group] =
+                    static_cast<int>(battle_.rule_children.size());
+                battle_.rule_children.push_back(r);
+            }
+        }
+    }
     // JS `D0(i)` (L728049) via `S6a`/`PU` (L621758): the mode row's reward is
     // consumed at setup time and granted on the terminal win.
     mode_reward_ = setup.reward;

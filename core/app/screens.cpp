@@ -7235,7 +7235,8 @@ bool spend_energy(App& app, int cost) {
 // `Duel` carries a different RandomRule/ComplexRule set). Empty `zone_name`
 // (the direct-boot path) falls back to the legacy first-match scan.
 std::vector<sf2::scene::StageRule> battle_fight_rules(const std::string& battle_name,
-                                                      const std::string& zone_name) {
+                                                      const std::string& zone_name,
+                                                      int fight_index) {
     std::vector<sf2::scene::StageRule> out;
     try {
         sf2::data::xml_doc doc;
@@ -7277,10 +7278,34 @@ std::vector<sf2::scene::StageRule> battle_fight_rules(const std::string& battle_
             }
         }
         if (!battle) return out;
-        const pugi::xml_node fight = battle.child("Fight");
+        // The SELECTED `<Fight>` (JS `IIa` parses each fight's own `<Rules>`);
+        // the old code always read the first one, so `--fight-ordinal N` kept
+        // fight 1's rule list (BOSS_WASP fight 6: 2 vs the oracle's 4).
+        pugi::xml_node fight;
+        {
+            int fi = 0;
+            for (const pugi::xml_node f : battle.children("Fight")) {
+                if (fi++ == fight_index) {
+                    fight = f;
+                    break;
+                }
+            }
+            if (!fight) fight = battle.child("Fight");
+        }
         if (!fight) return out;
         const pugi::xml_node rules = fight.child("Rules");
-        if (!rules) return out;
+        if (!rules) {
+            // A fight without its own `<Rules>` inherits the battle's block
+            // (JS `IIa` copies it onto the fight), exactly like the loader.
+            const pugi::xml_node battle_rules = battle.child("Rules");
+            if (!battle_rules) return out;
+            int next_group_b = 0;
+            for (const pugi::xml_node r : battle_rules.children()) {
+                sf2::scene::modes_detail::append_rule_element(
+                    r, out, 0, 2147483647, next_group_b, -1, -1, false, false);
+            }
+            return out;
+        }
         // JS `bb.OE` (L887-888): walk the DIRECT `<Rules>` children and let
         // the shared expander flatten Level/ComplexRule/RandomRule.
         int next_group = 0;
@@ -15864,7 +15889,8 @@ FightScreen::FightScreen(ScreenManager& mgr, const std::string& battle_name,
     // controller. The dojo Training dummy carries no Ringout -> the markers
     // stay dormant.
     sf2::scene::apply_stage_ringout_rule(
-        battle, battle_fight_rules(battle_name_, app().pending_battle().zone));
+        battle, battle_fight_rules(battle_name_, app().pending_battle().zone,
+                                   pending_fight_ordinal(app())));
     // Feeder verification (JS `bb.OE`/`bb.M3` L887-888): log what actually
     // reached the rule engine, including the `<Animation>`/`<Node>` children
     // the old tag+attrs-only feeder dropped (Wave M engines).

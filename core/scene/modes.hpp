@@ -1131,6 +1131,11 @@ struct ModeSetup {
     double player_damage_factor = 0.0;  // Rules, ApplyTo=Player
     double enemy_damage_factor = 0.0;  // Rules, ApplyTo=Bot
     bool no_bullets = false;  // NoBulletsReplenishment (ApplyTo=Player)
+    // The FIGHT's own raw `<Rules>` children (JS `Da.jh()` list). Carried so
+    // `apply_mode_setup` can replace the battle-level `rule_children` the
+    // state dump's `rules` count reads: a later fight (e.g. BOSS_WASP fight 6)
+    // has its OWN 5-rule block, and the port was reporting the battle's 3.
+    std::vector<StageRule> rules;
 };
 
 // Build a ModeSetup from a resolved ModeFight. `enemy_owned` (Type /
@@ -1167,6 +1172,7 @@ inline ModeSetup mode_setup_from_fight(
         }
     }
     out.enemy.perks = mf.enemy.perks;
+    out.rules = mf.rules;  // the FIGHT's raw `<Rules>` (state-dump parity)
     for (const StageRule& r : mf.rules) {
         if (r.tag == "Attributes") {
             const auto di = r.attrs.find("DamageFactor");
