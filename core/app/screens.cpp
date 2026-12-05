@@ -7588,10 +7588,18 @@ BattleWarriorInfo battle_warrior(const std::string& battle_name,
         out.kind = battle.attribute("Type").value();
         out.type = sf2::scene::battle_type_for_kind(out.kind);
         // The Nth `<Fight>` (JS `lD`: one `jk` roster entry per boss-fight).
+        // A NEGATIVE `fight_index` selects the LAST `<Fight>` — the dojo
+        // disciple path `i1a` (L39173): `a = a.lg.Kz(); a[a.length - 1]`. The
+        // `Training` `FightNone` battle has two fights (the Punchbag and the
+        // `Dojo_Disciple`), so Disciple=1 picks the last one, exactly as JS.
         pugi::xml_node fight;
         {
             int fi = 0;
             for (const pugi::xml_node f : battle.children("Fight")) {
+                if (fight_index < 0) {
+                    fight = f;  // keep the last
+                    continue;
+                }
                 if (fi++ == fight_index) {
                     fight = f;
                     break;
@@ -9711,7 +9719,13 @@ void DojoScreen::build_dojo_fight(App& app) {
 
     // The enemy Warrior (JS `ur` L186-195): NotAI -> no AI controller,
     // NotAnimation -> no animation attach (bind pose).
-    const BattleWarriorInfo bw = battle_warrior(battle_name, app.pending_battle().zone);
+    // JS `i1a` (L39173): when the Disciple flag (`Y0`) is on, the dojo uses
+    // the LAST battle fight's warrior (`a[a.length-1]`) — the `Dojo_Disciple`
+    // — not the Punchbag (`Training` fight 0). `fight_index = -1` selects it.
+    const bool dojo_disciple = app.save().load().disciple;
+    const BattleWarriorInfo bw =
+        battle_warrior(battle_name, app.pending_battle().zone,
+                       dojo_disciple ? -1 : 0);
 
     sf2::scene::BattleParams battle;
     battle.name = battle_name;
