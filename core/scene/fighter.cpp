@@ -5374,10 +5374,20 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
             if (!throw_px0_valid_) {
                 if (px0_early ? (static_cast<int>(move_frame_) >= ff_v)
                               : (static_cast<int>(move_frame_) > ff_v)) {
-                    throw_px0_ = px[anchor_u];
+                    // JS `Dl.oL`: `pos = clip - clip[anchor] + own`; the
+                    // anchor is the clip's frame 0, which sits at `own`. The
+                    // port anchored at the FIRST SAMPLE's `px` instead, so the
+                    // authored frame0->sample offset (BOSS_WASP f6 +3.06 on the
+                    // throw victim's first frame) was dropped.
+                    throw_px0_ = align_own_x_;
                     throw_px0_valid_ = true;
                 }
-                world_x_ = align_own_x_;
+                // Apply the sample's authored offset on the SAME frame the
+                // anchor is captured (`pos = clip - own + own = clip`), so the
+                // first throw frame lands like the oracle.
+                world_x_ = throw_px0_valid_
+                               ? align_own_x_ + (px[anchor_u] - throw_px0_)
+                               : align_own_x_;
             } else {
                 world_x_ = align_own_x_ + (px[anchor_u] - throw_px0_);
             }
