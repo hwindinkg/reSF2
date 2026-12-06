@@ -1919,11 +1919,12 @@ void FightController::advance_child(std::size_t i) {
         // measurement unambiguous.
         std::fprintf(stdout,
                      "[child-tick] F%d #%zu '%s' clip=%s frame=%d/%zu x=%.0f y=%.0f "
-                     "px=%.0f sub=%d vx=%.2f vy=%.2f\n",
+                     "px=%.0f sub=%d vx=%.2f vy=%.2f mirror=%d facing=%d\n",
                      frame_, i, c.name.c_str(), c.clip_name.c_str(), c.clip_frame,
                      n, static_cast<double>(c.x), static_cast<double>(c.y),
                      static_cast<double>(c.last_parent_x), c.sub_tick,
-                     static_cast<double>(c.vx), static_cast<double>(c.vy));
+                     static_cast<double>(c.vx), static_cast<double>(c.vy),
+                     c.mirror, c.facing);
         std::fflush(stdout);
     }
     // JS `Te.eda` L17106: the pose is `fq[mo]` - the interpolated span
