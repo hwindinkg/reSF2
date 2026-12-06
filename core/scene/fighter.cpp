@@ -1640,17 +1640,20 @@ bool Fighter::react_conditions_pass(const MoveDef& move,
 // JS `de.V1` (L601-602): the AI tests a candidate with `Fc.gm=!1`, which
 // makes every Keys condition pass (`vm.he` L749 returns true). The native
 // port mirrors this with `keys_gm=false`.
-bool Fighter::ai_start_move(const MoveDef& move, FightContext& ctx) {
-    return start_move_impl(move, ctx, /*ai=*/true);
+bool Fighter::ai_start_move(const MoveDef& move, FightContext& ctx,
+                           bool retest) {
+    return start_move_impl(move, ctx, /*ai=*/true, retest);
 }
 
-bool Fighter::start_move_impl(const MoveDef& move, FightContext& ctx, bool ai) {
+bool Fighter::start_move_impl(const MoveDef& move, FightContext& ctx, bool ai,
+                             bool retest) {
     // [FIX off-arena reaction entry] Snapshot the CURRENT (pre-move) world
     // position: `build_prepend` needs it to express the entry pose in the frame
     // of an absolutely-placed (wall) clip.
     prev_move_world_x_ = world_x_;
     prev_move_world_y_ = world_y_;
     if (ai) {
+      if (retest) {
         // [probe, authorised] `SF2_TRACE_MOVELIST=1`: an AI start of a move
         // that is NOT in this fighter's own list (`hb_`) is the JS
         // `de.V1` `!b.includes(a)` case the port must never reach.
@@ -1696,6 +1699,7 @@ bool Fighter::start_move_impl(const MoveDef& move, FightContext& ctx, bool ai) {
             }
             return false;
         }
+      }
     } else {
         // Input path (JS `wd.NS` L506): the caller (try_select_move) has
         // already tested the main Conditions; here they are re-checked with

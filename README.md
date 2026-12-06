@@ -2,7 +2,7 @@
 
 <!-- STATUS:START -->
 
-![gates](https://img.shields.io/badge/gates-115%20%C2%B7%2071%20%C2%B70-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![lang](https://img.shields.io/badge/C%2B%2B-20-00599C) ![api](https://img.shields.io/badge/OpenGL-3.3-5586A4)
+![gates](https://img.shields.io/badge/gates-123%20%C2%B7%2072%20%C2%B70-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![lang](https://img.shields.io/badge/C%2B%2B-20-00599C) ![api](https://img.shields.io/badge/OpenGL-3.3-5586A4)
 
 ### Readiness: 98%
 
@@ -10,7 +10,7 @@
 
 96 of 98 checklist items; every gap below is documented in BUGS.md.
 
-Gates with a baseline: **115** (71 at 0 divergences, 44 known non-zero) · reference: the shipped `sf2.readable.js`
+Gates with a baseline: **123** (72 at 0 divergences, 51 known non-zero) · reference: the shipped `sf2.readable.js`
 
 | System | | Readiness | Checks | Gaps |
 |---|---|---|---|---|
@@ -50,7 +50,7 @@ The `overall` row is every checklist item at once (96 of 98); a system row count
 | Module | Lines | Files |
 |---|---:|---:|
 | `core/app` | 54594 | 18 |
-| `core/scene` | 45610 | 35 |
+| `core/scene` | 45630 | 35 |
 | `app/game` | 16148 | 1 |
 | `core/data` | 2162 | 20 |
 | `core/audio` | 1363 | 4 |
@@ -66,5 +66,5 @@ The `overall` row is every checklist item at once (96 of 98); a system row count
 | `app/anim_model_probe` | 335 | 1 |
 | `app/move_probe` | 296 | 1 |
 | `app/asset_explorer` | 263 | 1 |
-| **total** | **126493** | |
+| **total** | **126513** | |
 <!-- STATUS:END -->

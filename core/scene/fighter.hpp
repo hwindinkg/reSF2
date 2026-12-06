@@ -419,11 +419,12 @@ public:
     // returns true for every Keys condition — the AI "simulates" the move's
     // key press via `Kl.Ptb` in `Okb` L506). The other conditions (Distance,
     // CurrentAnimation, CurrentInterval, ...) are still evaluated exactly.
-    bool ai_start_move(const MoveDef& move, sf2::scene::FightContext& ctx);
+    bool ai_start_move(const MoveDef& move, sf2::scene::FightContext& ctx,
+                         bool retest = true);
 
     // Shared implementation of try_start_move / ai_start_move.
     bool start_move_impl(const MoveDef& move, sf2::scene::FightContext& ctx,
-                         bool ai);
+                         bool ai, bool retest = true);
 
     // Side-effect-free input-path condition test (JS `f.Yz(b,null,g)` L677,
     // the player path — `gm` left TRUE so the `<Keys>` Tap requirement

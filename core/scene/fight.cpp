@@ -8819,7 +8819,12 @@ void FightController::update_fighter(FightFighter& me, FightFighter& foe, float 
                                  frame_, g.c_str());
                     std::fflush(stdout);
                 }
-                if (me.fighter.ai_start_move(git->second, gctx)) {
+                // JS `NS` (L506) starts the already-vetted `Ml` pick and does
+                // NOT re-run the move's `<Tactics>`; the start ctx differs from
+                // the AI's `V1` ctx (distance/anims) and re-testing rejected
+                // valid picks (BOSS_WASP f6 FrontKick never started).
+                if (me.fighter.ai_start_move(git->second, gctx,
+                                             /*retest=*/false)) {
                     ++me.moves_started;
                     me.last_decision = "gc:" + g;
                     me.ai->gc_clear();
@@ -10168,6 +10173,16 @@ void FightController::update_fighter(FightFighter& me, FightFighter& foe, float 
                 }
                 if (!own_moves.empty() && own_moves.count(kv.second.name) == 0) {
                     continue;  // `!b.includes(a)` (L601) -> not my move
+                }
+                // JS `Okb` -> `NS` starts the move `de.V1` already vetted: the
+                // tactics-only test passed at decision time and `NS` does NOT
+                // re-run the main `<Conditions>` (Keys). An EXACT own-move name
+                // is the vetted pick; only a template/group tag (e.g.
+                // `ShortAttack`, `Throw`) needs the full re-test to choose
+                // among its variants (BOSS_WASP f6 `ThrowThroughTheBack`).
+                if (kv.second.name == decision) {
+                    chosen = &kv.second;
+                    break;
                 }
                 sf2::scene::FightContext c = pick_ctx();
                 if (!sf2::scene::eval_move_conditions(kv.second.conditions, c)) continue;
