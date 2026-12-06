@@ -1419,6 +1419,14 @@ public:
     int preview_frame() const { return preview_frame_; }
     int preview_sub() const { return preview_fighter_ ? preview_fighter_->sub() : 0; }
     bool preview_active() const { return preview_active_; }
+    // [FIX TryOn root drift - measured] The preview clip's ROOT MOTION moved
+    // the drawn body away from its seat (`[pvpv] pivot` 5 -> 183 on
+    // `ShopKnivesSuperSlash`; the frame-38 screenshot put the legs behind the
+    // centre scroll) and the TryOn end snapped it back. The JS `Pi` body is
+    // seated (`oL(J9)`, a fresh `wd` per state) and does not walk. Pin the
+    // drawn body to the pivot captured at the clip start.
+    float preview_pin_x_ = 0.0f;
+    bool preview_pin_valid_ = false;
     // [probe] advance the ARMED preview `steps` fixed ticks WITHOUT re-arming
     // (the `<Effect>`/`<CreatePlayer>` dispatch runs), then the caller can read
     // the spawned child list. Added for the reported "ranged/magic weapon and

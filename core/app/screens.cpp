@@ -9225,7 +9225,8 @@ constexpr float kDestinationModelLocalY = -93.0f;
 // L441) nested in `hn` (scale 1.8, translate (offset,412)). Its clip/model
 // source is the same player warrior + idle clip the dojo hub uses.
 void draw_pi_fighter(sf2::render::Renderer& ren, sf2::scene::Fighter& fighter,
-                     const sf2::data::anim_clip& clip, int frame);
+                     const sf2::data::anim_clip& clip, int frame,
+                     float extra_dx = 0.0f);
 // Defined with the shop helpers below; used here to map a clip back to its move.
 std::string shop_clip_key(const sf2::scene::MoveDef& m);
 void draw_destination_model(App& app, sf2::render::Renderer& ren,
@@ -9567,7 +9568,8 @@ void advance_destination_model(std::unique_ptr<sf2::scene::Fighter>& fighter,
 // preview (`Oa.Fhb` L2300 -> `Ex(a,7)`): both nest the body in the same `hn`
 // transform (scale 1.8, translate (offset, 412), local y -93).
 void draw_pi_fighter(sf2::render::Renderer& ren, sf2::scene::Fighter& fighter,
-                     const sf2::data::anim_clip& clip, int frame) {
+                     const sf2::data::anim_clip& clip, int frame,
+                     float extra_dx) {
     (void)clip;
     (void)frame;
     // [probe, authorised] `SF2_TRACE_CLOTH=1`: the worst-stretched EDGES of the
@@ -9705,7 +9707,8 @@ void draw_pi_fighter(sf2::render::Renderer& ren, sf2::scene::Fighter& fighter,
         std::fflush(stdout);
     }
     draw_dojo_figure(ren, cam, fighter, kDestinationModelScale,
-                     sf2::scene::LocationScene::destination_model_offset_x(kViewW, kViewH),
+                     sf2::scene::LocationScene::destination_model_offset_x(kViewW, kViewH) +
+                         extra_dx,
                      kDestinationModelY);
 }
 
@@ -22955,6 +22958,16 @@ void ShopScreen::arm_preview(App& app, const CatalogItem& it) {
     // was `(MidFrames+1)` = 3x too fast).
     preview_fighter_->start_preview_clip(*tm, *preview_clip_);
     preview_fighter_->advance(0.0f);  // `Pi.Ex`'s internal `this.ia()`
+    // Pin the drawn body to the clip-start pivot (see `preview_pin_x_`).
+    preview_pin_valid_ = false;
+    {
+        const int pv = preview_fighter_->model().bone_by_name("NPivot");
+        const std::vector<float>& pp = preview_fighter_->positions();
+        if (pv >= 0 && static_cast<std::size_t>(pv) * 2 + 1 < pp.size()) {
+            preview_pin_x_ = pp[static_cast<std::size_t>(pv) * 2];
+            preview_pin_valid_ = true;
+        }
+    }
     // Fresh TryOn: the JS `Pi` model has no children of its own, so every
     // spawn/effect belongs to THIS preview (the child list and the effect
     // container are reset with it).
@@ -25600,7 +25613,16 @@ void ShopScreen::render_impl(App& app) {
         // rows (JS `Pi.ia` runs the whole `Te.ia`): background effects first,
         // then the model + its spawned children, then the foreground effects.
         preview_fx_draw(app, ren, /*background=*/true);
-        draw_pi_fighter(ren, *preview_fighter_, *preview_clip_, preview_frame_);
+        float extra_dx = 0.0f;
+        if (preview_pin_valid_) {
+            float px = 0.0f, py = 0.0f;
+            if (preview_bone_pos("NPivot", px, py)) {
+                // Drawn x = pivot * scale + offset; keep it at the clip start.
+                extra_dx = -(px - preview_pin_x_) * kDestinationModelScale;
+            }
+        }
+        draw_pi_fighter(ren, *preview_fighter_, *preview_clip_, preview_frame_,
+                        extra_dx);
         preview_children_draw(app, ren);
         preview_fx_draw(app, ren, /*background=*/false);
     } else {
