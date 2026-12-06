@@ -4635,6 +4635,7 @@ void FightController::enter_start_stance() {
 void FightController::enter_fight() {
     set_phase(fight_phase::fight);
     round_live_ = true;
+    ko_hold_frames_ = 0;  // a new round never inherits a KO freeze
     round_.running = true;   // the timer counts down (JS Sf.play L2037)
     start_stance_done_ = true;
     // JS `Rkb` (L16728): `xF(2)` + `Hba=!0` + `llb()` — the FIGHT plate's hold
@@ -4969,7 +4970,10 @@ void FightController::apply_round_result(round_result result, const FightFighter
         rr.player_round_unhit = player_.round_unhit;  // `a.cE` -> `Rrb`
         rr.player_hp_end = player_.hp;            // `a.gd` -> `xrb`
         rr.duration = round_.gma - round_.time_nf;  // `R4 - Pz()` -> `setTime`
-        if (!winner.is_player) achievement_lost_round_ = true;  // `this.lW=!1`
+        // `this.lW=!1` is NOT here: JS sets it in `Ewb` (L12324), which runs
+        // when `h4a` (L11805, phase 3 + BOTH end clips ended) sets `JJ` - i.e.
+        // at the end-stance gate, not at the phase-3 entry. The port flips it
+        // at the gate (see `FightController::update` `stance_ended`).
         ++achievement_version_;  // the round outcomes are now readable
     }
 
@@ -7864,7 +7868,13 @@ void FightController::apply_hit(FightFighter& atk, FightFighter& def,
             rec.lethal = true;
         }
     }
+    const float hp_before_hit = def.hp;
     def.hp = rec.hp_after;
+    // The LETHAL transition arms the KO freeze (see `ko_hold_frames_`): the
+    // oracle holds both playheads + the camera for 31 samples before the fall.
+    if (def.hp <= 0.0f && hp_before_hit > 0.0f) {
+        ko_hold_frames_ = 30;
+    }
     // [debug overlay] Keep the last hits for panel 5 (damage / final stats).
     {
         HitLogEntry e;
@@ -10706,6 +10716,15 @@ void FightController::update(float dt) {
     step_ability_pad(dt);
     if (battle_over_) return;
 
+    // The KO freeze (see `ko_hold_frames_`): a lethal hit freezes the fight
+    // for 30 frames - the oracle's 31-sample hold (hit frame + 30) during
+    // which BOTH clip playheads and the camera do not advance, then the
+    // queued `PhysicalFall` reaction starts on the first frame after it.
+    if (ko_hold_frames_ > 0) {
+        --ko_hold_frames_;
+        return;
+    }
+
     // The K.O. slow-mo beat (JS: the KO freeze): the first 30 frames of
     // the K.O. banner run the simulation at half speed. Presentation-
     // driven, but it only scales `dt` — by the time the ko banner is up
@@ -11294,6 +11313,15 @@ void FightController::update(float dt) {
             // `h4a` -> `JJ` -> `Ewb`). `bea` does NOT hide the view; only the
             // round-transition branch runs `Ta.XF(!1); ZK(); NA(); Z2()`.
             if ((end_stance_pending_ || battle_end_pending_) && stance_ended) {
+                // JS `h4a` L11805 (`eu==3 && both clips ended`) -> `JJ` ->
+                // `Ewb` L12324: the round outcome is decided HERE, so the
+                // "player lost a round" latch (`ca.lW=!1`) flips at this gate,
+                // not at the phase-3 entry. Measured on boss-butcher: the
+                // oracle keeps `lW=1` at the KO frame and through its whole
+                // traced window; the port used to flip it on the KO frame.
+                if (winner_ != nullptr && !winner_->is_player) {
+                    achievement_lost_round_ = true;  // `this.lW=!1`
+                }
                 if (battle_end_pending_) {
                     // JS `Onb` L411 `h9` -> `a ? this.bea(wo.nB)`: the battle
                     // end body (`NA` heal/clear, bars frozen, effects drain)

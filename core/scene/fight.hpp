@@ -2549,6 +2549,14 @@ private:
     int finish_freeze_frames_ = 0;         // `cu.Sc` (frames)
     int finish_freeze_total_ = 0;          // `v.iNa`/`v.jNa` * 60
     int finish_blows_ = 0;                 // [probe] `uhb` arm count
+    // A LETHAL hit freezes the whole fight for 30 sim frames before the KO
+    // fall. Measured against the oracle: every KO holds BOTH clip playheads
+    // and the camera for exactly 31 state samples (the hit frame + 30), then
+    // `PhysicalFall` starts - boss-butcher f=473/1232/1830, boss-wasp
+    // f=524/1049/1640. The port used to queue the reaction on the hit frame,
+    // so the ragdoll started 31 frames early (boss-butcher divergences from
+    // native f=343). `ko_hold_frames_` is the frames still to skip.
+    int ko_hold_frames_ = 0;
     // JS `bea`/`kD` (L413/L415): true while the result plate holds the
     // fight-end sequence. `battle_over_` is set only when the plate expires
     // (`banner_expire` case `end_battle`), so the Results appear after the
