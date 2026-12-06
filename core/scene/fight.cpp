@@ -6760,6 +6760,24 @@ void FightController::tick_bus_side(int side) {
             // — the FINISHING-BLOW arm on a type-4 (Attack) interval start.
             // Gate `uhb(a)`: `this.round.Vt` (round live) && `Da.type !=
             // "FightNone"` && `!this.yt && !this.pW && a.model.Dfa()`.
+            // [probe] `SF2_TRACE_FINISH=1`: the JS `ca.wA`/`uhb` gate operands on
+            // EVERY type-4 (Attack) interval start, so a MISSED arm (the
+            // killer hit) shows which operand blocked it.
+            if (std::getenv("SF2_TRACE_FINISH") != nullptr &&
+                me.fighter.interval_type(n) == 4) {
+                std::fprintf(
+                    stdout,
+                    "[finish] F%d %s type4 phase=%d none=%d pending=%d slowmo=%d "
+                    "disabled=%d hp_foe=%.3f move=%s\n",
+                    frame_, me.name.c_str(), static_cast<int>(phase_),
+                    fight_none_ ? 1 : 0, finish_blow_pending_ ? 1 : 0,
+                    slowmo_on_ ? 1 : 0, me.fighter.disabled() ? 1 : 0,
+                    static_cast<double>(foe.hp),
+                    me.fighter.current_move() != nullptr
+                        ? me.fighter.current_move()->name.c_str()
+                        : "-");
+                std::fflush(stdout);
+            }
             if (me.fighter.interval_type(n) == 4 &&
                 phase_ == fight_phase::fight && !fight_none_ &&
                 !finish_blow_pending_ && !slowmo_on_ &&
