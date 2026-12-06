@@ -2575,6 +2575,40 @@ static int run_map_launch_probe(App& app) {
     // node through the real `start_battle` path (roster gate + pending
     // location), which is what the FIGHT plate does.
     glfwHideWindow(app.renderer().window());
+    // [probe] `SF2_MAP_ATTACH_ZONE7=1`: attach the shipped zone_7 quest set the
+    // way story progress does (`quests.xml` L211 `AttachScripts_Zone7` ->
+    // `<AttachQuestFile quest_extensions/zone_7/story.xml>`), so the
+    // C3_BOSS_TITAN fight-6 -> May redirect (`Zone7FightWithMay`) is in the
+    // engine for THIS probe. A fresh post-tutorial save has the zone-6
+    // intermission unbeaten, which is what gates that attach in the real flow.
+    if (std::getenv("SF2_MAP_ATTACH_ZONE7") != nullptr) {
+        const std::size_t before_files = app.quest_engine().file_count();
+        QuestAction act;
+        act.tag = "AttachQuestFile";
+        act.attrs["File"] = "quest_extensions/zone_7/story.xml";
+        QuestJournal j;
+        app.quest_engine().run_action_probe(app, {act}, j);
+        std::fprintf(stdout,
+                     "[maplaunch] zone_7 story attached=%d quests=%zu files=%zu->%zu\n",
+                     app.quest_engine().file_count() > before_files ? 1 : 0,
+                     app.quest_engine().quest_count(), before_files,
+                     app.quest_engine().file_count());
+        std::fflush(stdout);
+    }
+    // [probe] `SF2_MAP_MAY_WON=1`: mark `ZONE_7|C3_FightWithMay|1` as won
+    // (`CompletedCount`=1, the `?Fight[...].WinCount` the redirect quest tests)
+    // so the SAME press must launch Titan with its 6-entry scroll instead of
+    // redirecting to May.
+    if (std::getenv("SF2_MAP_MAY_WON") != nullptr) {
+        WarriorSave w = app.save().load();
+        w.fight_record_or_create("ZONE_7|C3_FightWithMay|1").wins = 1;
+        app.save().save(w);
+        const WarriorSave::FightWins* rec =
+            app.save().load().fight_record("ZONE_7|C3_FightWithMay|1");
+        std::fprintf(stdout, "[maplaunch] May won seeded: wins=%d\n",
+                     rec != nullptr ? rec->wins : -1);
+        std::fflush(stdout);
+    }
     app.screens().push(make_screen(app.screens(), kScreenMap));
     app.set_headless_frames(1);
     int frames = 6;
@@ -2595,8 +2629,15 @@ static int run_map_launch_probe(App& app) {
     // with the FIGHT's own location (C3_BOSS_TITAN fight 1 = `skyport`, while
     // the battle says `neural_network`).
     const std::string ml_loc = app.pending_battle().location;
+    // `SF2_MAP_FIGHT` presses a specific ladder entry (fight 6 = the May
+    // redirect), whose arena is the BATTLE's own location - the `skyport`
+    // expectation below belongs to the default fight-1 press.
+    const char* ml_forced_fight = std::getenv("SF2_MAP_FIGHT");
+    const bool ml_fight_1 =
+        ml_forced_fight == nullptr || ml_forced_fight[0] == '\0' ||
+        std::atoi(ml_forced_fight) == 1;
     const bool ml_ok = app.screens().current_id() == kScreenFight &&
-                       ml_loc == "skyport";
+                       (!ml_fight_1 || ml_loc == "skyport");
     std::fprintf(stdout, "[maplaunch] RESULT screen=%d location=%s -> %s\n",
                  static_cast<int>(app.screens().current_id()), ml_loc.c_str(),
                  ml_ok ? "PASS" : "FAIL");

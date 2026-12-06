@@ -637,6 +637,11 @@ private:
     // then launches the battle when state 4 fires `qd` (L2064/L2009).
     BossRosterScroll roster_;
     Node act_node_;
+    // The `<Fight>` ordinal the roster was armed for. JS launches the fight
+    // object the map resolved (`v.Am`), so the completion must launch THAT
+    // entry - not a recomputed "first unbeaten" (which differs when a probe
+    // presses a later entry, and would differ for a replayed earlier fight).
+    int act_fight_index_ = -1;
     // True while the fidelity-tour `force_boss_roster` hook owns the machine;
     // when it turns off the frozen roster is dropped so the REAL flow (or the
     // live map) re-arms cleanly instead of ticking the stale frozen pose.
@@ -662,7 +667,10 @@ private:
                          float& h) const;
     // Shared battle-start body (JS `Ya` mp(6)): fills pending_battle and
     // pushes the fight. Used by node clicks and act completion alike.
-    void launch_battle(const Node& n);
+    // `forced_index` is the `<Fight>` ordinal resolved by a quest `<Fight>`
+    // action (`Sn`, JS L34326-34341) - the triple names the exact fight, so the
+    // save-derived index must not override it. -1 = derive from the save.
+    void launch_battle(const Node& n, int forced_index = -1);
     // The shared `jk` gate for EVERY battle start (JS `ai.aa` case 0, L2007):
     // a boss battle with more than one `<Fight>` (`this.TF.lD.length>1 &&
     // this.TF.eE`) arms the opponent scroll and only launches when its state 4
@@ -671,6 +679,9 @@ private:
     // the quest modal's deferred `Fight` action — so the real Map->FIGHT entry
     // cannot skip the scroll.
     void start_battle(const Node& n);
+    // `start_battle` with an explicit `<Fight>` ordinal and a redirect depth
+    // (JS `v.Am` re-entry: a quest `<Fight>` starts its battle synchronously).
+    void start_battle_at(const Node& n, int fight_index, int depth);
 };
 
 // The fight — native Fight screen (screen 6, JS `ai`/`ma` L2004-2010).

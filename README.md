@@ -4,11 +4,11 @@
 
 ![gates](https://img.shields.io/badge/gates-132%20%C2%B7%2076%20%C2%B70-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![lang](https://img.shields.io/badge/C%2B%2B-20-00599C) ![api](https://img.shields.io/badge/OpenGL-3.3-5586A4)
 
-### Readiness: 98%
+### Readiness: 99%
 
 ![progress](https://hwindinkg.github.io/reSF2/progress.svg)
 
-96 of 98 checklist items; every gap below is documented in BUGS.md.
+97 of 98 checklist items; every gap below is documented in BUGS.md.
 
 Gates with a baseline: **132** (76 at 0 divergences, 56 known non-zero) · reference: the shipped `sf2.readable.js`
 
@@ -16,7 +16,7 @@ Gates with a baseline: **132** (76 at 0 divergences, 56 known non-zero) · refer
 |---|---|---|---|---|
 | **Assets & archives** | 🟩 | 100% | 5/5 | - |
 | **Rendering** | 🟩 | 100% | 4/4 | - |
-| **Animation & physics** | 🟨 | 93% | 26/28 | BLOCKED ON USER - Titan bodyguards: the location question (the guards should load `skyport`, Titan `neural_network`) and the roster scroll are only p…; BLOCKED ON USER - ranged/magic/ability enemies: MEASURED, not a port-vs-JS divergence - the reference (web build) never selects ranged/magic/ability… (details: BUGS.md) |
+| **Animation & physics** | 🟩 | 96% | 27/28 | BLOCKED ON USER - ranged/magic/ability enemies: MEASURED, not a port-vs-JS divergence - the reference (web build) never selects ranged/magic/ability… (details: BUGS.md) |
 | **Combat** | 🟩 | 100% | 6/6 | - |
 | **AI** | 🟩 | 100% | 8/8 | - |
 | **UI & screens** | 🟩 | 100% | 22/22 | - |
@@ -26,9 +26,9 @@ Gates with a baseline: **132** (76 at 0 divergences, 56 known non-zero) · refer
 | **Localization** | 🟩 | 100% | 1/1 | - |
 | **Harness & verification** | 🟩 | 100% | 4/4 | - |
 | **Player reports (2026-11-29)** | 🟩 | 100% | 10/10 | - |
-| **overall** | 🟩 | 98% | 96/98 | - |
+| **overall** | 🟩 | 99% | 97/98 | - |
 
-The `overall` row is every checklist item at once (96 of 98); a system row counts only that system's own items, so the rows are NOT averaged into the overall.
+The `overall` row is every checklist item at once (97 of 98); a system row counts only that system's own items, so the rows are NOT averaged into the overall.
 
 ### Oracle divergences by scenario
 
@@ -49,9 +49,9 @@ The `overall` row is every checklist item at once (96 of 98); a system row count
 
 | Module | Lines | Files |
 |---|---:|---:|
-| `core/app` | 54594 | 18 |
+| `core/app` | 54799 | 18 |
 | `core/scene` | 45640 | 35 |
-| `app/game` | 16148 | 1 |
+| `app/game` | 16189 | 1 |
 | `core/data` | 2162 | 20 |
 | `core/audio` | 1363 | 4 |
 | `app/ai_golden` | 961 | 1 |
@@ -66,5 +66,5 @@ The `overall` row is every checklist item at once (96 of 98); a system row count
 | `app/anim_model_probe` | 335 | 1 |
 | `app/move_probe` | 296 | 1 |
 | `app/asset_explorer` | 263 | 1 |
-| **total** | **126523** | |
+| **total** | **126769** | |
 <!-- STATUS:END -->

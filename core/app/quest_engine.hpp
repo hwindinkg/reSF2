@@ -1343,6 +1343,19 @@ public:
     // + the `Ya` focus refresh). The Map re-targets `Rr` on change, so a
     // focus landing after the map's construction still takes effect.
     const std::string& last_map_focus() const { return last_map_focus_; }
+    // JS `v.Am` L39397: `ha.F().RA("QUEST_EVENT_FIGHT_ENTER")` returns TRUE
+    // when the event matched at least one quest, and that return ABORTS the
+    // battle launch (`ha.F().qT(); return`). A matched quest may carry a
+    // `<Fight Name=...>` action (`Sn`, L34326-34341), which resolves the
+    // triple through a fresh journal and starts THAT battle synchronously
+    // (`p.Wv` -> `v.Am`). The shipped case is the Zone-7 intermission:
+    // entering `ZONE_7|C3_BOSS_TITAN|6` is redirected to
+    // `ZONE_7|C3_FightWithMay|1` until May is beaten
+    // (`zone_7/story.xml` `Zone7FightWithMay`). The caller of `fire()` reads
+    // the requests here and launches the requested battle instead of its own.
+    const std::vector<std::string>& last_fight_requests() const {
+        return last_fight_requests_;
+    }
 
     // JS `dl.GD()` (L727376) for a `zone|battle|fight` triple: the fight's
     // `<Rules><Description Alias>` (`g8`/`o7a`) if present, else the `<Fight
@@ -1705,6 +1718,8 @@ private:
     mutable bool bonus_price_ready_ = false;
     std::string last_fight_;
     std::string last_result_;
+    // `<Fight>` actions emitted by the LAST `fire()` (see the accessor).
+    std::vector<std::string> last_fight_requests_;
     std::vector<EngineDialog> dialogs_;
     std::uint64_t dialog_post_seq_ = 0;  // bumped on every push (`Ib.Qhb`)  // Sensei-modal queue (cap below)
     // Live UI guidance (see flash_target/nav_flash/last_map_focus above).

@@ -12765,7 +12765,7 @@ int map_fight_index_for(App& app, const MapScreen::Node& n) {
     return count - 1;  // every fight beaten/locked: keep the last (roster clamp)
 }
 
-void MapScreen::launch_battle(const Node& n) {
+void MapScreen::launch_battle(const Node& n, int forced_index) {
     // JS `Ya` battle-start (L2131-2132): `wa.F().mp(6, battle)`.
     // Carry the battle into the pending flow: name/location +
     // the reward (the first non-zero <Reward>).
@@ -12775,7 +12775,8 @@ void MapScreen::launch_battle(const Node& n) {
     // `<Fight>`, so the quest journal's `_$Fight` is `zone|name|<n>`
     // (FirstGuardBeaten keys on `ZONE_1|BOSS_LYNX|1`, quests.xml L265; the
     // ladder's next opponent is `|2` = BRICK, zone_1/story.xml L176-193).
-    const int fight_index = map_fight_index_for(app(), n);
+    const int fight_index =
+        forced_index >= 0 ? forced_index : map_fight_index_for(app(), n);
     pb.fight_triple =
         n.zone + "|" + n.name + "|" + std::to_string(fight_index + 1);
     pb.zone = n.zone;  // stages.xml Zone (`hp` scope for the <Rules> feeder)
@@ -12830,8 +12831,86 @@ std::vector<BossRosterEntry> boss_roster_entries(App& app, const MapScreen::Node
     return entries;
 }
 
+// Resolve a battle NAME to a launch `Node`, whether or not it is drawn on the
+// map. JS `p.Wv(hb)` (called by the `Sn` action, L34339) looks the battle
+// record up by its id, so a MAP-LESS battle still starts: the Zone-7
+// intermission `C3_FightWithMay` ships without `X`/`Y` in `stages.xml`, so the
+// map-node list never carries it and the redirect
+// `ZONE_7|C3_BOSS_TITAN|6 -> ZONE_7|C3_FightWithMay|1`
+// (`zone_7/story.xml` `Zone7FightWithMay`) would otherwise dead-end.
+// Only the fields the launch path reads are filled; geometry keeps defaults.
+bool battle_node_by_name(const std::string& zone_name,
+                         const std::string& battle_name, MapScreen::Node& out) {
+    try {
+        sf2::data::xml_doc doc;
+        const std::string path = "reference/extracted/xml/res/stages.xml";
+        std::ifstream in(path, std::ios::binary);
+        if (!in) return false;
+        std::vector<char> data((std::istreambuf_iterator<char>(in)),
+                               std::istreambuf_iterator<char>());
+        doc.parse(reinterpret_cast<const std::uint8_t*>(data.data()), data.size());
+        const pugi::xml_node root = doc.root().first_child();
+        if (!root) return false;
+        const pugi::xml_node zones = root.child("Zones");
+        if (!zones) return false;
+        pugi::xml_node battle;
+        std::string owner_zone;
+        for (const pugi::xml_node z : zones.children("Zone")) {
+            const std::string zn = z.attribute("Name").value();
+            if (!zone_name.empty() && zn != zone_name) continue;
+            for (const pugi::xml_node b : z.children("Battle")) {
+                if (std::string(b.attribute("Name").value()) == battle_name) {
+                    battle = b;
+                    owner_zone = zn;
+                    break;
+                }
+            }
+            if (battle) break;
+            if (!zone_name.empty()) break;  // the named zone was found
+        }
+        if (!battle) return false;
+        out = MapScreen::Node();
+        out.name = battle.attribute("Name").value();
+        out.alias = battle.attribute("Alias").value();
+        out.type = battle.attribute("Type").value();
+        out.zone = owner_zone;
+        out.location = battle.attribute("Location").value();
+        out.description = battle.attribute("Description").value();
+        out.icon = battle.attribute("Icon").value();
+        if (out.icon.empty()) out.icon = "training";
+        out.active = true;
+        for (pugi::xml_node fight = battle.child("Fight"); fight;
+             fight = fight.next_sibling("Fight")) {
+            ++out.fight_count;
+            out.fight_names.push_back(fight.attribute("Name").value());
+            out.fight_locked.push_back(
+                sf2::data::xml_attr_bool(fight, "Locked", false));
+            out.fight_replays.push_back(
+                sf2::data::xml_attr_int(fight, "Replays", 0));
+            if (out.fight_count == 1 && out.reward_money == 0) {
+                const pugi::xml_node rewards = fight.child("Rewards");
+                for (pugi::xml_node rw = rewards.child("Reward"); rw;
+                     rw = rw.next_sibling("Reward")) {
+                    if (rw.attribute("Money").empty()) continue;
+                    const int money = rw.attribute("Money").as_int(0);
+                    if (money > 0) {
+                        out.reward_money = money;
+                        break;
+                    }
+                }
+            }
+        }
+        return true;
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
 void MapScreen::start_battle(const Node& n) {
-    const int fight_index = map_fight_index_for(app(), n);
+    start_battle_at(n, map_fight_index_for(app(), n), 0);
+}
+
+void MapScreen::start_battle_at(const Node& n, int fight_index, int depth) {
     // JS `ha.RA("FightEnter")` (`be.FightEnter` -> `QUEST_EVENT_FIGHT_ENTER`,
     // sf2.js L998): fired on ENTERING a fight, before the `ik` VS intro. The
     // zone-1 ladder greets each opponent on it (`zone_1/story.xml` L176-193
@@ -12858,6 +12937,64 @@ void MapScreen::start_battle(const Node& n) {
                          "[map] FightEnter %s -> greeting modal (launch deferred)\n",
                          j.fight.c_str());
             std::fflush(stdout);
+            return;
+        }
+    }
+    // JS `v.Am` L39397: `if (g.$la) { if (e && (g = ha.F().ta, ..., a.type !=
+    // "FightRaid" && ha.F().RA("QUEST_EVENT_FIGHT_ENTER") || ...)) {
+    // ha.F().qT(); return } ... }`. `RA` is TRUE when the event matched at
+    // least one quest and that return ABORTS this launch - the quest's own
+    // actions own the flow. A `<Fight>` action (`Sn.S` L34326-34341) resolves
+    // its triple through a fresh journal and starts THAT battle synchronously
+    // (`p.Wv(b)` -> `v.Am(a)`), so the port starts the requested battle here
+    // and returns BEFORE the energy/gong/roster of the original node, exactly
+    // as JS orders them (the cost and `rb.Wkb()` sit after the `RA` check).
+    // Shipped case: entering `ZONE_7|C3_BOSS_TITAN|6` is redirected to
+    // `ZONE_7|C3_FightWithMay|1` until May is beaten
+    // (`zone_7/story.xml` `Zone7FightWithMay`) - the Titan ladder's 6th entry
+    // previews Titan but fights May with NO opponent scroll (the May battle
+    // carries ONE `<Fight>`), and Titan resumes with the normal scroll once
+    // `?Fight[C3_FightWithMay|1].WinCount` is non-zero.
+    if (depth < 6) {
+        const std::string current =
+            n.zone + "|" + n.name + "|" + std::to_string(fight_index + 1);
+        for (const std::string& req : app().quest_engine().last_fight_requests()) {
+            if (req.empty() || req == current) continue;  // re-entry: same fight
+            std::string rz, rb, rf;
+            const std::size_t p1 = req.find('|');
+            if (p1 == std::string::npos) {
+                rb = req;
+            } else {
+                rz = req.substr(0, p1);
+                const std::size_t p2 = req.find('|', p1 + 1);
+                rb = req.substr(p1 + 1, p2 == std::string::npos
+                                            ? std::string::npos
+                                            : p2 - (p1 + 1));
+                if (p2 != std::string::npos) rf = req.substr(p2 + 1);
+            }
+            if (rb.empty()) continue;
+            Node target;
+            if (!battle_node_by_name(rz.empty() ? n.zone : rz, rb, target)) {
+                std::fprintf(stderr, "[map] quest Fight '%s' -> battle not found\n",
+                             req.c_str());
+                std::fflush(stderr);
+                continue;
+            }
+            int tfi = 0;
+            if (!rf.empty()) {
+                try {
+                    tfi = std::max(0, std::stoi(rf) - 1);
+                } catch (const std::exception&) {
+                    tfi = 0;
+                }
+            }
+            if (target.fight_count > 0 && tfi >= target.fight_count) {
+                tfi = target.fight_count - 1;
+            }
+            std::fprintf(stdout, "[map] quest Fight redirect %s -> %s (fight %d)\n",
+                         current.c_str(), req.c_str(), tfi + 1);
+            std::fflush(stdout);
+            start_battle_at(target, tfi, depth + 1);
             return;
         }
     }
@@ -12935,6 +13072,7 @@ void MapScreen::start_battle(const Node& n) {
             // them). `fight_index` (clamped) still selects the launch ordinal.
             roster_.start(std::move(entries), fight_index,
                           map_fight_wins(app(), n.name));
+            act_fight_index_ = fight_index;
             std::fprintf(stdout,
                          "[map] FIGHT -> jk roster armed (%zu entries, first %s)\n",
                          roster_.entries.size(), n.name.c_str());
@@ -13332,13 +13470,26 @@ void MapScreen::update_impl(float dt) {
                     if (n.name != want) continue;
                     zone_sel_ = static_cast<int>(zi);
                     map_launch_done_found_ = true;
-                    start_battle(n);
+                    // [probe] `SF2_MAP_FIGHT=<n>` (1-based) forces the
+                    // `<Fight>` ordinal the FIGHT plate resolves, so a LATER
+                    // ladder entry can be pressed without a save that has the
+                    // earlier fights beaten (e.g. C3_BOSS_TITAN fight 6, the
+                    // May redirect).
+                    int want_fi = map_fight_index_for(app(), n);
+                    if (const char* wf = std::getenv("SF2_MAP_FIGHT")) {
+                        if (wf[0] != '\0') {
+                            want_fi = std::max(0, std::atoi(wf) - 1);
+                        }
+                    }
+                    start_battle_at(n, want_fi, 0);
                     std::fprintf(stdout,
                                  "[maplaunch] battle=%s type=%s roster=%d "
-                                 "pb.location=%s\n",
+                                 "pb.location=%s pb.battle=%s pb.fight=%s\n",
                                  n.name.c_str(), n.type.c_str(),
                                  roster_.active() ? 1 : 0,
-                                 app().pending_battle().location.c_str());
+                                 app().pending_battle().location.c_str(),
+                                 app().pending_battle().battle_name.c_str(),
+                                 app().pending_battle().fight_triple.c_str());
                     std::fflush(stdout);
                     break;
                 }
@@ -13511,7 +13662,7 @@ void MapScreen::update_impl(float dt) {
         std::string fight;
         if (quest_modal_consume(app(), &fight)) {
             if (!fight.empty()) {
-                std::string z, b;
+                std::string z, b, f;
                 const std::size_t p1 = fight.find('|');
                 if (p1 == std::string::npos) {
                     b = fight;
@@ -13520,19 +13671,45 @@ void MapScreen::update_impl(float dt) {
                     const std::size_t p2 = fight.find('|', p1 + 1);
                     b = fight.substr(
                         p1 + 1, p2 == std::string::npos ? std::string::npos : p2 - (p1 + 1));
+                    if (p2 != std::string::npos) f = fight.substr(p2 + 1);
                 }
                 for (const ZoneTab& zt : zones_) {
                     if (!z.empty() && zt.name != z) continue;
                     for (const Node& n : zt.nodes) {
                         if (n.name == b) {
                             // The deferred quest `Fight` action is just another
-                            // battle start — run it through the SAME `jk` gate
+                            // battle start - run it through the SAME `jk` gate
                             // as the FIGHT button so a multi-`<Fight>` boss
                             // battle still plays the opponent scroll.
                             start_battle(n);
                             return;
                         }
                     }
+                }
+                // JS `p.Wv(hb)` (the `Sn` action, L34339) resolves the battle
+                // record by id, so a battle the MAP does not draw (the Zone-7
+                // intermission `C3_FightWithMay`) still starts: the May
+                // greeting dialog's FIGHT plate (`zone_7/story.xml`
+                // `Zone7FightWithMayDialog`) fires this exact triple.
+                Node target;
+                const std::string cur_zone =
+                    (zone_sel_ >= 0 && static_cast<std::size_t>(zone_sel_) < zones_.size())
+                        ? zones_[static_cast<std::size_t>(zone_sel_)].name
+                        : std::string();
+                if (battle_node_by_name(z.empty() ? cur_zone : z, b, target)) {
+                    int tfi = 0;
+                    if (!f.empty()) {
+                        try {
+                            tfi = std::max(0, std::stoi(f) - 1);
+                        } catch (const std::exception&) {
+                            tfi = 0;
+                        }
+                    }
+                    if (target.fight_count > 0 && tfi >= target.fight_count) {
+                        tfi = target.fight_count - 1;
+                    }
+                    start_battle_at(target, tfi, 1);
+                    return;
                 }
                 std::fprintf(stderr, "[quest] Fight '%s' not on the map\n", fight.c_str());
             }
@@ -13548,7 +13725,7 @@ void MapScreen::update_impl(float dt) {
             std::fprintf(stdout, "[map] jk qd (state 4) -> start fight %s\n",
                          act_node_.name.c_str());
             std::fflush(stdout);
-            launch_battle(act_node_);
+            launch_battle(act_node_, act_fight_index_);
         }
         return;
     }

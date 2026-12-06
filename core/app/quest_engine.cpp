@@ -6824,6 +6824,7 @@ void QuestEngine::fire_inner(App& app, const std::string& event,
         }
         if (!fx.fight_requests.empty()) {
             for (const std::string& s : fx.fight_requests) {
+                last_fight_requests_.push_back(s);
                 std::fprintf(stdout, "[quest]   fight request (record only): %s\n", s.c_str());
             }
         }
@@ -7608,6 +7609,7 @@ void QuestEngine::enter_scene_guidance(const std::string& scene_to) {
 std::vector<std::string> QuestEngine::fire(App& app, const std::string& event,
                                            const QuestJournal& journal) {
     std::vector<std::string> fired;
+    last_fight_requests_.clear();
     // `v.owb` (L1215) sets `v.Q1` right before `v.uwb` raises
     // `QUEST_EVENT_SESSION` (`dp.start` L1164): mark the session started so
     // `_$GameStarted` (`Bj` L962) reads "1" from this fire on.
