@@ -2534,6 +2534,8 @@ private:
     RoundState round_;             // JS `round` ($t L1239)
     fight_phase phase_ = fight_phase::idle;  // JS `eu`
     int frame_ = 0;                // JS `ca.frame`
+    // [beyond-reference] last frame the cloak ability started (recharge gate).
+    int last_cloak_frame_ = -1000000;
     bool battle_over_ = false;     // JS `xJ` (battle finished)
     // --- finishing-blow hit-stun + slow-mo (JS `ca.uhb`/`q_a`/`rgb`) -------
     // `game_speed_` is the global timescale `v.on()` (`v.YT` sets it, `v.dB`
@@ -2900,6 +2902,15 @@ private:
                                   const sf2::scene::MoveDef& mv) const;
     // The per-fighter update (AI / input + move execution + physics).
     void update_fighter(FightFighter& me, FightFighter& foe, float dt);
+    // [beyond-reference] Lynx's cloak: the reference's `EnableBossAbility ->
+    // Pi.dS` is a `{debugger}` stub, so the shipped build never starts
+    // `InvisibilityCloakPlayer`; the live game always lets Lynx cloak (user
+    // confirmed). The move is fully data-driven: its own `<Conditions>` (Keys
+    // waived for the AI) + `<Tactics>` distance gate are evaluated by
+    // `ai_start_move`, and the perk chain then fires by itself
+    // (`EveryFrame Step=3` + `CurrentAnimation InvisibilityCloakPlayer` at
+    // frame 13 -> `ModInvisibility`).
+    void try_boss_ability(FightFighter& me, FightFighter& foe);
     // Stamps the condition context's geometry: the two fighter roots, the
     // signed gap, the move facing sign `Ae.Wl` (`Vi.SBa` L704) and the scene
     // wall bounds the `Object="Wall"` Distance refs resolve against (`ee.q9a`

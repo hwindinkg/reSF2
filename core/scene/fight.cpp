@@ -8694,6 +8694,89 @@ static void trace_fight_cloth(const FightFighter& f, int frame) {
     std::fflush(stdout);
 }
 
+void FightController::try_boss_ability(FightFighter& me, FightFighter& foe) {
+    if (moves_ == nullptr) return;
+    const bool trace = std::getenv("SF2_TRACE_BOSSABILITY") != nullptr;
+    bool has_invis = false;
+    for (const std::string& p : perk_names_enemy_) {
+        if (p == "PERK_INVISIBILITY") { has_invis = true; break; }
+    }
+    // In-battle WAVES (BOSS_LYNX fight 6: 3 Lynx warriors, only #1 has no
+    // cloak) rebuild the enemy without re-running `setup_bus`, so the live wave
+    // row carries the perk instead of `perk_names_enemy_`.
+    if (!has_invis && battle_.enemy_wave >= 0 &&
+        static_cast<std::size_t>(battle_.enemy_wave) < battle_.enemy_waves.size()) {
+        for (const sf2::scene::ItemPerkRef& r :
+             battle_.enemy_waves[static_cast<std::size_t>(battle_.enemy_wave)]
+                 .perk_refs) {
+            if (r.name == "PERK_INVISIBILITY") { has_invis = true; break; }
+        }
+    }
+    if (trace) {
+        std::fprintf(stdout, "[bossability] F%d %s perks=%zu invis=%d\n", frame_,
+                     me.name.c_str(), perk_names_enemy_.size(), has_invis ? 1 : 0);
+        for (const std::string& p : perk_names_enemy_) {
+            std::fprintf(stdout, "[bossability]   perk %s\n", p.c_str());
+        }
+        std::fflush(stdout);
+    }
+    if (!has_invis) return;
+    const auto it = moves_->find("InvisibilityCloakPlayer");
+    if (it == moves_->end()) return;
+    // The perk's own recharge: `ModFlag "InvisibilityRecharge" Frames=300`
+    // plus the 600-frame timeout flag after a cloak. 600 covers both.
+    if (frame_ - last_cloak_frame_ < 600) return;
+    sf2::scene::FightContext ctx;
+    ctx.roll01 = [this]() { return math_random01(); };
+    ctx.stage = sf2::scene::round_stage::fight;
+    ctx.keys_gm = false;  // the AI "simulates" the key press (JS `Fc.gm=!1`)
+    ctx.anims_me = anim_names_of(me.fighter);
+    ctx.anims_enemy = anim_names_of(foe.fighter);
+    fill_ctx_geometry(ctx, me, foe);
+    ctx.health_ratio = me.max_hp > 0.0f ? me.hp / me.max_hp : 0.0f;
+    for (const std::string& n : me.fighter.active_intervals()) {
+        ctx.intervals.push_back({n, me.fighter.interval_type(n), true});
+    }
+    for (const std::string& n : foe.fighter.active_intervals()) {
+        ctx.intervals_enemy.push_back({n, foe.fighter.interval_type(n), true});
+    }
+    for (const std::string& p : perk_names_enemy_) ctx.perks_me.push_back({"", p});
+    for (const std::string& p : perk_names_me_) ctx.perks_enemy.push_back({"", p});
+    for (const sf2::scene::OwnedItem& oi : me.owned_items) {
+        ctx.items.push_back({oi.type, oi.subtype, oi.name});
+    }
+    if (trace) {
+        bool in_hb = false;
+        for (const sf2::scene::MoveDef* m : me.fighter.hb()) {
+            if (m != nullptr && m->name == "InvisibilityCloakPlayer") in_hb = true;
+        }
+        std::string why;
+        const bool cond_ok =
+            sf2::scene::eval_move_conditions(it->second.conditions, ctx, &why);
+        std::fprintf(stdout,
+                     "[bossability]   move found in_hb=%d cond_ok=%d why=%s "
+                     "locks=%zu\n",
+                     in_hb ? 1 : 0, cond_ok ? 1 : 0, why.c_str(),
+                     it->second.locks.size());
+        std::fflush(stdout);
+    }
+    // `ai_start_move(retest=true)` evaluates the move's `<Tactics>` gate (the
+    // Distance conditions in moves.xml) with `keys_gm=false` - the JS `de.V1`
+    // candidate test. That is the data's own "when to cloak".
+    if (!me.fighter.ai_start_move(it->second, ctx, /*retest=*/true)) {
+        if (trace) {
+            std::fprintf(stdout, "[bossability] F%d start refused (conditions)\n",
+                         frame_);
+            std::fflush(stdout);
+        }
+        return;
+    }
+    last_cloak_frame_ = frame_;
+    std::fprintf(stdout, "[bossability] F%d %s -> InvisibilityCloakPlayer\n",
+                 frame_, me.name.c_str());
+    std::fflush(stdout);
+}
+
 void FightController::update_fighter(FightFighter& me, FightFighter& foe, float dt) {
     // [FIX trace key] stamp BOTH live fighters every pass: they may be re-created
     // after init, so a one-off stamp at init never reached them (measured: two
@@ -8935,6 +9018,15 @@ void FightController::update_fighter(FightFighter& me, FightFighter& foe, float 
     // frame): the fighter's arena walls `yu`/`zu`, read by the `EObjectWall`
     // align and `Iub`. Re-asserted every frame so every path has them.
     me.fighter.set_arena_walls(wall_min_, wall_max_);
+
+    // [beyond-reference] Lynx's cloak (see `try_boss_ability`): the reference
+    // never starts `InvisibilityCloakPlayer` (`EnableBossAbility -> Pi.dS` is a
+    // `{debugger}` stub); the live game does, and the user confirmed it. The
+    // move's own `<Conditions>`/`<Tactics>` decide when; the perk chain
+    // (`EveryFrame Step=3` + clip frame 13) then hides the model.
+    if (!me.is_player && me.ai != nullptr && phase_ == fight_phase::fight) {
+        try_boss_ability(me, foe);
+    }
 
     // [perf] The old `[rdx]` per-frame `fprintf`+`fflush` here ran on EVERY
     // frame the `Al` ragdoll latch was active (75 lines per boss-probe run).
