@@ -1851,7 +1851,14 @@ void FightController::advance_child(std::size_t i) {
     // the per-tick displacement), then `Nab()` = `DM += aV` (the acceleration).
     // `DM.x` was seeded from `<Velocity X>` with the clip-mirror sign, and Y is
     // used as authored (the old `c.y -= vy` flipped it).
-    if (c.move != nullptr &&
+    //
+    // [FIX projectile speed - measured] `<Velocity>` is the CLIP's root motion
+    // (per clip frame). `advance_child` runs EVERY tick while the clip advances
+    // one frame per `mid_frames+1` ticks, so adding it per tick flew the bolt
+    // at 3x: the blaster bullet's drawn bbox went 826 -> 2765 in 18 ticks
+    // (~33/tick, straight across the arena and past the wall). Gate it to the
+    // first tick of each clip frame (`sub_tick == 0`, before the wrap below).
+    if (c.sub_tick == 0 && c.move != nullptr &&
         (c.move->velocity.has_velocity || c.move->velocity.ax != 0.0f ||
          c.move->velocity.ay != 0.0f)) {
         c.x += c.vx;
@@ -1912,10 +1919,11 @@ void FightController::advance_child(std::size_t i) {
         // measurement unambiguous.
         std::fprintf(stdout,
                      "[child-tick] F%d #%zu '%s' clip=%s frame=%d/%zu x=%.0f y=%.0f "
-                     "px=%.0f\n",
+                     "px=%.0f sub=%d vx=%.2f vy=%.2f\n",
                      frame_, i, c.name.c_str(), c.clip_name.c_str(), c.clip_frame,
                      n, static_cast<double>(c.x), static_cast<double>(c.y),
-                     static_cast<double>(c.last_parent_x));
+                     static_cast<double>(c.last_parent_x), c.sub_tick,
+                     static_cast<double>(c.vx), static_cast<double>(c.vy));
         std::fflush(stdout);
     }
     // JS `Te.eda` L17106: the pose is `fq[mo]` - the interpolated span

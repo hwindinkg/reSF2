@@ -4977,6 +4977,27 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             if (slot == "ranged") w.ranged = item;
             else if (slot == "magic") w.magic = item;
             else w.weapon = item;
+            // [probe] The OWNED `<Items>` row too: the fighter's move list is
+            // built from `owned_items` (the equipped rows), not from the slot
+            // attributes, so a `ranged:` probe without this left `hb` on Fists
+            // and `RangedBlasterPlayer` could never be forced (measured:
+            // `[fight] player equip subtype='Fists'`).
+            {
+                bool owned = false;
+                for (auto& oi : w.items) {
+                    if (oi.name != item) continue;
+                    oi.equipped = true;
+                    owned = true;
+                    break;
+                }
+                if (!owned) {
+                    sf2::app::WarriorSave::OwnedItem oi;
+                    oi.name = item;
+                    oi.count = 1;
+                    oi.equipped = true;
+                    w.items.push_back(oi);
+                }
+            }
             // [probe, authorised] SF2_EQUIP_TIER=N: give the equipped weapon a
             // concrete UpgradeLevel (the tier -> fight-stat measurement).
             if (const char* tp = std::getenv("SF2_EQUIP_TIER")) {
