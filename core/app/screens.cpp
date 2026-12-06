@@ -23175,7 +23175,26 @@ void ShopScreen::preview_fx_tick(App& app) {
                         !cit2->second.frames.empty()) {
                         ch.move = mv;
                         ch.clip = &cit2->second;
-                        ch.fighter.start_preview_clip(*mv, cit2->second, 0.0f, 0.0f);
+                        // JS `Gub`: the child's `Object="Animation"` position is
+                        // the PARENT's animation origin (`fk`), which for a
+                        // display-only `Pi` body is its model-space pivot
+                        // (`NPivot`) - the body is drawn at its raw clip coords.
+                        // Passing (0,0) seated the blaster ~75 units off the
+                        // hand (measured child pose x -62..-13 vs
+                        // `NWrist_1 x=-108.6`); the fight path already uses the
+                        // parent's fk, the shop did not.
+                        float child_x = 0.0f, child_y = 0.0f;
+                        {
+                            const int pv = preview_fighter_->model().bone_by_name("NPivot");
+                            const std::vector<float>& pp = preview_fighter_->positions();
+                            if (pv >= 0 &&
+                                static_cast<std::size_t>(pv) * 2 + 1 < pp.size()) {
+                                child_x = pp[static_cast<std::size_t>(pv) * 2];
+                                child_y = pp[static_cast<std::size_t>(pv) * 2 + 1];
+                            }
+                        }
+                        ch.fighter.start_preview_clip(*mv, cit2->second, child_x,
+                                                      child_y);
                         // Do NOT advance here: `preview_fx_tick`'s child loop
                         // advances and dispatches this same tick. The old extra
                         // `advance(0)` collected the clip's FIRST-frame actions
@@ -23549,6 +23568,49 @@ int ShopScreen::probe_preview_frame_after(App& app, const CatalogItem& it, int s
         preview_fx_tick(app);
     }
     return preview_frame_;
+}
+
+void ShopScreen::probe_tick_preview(App& app, int steps) {
+    if (!preview_active_ || preview_fighter_ == nullptr) return;
+    for (int i = 0; i < steps; ++i) {
+        preview_fighter_->advance(0.0f);
+        preview_frame_ = preview_fighter_->move_frame();
+        preview_fx_tick(app);
+    }
+}
+
+bool ShopScreen::preview_bone_pos(const std::string& name, float& x, float& y) const {
+    if (!preview_fighter_) return false;
+    const sf2::scene::Model& m = preview_fighter_->model();
+    const int bi = m.bone_by_name(name.c_str());
+    if (bi < 0) return false;
+    const std::vector<float>& p = preview_fighter_->positions();
+    const std::size_t k = static_cast<std::size_t>(bi) * 2;
+    if (k + 1 >= p.size()) return false;
+    x = p[k];
+    y = p[k + 1];
+    return true;
+}
+
+std::string ShopScreen::preview_child_info(int i) const {
+    if (i < 0 || static_cast<std::size_t>(i) >= preview_children_.size()) {
+        return std::string();
+    }
+    const PreviewChild& ch = preview_children_[static_cast<std::size_t>(i)];
+    float lo = 0.0f, hi = 0.0f;
+    const bool bounds_ok = ch.fighter.debug_pose_x_bounds(lo, hi, nullptr);
+    char buf[320];
+    std::snprintf(buf, sizeof(buf),
+                  "child %d active=%d bones=%zu tris=%zu clip=%s x=%.1f y=%.1f "
+                  "pose_lo=%.1f pose_hi=%.1f (bounds=%d) items=%zu",
+                  i, ch.active ? 1 : 0, ch.fighter.model().bones.size(),
+                  ch.fighter.model().resolved_tris.size(),
+                  ch.clip != nullptr ? ch.clip->name.c_str() : "-",
+                  static_cast<double>(ch.fighter.world_x()),
+                  static_cast<double>(ch.fighter.world_y()),
+                  static_cast<double>(lo), static_cast<double>(hi), bounds_ok ? 1 : 0,
+                  ch.items.size());
+    return std::string(buf);
 }
 std::vector<std::size_t> shop_tab_rows(const std::vector<CatalogItem>& items, int tab);
 int ShopScreen::probe_scroll_select(App& app, int tab, int row) {
@@ -32862,6 +32924,58 @@ bool patch_save_show_upgrades(const std::string& path) {
 }
 
 int run_shell_probe(App& app) {
+    // [probe] `SF2_SHOP_PREVIEW_ITEM=<catalog item>`: arm the shop TryOn preview
+    // for that item, advance it `SF2_SHOP_PREVIEW_TICKS` (default 240) fixed
+    // ticks and dump the merged body + every spawned `<CreatePlayer>` child.
+    // Added for "ranged/magic weapon and effect models are missing in the
+    // try-on" and "the weapon model stays/flies during an armor try-on".
+    if (const char* want = std::getenv("SF2_SHOP_PREVIEW_ITEM")) {
+        if (want[0] != '\0') {
+            const std::vector<CatalogItem> cat = load_full_catalog(app);
+            const CatalogItem* it = nullptr;
+            for (const CatalogItem& ci : cat) {
+                if (ci.name == want) {
+                    it = &ci;
+                    break;
+                }
+            }
+            if (it == nullptr) {
+                std::fprintf(stdout, "[shoppv] item '%s' not found\n", want);
+                std::fflush(stdout);
+            } else {
+                ShopScreen shop(app.screens());
+                const bool armed = shop.probe_arm_preview(app, *it);
+                int ticks = 240;
+                if (const char* t = std::getenv("SF2_SHOP_PREVIEW_TICKS")) {
+                    ticks = std::atoi(t);
+                }
+                shop.probe_tick_preview(app, ticks);
+                std::fprintf(stdout,
+                             "[shoppv] item=%s type=%s armed=%d ticks=%d "
+                             "preview_bones=%d frame=%d children=%d\n",
+                             it->name.c_str(), it->type.c_str(), armed ? 1 : 0, ticks,
+                             shop.preview_bones(), shop.preview_frame(),
+                             shop.preview_child_count());
+                for (int i = 0; i < shop.preview_child_count(); ++i) {
+                    std::fprintf(stdout, "[shoppv]   %s\n",
+                                 shop.preview_child_info(i).c_str());
+                }
+                for (const char* bn : {"NWrist_1", "NWrist_2", "NKnuckles_1",
+                                       "NKnuckles_2", "NElbow_1", "NElbow_2",
+                                       "NPivot"}) {
+                    float bx = 0.0f, by = 0.0f;
+                    if (shop.preview_bone_pos(bn, bx, by)) {
+                        std::fprintf(stdout, "[shoppv]   body %-8s x=%.1f y=%.1f\n",
+                                     bn, static_cast<double>(bx),
+                                     static_cast<double>(by));
+                    }
+                }
+                std::fflush(stdout);
+            }
+            app.shutdown();
+            return 0;
+        }
+    }
     int fails = 0;
     const auto check = [&](bool ok, const char* what) {
         std::fprintf(stdout, "[sps] %-62s %s\n", what, ok ? "PASS" : "FAIL");

@@ -1419,6 +1419,19 @@ public:
     int preview_frame() const { return preview_frame_; }
     int preview_sub() const { return preview_fighter_ ? preview_fighter_->sub() : 0; }
     bool preview_active() const { return preview_active_; }
+    // [probe] advance the ARMED preview `steps` fixed ticks WITHOUT re-arming
+    // (the `<Effect>`/`<CreatePlayer>` dispatch runs), then the caller can read
+    // the spawned child list. Added for the reported "ranged/magic weapon and
+    // effect models are missing/wrong in the shop try-on".
+    void probe_tick_preview(App& app, int steps);
+    int preview_child_count() const {
+        return static_cast<int>(preview_children_.size());
+    }
+    std::string preview_child_info(int i) const;
+    // [probe] posed (drawn-space) position of a bone of the TRY-ON body, so a
+    // spawned `<CreatePlayer>` child's seat can be compared with the hand it is
+    // supposed to be attached to.
+    bool preview_bone_pos(const std::string& name, float& x, float& y) const;
     // [probe] the one-shot shop-body hide (JS `Oa.sab` L2301 -> `fU`) + the
     // `f5` tab-switch cancel (`this.Ad.LX==7 && this.yS()`).
     bool probe_body_hidden() const { return body_hidden_; }
