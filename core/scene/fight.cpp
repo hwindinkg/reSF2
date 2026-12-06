@@ -3993,10 +3993,20 @@ void FightController::apply_mode_setup(const ModeSetup& setup) {
     // rebuilds only the unsplit dump mirror, exactly like the loader does.
     if (!setup.rules.empty()) {
         battle_.rule_children.clear();
+        // [FIX same-challenge-everywhere] The GAMEPLAY set must follow the NEW
+        // fight too. `battle_.rules` (and `rules_`, the JS `ud.Ae` copy the
+        // round pass reads) were left at the LAUNCHED fight's rows, so a mode
+        // series (Challenge/Shadow-Gates rounds, survival waves) played fight
+        // 1's `<Rules>` in every later fight - the reported "every fight is the
+        // same challenge (screen darkening)". The dump mirror below was already
+        // rebuilt; this rebuilds the set the simulation actually uses.
+        std::vector<sf2::scene::FightRule> new_rules;
         std::map<int, int> group_seen_fight;
         for (const sf2::scene::StageRule& sr : setup.rules) {
             const sf2::scene::FightRule r = sf2::scene::parse_fight_rule(sr);
             if (r.kind == sf2::scene::FightRuleKind::none) continue;
+            new_rules.push_back(r);  // gameplay keeps every parsed row (the
+                                     // round pass folds the random groups)
             if (r.random_group < 0) {
                 battle_.rule_children.push_back(r);
             } else if (group_seen_fight.find(r.random_group) ==
@@ -4005,6 +4015,10 @@ void FightController::apply_mode_setup(const ModeSetup& setup) {
                     static_cast<int>(battle_.rule_children.size());
                 battle_.rule_children.push_back(r);
             }
+        }
+        if (!new_rules.empty()) {
+            battle_.rules = new_rules;
+            rules_ = new_rules;
         }
     }
     // JS `D0(i)` (L728049) via `S6a`/`PU` (L621758): the mode row's reward is
