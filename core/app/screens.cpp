@@ -7743,7 +7743,7 @@ BattleWarriorInfo battle_warrior(const std::string& battle_name,
                     members.push_back(m);
                 }
                 if (!members.empty()) {
-                    sf2::scene::DaPrng pick(sf2::scene::kBootSeed);
+                    sf2::scene::DaPrng pick(sf2::scene::boot_seed());
                     const std::size_t idx = static_cast<std::size_t>(
                         static_cast<double>(members.size()) * pick.jf());
                     kit = members[idx < members.size() ? idx : 0];
@@ -9873,7 +9873,7 @@ void DojoScreen::build_dojo_fight(App& app) {
         battle.enemy_spawn_y, battle.max_hp, battle.max_hp, {}, player_owned,
         equipped_perks(app, assets, bw), nullptr, player_model, &assets.merged_bag,
         player_tactic);
-    dojo_fight_->set_seed(sf2::scene::kBootSeed);  // JS `Da.pg=new Rk(L.seed)` (L2701/L102533)
+    dojo_fight_->set_seed(sf2::scene::boot_seed());  // JS `Da.pg=new Rk(L.seed)` (L2701/L102533)
     dojo_fight_->set_bounds(wall, arena_w - wall, loc.arena_floor());
     dojo_fight_->set_fighter_color(loc.root_color());
     {
@@ -16107,7 +16107,7 @@ FightScreen::FightScreen(ScreenManager& mgr, const std::string& battle_name,
     // `rules_begin_round` reseeds it in place before the RandomRule draws
     // (JS `du.qob`'s `Da.rL()`, L38074/L97723). `L.seed` (L102533) =
     // `ed.getDate().getTime() % 2147483647` = the harness' frozen clock.
-    const std::uint32_t fight_seed = sf2::scene::kBootSeed;
+    const std::uint32_t fight_seed = sf2::scene::boot_seed();
 
     fight_ = std::make_unique<sf2::scene::FightController>();
     // JS `Br.dbb` (L2011): a fresh fight's `Br.init` sets the HP-bar layers to
@@ -16197,6 +16197,7 @@ FightScreen::FightScreen(ScreenManager& mgr, const std::string& battle_name,
         std::transform(eimg.begin(), eimg.end(), eimg.begin(),
                        [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
         vs_enemy_image_ = eimg;
+        vs_enemy_wave_shown_ = battle.enemy_wave;
         std::fprintf(stdout, "[fight] VS intro: '%s' (%s) vs '%s' (%s)\n",
                      vs_player_name_.c_str(), vs_player_image_.c_str(),
                      vs_enemy_name_.c_str(), vs_enemy_image_.c_str());
@@ -16727,7 +16728,7 @@ bool FightScreen::resolve_mode_setup(int fight_index, int wave,
         // weapon subtypes Knives/Swords/Batons). What was constant was the
         // PORTRAIT: `Avatar` lives on the member's `<Template>` and the mode
         // resolver dropped it — fixed in `modes.hpp` (`template_avatar`).
-        fight_->mode_reseed_stream(static_cast<int>(sf2::scene::kRoundClockSeed));
+        fight_->mode_reseed_stream(static_cast<int>(sf2::scene::round_clock_seed()));
         std::vector<sf2::scene::ResolvedWarrior> roster;
         const bool ok_a = sf2::scene::resolve_survival_roster(
             f, wave, mode_templates_, mode_groups_, mode_draw, roster);
@@ -18505,6 +18506,53 @@ void FightScreen::update_impl(float dt) {
         if (f > 0) g_fight_arrow_phase = (g_fight_arrow_phase + 1) % f;
     }
     if (fight_ == nullptr) return;
+    // [FIX wave identity] JS `ca.mfb` (L205855) rebuilds the enemy as
+    // `this.Zb = this.pf[this.Rk]` and then `ca.tx()` (L12400-12414) re-inits
+    // the HUD (`Sf.init` -> `lk.init` rebuilds the portrait from
+    // `parameters.Hf` and the name from `parameters.$s`) and the VS plate
+    // with the CURRENT warrior. The port swapped the 3-D fighter only, so the
+    // HUD kept wave 1's name/portrait - the reported "after a round the
+    // opponent's name and avatar stay Lynx".
+    {
+        const int wi = fight_->enemy_wave_index();
+        if (wi != vs_enemy_wave_shown_) {
+            vs_enemy_wave_shown_ = wi;
+            const std::string nm = fight_->enemy_wave_name();
+            if (!nm.empty()) {
+                vs_enemy_name_ = loc_name(app(), nm, nm);
+            }
+            std::string av = fight_->enemy_wave_avatar();
+            if (!av.empty()) {
+                std::transform(av.begin(), av.end(), av.begin(),
+                               [](unsigned char ch) {
+                                   return static_cast<char>(std::tolower(ch));
+                               });
+                vs_enemy_image_ = av;
+            }
+            std::fprintf(stdout,
+                         "[fight] wave %d identity: enemy='%s' avatar='%s'\n",
+                         wi, vs_enemy_name_.c_str(), vs_enemy_image_.c_str());
+            std::fflush(stdout);
+            // JS `ca.mfb` (L205855) ends with `this.tx()` (L12400) which
+            // replays the opponent intro: `Cr.wca` (L65267) -> roster scroll
+            // (`Cr.lca` L65337 -> `jk` L66540) -> VS plate (`Cr.tx` L65361 ->
+            // `ik`). `Cr.wca` runs the roster only when `c > 0` (NOT the first
+            // fight), so arm it here on the wave advance; the VS follows when
+            // the roster completes (`jk.qd` -> `ngb` -> `tx`).
+            if (!fight_->battle_over() && !vs_active_ && !vs_roster_.active()) {
+                std::vector<BossRosterEntry> ents;
+                for (int i = 0; i < fight_->enemy_wave_count(); ++i) {
+                    ents.push_back({fight_->enemy_wave_name_at(i),
+                                    fight_->enemy_wave_avatar_at(i)});
+                }
+                vs_roster_.start(std::move(ents), wi, wi);
+                std::fprintf(stdout,
+                             "[fight] wave %d roster armed (%d entries)\n", wi,
+                             fight_->enemy_wave_count());
+                std::fflush(stdout);
+            }
+        }
+    }
     // HP-bar leak/decay (JS `Br.Qyb` + `Br.ia`): the FIXED 60 Hz step. MUST
     // live here, not in `render_impl`: the present loop is uncapped
     // (`glfwSwapInterval(0)`), so stepping in render runs the 10/30/60-frame
@@ -18538,14 +18586,24 @@ void FightScreen::update_impl(float dt) {
     // controller already exists, and running it underneath keeps the existing
     // deterministic step counts (ui-tour / headless-loop) intact while the
     // overlay covers it. The overlay auto-advances on its own timer.
-    if (vs_active_) {
+    // The in-fight opponent roster (`jk`) replays between opponents BEFORE the
+    // VS plate (JS `Cr.wca` L65267: `lca` roster -> its `qd` signal -> `ngb`
+    // -> `tx` VS). Its own clock is the fixed step, like `jk.aa`.
+    if (vs_roster_.active()) {
+        if (vs_roster_.tick(dt)) {
+            vs_active_ = true;
+            vs_t_ = 0.0f;
+            std::fprintf(stdout, "[fight] roster complete -> VS replay\n");
+            std::fflush(stdout);
+        }
+    } else if (vs_active_) {
         vs_t_ += dt;
         if (vs_t_ >= kVsTotal) vs_active_ = false;
     }
     // [ROUND-plate lead-in] The intro's ROUND plate must not be consumed while
     // the `ik` VS overlay covers the scene: release the plate clock once the
     // overlay ends so `ROUND -> phase 1 -> FIGHT` plays on the visible fight.
-    if (!vs_active_ && fight_ != nullptr) fight_->release_intro();
+    if (!vs_active_ && !vs_roster_.active() && fight_ != nullptr) fight_->release_intro();
     // Location timeline (D6): advance the battle location's SimpleEffect
     // Transparency loop per frame (its own `fight_location`, separate from
     // the hub's `dojo`).
@@ -20663,6 +20721,12 @@ void FightScreen::render_impl(App& app) {
     // `ik` node sits over the fight stack) but UNDER the pause dialog. The
     // sim runs underneath, so the fight is already live when the overlay
     // clears; the VS simply covers it for its duration.
+    // In-fight opponent roster (`jk`) - drawn INSTEAD of the VS plate while it
+    // plays (JS `Cr.wca` runs the roster first, then its `qd` signal builds
+    // the `ik` VS plate).
+    if (vs_roster_.active()) {
+        draw_boss_roster(app, ren, vs_roster_);
+    }
     if (vs_active_) {
         if (std::getenv("SF2_TRACE_VS") != nullptr) {
             static bool logged = false;
@@ -20733,8 +20797,16 @@ void FightScreen::render_impl(App& app) {
                 }
             }
             if (fi < 0) fi = 0;
-            const std::string desc =
-                fight_description_for(pbp.battle_name, pbp.zone, fi);
+            // JS `Dr` reads `ca.Ka().Da.GD()` = the LIVE trial text (`g8`)
+            // first and only falls back to the static `<Fight Description>`
+            // (`Sb`). The port had the static document only, so a
+            // `<RandomRule>` trial (Врата теней) showed nothing.
+            std::string desc =
+                fight_ != nullptr ? fight_->current_round_description()
+                                  : std::string();
+            if (desc.empty()) {
+                desc = fight_description_for(pbp.battle_name, pbp.zone, fi);
+            }
             if (std::getenv("SF2_TRACE_PAUSE") != nullptr) {
                 std::fprintf(stdout,
                              "[pause] desc lookup battle='%s' zone='%s' "
@@ -22916,6 +22988,23 @@ void ShopScreen::arm_preview(App& app, const CatalogItem& it) {
         return;
     }
     preview_model_ = assets.merge_names(model_names);
+    // [probe] SF2_TRYON_PARTS=1: the merged part list and the bones the extra
+    // parts bring in, to identify the "crossed sticks" decoration.
+    if (std::getenv("SF2_TRYON_PARTS") != nullptr) {
+        std::fprintf(stdout, "[tryonparts] item=%s bones=%zu parts=",
+                     it.name.c_str(), preview_model_.bones.size());
+        for (const std::string& pn : preview_model_.part_names) {
+            std::fprintf(stdout, " %s", pn.c_str());
+        }
+        std::fprintf(stdout, "\n");
+        for (std::size_t bi = 205; bi < preview_model_.bones.size(); ++bi) {
+            std::fprintf(stdout, "[tryonparts]   bone %zu %s (%.1f,%.1f)\n", bi,
+                         preview_model_.bones[bi].name.c_str(),
+                         static_cast<double>(preview_model_.bones[bi].x),
+                         static_cast<double>(preview_model_.bones[bi].y));
+        }
+        std::fflush(stdout);
+    }
     if (preview_model_.bones.empty()) {
         std::fprintf(stdout, "[shop] Ex(a,7) preview: empty merge for %s\n",
                      it.name.c_str());
@@ -23598,6 +23687,23 @@ bool ShopScreen::preview_bone_pos(const std::string& name, float& x, float& y) c
     const int bi = m.bone_by_name(name.c_str());
     if (bi < 0) return false;
     const std::vector<float>& p = preview_fighter_->positions();
+    const std::size_t k = static_cast<std::size_t>(bi) * 2;
+    if (k + 1 >= p.size()) return false;
+    x = p[k];
+    y = p[k + 1];
+    return true;
+}
+
+// [probe] The IDLE backdrop fighter's bone position (the model the player sees
+// before/after a TryOn). Used to measure the 1-frame leg shift at the
+// preview -> idle hand-back.
+bool ShopScreen::probe_idle_bone_pos(const std::string& name, float& x,
+                                    float& y) const {
+    if (!backdrop_fighter_) return false;
+    const sf2::scene::Model& m = backdrop_fighter_->model();
+    const int bi = m.bone_by_name(name.c_str());
+    if (bi < 0) return false;
+    const std::vector<float>& p = backdrop_fighter_->positions();
     const std::size_t k = static_cast<std::size_t>(bi) * 2;
     if (k + 1 >= p.size()) return false;
     x = p[k];

@@ -2660,6 +2660,20 @@ const char*& math_random_tag() {
 }
 }  // namespace
 
+// JS `dl.o7a` (L46742): the first ACTIVE rule whose `o0` yields non-empty text.
+// `o0` (L46717) is "" for a blank `<Description>`, recurses into the chosen
+// `<RandomRule>` child and concatenates `<RulesWithConditions>` children - the
+// port's flattened `rules_` with `active` flags mirrors that: an unchosen random
+// child is `active == false` (rules_begin_round), and only passing condition
+// rules stay active.
+std::string FightController::current_round_description() const {
+    for (const FightRule& r : rules_) {
+        if (!r.active || r.kind != FightRuleKind::description) continue;
+        if (!r.text.empty()) return r.text;
+    }
+    return std::string();
+}
+
 void reseed_shared_math_random(std::uint32_t seed) {
     math_random_state().a = seed;
     // [probe] the trace counter restarts with the stream, so `SF2_TRACE_MR`
@@ -3578,33 +3592,59 @@ void FightController::rules_begin_round(int round) {
             }
             return false;
         };
-        // JS `pn.M4` (L37907): ONE `Da.pg.jf()` draw per group, truncated to
-        // the eligible index. An empty eligible list keeps the JS
-        // `a$.length>0` reset-retry (no re-roll).
+        // JS `pn.M4` (L28171-28183): the eligible list is `CC` filtered by
+        // `Ti()`, ONE `Da.pg.jf()` draw, and with `NoDoubles` (`aVa`) the pick
+        // is REMOVED from `CC` and pushed onto `a$`. Once `CC` has no
+        // eligible entry left and `a$` is non-empty, `zKa()` resets
+        // `CC = Ae` and `M4()` runs AGAIN (a fresh draw).
         auto pick_group = [&](int gid, const std::vector<int>& choices) {
-            std::vector<int> eligible;
-            for (int c : choices) {
-                for (const FightRule& r : rules_) {
-                    if (r.random_group == gid && r.random_choice == c &&
-                        r.power_min <= power && power <= r.power_max) {
-                        eligible.push_back(c);
-                        break;
-                    }
+            bool no_doubles = false;
+            for (const FightRule& r : rules_) {
+                if (r.random_group == gid && r.random_no_doubles) {
+                    no_doubles = true;
+                    break;
                 }
             }
-            int pick = -1;
-            if (!eligible.empty()) {
-                const float roll = draw01();  // `Da.pg.jf()`
-                int idx = static_cast<int>(
-                    static_cast<float>(eligible.size()) * roll);  // `*|0`
-                if (idx < 0) idx = 0;
-                if (idx >= static_cast<int>(eligible.size()))
-                    idx = static_cast<int>(eligible.size()) - 1;
-                pick = eligible[idx];
-            } else if (!choices.empty()) {
-                pick = choices[0];  // JS `a$.length>0` reset-retry (no re-roll)
+            if (random_group_seeded_.count(gid) == 0) {
+                random_group_seeded_.insert(gid);
+                random_remaining_[gid] = choices;  // `CC` starts as `Ae`
             }
-            random_pick_[gid] = pick;
+            std::vector<int>& cc = random_remaining_[gid];
+            std::vector<int>& used = random_used_[gid];
+            int pick = -1;
+            for (;;) {
+                std::vector<int> eligible;
+                for (int c : cc) {
+                    for (const FightRule& r : rules_) {
+                        if (r.random_group == gid && r.random_choice == c &&
+                            r.power_min <= power && power <= r.power_max) {
+                            eligible.push_back(c);
+                            break;
+                        }
+                    }
+                }
+                if (!eligible.empty()) {
+                    const float roll = draw01();  // `Da.pg.jf()`
+                    int idx = static_cast<int>(
+                        static_cast<float>(eligible.size()) * roll);  // `*|0`
+                    if (idx < 0) idx = 0;
+                    if (idx >= static_cast<int>(eligible.size()))
+                        idx = static_cast<int>(eligible.size()) - 1;
+                    pick = eligible[idx];
+                    if (no_doubles && idx < static_cast<int>(cc.size())) {
+                        // `m.ye(this.CC, b)` - the JS removes by the index in
+                        // the FILTERED list, not the CC index; reproduced.
+                        cc.erase(cc.begin() + idx);
+                        used.push_back(pick);
+                    }
+                    break;
+                }
+                if (used.empty()) break;  // no `a$` -> CB stays what it was
+                cc = choices;             // `zKa()`: CC = Ae
+                used.clear();
+                // `M4()` recursion: loop again for the fresh draw.
+            }
+            if (pick >= 0) random_pick_[gid] = pick;
         };
         // JS `du.qob` (L38074), called by `du.rob` (L38088) at EVERY round
         // start:
@@ -3619,7 +3659,7 @@ void FightController::rules_begin_round(int round) {
         // record exists (`ob != null`: `$fb` L59030 / `dla` L59126). The
         // shipped single fights have `ob == null`, so NO such draw exists and
         // the stream is the frozen-clock seed drawn continuously.
-        reseed_stream(static_cast<int>(kRoundClockSeed));
+        reseed_stream(static_cast<int>(round_clock_seed()));
         // `du.DKa(1)` (L38401): the `Zsa == 1` (Refresh != EachRound) groups,
         // ROUND 1 ONLY. Their `M4` draws are discarded by the unconditional
         // `Da.rL()` below (only the `CB` pick is kept).
@@ -3629,7 +3669,7 @@ void FightController::rules_begin_round(int round) {
                 pick_group(kv.first, kv.second);
             }
             // JS `qob`'s unconditional `Da.rL()` — the SAME frozen value.
-            reseed_stream(static_cast<int>(kRoundClockSeed));
+            reseed_stream(static_cast<int>(round_clock_seed()));
         }
         // `du.DKa(2)` (L38401): the `Zsa == 2` (Refresh="EachRound") groups,
         // every round.
@@ -3652,6 +3692,26 @@ void FightController::rules_begin_round(int round) {
     rebuild_rule_report(rule_round_);
     rules_apply_round_effects();  // JS `du.F1(a)` L897 (Zk) + `kZ` + `m_a`
     rules_show_markers();
+    // [probe] `SF2_TRACE_ROUNDSEED=1`: the `Da.rL()` seed and the RandomRule
+    // picks of this round, so the frozen (harness) vs live (wall clock) seed
+    // source and the resulting trial can be read directly.
+    if (std::getenv("SF2_TRACE_ROUNDSEED") != nullptr) {
+        std::fprintf(stdout, "[roundseed] round=%d seed=%u picks=", round,
+                     round_clock_seed());
+        for (const auto& kv : random_pick_) {
+            std::fprintf(stdout, " g%d=%d", kv.first, kv.second);
+        }
+        std::fprintf(stdout, " cur='%s'",
+                     current_round_description().c_str());
+        for (const auto& kv : random_remaining_) {
+            std::fprintf(stdout, " cc%d=%zu", kv.first, kv.second.size());
+        }
+        for (const auto& kv : random_used_) {
+            std::fprintf(stdout, " used%d=%zu", kv.first, kv.second.size());
+        }
+        std::fprintf(stdout, "\n");
+        std::fflush(stdout);
+    }
     // JS `ca.Pma` (L398) -> `ZOa` (L398-399): the perk trigger sets rebuild
     // LAST, AFTER the rule pass (`IKa` L417), so this round's ACTIVE
     // `ERulePerk`/`ERuleNoPerks` rules shape the live `parameters.Oa`
@@ -4447,10 +4507,13 @@ void FightController::enter_start_stance() {
         math_reseeded = true;
         sf2::scene::reseed_shared_math_random(kFightMathRandomSeed);
     }
-    // JS `FNa` (L409) starts the phase-1 clock: `frame_ == 0` coincides with
-    // phase 1 so the frame-indexed fight timelines (drivers, oracle mapping)
-    // stay phase-local (the plate lead-in ran at frame 0 in the idle phase).
-    frame_ = 0;
+    // JS `FNa` (L409) starts the phase-1 clock on the FIRST frame of the
+    // fight. `frame_` is NOT reset per round: the JS `fight.frame` is
+    // CONTINUOUS across rounds (the oracle state spans f=131..2290 over
+    // rounds 1-3), and frame-based JS logic (mod timers, boss-ability
+    // recharge, AI memory) relies on that. Measured on boss-samurai: with a
+    // per-round reset the first state divergence is nat f=554; continuous,
+    // it moves to f=1897 (the ragdoll).
     // Respawn the fighters at their spawn positions (JS `tja`/`Qlb`).
     // [FIX Phase 4a — fighters on the floor; Wave U pivot anchor] The dojo
     // spawn Y (-110/-93, the ModelsViewer Y) is the PivotNode world y:
@@ -5183,6 +5246,19 @@ void FightController::begin_next_mode_fight(const ModeSetup& setup) {
     // skipped its intro stance (`intro_played_round`), which deadlocked the
     // phase-1 gate (see `enter_start_stance`).
     round_start();  // JS `mfb` -> `this.tx()` -> `ha.wca` -> the ROUND plate
+    // [FIX freeze during the between-opponents scroll] JS `mfb` runs under
+    // `Ta.XF(!1)` (the screen's hide event sets `ca.X1 = false`, `Jfb`
+    // L12636-12639), and `Cr.wca` then plays the opponent roster (`jk`, 4.6 s)
+    // followed by the VS plate (`ik`, 3.4 s) BEFORE `vhb` case 1 reaches `Z2`
+    // (the ROUND plate, L409). While `X1` is false the fight model does not
+    // step (`ia` L11845 `this.X1 && this.Hnb()`), so the whole scroll + VS is
+    // frozen. The port raised the ROUND plate here with a free-running clock:
+    // it expired 1.666 s into the 8 s overlay, phase 1/2 started under the
+    // scroll and the player saw a fight already several seconds old when the
+    // overlay cleared (reported). Hold the plate, exactly like the entry
+    // intro: `release_intro` (the fight screen) releases it once the roster
+    // and the VS plate are both gone.
+    intro_hold_ = true;
     std::fprintf(stdout,
                  "[mode] next fight armed: enemy='%s' rounds=%d reward m=%d e=%d\n",
                  enemy_.name.c_str(), battle_.rounds, setup.reward.money,
@@ -5353,6 +5429,7 @@ void FightController::tick_finish_slowmo() {
     static float smp_min = 0.0f, smp_max = 0.0f;
     static float smp_expect = 0.0f;
     static int smp_n = 0, smp_bad = 0;
+    static int smp_prev_sub = 0;
     if (!slowmo_probe_on) return;
     const float t = player_.fighter.anim_time();
     float d = 0.0f;
@@ -5363,12 +5440,31 @@ void FightController::tick_finish_slowmo() {
             smp_max = -1.0e9f;
             smp_n = 0;
             smp_bad = 0;
+            smp_prev_sub = player_.fighter.sub();
             const float sub = static_cast<float>(
                 player_.fighter.sub() > 0 ? player_.fighter.sub() : 1);
             smp_expect = player_.fighter.time_scale() *
                          player_.fighter.anim_rate() / sub;
+        } else if (player_.fighter.sub() != smp_prev_sub) {
+            // The slow-mo END changes `sub_` (21 -> 3): the position units
+            // change, so the delta is not comparable - treat it as the probe's
+            // boundary, not a stair step.
+            smp_prev_sub = player_.fighter.sub();
         } else {
             d = t - smp_prev;
+            // `anim_time()` = `move_frame_ + subframe_/sub_`, and `move_frame_`
+            // is the JS `M0` label, which lags the subframe wrap by one frame
+            // (fight.cpp: the JS keeps `Mq + max(0, Xh-2)`). At the wrap the
+            // subframe goes 20 -> 0 while `M0` is still the old frame, so the
+            // RAW delta reads -(sub-1)/sub even though the sampled pose moved
+            // forward by exactly one span. Adding the span back yields the
+            // continuous advance; without it the probe reports a bogus
+            // backward step (measured -0.95238 then +1.04762).
+            // The JS `M0` label lags the subframe wrap by one frame, so the
+            // raw delta can be negative (wrap) or just over one span (catch
+            // up). The continuous position is the delta MODULO one span:
+            // measured -0.95238 / +1.04762 around the wrap, i.e. 0.04762.
+            d = d - std::floor(d);
             if (d < smp_min) smp_min = d;
             if (d > smp_max) smp_max = d;
             if (!(d > 0.0f) || std::fabs(d - smp_expect) > 0.01f) ++smp_bad;
@@ -5376,10 +5472,17 @@ void FightController::tick_finish_slowmo() {
         smp_prev = t;
         ++smp_n;
         std::fprintf(stdout,
-                     "[slowmo-probe] F%d on()=%.1f sub=%d t=%.5f dt=%.5f\n",
+                     "[slowmo-probe] F%d on()=%.1f sub=%d t=%.5f dt=%.5f "
+                     "move=%s mf=%d sf=%d frac=%.3f\n",
                      frame_, static_cast<double>(game_speed_),
                      player_.fighter.sub(), static_cast<double>(t),
-                     static_cast<double>(d));
+                     static_cast<double>(d),
+                     player_.fighter.current_move() != nullptr
+                         ? player_.fighter.current_move()->name.c_str()
+                         : "-",
+                     player_.fighter.move_frame(),
+                     player_.fighter.subframe(),
+                     static_cast<double>(player_.fighter.subframe_frac()));
         std::fflush(stdout);
     } else if (smp_run) {
         smp_run = false;
@@ -6050,6 +6153,14 @@ void FightController::exec_action(const sf2::scene::PerkTrigger& t,
         m.parent = t.perk;
         m.kind = type;
         m.uf = uf;
+        if (std::getenv("SF2_TRACE_MODFLAG") != nullptr) {
+            std::fprintf(stdout,
+                         "[modflag] F%d side=%d perk=%s kind=%s name='%s' "
+                         "frames=%.1f uf=%d\n",
+                         frame_, owner_side, t.perk.c_str(), type.c_str(),
+                         m.name.c_str(), num("Frames", -999.0), uf);
+            std::fflush(stdout);
+        }
         bus_.install_mod(owner_side, std::move(m));
     } else if (type == "SetModFrames") {
         // `dpb`: retime the named mod (-1 = keep), incl. the namespace loop.
@@ -8034,7 +8145,17 @@ void FightController::apply_hit(FightFighter& atk, FightFighter& def,
         const int old_level = atk.style.level;
         const double credit =
             style_credit(kStyle, atk.style, move.name, move.style_factor);
-        style_vma(atk.style, credit, static_cast<int>(kStyle.sna.size()));
+        // JS `z3` writes `dz` from `lk.B9a()` = `Sh.bn`, the HUD meter of that
+        // fighter's portrait unit. The fresh boss-lynx oracle (5696 frames)
+        // shows the BOSS's `dz` never leaving 0 while the port's reached 3,
+        // and skipping the AI's credit reduced the long-window divergences
+        // 53595 -> 49500 and moved the first one from f=411 (style) to f=523.
+        // `SF2_STYLE_AI_CREDIT=1` restores the old unconditional credit.
+        static const bool style_ai_credit =
+            std::getenv("SF2_STYLE_AI_CREDIT") != nullptr;
+        if (atk.is_player || style_ai_credit) {
+            style_vma(atk.style, credit, static_cast<int>(kStyle.sna.size()));
+        }
         // JS `Jh.Gua` -> `Fh.b6` and `z3` (L17296 `if (a.model == 0)
         // this.fe.Dsb(a_Uwb)`): the style PRIZE / achievement counter is the
         // PLAYER's own meter. Crediting the attacker unconditionally let the
@@ -11454,11 +11575,27 @@ void FightController::update(float dt) {
                 // `Z2`'s ROUND plate (`Cr.tca`, `fu(1.666)`) then holds the
                 // reset (invisible) until `FNa` (`XF(!0)`) re-shows the view.
                 between_rounds_recover();  // JS `NA()` (L414)
+                bool wave_swapped = false;
                 if (wave_advance_pending_) {
                     wave_advance_pending_ = false;
                     spawn_next_enemy_wave();  // JS `mfb` wave swap
+                    wave_swapped = true;
                 }
                 round_start();  // JS `Z2()` (L408) -> the ROUND plate
+                // [FIX freeze during the between-opponents scroll] JS `mfb`
+                // (`Rk++`/`Zb=pf[Rk]`) runs under the hidden view (`Ta.XF(!1)`
+                // -> `Jfb` sets `ca.X1 = false`), then `tx()` -> `ha.wca` plays
+                // the opponent roster (`jk`, 4.6 s) and the VS plate (`ik`,
+                // 3.4 s); only when the VS expires does `vhb` case 1 reach
+                // `Z2` and raise this ROUND plate (`L409`). So the plate must
+                // NOT count down while the roster/VS overlay is up - the port
+                // let it expire 1.666 s into the 8 s overlay, phase 1/2 ran
+                // under the scroll and the player got a fight already several
+                // seconds old when the overlay cleared (reported). Hold it;
+                // the fight screen's `release_intro` opens it once the roster
+                // and the VS plate are both gone (a plain round has neither,
+                // so it is released on the next frame - no timing change).
+                if (wave_swapped) intro_hold_ = true;
                 std::fflush(stdout);
             }
             break;

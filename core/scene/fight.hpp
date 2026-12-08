@@ -236,6 +236,11 @@ struct FightRule {
     // --- other parsed attrs (registered; effect OPEN) ---------------------
     int frames = 0;                  // HotGround Frames
     float value = 0.0f;              // WinCombo/Points Value
+    // `<Description Alias="...">` text (JS `dn.Cg`, L27473-27474): the
+    // trial's display key. JS `dl.o7a` (L46742) shows the FIRST active rule's
+    // text in the pause dialog and the fight panel (`GD` L46424), so the port
+    // keeps it on the rule and exposes the active one from the controller.
+    std::string text;
     // `en.Va` (L859) + `fv` (L861-862): HotGround's `<Node>` zones. `Axis=X`
     // fills min_x/max_x (`J`/`N`); `Axis=Y` fills min_y/max_y (`P`/`W`); the
     // other pair keeps the +/-3.4e38 defaults (never outside).
@@ -477,6 +482,11 @@ inline FightRule parse_fight_rule(const StageRule& sr) {
         if (nit != sr.attrs.end()) r.no_animation_name = nit->second;
     }
     if (r.kind == FightRuleKind::none) return r;
+    // `dn.parse` (L27472-27474): `<Description Alias="...">` -> `Cg`.
+    if (r.kind == FightRuleKind::description) {
+        const auto ait = sr.attrs.find("Alias");
+        if (ait != sr.attrs.end()) r.text = ait->second;
+    }
     // `Ce.c4a`/`Mwa` (L848/L866): the rule's animation list + the
     // `Physical` group test (gates LoseFall's `Zf(7)` registration).
     r.animations = sr.animations;
@@ -2147,12 +2157,25 @@ public:
         if (rk < 0 || rk >= static_cast<int>(battle_.enemy_waves.size())) return 0;
         return battle_.enemy_waves[static_cast<std::size_t>(rk)].warrior_power;
     }
-    std::string enemy_wave_name() const {
-        const int rk = battle_.enemy_wave;
+    std::string enemy_wave_name() const { return enemy_wave_name_at(battle_.enemy_wave); }
+    // JS `dl.GD` (L46424) = `g8 ?? Sb`: the CURRENT round's trial text, i.e.
+    // the first ACTIVE `<Description>` rule's alias (`dl.o7a` L46742). Empty
+    // when this round has no description rule.
+    std::string current_round_description() const;
+    // The current wave's resolved `Avatar` (the HUD portrait, JS `Hf`).
+    std::string enemy_wave_avatar() const { return enemy_wave_avatar_at(battle_.enemy_wave); }
+    // Indexed variants: the in-fight opponent roster (`jk`) lists EVERY wave.
+    std::string enemy_wave_name_at(int rk) const {
         if (rk < 0 || rk >= static_cast<int>(battle_.enemy_waves.size())) {
             return enemy_.name;
         }
         return battle_.enemy_waves[static_cast<std::size_t>(rk)].first_name;
+    }
+    std::string enemy_wave_avatar_at(int rk) const {
+        if (rk < 0 || rk >= static_cast<int>(battle_.enemy_waves.size())) {
+            return std::string();
+        }
+        return battle_.enemy_waves[static_cast<std::size_t>(rk)].avatar;
     }
     bool multi_wave() const { return battle_.multi_wave; }
     // [dojo lesson] The PLAYER fighter's animation START since the last drain
@@ -2438,7 +2461,7 @@ private:
     // `Xx`+`Rk` L98397/L97733). Shared by EVERY fight draw - rules, combat,
     // AI and conditions - like the game's single global `Da.pg`. Seeded with
     // the boot `L.seed` (L102533) = the frozen clock (see `kBootSeed`).
-    DaPrng prng_{kBootSeed};
+    DaPrng prng_{boot_seed()};
     // JS `Gc.ia` (L28299) runs BEFORE the fighters' `wd.ia` in the tick and
     // builds its buckets from `Gc.Tu` (the events raised during the PREVIOUS
     // frame). The port therefore hands the AI the previous frame's model
@@ -2706,6 +2729,13 @@ private:
     // (`Zsa == 2`, `Refresh="EachRound"`, `du.DKa` L38401); it is cached here
     // so the once-only groups keep the same choice across rounds.
     std::map<int, int> random_pick_;
+    // JS `pn.CC`/`pn.a$` (L28165-28168): the NoDoubles REMAINING and USED lists
+    // per random group. They live on the `pn` instance, i.e. across rounds
+    // (and waves) of one fight - `M4` (L28171) picks from CC, removes the pick
+    // when `aVa` (NoDoubles), and resets CC from `Ae` once it is exhausted.
+    std::map<int, std::vector<int>> random_remaining_;
+    std::map<int, std::vector<int>> random_used_;
+    std::set<int> random_group_seeded_;
     // JS `bu` (L220406) — the full-screen overlay the `SetDarkness` perk
     // (type 25) installs via `ca.Nqb` (L199177 -> `this.mV = new bu(...)`).
     // `bu.Qh` (L220546) ramps its alpha once per frame.

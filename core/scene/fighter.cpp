@@ -1721,10 +1721,16 @@ bool Fighter::start_move_impl(const MoveDef& move, FightContext& ctx, bool ai,
     vn_pending_ = false;
     current_move_ = &move;
     // JS `Te.Pf` L15764: `if (!a.model.isVisible) { ...qh.w5(a.model.oa, true);
-    // a.model.isVisible = true }` - the animation-start handler un-hides a model
-    // the invisibility perk/mod had switched off. That is why a cloaked boss
-    // reappears for the strike and vanishes again on the next perk tick.
-    set_visible(true);
+    // a.model.isVisible = true }` - the animation-start handler un-hides a
+    // model ONLY while the model's logical `isVisible` latch is false. That
+    // latch is seeded true in the `wd` ctor (L14937) and is lowered only for
+    // SPAWNED child models (`Khb` L12910 `a.isVisible = !1`), never for a main
+    // fighter - so a cloaked fighter is NOT re-shown by starting a clip. The
+    // port's old unconditional `set_visible(true)` here re-showed the boss on
+    // every move start right after `InvisibilityCloakPlayer`, so Lynx "tried
+    // to cloak but never became invisible" (reported). The show paths that DO
+    // exist stay: the `ModInvisibility` revert on mod expiry/clear
+    // (`cLa(a,true)`) and the type-7 `Invisible` interval end (`vA`).
     // JS `Te.Skb` (L280074): `this.Pe && this.gh("EAnimationInterruptedEvent",
     // a)` — a new clip interrupting a still-active one. `Pe` is the animator's
     // "a clip is playing" latch; the port's previous `current_move_` is the

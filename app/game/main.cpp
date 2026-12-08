@@ -12132,6 +12132,25 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                 return piv;
             };
             const float c_before = pose("before");
+            // [probe] the IDLE fighter's leg nodes before the TryOn arms.
+            auto idle_log = [&](const char* tag, int step) {
+                float kx = 0, ky = 0, ax = 0, ay = 0, px = 0, py = 0, hx = 0, hy = 0;
+                const bool k = shop->probe_idle_bone_pos("NKnee_2", kx, ky);
+                const bool a = shop->probe_idle_bone_pos("NAnkle_2", ax, ay);
+                const bool p = shop->probe_idle_bone_pos("NPivot", px, py);
+                const bool h = shop->probe_idle_bone_pos("NHeel_2", hx, hy);
+                std::fprintf(stdout,
+                             "[idlepose] %s step=%d ready=%d ok=%d%d%d%d knee=(%.2f,%.2f) "
+                             "ankle=(%.2f,%.2f) pivot=(%.2f,%.2f) heel=(%.2f,%.2f)\n",
+                             tag, step, shop->probe_idle_ready() ? 1 : 0,
+                             k ? 1 : 0, a ? 1 : 0, p ? 1 : 0, h ? 1 : 0,
+                             static_cast<double>(kx), static_cast<double>(ky),
+                             static_cast<double>(ax), static_cast<double>(ay),
+                             static_cast<double>(px), static_cast<double>(py),
+                             static_cast<double>(hx), static_cast<double>(hy));
+                std::fflush(stdout);
+            };
+            idle_log("before", -1);
             const bool armed = shop->probe_arm_preview(app, *it);
             const float x0 = shop->preview_world_x();
             std::fprintf(stdout,
@@ -12176,6 +12195,26 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                 // measures the idle model instead (the first version of this
                 // probe did exactly that and reported a zero delta).
                 pose("clip");
+                if (std::getenv("SF2_TRYON_POSE") != nullptr) {
+                    static int shop_n = 0;
+                    std::fprintf(stdout, "[SHOPPOSE] n=%d lx=7 mv=%s af=%d bones=[",
+                                 shop_n++, shop->preview_clip_name().c_str(),
+                                 shop->preview_frame());
+                    bool first = true;
+                    for (const char* bn : {"NKnee_2", "NKnee_1", "NAnkle_2",
+                                           "NAnkle_1", "NToe_2", "NToe_1",
+                                           "NPivot", "NHeel_2", "NHeel_1"}) {
+                        float bx = 0.0f, by = 0.0f;
+                        if (!shop->preview_bone_pos(bn, bx, by)) continue;
+                        std::fprintf(stdout, "%s[\"%s\",%.2f,%.2f]",
+                                     first ? "" : ",", bn,
+                                     static_cast<double>(bx),
+                                     static_cast<double>(by));
+                        first = false;
+                    }
+                    std::fprintf(stdout, "]\n");
+                    std::fflush(stdout);
+                }
                 ++guard;
             }
             const float c_last = pivot_seat;
@@ -12192,6 +12231,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             for (int i = 0; i < 4; ++i) {
                 glfwPollEvents();
                 app.run_one_frame();
+                idle_log("after", i);
             }
             std::fprintf(stdout, "[tryon] after-idle (4 frames) done\n");
             std::fflush(stdout);
@@ -16202,6 +16242,15 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                 app.set_fresh_tutorial(true);
             }
         }
+        // [FIX wall-clock seed] The JS seeds its streams from the WALL CLOCK
+        // (`L.seed` L102533, `Da.rL()` L97723); the differential harness freezes
+        // it (trace.js `dateFixed` -> kFrozenClockMs), which is why every probe
+        // and gate must keep the frozen value. Only INTERACTIVE play (no
+        // --headless, no --autoclick) uses the real clock, exactly like the JS
+        // in a browser. `SF2_LIVE_CLOCK=1` forces it for measurement.
+        sf2::scene::set_wall_clock_live(
+            (headless <= 0 && !auto_click) ||
+            std::getenv("SF2_LIVE_CLOCK") != nullptr);
         app.run(headless, auto_click);
     }
     app.shutdown();

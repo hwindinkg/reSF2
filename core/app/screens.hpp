@@ -1187,6 +1187,14 @@ private:
     std::string vs_enemy_name_;
     std::string vs_player_image_;    // users/images stem (JS `Hf`)
     std::string vs_enemy_image_;
+    // The enemy WAVE the HUD/VS identity above was built for (JS `ca.mfb`
+    // L205855 rebuilds `Zb = pf[Rk]` and `ca.tx` L12400 re-inits the HUD with
+    // it). `-1` = not yet stamped (the init path fills the identity).
+    int vs_enemy_wave_shown_ = -1;
+    // The in-fight opponent roster (`jk`) replayed between opponents
+    // (JS `ca.mfb` -> `ca.tx` -> `Cr.wca` -> `Cr.lca` -> `jk`): armed on a wave
+    // advance, then the VS plate follows when it completes (`qd` -> `ngb`).
+    BossRosterScroll vs_roster_;
 
     // --- Combo callout (JS `Gr` g="40E" + `Hx` g="40D" + `Ix` g="410") -----
     // The HUD consumer of the `iu` combo signal. The prior run ported the
@@ -1417,6 +1425,15 @@ public:
     }
     int preview_bones() const { return static_cast<int>(preview_model_.bones.size()); }
     int preview_frame() const { return preview_frame_; }
+    // [probe] the preview fighter's current clip name (JS `jc.Ua.name`);
+    // used by the SHOPPOSE-compatible equipment-preview differential.
+    std::string preview_clip_name() const {
+        if (preview_fighter_ != nullptr &&
+            preview_fighter_->current_move() != nullptr) {
+            return preview_fighter_->current_move()->name;
+        }
+        return std::string();
+    }
     int preview_sub() const { return preview_fighter_ ? preview_fighter_->sub() : 0; }
     bool preview_active() const { return preview_active_; }
     // [FIX TryOn root drift - measured] The preview clip's ROOT MOTION moved
@@ -1440,6 +1457,10 @@ public:
     // spawned `<CreatePlayer>` child's seat can be compared with the hand it is
     // supposed to be attached to.
     bool preview_bone_pos(const std::string& name, float& x, float& y) const;
+    // [probe] the IDLE backdrop fighter's bone position (see the TryOn
+    // hand-back measurement).
+    bool probe_idle_bone_pos(const std::string& name, float& x, float& y) const;
+    bool probe_idle_ready() const { return backdrop_fighter_ != nullptr; }
     // [probe] the one-shot shop-body hide (JS `Oa.sab` L2301 -> `fU`) + the
     // `f5` tab-switch cancel (`this.Ad.LX==7 && this.yS()`).
     bool probe_body_hidden() const { return body_hidden_; }

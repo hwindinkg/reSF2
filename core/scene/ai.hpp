@@ -30,6 +30,7 @@
 //     (`jL`), and the returned move.
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -61,6 +62,55 @@ constexpr std::uint32_t kBootSeed = static_cast<std::uint32_t>(
     kFrozenClockMs % 2147483647ull);                             // L.seed
 constexpr std::uint32_t kRoundClockSeed =
     static_cast<std::uint32_t>(kFrozenClockMs & 0xFFFFFFFFull);  // Da.rL()
+
+// The wall clock the JS reads (`ed.getDate().getTime()`, L2532) for its two
+// seeds. In the differential harness it is FROZEN by trace.js (`dateFixed`),
+// which is why `kFrozenClockMs` exists; in a live game the JS reads the real
+// clock, so consecutive rounds get different `Da.pg` seeds and usually
+// different `<RandomRule>` trials. The app sets the live clock only when it
+// runs WITHOUT the headless harness (`set_wall_clock_live`), so every gate
+// keeps the frozen value.
+// Header-inline so EVERY target that links the scene lib gets it (the probe
+// executables link sf2_scene.lib without fight.cpp).
+inline bool& wall_clock_live_flag() {
+    // [probe] `SF2_LIVE_CLOCK=1` forces the live clock in any run so the
+    // wall-clock seed behaviour can be measured in a headless harness run.
+    static bool live = std::getenv("SF2_LIVE_CLOCK") != nullptr;
+    return live;
+}
+inline std::uint32_t& boot_seed_cache() {
+    static std::uint32_t v = 0;
+    return v;
+}
+inline bool& boot_seed_cached() {
+    static bool h = false;
+    return h;
+}
+inline void set_wall_clock_live(bool live) {
+    wall_clock_live_flag() = live;
+    boot_seed_cached() = false;  // recompute under the new clock source
+}
+inline std::uint64_t wall_clock_ms() {
+    if (!wall_clock_live_flag()) return kFrozenClockMs;
+    const auto now = std::chrono::system_clock::now().time_since_epoch();
+    return static_cast<std::uint64_t>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(now).count());
+}
+// `L.seed` (L102533) / `Da.rL()` (L97723) masks of the clock. The boot seed is
+// read ONCE in the JS (`Da.pg = new Rk(L.seed)`, L2701) and shared by every
+// consumer, so the port caches it; the round seed is re-read at every round
+// start exactly like `Da.rL()`.
+inline std::uint32_t boot_seed() {
+    if (!boot_seed_cached()) {
+        boot_seed_cache() =
+            static_cast<std::uint32_t>(wall_clock_ms() % 2147483647ull);
+        boot_seed_cached() = true;
+    }
+    return boot_seed_cache();
+}
+inline std::uint32_t round_clock_seed() {
+    return static_cast<std::uint32_t>(wall_clock_ms() & 0xFFFFFFFFull);
+}
 
 // ---------------------------------------------------------------------------
 // Exact port of the JS PRNG: `Da` + `Rk` (sf2.502f0946.js L2352) on top of

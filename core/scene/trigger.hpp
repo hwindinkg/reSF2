@@ -1170,7 +1170,24 @@ inline TrigEvent load_trig_event(const pugi::xml_node& e,
     if (ev.ob == 0) ev.ob = 1;  // `Jf` ctor default is Me(1)
     ev.negate = load_str_attr(e, "Not", num, str) == "1";
     ev.defense = load_str_attr(e, "Defense", num, str);
-    ev.animation = load_str_attr(e, "Animation", num, str);
+    // JS `Km` (AnimationStart) `isEqual` compares the fired animation name
+    // against the event's `Ki` = the XML **Name** attribute
+    // (`<AnimationStart Name="HermitStormPlayer"/>`); the same holds for
+    // AnimationEnd/AnimationInterrupted — 15 shipped uses, every one with
+    // `Name=`, ZERO with `Animation=`. Reading `Animation` here left the filter
+    // EMPTY, and `match_event` treats an empty name as a wildcard: every
+    // `AnimationStart` perk trigger fired on EVERY move start. For
+    // `PERK_BOSS_ABILITY` that re-installed its recharge ModFlag (480 frames) on
+    // every clip, so the boss ability's `ModExists ... Not="1"` gate was never
+    // open and NO boss ever used its perk (Hermit levitation, Widow
+    // teleportation, ...) — reported. Hit events keep `Animation` (they really
+    // use it: `<HitPreCrit Animation="RangedMissilePerk">`).
+    if (ev.type == kEvAnimStart || ev.type == kEvAnimEnd ||
+        ev.type == kEvAnimIntr) {
+        ev.animation = load_str_attr(e, "Name", num, str);
+    } else {
+        ev.animation = load_str_attr(e, "Animation", num, str);
+    }
     ev.block = load_int_attr(e, "Block", -1, num, str);
     ev.critical = load_int_attr(e, "Critical", -1, num, str);
     ev.shock = load_int_attr(e, "Shock", -1, num, str);
