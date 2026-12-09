@@ -11026,6 +11026,12 @@ void FightController::update(float dt) {
     // `this.Onb()` L389 — that is L16795, the battle-end check, not the plate.)
     banner_tick(dt);
 
+    // JS `ca.Ea` (L11756): `nzb()` runs BEFORE `ia()` every unpaused tick -
+    // refresh both fighters' Iub wall margins from the tick-start facing
+    // (one tick stale on a facing-flip start, exactly like the JS).
+    player_.fighter.nzb_wall_margins();
+    enemy_.fighter.nzb_wall_margins();
+
     // The phase machine.
     switch (phase_) {
         case fight_phase::idle:

@@ -1169,6 +1169,18 @@ public:
         arena_wall_min_ = min_x;
         arena_wall_max_ = max_x;
     }
+    // JS `ca.nzb()` (L11900, called from `ca.Ea` L11756 BEFORE `ia()` every
+    // unpaused tick): `rMa(hd()>0?30:100, hd()>0?100:30)` per fighter. The
+    // margins `Te.Hra/hta` are therefore ONE TICK STALE on a facing-flip clip
+    // start (`rub()` inside `Skb` flips `hd()` during that tick's `ia`, after
+    // `nzb` already ran) - measured at the boss-lynx ThrowThroughTheBack ->
+    // KnivesUpperSlash transition (facing -1 -> +1): the JS `Iub` bound uses
+    // Hra=100 (previous hd) while a fresh-hd read gives 30, a 70-unit root
+    // divergence over the clip's first frames.
+    void nzb_wall_margins() {
+        hra_ = clip_mirror_ > 0 ? 30.0f : 100.0f;
+        hta_ = clip_mirror_ > 0 ? 100.0f : 30.0f;
+    }
     // JS `Te.yu`/`Te.zu` getters (read by `de.oxb` L618 `b.da.yu`/`b.da.zu`).
     float arena_wall_min() const { return arena_wall_min_; }
     float arena_wall_max() const { return arena_wall_max_; }
@@ -2064,6 +2076,10 @@ private:
     // `EObjectWall` align (`Gub` L558/559) and `Iub`'s repulsion.
     float arena_wall_min_ = 0.0f;
     float arena_wall_max_ = 0.0f;
+    // JS `Te.Hra/hta`: the Iub wall margins (`qMa` init 100/30, then `ca.nzb`
+    // per tick from the tick-start `hd()` - see nzb_wall_margins()).
+    float hra_ = 100.0f;
+    float hta_ = 30.0f;
     // JS `Te.jc` buffer shift from `Te.Iub` (wall repulsion): per play-buffer
     // slot x offset subtracted at read time (`b.data[d++].x -= f`). Sized to
     // the buffer (`2 + clip_len - FirstFrame`) and reset at every clip start.

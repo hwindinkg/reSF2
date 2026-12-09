@@ -4592,11 +4592,16 @@ void Fighter::wall_repulsion_step() {
     }
     // `nzb` L198516: `Hra`/`hta` by facing — `a?30:100` / `a?100:30` with
     // `a = da.hd()>0`. (`qMa`'s initial 100/30 is overwritten every frame.)
-    const bool facing_right = (clip_mirror_ > 0);
-    const float hra = facing_right ? 30.0f : 100.0f;
-    const float hta = facing_right ? 100.0f : 30.0f;
-    const float lo = arena_wall_min_ + hra;   // `this.yu+d`
-    const float hi = arena_wall_max_ - hta;   // `this.zu-e`
+    // [FIX stale-by-one-tick margins] The JS reads `hd()` in `ca.nzb()` BEFORE
+    // the tick's `ia()` (L11756), so on a facing-flip clip start the margins
+    // still carry the PREVIOUS clip's facing (the `rub()` flip happens inside
+    // `Skb` during `ia`, after `nzb`). The port refreshes `hra_/hta_` at the
+    // top of FightController::update (nzb_wall_margins) and reads them here;
+    // deriving them from the CURRENT `clip_mirror_` (post-rub) measured a
+    // 70-unit root divergence at boss-lynx f649 (ThrowThroughTheBack hd=-1 ->
+    // KnivesUpperSlash hd=+1 near the left wall: JS bound yu+100, fresh 30).
+    const float lo = arena_wall_min_ + hra_;   // `this.yu+d`
+    const float hi = arena_wall_max_ - hta_;   // `this.zu-e`
     float shift = 0.0f;
     if (fx < lo) shift = fx - lo;
     else if (fx > hi) shift = fx - hi;
