@@ -8625,6 +8625,7 @@ void FightController::apply_hit(FightFighter& atk, FightFighter& def,
         // `Vx.wyb` tick below.
         atk.combo_active = true;
         atk.combo_frames = 0;
+        atk.combo_arm_frame = frame_;
         // JS `iu.wgb` (L248921): `this.tf>=v.aw()&&(this.j2=this.Ui=this.tf,
         // this.Jt.Z(this.Ui))` — the combo MINHITS signal (`v.aw()` =
         // `v.nV` = `<Combo MinHits>`, the consumer the parsed value lacked).
@@ -11119,6 +11120,9 @@ void FightController::update(float dt) {
                 const int combo_min_hits = fight_params().combo_min_hits;
                 for (FightFighter* fr : {&player_, &enemy_}) {
                     if (!fr->combo_active) continue;
+                    // The arming frame's tick is absorbed by `wgb` in the JS
+                    // order (see combo_arm_frame): first increment is next frame.
+                    if (fr->combo_arm_frame == frame_) continue;
                     if (++fr->combo_frames > combo_window) {
                         // JS `iu.wyb`: `this.j2=this.Ui, this.reset(),
                         // this.j2>=v.aw()&&this.Jt.Z(this.Ui)`. `reset()`

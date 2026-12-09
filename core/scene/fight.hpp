@@ -1310,6 +1310,13 @@ struct FightFighter {
     // port previously lacked — it only reset the run on a taken hit.
     int combo_frames = 0;        // `iu.OV`
     bool combo_active = false;   // `iu.v1`
+    // Frame of the last `wgb` arm. In the JS the hit registration (`wgb`,
+    // OV=0) lands AFTER that frame's `Ax` tick (the Gc strike pass runs after
+    // `wd.ia`), so the window's first increment is the NEXT frame and the
+    // reset fires at hit+91 for Time=90. The port's hit pass precedes its
+    // combo tick, so the tick skips the arming frame (measured: boss-lynx
+    // long window combo expiry was one frame early, nat 699 vs ora 831/131).
+    int combo_arm_frame = -1;
     // `iu.Ui` (the announced combo count fired to `Jt`) and `iu.j2` (the
     // count saved at the window expiry so the end signal can fire). The
     // signal `Jt.Z(v)` fires with `v=tf` on `wgb` (`tf>=v.aw()`, MinHits) and
