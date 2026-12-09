@@ -786,7 +786,8 @@ bool AiController::v1(const MoveDef& m, const AiFightState& st,
     // JS `Ae.Wl` (`Vi.SBa` L704): the move's `<SetDirection>` sign =
     // sign(enemy - me); identical to the sign of `dist_x`.
     ctx.direction = ctx.dist_x >= 0.0f ? 1.0f : -1.0f;
-    ctx.enemy_direction = -ctx.direction;
+    ctx.enemy_direction = static_cast<float>(st.enemy_clip_mirror);
+    ctx.owner_hd = static_cast<float>(st.my_facing);
     // `AiFightState` carries no location bounds, so the `Object="Wall"`
     // Distance refs (`ee.q9a` L788) fall back to the context defaults — the
     // shipped dojo walls (`FightController` `wall_min_`/`wall_max_`).
@@ -853,6 +854,22 @@ bool AiController::v1(const MoveDef& m, const AiFightState& st,
         if (!eval_move_conditions(m.conditions, ctx, &ctrace)) {
             if (why != nullptr) *why = "conditions:" + ctrace;
             return false;
+        }
+        // [probe, authorised] `SF2_TRACE_ACCEPT_MOVE=<name>`: the accepted
+        // conditions tree (the reject why-tree above only fires on failure).
+        if (const char* am = std::getenv("SF2_TRACE_ACCEPT_MOVE")) {
+            if (am == m.name && st.fight_frame >= 900 && st.fight_frame <= 945) {
+                std::fprintf(stdout,
+                             "[accept] f=%d %s mode=%d dir=%.0f owner_hd=%.0f "
+                             "enemy_dir=%.0f my_facing=%d enemy_hd=%d\n%s\n",
+                             st.fight_frame, m.name.c_str(), mode,
+                             static_cast<double>(ctx.direction),
+                             static_cast<double>(ctx.owner_hd),
+                             static_cast<double>(ctx.enemy_direction),
+                             st.my_facing, st.enemy_clip_mirror,
+                             ctrace.c_str());
+                std::fflush(stdout);
+            }
         }
     }
 
@@ -3086,20 +3103,29 @@ std::string AiController::update(const AiFightState& st) {
         // (`v.u4.ncb(a.name)`, tactic_settings.xml L366-369 =
         // {Uninterrupt, SelfUninterrupt}) `this.tG` is set to 0 (`n6a` L49715
         // returns 0). Detect the END of that interval by the falling edge on MY
-        // active-interval set.
-        const auto has_interrupt = [&]() {
+        // active-interval set. [FIX per-interval edges - JS `wd.fIa` L15455]
+        // Each stopped interval arms tG SEPARATELY (one EStopIntervalEvent per
+        // name); the port's combined OR-edge waited for BOTH windows to close.
+        // Measured at boss-lynx DoubleStepForward (Uninterrupt 3..9,
+        // SelfUninterrupt 10..12): the JS arms at the Uninterrupt stop (clip
+        // 10) and interrupts into ShortJumpKick; the combined edge armed only
+        // at the SelfUninterrupt stop, 8 frames late.
+        const auto has_named = [&](const char* nm) {
             for (const auto& iv : st.my_intervals) {
-                if (iv.first == "Uninterrupt" || iv.first == "SelfUninterrupt") {
+                if (iv.first == nm) {
                     return true;
                 }
             }
             return false;
         };
-        const bool my_uninterrupt_now = has_interrupt();
-        if (my_uninterrupt_prev_ && !my_uninterrupt_now) {
+        const bool my_uninterrupt_now = has_named("Uninterrupt");
+        const bool my_selfuninterrupt_now = has_named("SelfUninterrupt");
+        if ((my_uninterrupt_prev_ && !my_uninterrupt_now) ||
+            (my_selfuninterrupt_prev_ && !my_selfuninterrupt_now)) {
             tG_ = 0;
         }
         my_uninterrupt_prev_ = my_uninterrupt_now;
+        my_selfuninterrupt_prev_ = my_selfuninterrupt_now;
         // JS `wd.Anb` (L499): the Random-tactic DECISION (`hJa`) is phase-2
         // gated (`Je==2`); the event blocks above already ran.
         if (!st.phase_fight) return "";

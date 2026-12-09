@@ -1129,6 +1129,7 @@ private:
     // `fIa`-arm edge state: was an `Uninterrupt`/`SelfUninterrupt` interval
     // active on the previous frame (so its STOP is detected this frame).
     bool my_uninterrupt_prev_ = false;
+    bool my_selfuninterrupt_prev_ = false;
     // `Math.random` analog for the `Pkb` tail's uniform pick (`uf.sja`).
     std::function<float()> math_random_fn_;
     float math_roll() const {

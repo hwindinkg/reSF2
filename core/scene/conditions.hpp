@@ -213,10 +213,18 @@ struct FightContext {
     // around (the shipped `Me -> Enemy` SetDirection makes this `|dist_x|`).
     // `vm.he` (L749) also reads it: `a.keys.S1||a.Wl>0 ? this.xn : this.TDa`.
     float direction = 1.0f;  // `Ae.Wl` (`sb.SBa` = sign(enemy - me))
-    // The OPPONENT's own `Wl` (JS `Ae.Mla` = `d.hd()`, L679). For a
-    // `Me -> Enemy` SetDirection the other side's sign is the negation of ours,
-    // so it is derived rather than tracked separately.
+    // The OPPONENT's actual clip mirror (JS `Ae.Mla` = `d.hd()`, L679) - NOT
+    // the geometry negation: after a posed-sign standup the opponent's hd can
+    // point AWAY from geometry (boss-lynx ThrowThroughTheBack Direction gate
+    // at nat F923: JS Mla=-1 (player hd after its own standup chain) rejects
+    // the throw; the port's `-direction` gave +1 and admitted it, changing
+    // the roulette's keep list). Filled from the opponent fighter's
+    // `clip_mirror_` by the context builders.
     float enemy_direction = -1.0f;
+    // The OWNER's actual clip mirror (JS `Ae.sign` in `pm.he` dl=1: the
+    // owner's `da.hd()`), for the same reason. `direction` (Wl) stays the
+    // candidate/SetDirection sign for Distance/Keys.
+    float owner_hd = 1.0f;
 
     // --- health (rm.he) ---------------------------------------------------
     float health_ratio = 1.0f;  // yDa / zDa (current/max)

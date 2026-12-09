@@ -7006,7 +7006,8 @@ void FightController::fill_ctx_geometry(FightContext& ctx, const FightFighter& m
     ctx.dist_3d = std::fabs(ctx.dist_x);
     // JS `Ae.Wl` (`Vi.SBa` L704, from the move's `<SetDirection>`).
     ctx.direction = ctx.dist_x >= 0.0f ? 1.0f : -1.0f;
-    ctx.enemy_direction = -ctx.direction;
+    ctx.enemy_direction = static_cast<float>(foe.fighter.clip_mirror());
+    ctx.owner_hd = static_cast<float>(me.fighter.clip_mirror());
     ctx.wall_min = wall_min_;
     ctx.wall_max = wall_max_;
     // JS `Ae.To` (the event-context factory: `Z6a`/`Hza`/`e4a` L685 all stamp

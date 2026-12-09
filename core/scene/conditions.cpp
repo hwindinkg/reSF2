@@ -806,9 +806,10 @@ bool eval_style(const Cond& c, const FightContext& ctx) {
 // `this.dl` = `Nd.ol(Player)` (`Ha.parse` L739, `Nd.ol` L1235): Me=1, Enemy=2,
 // Parent=3, Both=5, ... default 0. `a.sign` = the owner's clip mirror
 // (`b.hd()`), `a.Mla` = the other fighter's (`d.hd()`), `a.Nla` =
-// `b.ef(3).hd()` (`Fa.yma` L679). The port's `ctx.direction`/`enemy_direction`
-// carry `a.sign`/`a.Mla` (`sign(enemy-me)` / `sign(me-enemy)`); `ef(3)` is not
-// tracked, so a `Parent` selector keeps the JS default `c=1`.
+// `b.ef(3).hd()` (`Fa.yma` L679). The port carries them as `ctx.owner_hd` /
+// `ctx.enemy_direction` (the ACTUAL clip mirrors, filled by the context
+// builders - geometry signs diverge after posed-sign standups); `ef(3)` is
+// not tracked, so a `Parent` selector keeps the JS default `c=1`.
 // `this.cb` (Not) is applied by `eval_conditions` (JS `Ha.Nba`), not here.
 bool eval_direction(const Cond& c, const FightContext& ctx) {
     // `SBa` with `fg==0` (no shipped `<Direction>` carries an `Impulse`, so
@@ -818,8 +819,8 @@ bool eval_direction(const Cond& c, const FightContext& ctx) {
     const int b = (to_x - from_x) >= 0.0f ? 1 : -1;
     int cc = 1;  // `c = 1` default
     switch (c.player) {  // `this.dl`
-        case 1: cc = ctx.direction >= 0.0f ? 1 : -1; break;        // `a.sign`
-        case 2: cc = ctx.enemy_direction >= 0.0f ? 1 : -1; break;  // `a.Mla`
+        case 1: cc = ctx.owner_hd >= 0.0f ? 1 : -1; break;        // `a.sign` (owner hd)
+        case 2: cc = ctx.enemy_direction >= 0.0f ? 1 : -1; break;  // `a.Mla` (opponent hd)
         case 3: cc = 1; break;  // `a.Nla` (ef(3)) — untracked -> JS default
     }
     bool a = (b == cc);  // `a = b==c`
