@@ -1944,11 +1944,9 @@ bool Fighter::start_move_impl(const MoveDef& move, FightContext& ctx, bool ai,
     // for the shipped `Me -> Enemy` pair (moves.xml, e.g. StepForward L10702,
     // StaffStepForward L10911, DoubleStepForward L12508, HighPunch L15074,
     // ShortUpwardElbowStrike L15208, FistsStartStance-Left L4711). With no
-    // `<SetDirection>` the JS `xD` returns the previous `hd()`, so the value
-    // CARRIES OVER; the port's `MoveDef` carries no `vj.mh` presence flag
-    // (the same unconditional `Me -> Enemy` form is assumed by
-    // `FightController::fill_ctx_geometry` and `conditions.hpp`'s `direction`),
-    // so the term is re-derived here. The `Te` ctor (L545) / `Te.reset` (L548)
+    // `<SetDirection>` (`vj.mh` false) `xD` returns the previous `hd()` - the
+    // carry-over implemented below (`set_direction.has` is the port's `mh`).
+    // The `Te` ctor (L545) / `Te.reset` (L548)
     // default is +1, restored by `clear_move`/`set_model`.
     //
     // [F1] `Te.Peb` L560 -> `Te.Qeb` L550 -> `vu.Neb` L668: with `FX == -1`
@@ -1957,7 +1955,21 @@ bool Fighter::start_move_impl(const MoveDef& move, FightContext& ctx, bool ai,
     // sets `this.jW=!0`), i.e. whenever the move does NOT carry
     // `NoInterpolationFrames`; in the `Pka`-prepend case (`no_interp`,
     // `jW==false`) the negation starts at slot 0 and covers the prepend too.
-    clip_mirror_ = (enemy_x_ - world_x_) >= 0.0f ? 1 : -1;
+    // [FIX clip mirror carry-over - JS `Fa.xD` L21782 + DK pick L21099]
+    // `xD(ctx, hd)` returns `SBa(ctx)` ONLY when the move carries a
+    // `<SetDirection>` (`va.vj.mh`); otherwise it returns the PREVIOUS
+    // `hd()` - the pick stores it as `sign` (`Ti.sign` L21107) and `NS`
+    // rubs it verbatim. Re-deriving the mirror from enemy geometry on every
+    // start flipped no-SetDirection clips whose previous clip ended with a
+    // posed-sign facing (measured: boss-lynx StanceIdle after
+    // StandupAfterThrowFall at nat F726 - JS hd stays +1, the geometry
+    // derivation gave -1 and dragged the root +15). With a SetDirection the
+    // geometry re-derivation below still applies (the posed/Wall overrides
+    // after it refine the same-fighter and Wall forms); `facing_` above is
+    // the separate movement lock and stays geometry-derived.
+    if (move.set_direction.has) {
+        clip_mirror_ = (enemy_x_ - world_x_) >= 0.0f ? 1 : -1;
+    }
     mirror_x_ = clip_mirror_ < 0;
     mirror_prepend_ = mirror_x_ && move.no_interp;
     // [FIX standup mirror - JS `Vi.SBa` L704 + `Fa.xD` L21782] For a
