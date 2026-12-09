@@ -3460,6 +3460,13 @@ std::string AiController::update_random(const AiFightState& st,
         if (!key_fired) return "";
     }
     std::vector<const MoveDef*> cands;
+    // [trace hygiene] Capture each rejection reason during THIS SINGLE v1
+    // evaluation. The old diagnostic re-called v1() for every KeyPressed move
+    // to rebuild the why-string: conditions with `<Random>`/Chance drew from
+    // the shared stream a second time, so a traced run diverged from an
+    // untraced one (measured: SF2_TRACE_RANDOM runs picked different moves).
+    static const bool trace_random_pre = std::getenv("SF2_TRACE_RANDOM") != nullptr;
+    std::vector<std::pair<const MoveDef*, std::string>> rej_why;
     if (st.my_moves != nullptr) {
         for (const MoveDef* m : *st.my_moves) {
             if (m == nullptr || !m->has_event("KeyPressed")) continue;
@@ -3470,8 +3477,13 @@ std::string AiController::update_random(const AiFightState& st,
             // `M7.Wcb` (the `keep` pass below) is.
             // Tabular (`eb=false`) applies the `$Q`/`M7.Wcb` gate; the
             // Random (`Vkb`, `eb=true`) path does not.
-            if (!v1(*m, st, nullptr, /*mirror_filter=*/false,
-                    /*mode=*/1)) continue;
+            std::string why;
+            if (!v1(*m, st, trace_random_pre ? &why : nullptr,
+                    /*mirror_filter=*/false,
+                    /*mode=*/1)) {
+                if (trace_random_pre) rej_why.emplace_back(m, why);
+                continue;
+            }
             cands.push_back(m);
         }
     }
@@ -3518,20 +3530,18 @@ std::string AiController::update_random(const AiFightState& st,
         std::fprintf(stdout, "\n");
         std::fflush(stdout);
         std::fprintf(stdout, "[random] rejected:");
-        for (const MoveDef* m : *st.my_moves) {
-            if (m == nullptr || !m->has_event("KeyPressed")) continue;
-            std::string why;
-            if (!v1(*m, st, &why, /*mirror_filter=*/false)) {
-                const std::size_t colon = why.find(':');
-                std::fprintf(stdout, " %s(%.*s)", m->name.c_str(),
-                             static_cast<int>(colon == std::string::npos
-                                                  ? why.size()
-                                                  : colon),
+        for (const auto& rw : rej_why) {
+            const MoveDef* m = rw.first;
+            const std::string& why = rw.second;
+            const std::size_t colon = why.find(':');
+            std::fprintf(stdout, " %s(%.*s)", m->name.c_str(),
+                         static_cast<int>(colon == std::string::npos
+                                              ? why.size()
+                                              : colon),
+                         why.c_str());
+            if (trace_move != nullptr && m->name == trace_move) {
+                std::fprintf(stdout, "\n[random] %s why:\n%s", m->name.c_str(),
                              why.c_str());
-                if (trace_move != nullptr && m->name == trace_move) {
-                    std::fprintf(stdout, "\n[random] %s why:\n%s", m->name.c_str(),
-                                 why.c_str());
-                }
             }
         }
         std::fprintf(stdout, "\n");
