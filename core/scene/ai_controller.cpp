@@ -775,7 +775,11 @@ bool AiController::v1(const MoveDef& m, const AiFightState& st,
     } else {
         ctx.anims_me = {st.my_anim};
     }
-    ctx.anims_enemy = {st.enemy_anim};
+    if (st.enemy_move != nullptr) {
+        ctx.anims_enemy = st.enemy_move->anim_names;
+    } else {
+        ctx.anims_enemy = {st.enemy_anim};
+    }
     ctx.dist_x = st.enemy_x - st.my_x;
     ctx.me_x = st.my_x;
     ctx.enemy_x = st.enemy_x;
