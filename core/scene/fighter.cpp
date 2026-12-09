@@ -1010,6 +1010,20 @@ void Fighter::ragdoll_start(const std::string& reaction, float wall_min,
             ragdoll_base_y = world_y_ - ay;
         }
     }
+    // [FIX ragdoll seed z - JS `ma` is the full 3D clip pose] The z seed used
+    // the BIND z for every bone, but the JS node `ma` at `Al.start` carries
+    // the last clipboard pose's z (written by `Te.eda`), and the relax/Verlet
+    // are 3D: with bind z (NWrist_1 bind +46.0 vs clip -118.8 at the
+    // ai-attack knockdown) every edge's rest-ratio was wrong and the arm
+    // chain relaxed to the wrong side (JS wrist +11.9 pre-Verlet, port +0.5).
+    // Keep the live solver z (clip pz, already in sol_ma_/sol_mf_) when a
+    // solver state exists; bind z only for a fresh solver. Capture BEFORE
+    // the assign() below zeroes the state.
+    const bool have_sol_z = sol_ma_.size() == n * 3 && sol_mf_.size() == n * 3;
+    const std::vector<float> old_sol_z =
+        have_sol_z ? sol_ma_ : std::vector<float>();
+    const std::vector<float> old_solf_z =
+        have_sol_z ? sol_mf_ : std::vector<float>();
     sol_ma_.assign(n * 3, 0.0f);
     sol_mf_.assign(n * 3, 0.0f);
     const bool have_pos = pos_.size() == n * 2;
@@ -1032,10 +1046,12 @@ void Fighter::ragdoll_start(const std::string& reaction, float wall_min,
         const float wy = have_pos ? pos_[i * 2 + 1] : model_.bones[i].y;
         sol_ma_[i * 3] = wx;
         sol_ma_[i * 3 + 1] = wy;
-        sol_ma_[i * 3 + 2] = model_.bones[i].z;
+        sol_ma_[i * 3 + 2] =
+            have_sol_z ? old_sol_z[i * 3 + 2] : model_.bones[i].z;
         sol_mf_[i * 3] = (!old_seed && have_prev) ? prev_pos_[i * 2] : wx;
         sol_mf_[i * 3 + 1] = (!old_seed && have_prev) ? prev_pos_[i * 2 + 1] : wy;
-        sol_mf_[i * 3 + 2] = model_.bones[i].z;
+        sol_mf_[i * 3 + 2] =
+            have_sol_z ? old_solf_z[i * 3 + 2] : model_.bones[i].z;
     }
     // [probe, authorised] `SF2_RD_SEED_PROBE=1`: the ragdoll SEED state — the
     // drawn COM the bag is seeded from, the previous-frame COM the Verlet
@@ -1103,6 +1119,46 @@ void Fighter::ragdoll_start(const std::string& reaction, float wall_min,
         }
         std::fprintf(stdout, "[rdseed] postImpulse com=%.2f\n",
                      static_cast<double>(com_axis_in(tmp, 0)));
+        {
+            const int wb = model_.bone_by_name("NWrist_1");
+            const int tb = model_.bone_by_name("NToe_2");
+            if (wb >= 0 && tb >= 0 && sol_ma_.size() == n * 3) {
+                const int sb = model_.bone_by_name("NShoulder_1");
+                const int nb = model_.bone_by_name("NNeck");
+                const int eb = model_.bone_by_name("NElbow_1");
+                std::fprintf(stdout,
+                             "[rdseed] postImpulse wrist1=%.2f toe2=%.2f mfWrist=%.2f "
+                             "shoulder1=(%.2f,%.2f,%.2f) neck=(%.2f,%.2f,%.2f) elbow1=(%.2f,%.2f,%.2f)\n",
+                             static_cast<double>(sol_ma_[wb * 3]),
+                             static_cast<double>(sol_ma_[tb * 3]),
+                             static_cast<double>(sol_mf_[wb * 3]),
+                             static_cast<double>(sol_ma_[sb * 3]),
+                             static_cast<double>(sol_ma_[sb * 3 + 1]),
+                             static_cast<double>(sol_ma_[sb * 3 + 2]),
+                             static_cast<double>(sol_ma_[nb * 3]),
+                             static_cast<double>(sol_ma_[nb * 3 + 1]),
+                             static_cast<double>(sol_ma_[nb * 3 + 2]),
+                             static_cast<double>(sol_ma_[eb * 3]),
+                             static_cast<double>(sol_ma_[eb * 3 + 1]),
+                             static_cast<double>(sol_ma_[eb * 3 + 2]));
+                std::fflush(stdout);
+            }
+            static const char* chain[] = {"NToe_2", "NAnkle_2", "NKnee_2", "NHip_2",
+                                          "NShoulder_1", "NElbow_1", "NWrist_1",
+                                          "NPelvisF", "NStomach", "NChest"};
+            for (std::size_t ei = 0; ei < model_.edges.size(); ++ei) {
+                const EdgeDef& e = model_.edges[ei];
+                for (const char* cn : chain) {
+                    if (e.end1 == cn || e.end2 == cn) {
+                        std::fprintf(stdout, "[rdseed] edge%zu %s-%s len=%.1f\n",
+                                     ei, e.end1.c_str(), e.end2.c_str(),
+                                     static_cast<double>(e.length));
+                        break;
+                    }
+                }
+            }
+            std::fflush(stdout);
+        }
         // [probe] bbox + nodes far from the anchor: a ragdoll that "flies to the
         // centre of the location" must show the seed or the first solver step
         // putting nodes hundreds of units away.
@@ -1194,6 +1250,26 @@ void Fighter::ragdoll_start(const std::string& reaction, float wall_min,
             const float dist = std::sqrt(ex * ex + ey * ey + ez * ez);
             if (dist < 1e-9f) continue;
             const float r = e.length / dist;
+            if (rd_seed_probe && pass == 0 &&
+                (model_.bones[i1].name == "NWrist_1" ||
+                 model_.bones[i2].name == "NWrist_1" ||
+                 model_.bones[i1].name == "NElbow_1" ||
+                 model_.bones[i2].name == "NElbow_1")) {
+                std::fprintf(stdout,
+                             "[rdrelax] ei=%zu %s-%s dist=%.2f len=%.1f "
+                             "w=%.3f/%.3f fx=%.3f/%.3f cA=%d%d p1=%.1f p2=%.1f\n",
+                             ei, e.end1.c_str(), e.end2.c_str(),
+                             static_cast<double>(dist),
+                             static_cast<double>(e.length),
+                             static_cast<double>(model_.bones[i1].mass),
+                             static_cast<double>(model_.bones[i2].mass),
+                             static_cast<double>(model_.bones[i1].fixed),
+                             static_cast<double>(model_.bones[i2].fixed),
+                             cA1 ? 1 : 0, cA2 ? 1 : 0,
+                             static_cast<double>(sol_ma_[u1]),
+                             static_cast<double>(sol_ma_[u2]));
+                std::fflush(stdout);
+            }
             const float w1 = model_.bones[i1].mass;
             const float w2 = model_.bones[i2].mass;
             const float fk = (1.0f - r) / (w1 + w2);
@@ -1213,6 +1289,18 @@ void Fighter::ragdoll_start(const std::string& reaction, float wall_min,
                 sol_ma_[u2 + 2] = sol_ma_[u2 + 2] * r + bz;
             }
         }
+        if (rd_seed_probe) {
+            const int wb = model_.bone_by_name("NWrist_1");
+            const int eb = model_.bone_by_name("NElbow_1");
+            if (wb >= 0 && eb >= 0) {
+                std::fprintf(stdout,
+                             "[rdseed] pass%d wrist1=%.2f elbow1=%.2f edges=%zu\n",
+                             pass, static_cast<double>(sol_ma_[wb * 3]),
+                             static_cast<double>(sol_ma_[eb * 3]),
+                             model_.edges.size());
+                std::fflush(stdout);
+            }
+        }
     }
     } else if (ragdoll_wall_min_ != ragdoll_wall_max_) {
         for (const EdgeDef& e : model_.edges) {
@@ -1229,6 +1317,18 @@ void Fighter::ragdoll_start(const std::string& reaction, float wall_min,
                 if (x < ragdoll_wall_min_) x = ragdoll_wall_min_;
                 else if (x > ragdoll_wall_max_) x = ragdoll_wall_max_;
             }
+        }
+    }
+    if (rd_seed_probe && have_pos) {
+        const int wb = model_.bone_by_name("NWrist_1");
+        const int tb = model_.bone_by_name("NToe_2");
+        if (wb >= 0 && tb >= 0 && sol_ma_.size() == n * 3) {
+            std::fprintf(stdout,
+                         "[rdseed] postRelax wrist1=%.2f toe2=%.2f hadImp=%d shock=%d\n",
+                         static_cast<double>(sol_ma_[wb * 3]),
+                         static_cast<double>(sol_ma_[tb * 3]),
+                         had_impulse ? 1 : 0, shock_latch_ ? 1 : 0);
+            std::fflush(stdout);
         }
     }
     solver_init_ = true;
