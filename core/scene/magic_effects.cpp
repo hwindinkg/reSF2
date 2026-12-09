@@ -291,6 +291,14 @@ std::vector<MagicInstance> MagicEffects::live() const {
     return all;
 }
 
+const std::string& MagicEffects::name_for(const MagicInstance& in) const {
+    static const std::string kEmpty;
+    if (in.desc < 0 || static_cast<std::size_t>(in.desc) >= descs_.size()) {
+        return kEmpty;
+    }
+    return descs_[static_cast<std::size_t>(in.desc)].name;
+}
+
 void MagicEffects::stop(const std::string& name, int owner) {
     // JS `tl.Ot` (L843) calls `Gq.Ot(a)` then `Hq.Ot(a)`; each `cv.Dwb` ->
     // `LNa` (L838) removes the FIRST entry matching `(model, NAME)` and

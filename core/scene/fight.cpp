@@ -1847,18 +1847,15 @@ void FightController::advance_child(std::size_t i) {
         c.clip = nullptr;
         return;
     }
-    // JS `Te.eda` L17107/L17134: `Pab()` = `j8 += DM` (the pose advances by
-    // the per-tick displacement), then `Nab()` = `DM += aV` (the acceleration).
-    // `DM.x` was seeded from `<Velocity X>` with the clip-mirror sign, and Y is
-    // used as authored (the old `c.y -= vy` flipped it).
-    //
-    // [FIX projectile speed - measured] `<Velocity>` is the CLIP's root motion
-    // (per clip frame). `advance_child` runs EVERY tick while the clip advances
-    // one frame per `mid_frames+1` ticks, so adding it per tick flew the bolt
-    // at 3x: the blaster bullet's drawn bbox went 826 -> 2765 in 18 ticks
-    // (~33/tick, straight across the arena and past the wall). Gate it to the
-    // first tick of each clip frame (`sub_tick == 0`, before the wrap below).
-    if (c.sub_tick == 0 && c.move != nullptr &&
+    // JS `Te.eda` (L17106-17134) runs `Pab()`/`Nab()` EVERY 60 Hz tick while a
+    // clip plays (`Te.ia` L16800 -> `eda`), and `Pab` is `j8 += DM` with
+    // `DM = <Velocity>` seeded at the clip start: the root displacement is a
+    // PER-TICK quantity, independent of `MidFrames` (which only holds the
+    // DISPLAYED clip frame). The old `sub_tick == 0` gate applied it once per
+    // `MidFrames+1` ticks: the kunai (`KunaiFly MidFrames=20`, Velocity 30)
+    // crawled at 30/21 units per frame while the oracle moves exactly
+    // 971.7429 -> 941.7429 -> 911.7429 (30/frame, boss-staff oracle f=624).
+    if (c.move != nullptr &&
         (c.move->velocity.has_velocity || c.move->velocity.ax != 0.0f ||
          c.move->velocity.ay != 0.0f)) {
         c.x += c.vx;
@@ -10907,9 +10904,10 @@ void FightController::update(float dt) {
     }
     magic_fx_.update(1.0f / game_speed_, fx_anchors.data(),
                      static_cast<int>(fx_anchors.size()));
-    // Child models (JS `wd.vd` — the `<CreatePlayer>` spawns): advance their
+    // Child models (JS `wd.vd` - the `<CreatePlayer>` spawns): advance their
     // clips + fire their own `AnimationEnd` actions. Presentation only.
     update_children();
+    dump_proj_frame();  // `SF2_TRACE_PROJ`: post-update projectile/effect trace
     camera_.tick_hit_effect();
     // JS `ql.f3a()` (L367) — the intro-lens ease (part of the camera update
     // chain `ql.dZa`->`tyb`->`dZa`->`c3a`->`d3a`->`f3a`, L369).
@@ -12457,6 +12455,47 @@ void FightController::dump_state_frame() {
                      state_dump_written_, state_dump_path_.c_str());
         std::fflush(stdout);
     }
+}
+
+// [probe, authorised] `SF2_TRACE_PROJ=1`: the mechanical projectile/shot trace.
+// One JSON line per live `<CreatePlayer>` child + one per live magic/effect
+// instance, per 60 Hz sim frame. Read by `harness/proj_tests.py` (native
+// mechanics) and `harness/proj_oracle.py` (port-vs-oracle trajectory diff).
+// `x`/`y` are the child's POSED world root (the same `world_x/world_y` the
+// state dump compares with the oracle's `oa.Fe().ma`); `ax`/`ay` are its
+// animation anchor.
+void FightController::dump_proj_frame() {
+    static const bool on = [] {
+        const char* e = std::getenv("SF2_TRACE_PROJ");
+        return e != nullptr && e[0] != '\0' && e[0] != '0';
+    }();
+    if (!on) return;
+    for (std::size_t i = 0; i < children_.size(); ++i) {
+        const sf2::scene::ChildModel& c = children_[i];
+        if (!c.active) continue;
+        std::fprintf(
+            stdout,
+            "[proj] {\"f\":%d,\"slot\":%d,\"n\":\"%s\",\"m\":\"%s\",\"c\":\"%s\","
+            "\"cf\":%d,\"x\":%.4f,\"y\":%.4f,\"wx\":%.4f,\"wy\":%.4f,"
+            "\"vx\":%.4f,\"vy\":%.4f,\"mir\":%d}\n",
+            frame_, static_cast<int>(i), c.name.c_str(),
+            c.move != nullptr ? c.move->name.c_str() : "", c.clip_name.c_str(),
+            c.clip_frame, static_cast<double>(c.x),
+            static_cast<double>(c.y), static_cast<double>(c.fighter.world_x()),
+            static_cast<double>(c.fighter.world_y()), static_cast<double>(c.vx),
+            static_cast<double>(c.vy), c.mirror);
+    }
+    for (const sf2::scene::MagicInstance& in : magic_fx_.live()) {
+        std::fprintf(stdout,
+                     "[fxp] {\"f\":%d,\"n\":\"%s\",\"x\":%.4f,\"y\":%.4f,"
+                     "\"face\":%d,\"follow\":%d,\"play\":%d,\"mslot\":%d,"
+                     "\"owner\":%d}\n",
+                     frame_, magic_fx_.name_for(in).c_str(),
+                     static_cast<double>(in.x), static_cast<double>(in.y),
+                     in.facing, in.follow ? 1 : 0, in.playing ? 1 : 0,
+                     in.model_slot, in.owner);
+    }
+    std::fflush(stdout);
 }
 
 void FightController::set_audio_dump(const std::string& path, int frames) {

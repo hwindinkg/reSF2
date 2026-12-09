@@ -2808,6 +2808,12 @@ private:
     int callout_display_[2] = {0, 0};  // live `Gr.Gu` lengths (per side)
     void dump_state_frame();
 
+    // [probe, authorised] `SF2_TRACE_PROJ=1`: one compact JSON line per live
+    // `<CreatePlayer>` child (`[proj]`) and per live magic/effect instance
+    // (`[fxp]`) per 60 Hz sim frame. This is the mechanical trace the ranged /
+    // shooting-weapon tests and the oracle projectile diff consume.
+    void dump_proj_frame();
+
     // --- audio dump (mechanical differential harness, no behavior change) --
     std::string audio_dump_path_;
     int audio_dump_frames_ = 0;     // frames left to dump (0 = off)

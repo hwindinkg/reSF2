@@ -38,6 +38,7 @@
 
 #include "app/app.hpp"
 #include "app/dev_flags.hpp"
+#include "app/item_catalog.hpp"
 namespace sf2::app {
 // Defined in core/app/screens.cpp (the fight-end grant).
 bool apply_fight_reward(App& app);
@@ -3023,6 +3024,248 @@ static int run_endgame_probe(App& app) {
     return passed == checks ? 0 : 1;
 }
 
+static int run_ranged_probe(App& app) {
+        // ------------------------------------------------------------------
+        // `--ranged-probe`: the projectile mechanics matrix (fast, no render,
+        // no screen). For each shipped ranged item / shooting weapon:
+        //   1) equip it (Weapon or Ranged slot),
+        //   2) for Ranged items, press the real Ranged key (control 11) and
+        //      record the move it selects + its projectile trace,
+        //   3) force-start every move of the equipped item that authors a
+        //      `<CreatePlayer>` (a real projectile child) or a SuperSlash
+        //      `<Effect>` (tonfa flame / shocker claws / electro hammers),
+        //   4) emit the `SF2_TRACE_PROJ` per-frame `[proj]`/`[fxp]` lines.
+        // `harness/proj_tests.py` parses the markers + trace and asserts the
+        // spawn count / flight direction / distance per item.
+        // `SF2_RANGED_ITEM=<Name>` runs one item only.
+        // ------------------------------------------------------------------
+        if (!app.has_fight_assets()) {
+            std::fprintf(stderr, "[rangedprobe] fight assets not loaded\n");
+            app.shutdown();
+            return 1;
+        }
+        sf2::app::FightAssets& fa = app.fight_assets();
+        std::vector<sf2::app::CatalogItem> catalog;
+        {
+            std::ifstream in("assets/list.xml");
+            if (in) {
+                std::string txt((std::istreambuf_iterator<char>(in)),
+                                std::istreambuf_iterator<char>());
+                catalog = sf2::app::parse_item_catalog(txt);
+            }
+        }
+        const auto find_item = [&catalog](const std::string& n)
+            -> const sf2::app::CatalogItem* {
+            for (const sf2::app::CatalogItem& c : catalog) {
+                if (c.name == n) return &c;
+            }
+            return nullptr;
+        };
+        std::vector<std::string> items = {
+            "RANGED_SHURIKENS", "RANGED_KUNAI", "RANGED_CHAKRAM",
+            "RANGED_NEEDLE", "RANGED_BLASTER", "RANGED_KUNAI_OF_WIND",
+            "RANGED_CIRCULAR_SAW", "WEAPON_TONFA_GUNS", "WEAPON_RIFLE",
+            "WEAPON_SHOCKER_CLAWS", "WEAPON_ELECTRO_HAMMERS",
+            "WEAPON_FIRE_BATONS"};
+        if (const char* only = std::getenv("SF2_RANGED_ITEM")) {
+            if (only[0] != '\0') items.assign(1, std::string(only));
+        }
+        // The trace sink: same stdout the probe logs to (the test splits it).
+        _putenv_s("SF2_TRACE_PROJ", "1");
+        sf2::scene::Model player_model_storage;
+        const sf2::scene::Model* player_model = nullptr;
+        {
+            std::vector<sf2::scene::Model> parts;
+            parts.push_back(fa.skeleton);
+            if (!fa.body.bones.empty()) parts.push_back(fa.body);
+            if (!fa.head.bones.empty()) parts.push_back(fa.head);
+            player_model_storage = sf2::scene::build_fighter_model(parts);
+            if (!player_model_storage.bones.empty()) {
+                player_model = &player_model_storage;
+            }
+        }
+        const float kGap = 420.0f;
+        const float kPx = 520.0f;
+        const int kFrames = 320;
+        const float kDt = 1.0f / 60.0f;
+
+        // One fresh controller per (item, move / key) so the child slots and
+        // the frame counter start clean; the assets are shared.
+        const auto run_case = [&](const sf2::app::CatalogItem& ci,
+                                  const std::string& move, bool via_key) {
+            std::vector<sf2::scene::OwnedItem> owned = {
+                {"Skeleton", "Skeleton", "Skeleton"},
+                {"Armor", "Body", "Body"},
+                {"Helm", "Head", "Head"},
+            };
+            if (ci.type == "Weapon") {
+                owned.push_back({"Weapon", ci.subtype, ci.name});
+                owned.push_back({"Ranged", "NoRanged", "NoRanged"});
+                owned.push_back({"Magic", "NoMagic", "NoMagic"});
+            } else {
+                owned.push_back({"Weapon", "Fists", "Fists"});
+                owned.push_back({"Ranged", ci.subtype, ci.name});
+                owned.push_back({"Magic", "NoMagic", "NoMagic"});
+            }
+            sf2::scene::BattleParams battle;
+            battle.name = "Training";
+            battle.location = "dojo";
+            battle.rounds = 1;
+            battle.round_time = 99;
+            battle.max_hp = 100;
+            battle.player_spawn_x = kPx;
+            battle.player_spawn_y = -93.0f;
+            battle.enemy_spawn_x = kPx + kGap;
+            battle.enemy_spawn_y = -93.0f;
+            const sf2::scene::TacticDef* tactic = nullptr;
+            const auto tit = fa.tactic_defs.find("Standard");
+            if (tit != fa.tactic_defs.end()) tactic = &tit->second;
+            sf2::scene::FightController ctl;
+            std::mt19937 rng(0x5F2);
+            auto roll01 = [&rng]() {
+                return static_cast<float>(rng()) /
+                       static_cast<float>(rng.max());
+            };
+            ctl.init_locks(battle, fa.merged, fa.moves, fa.clips,
+                           fa.select_tactics("Fists", battle.enemy_weapon_subtype),
+                           tactic, "Player", "Enemy", battle.player_spawn_x,
+                           battle.player_spawn_y, battle.enemy_spawn_x,
+                           battle.enemy_spawn_y, battle.max_hp, battle.max_hp,
+                           roll01, owned, sf2::scene::PerkSetup(), nullptr,
+                           player_model);
+            ctl.release_intro();
+            int guard = 0;
+            while (guard < 20000 && ctl.phase() != 2) {
+                ctl.update(kDt);
+                ++guard;
+            }
+            ctl.debug_place_fighters(kPx, kPx + kGap);
+            for (int i = 0; i < 4; ++i) ctl.update(kDt);
+            std::string started;
+            if (via_key) {
+                ctl.player_input(sf2::scene::key_type::ranged,
+                                 sf2::scene::press_type::tap);
+                for (int i = 0; i < 2; ++i) ctl.update(kDt);
+                const sf2::scene::MoveDef* m = ctl.player().fighter.current_move();
+                started = m != nullptr ? m->name : "";
+                int expected = 0;
+                for (const sf2::scene::MoveDef* mm : ctl.player().fighter.hb()) {
+                    if (mm == nullptr || mm->name != started) continue;
+                    for (const sf2::scene::MoveAction& a : mm->actions) {
+                        if (a.kind == "CreatePlayer" || a.kind == "AddBullets") ++expected;
+                    }
+                    break;
+                }
+                std::fprintf(stdout,
+                             "[ranged] case item=%s kind=key move=%s expected=%d "
+                             "start_f=%d\n",
+                             ci.name.c_str(), started.c_str(), expected, ctl.frame());
+            } else {
+                bool ok = ctl.debug_force_player_move(move);
+                if (!ok) {
+                    // Close-range SuperSlashes (electro hammers 150..330,
+                    // shocker claws, fire batons) fail their Tactics distance
+                    // at the ranged 420 gap: retry across the melee windows so
+                    // the mechanics (projectile/effect spawn) are exercised.
+                    static const float kGaps[] = {240.0f, 200.0f, 160.0f, 90.0f};
+                    for (const float g : kGaps) {
+                        ctl.debug_place_fighters(kPx, kPx + g);
+                        ctl.update(kDt);
+                        if (ctl.debug_force_player_move(move)) {
+                            ok = true;
+                            break;
+                        }
+                    }
+                }
+                started = ok ? move : "";
+                int expected = 0;
+                for (const sf2::scene::MoveDef* mm : ctl.player().fighter.hb()) {
+                    if (mm == nullptr || mm->name != started) continue;
+                    for (const sf2::scene::MoveAction& a : mm->actions) {
+                        if (a.kind == "CreatePlayer" || a.kind == "AddBullets") ++expected;
+                    }
+                    break;
+                }
+                std::fprintf(stdout,
+                             "[ranged] case item=%s kind=force move=%s ok=%d "
+                             "expected=%d start_f=%d\n",
+                             ci.name.c_str(), move.c_str(), ok ? 1 : 0, expected,
+                             ctl.frame());
+            }
+            std::fflush(stdout);
+            for (int i = 0; i < kFrames; ++i) ctl.update(kDt);
+            const sf2::scene::MoveDef* m = ctl.player().fighter.current_move();
+            std::fprintf(stdout, "[ranged] end item=%s kind=%s move=%s live_move=%s\n",
+                         ci.name.c_str(), via_key ? "key" : "force",
+                         started.c_str(), m != nullptr ? m->name.c_str() : "-");
+            std::fflush(stdout);
+        };
+
+        int cases = 0;
+        for (const std::string& item : items) {
+            const sf2::app::CatalogItem* ci = find_item(item);
+            if (ci == nullptr) {
+                std::fprintf(stdout, "[ranged] skip item=%s (not in list.xml)\n",
+                             item.c_str());
+                continue;
+            }
+            // Enumerate the equipped fighter's fire moves once (a throwaway
+            // controller is not needed: `hb()` depends only on the owned list).
+            std::vector<std::string> fire;
+            {
+                std::vector<sf2::scene::OwnedItem> owned = {
+                    {"Skeleton", "Skeleton", "Skeleton"},
+                    {"Armor", "Body", "Body"},
+                    {"Helm", "Head", "Head"},
+                };
+                if (ci->type == "Weapon") {
+                    owned.push_back({"Weapon", ci->subtype, ci->name});
+                } else {
+                    owned.push_back({"Weapon", "Fists", "Fists"});
+                    owned.push_back({"Ranged", ci->subtype, ci->name});
+                }
+                sf2::scene::Fighter f;
+                f.set_model(player_model != nullptr ? *player_model : fa.merged);
+                f.set_perks({});
+                f.build_move_list_locks(fa.moves, owned, true, ci->subtype);
+                for (const sf2::scene::MoveDef* m : f.hb()) {
+                    if (m == nullptr) continue;
+                    bool proj = false, fx = false;
+                    for (const sf2::scene::MoveAction& a : m->actions) {
+                        if (a.kind == "CreatePlayer" || a.kind == "AddBullets")
+                            proj = true;
+                        if (a.kind == "Effect") fx = true;
+                    }
+                    if (proj) {
+                        fire.push_back(m->name);
+                    } else if (fx && m->name.find("SuperSlash") !=
+                                        std::string::npos) {
+                        fire.push_back(m->name);
+                    }
+                }
+            }
+            std::fprintf(stdout, "[ranged] item=%s type=%s subtype=%s moves=%zu\n",
+                         ci->name.c_str(), ci->type.c_str(), ci->subtype.c_str(),
+                         fire.size());
+            std::fflush(stdout);
+            if (ci->type == "Ranged") {
+                run_case(*ci, "", true);  // the real Ranged key path
+                ++cases;
+            }
+            for (const std::string& mv : fire) {
+                // The key path already exercised its own move; still force it
+                // so the trace always covers every authored projectile row.
+                run_case(*ci, mv, false);
+                ++cases;
+            }
+        }
+        std::fprintf(stdout, "[ranged] RESULT cases=%d items=%zu\n", cases,
+                     items.size());
+        std::fflush(stdout);
+        app.shutdown();
+        return 0;
+}
+
 int main(int argc, char** argv) {
     // [probe] BUILD STAMP. A report is only comparable when the log says WHICH
     // build produced it: the player's 20261121_223103 log was recorded BEFORE the
@@ -3357,6 +3600,12 @@ bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     // [probe] `--throw-probe`: force a throw on the player against a live AI
     // opponent and log whether the VICTIM animation starts on the enemy.
     bool throw_probe = false;
+    // [probe, authorised] `--ranged-probe`: the projectile mechanics matrix.
+    // Equips each ranged item / shooting weapon in turn, starts the move that
+    // authors a `<CreatePlayer>` (or a SuperSlash `<Effect>`), and emits the
+    // `[proj]`/`[fxp]` per-frame trace (`SF2_TRACE_PROJ`). `SF2_RANGED_ITEM=<name>`
+    // restricts the matrix to one item. Read by `harness/proj_tests.py`.
+    bool ranged_probe = false;
     // [probe, authorised] `--wall-probe`: force the `<Position Object="Wall">`
     // moves (WallJump_100 / HunterFly_150 / WaspFly_150) and a throw near the
     // right wall, dumping the rendered root x + pose x-extent per frame — the
@@ -4112,8 +4361,9 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             force_loss = true;
         } else if (arg == "--area-probe") {
             area_probe = true;
-        } else if (arg == "--throw-probe") {
-            throw_probe = true;
+        } else if (arg == "--throw-probe" || arg == "--ranged-probe") {
+            if (arg == "--ranged-probe") ranged_probe = true;
+            else throw_probe = true;
         } else if (arg == "--d3-probe") {
             d3_probe = true;
         } else if (arg == "--wall-probe") {
@@ -14473,6 +14723,8 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         const bool hit = ctl.debug_d3_probe(d3_probe_frame);
         app.shutdown();
         return hit ? 0 : 1;
+    } else if (ranged_probe) {
+        return run_ranged_probe(app);
     } else if (throw_probe) {
         // ------------------------------------------------------------------
         // `--throw-probe`: force `ThrowThroughTheBack` on the player against

@@ -266,6 +266,10 @@ public:
     // split the passes. Returns a copy.
     std::vector<MagicInstance> live() const;
 
+    // [probe, authorised] `SF2_TRACE_PROJ`: the descriptor Name of a live
+    // instance (the authored `<Effect Name>`), for the projectile/effect trace.
+    const std::string& name_for(const MagicInstance& in) const;
+
     bool empty() const { return background_.empty() && foreground_.empty(); }
     void clear() {
         background_.clear();
