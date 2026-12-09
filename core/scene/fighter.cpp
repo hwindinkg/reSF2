@@ -875,6 +875,32 @@ void Fighter::set_visible(bool v) {
     }
 }
 
+// JS `wd.Fub(a)` x-shift (see the header decl): every absolute-x state the
+// JS Hub (model ma/mf), jE (solver ma/mf), Gla (play-buffer slots) and Eub
+// (Bezier cache) touches. Per-slot `wall_shift_` entries are RELATIVE slot
+// offsets and stay; `render_offset_`/`j8_x_`/`solver_base_x_` are inter-space
+// offsets and stay (their px sources carry the shift).
+void Fighter::shift_world_x(float dx) {
+    if (dx == 0.0f) return;
+    world_x_ += dx;
+    for (std::size_t i = 0; i + 1 < pos_.size(); i += 2) pos_[i] += dx;
+    for (std::size_t i = 0; i + 1 < prev_pos_.size(); i += 2) prev_pos_[i] += dx;
+    for (std::size_t i = 0; i + 2 < sol_ma_.size(); i += 3) sol_ma_[i] += dx;
+    for (std::size_t i = 0; i + 2 < sol_mf_.size(); i += 3) sol_mf_[i] += dx;
+    for (std::size_t i = 0; i + 2 < prepend_.size(); i += 3) prepend_[i] += dx;
+    align_x_ += dx;
+    prev_align_pivot_world_x_ += dx;
+    align_own_x_ += dx;
+    prev_move_world_x_ += dx;
+    prev_wall_jump_x_ += dx;
+    wall_jump_start_x_ += dx;
+    clip_hold_x_ += dx;
+    clip_hold_px_ += dx;
+    throw_own_x_ += dx;
+    throw_ref_x_ += dx;
+    prev_anchor_px_ += dx;
+}
+
 // JS `Te.yD(7)` (L553): an `Invisible` interval (type 7) of the CURRENT clip is
 // active - `wA` (L15700) hides the model node, `vA` (L15709) restores it.
 bool Fighter::has_invisible_interval() const {
@@ -2721,6 +2747,7 @@ bool Fighter::start_move_impl(const MoveDef& move, FightContext& ctx, bool ai,
     // 79 30.6% / 81 31.0% over tolerance -> 0%). The JS has no such step, so
     // drop it: the frame's own `advance_step(slot)` `sample_current()` supplies the
     // pose (and the single solver step).
+    started_move_tick_ = true;  // LXa PW collect (JS `KCa()` before `ia()`)
     return true;
 }
 

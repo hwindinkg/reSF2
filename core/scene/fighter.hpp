@@ -1035,6 +1035,39 @@ public:
     // to the render anchor when the merged model carries no mass.
     float com_x() const { return com_axis(0); }
     float com_y() const { return com_axis(1); }
+    // JS `Dl.VR` (`Dl.Esb`): the model's total COM weight (the `L0()` mass
+    // sum `com_axis_in` normalizes by). `ca.LXa` weights the two fighters'
+    // Eu.ma by VR when it COM-aligns the PW pair.
+    float com_weight() const {
+        const std::size_t n = model_.bones.size();
+        float wsum = 0.0f;
+        auto accum = [&](int idx) {
+            if (idx < 0 || static_cast<std::size_t>(idx) >= n) return;
+            const float w = model_.bones[static_cast<std::size_t>(idx)].mass;
+            if (w > 0.0f) wsum += w;
+        };
+        if (!model_.com_children.empty()) {
+            for (const int idx : model_.com_children) accum(idx);
+        } else {
+            for (std::size_t i = 0; i < n; ++i) accum(static_cast<int>(i));
+        }
+        return wsum;
+    }
+    // JS `ca.Hnb` reads `c.KCa()` (the queued Ml) BEFORE `c.ia()`; the port
+    // starts stance/AI moves directly inside `update_fighter` (the JS Ml
+    // drain's timing-equivalent), so the PW collect keys on "a move STARTED
+    // this tick" (`start_move_impl` success), cleared by the fight update's
+    // com_align_pass after it reads both fighters.
+    bool started_move_this_tick() const { return started_move_tick_; }
+    void clear_started_move_tick() { started_move_tick_ = false; }
+    // JS `wd.Fub(a)` (the LXa per-fighter shift, x-only use): model nodes
+    // (`oa.Hub`), solver (`Nd.jE`), play buffer (`da.Gla` = `align_x_` +
+    // the prepend slots) and Bezier cache (`da.Eub` = the port's per-sample
+    // `ctl`, which reads the shifted align/prepend). `render_offset_` and
+    // `j8_x_` stay: every px source (clip slots via `align_x_`, the solver
+    // state) carries the shift itself, and the invariant-branch offset
+    // (world - sol at clip start) is translation-invariant.
+    void shift_world_x(float dx);
     // JS `ee.nt` case 6 (`Pg.Eu` = the `_CenterOfMass_` node, L401300): its
     // `ma`/`mf` — the CURRENT and PREVIOUS solver-frame world position.
     // `prev_pos_` is snapshotted at the top of `advance()` (the JS node `mf`
@@ -1733,6 +1766,8 @@ private:
     // L253545 `Qnb`/`Bnb`).
     const MoveDef* qs_move_ = nullptr;
     const MoveDef* ml_move_ = nullptr;
+    // Set by start_move_impl on success; read+cleared by com_align_pass.
+    bool started_move_tick_ = false;
     // `true` when the queued `ml_move_` is the AI's Random-tactic decision:
     // `process_reaction_queues` then binds the candidate's own `<Align><Pivot
     // Part>` for the start-time `<Tactics>` re-test (`ee.j8a`), reproducing

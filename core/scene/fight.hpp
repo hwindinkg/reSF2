@@ -2945,6 +2945,10 @@ private:
                                   const sf2::scene::MoveDef& mv) const;
     // The per-fighter update (AI / input + move execution + physics).
     void update_fighter(FightFighter& me, FightFighter& foe, float dt);
+    // JS `ca.Hnb` tail (L11860): the LXa COM-align of the PW fighters (both
+    // started an Ml move this tick whose `wpa` == the live phase `eu`).
+    // Called right after the pair of update_fighter() in every phase branch.
+    void com_align_pass();
     // [beyond-reference] Lynx's cloak: the reference's `EnableBossAbility ->
     // Pi.dS` is a `{debugger}` stub, so the shipped build never starts
     // `InvisibilityCloakPlayer`; the live game always lets Lynx cloak (user

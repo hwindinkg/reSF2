@@ -10807,6 +10807,59 @@ void FightController::banner_expire() {
 }
 
 // JS `ca.Ea` (L385) + `ia` (L388): the per-frame fight update.
+// JS `ca.Hnb` (L389) -> `ca.LXa(PW)` (L12970): fighters that STARTED a queued
+// Ml move this tick (`KCa()` before their `ia()`; the port's direct starts
+// are the timing-equivalent, see `started_move_this_tick()`) whose CURRENT move carries `wpa == eu` (the live
+// phase, `CameraCOMAlignStage` mapped by `iz.XBa`) are COM-aligned as a
+// group: every one of them is shifted by
+//   e = Du.ma - VR-weighted-average(Eu.ma)      (x only; y/z zeroed)
+// where Du is the camera node `Ta.Du` = midpoint of the two fighters' Eu.ma
+// at the LAST `tyb()` camera update (the port's previous-frame COMs,
+// `com_prev_x()` - the JS camera Ea() runs after Hnb/LXa in the frame), and
+// the shift itself is `wd.Fub(e)` = model+buffer+solver translation
+// (`Fighter::shift_world_x`). PW>1 is required. With shipped data only the
+// round-start StartStance pair (eu=1, wpa=1 on both) ever qualifies - the
+// shift that puts the oracle's first stance sample +0.5985 ahead of a
+// no-LXa port (measured: Du=967.854, avgCOM 967.255 -> 967.854).
+void FightController::com_align_pass() {
+    FightFighter* pair[2] = {&player_, &enemy_};
+    bool pw[2] = {false, false};
+    for (int i = 0; i < 2; ++i) {
+        Fighter& f = pair[i]->fighter;
+        const MoveDef* m = f.current_move();
+        pw[i] = f.started_move_this_tick() && m != nullptr &&
+                m->wpa == static_cast<int>(phase_);
+        f.clear_started_move_tick();
+    }
+    if (!pw[0] || !pw[1]) return;
+    const float du = (player_.fighter.com_prev_x() +
+                      enemy_.fighter.com_prev_x()) * 0.5f;
+    const float wp = player_.fighter.com_weight();
+    const float we = enemy_.fighter.com_weight();
+    const float wsum = wp + we;
+    if (wsum <= 0.0f) return;
+    const float avg = (player_.fighter.com_x() * wp +
+                       enemy_.fighter.com_x() * we) / wsum;
+    const float dx = du - avg;
+    if (const char* t = std::getenv("SF2_TRACE_LXA")) {
+        (void)t;
+        std::fprintf(stdout,
+                     "[lxa] F%d phase=%d du=%.4f avg=%.4f dx=%.4f "
+                     "wp=%.3f we=%.3f moves=%s/%s\n",
+                     frame_, static_cast<int>(phase_), static_cast<double>(du),
+                     static_cast<double>(avg), static_cast<double>(dx),
+                     static_cast<double>(wp), static_cast<double>(we),
+                     player_.fighter.current_move()
+                         ? player_.fighter.current_move()->name.c_str() : "-",
+                     enemy_.fighter.current_move()
+                         ? enemy_.fighter.current_move()->name.c_str() : "-");
+        std::fflush(stdout);
+    }
+    if (dx == 0.0f) return;
+    player_.fighter.shift_world_x(dx);
+    enemy_.fighter.shift_world_x(dx);
+}
+
 void FightController::update(float dt) {
     style_double_tick_ = false;  // `lk.ia(round.Vt)`: only phase 2 doubles
     player_animend_drew_ = false;  // one `Gc`/`DK` walk per model per frame
@@ -10995,6 +11048,7 @@ void FightController::update(float dt) {
             bus_.clear_frame_events();
             update_fighter(player_, enemy_, dt);
             update_fighter(enemy_, player_, dt);
+            com_align_pass();  // JS `ca.Hnb` -> `LXa(PW)` (L11860)
             // JS `kg` (L15772): the gate is the INTRO STANCE clip's end event,
             // fired once per fighter — NOT a frame count. Each end calls
             // `Am()` -> `Cr.Zy`, whose `fu(1.166)` RESTARTS the FIGHT plate's
@@ -11029,6 +11083,7 @@ void FightController::update(float dt) {
             bus_.clear_frame_events();
             update_fighter(player_, enemy_, dt);
             update_fighter(enemy_, player_, dt);
+            com_align_pass();  // JS `ca.Hnb` -> `LXa(PW)` (L11860)
             // [replay] force the tape's clips for this fight frame
             if (replay_log_active_) {
                 const auto rit = replay_log_.find(static_cast<int>(frame_));
@@ -11470,6 +11525,7 @@ void FightController::update(float dt) {
                     stance_ended = true;
                 }
             }
+            com_align_pass();  // JS `ca.Hnb` -> `LXa(PW)` (L11860)
             // Safety net: never hold phase 3 forever if a fighter's win move is
             // missing from its own list (the JS has no such timeout, but a hang
             // is worse than an early transition).

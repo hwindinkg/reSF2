@@ -619,6 +619,15 @@ struct MoveDef {
     // the clip plays two extra ranges (the source of the JS 133-vs-128 intro
     // frame count). Absent attr -> false (most moves).
     bool no_interp = false;
+    // JS `jc.wpa` (`jtb(CameraCOMAlignStage)`, parse L22286): the round-stage
+    // phase the clip belongs to - `iz.XBa` maps StartStance=1, Fight=2,
+    // EndStance=3, PeacefulStart=4, ShopPurchase=5, PeacefulRestore=6,
+    // TryOn=7, absent/other=0. `ca.Hnb` collects fighters whose CURRENT move
+    // has `wpa == eu` (the live fight phase) into PW and `ca.LXa` COM-aligns
+    // them (see FightController::com_align_pass). Shipped moves.xml carries
+    // the attribute on 68 StartStance moves only, so the pass fires at the
+    // round-start stance (both fighters start it on the same tick).
+    int wpa = 0;
     // JS `l.Rha` (L362621: `u.ka(k.attributes.get("NoAnimation"))`) — the
     // move carries no animation. `Gc.DK`'s reaction partition branches on it.
     // ABSENT from the shipped moves.xml (0 occurrences) -> always false; the

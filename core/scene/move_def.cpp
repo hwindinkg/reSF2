@@ -1117,6 +1117,17 @@ bool parse_moves(const std::string& xml_text, std::map<std::string, MoveDef>& ou
         def.mid_frames = data::xml_attr_int(move, "MidFrames", 0);
         def.first_frame = data::xml_attr_int(move, "FirstFrame", 0);
         def.no_interp = data::xml_attr_bool(move, "NoInterpolationFrames", false);
+        // JS `l.jtb(iz.XBa(CameraCOMAlignStage))` (parse L22286-22288).
+        if (pugi::xml_attribute cs = move.attribute("CameraCOMAlignStage")) {
+            const char* v = cs.value();
+            def.wpa = std::strcmp(v, "StartStance") == 0 ? 1
+                : std::strcmp(v, "Fight") == 0 ? 2
+                : std::strcmp(v, "EndStance") == 0 ? 3
+                : std::strcmp(v, "PeacefulStart") == 0 ? 4
+                : std::strcmp(v, "ShopPurchase") == 0 ? 5
+                : std::strcmp(v, "PeacefulRestore") == 0 ? 6
+                : std::strcmp(v, "TryOn") == 0 ? 7 : 0;
+        }
         def.no_animation = data::xml_attr_bool(move, "NoAnimation", false);  // `Rha`
         def.physics = data::xml_attr_bool(move, "Physics", false);  // `MS` (L362442)
         def.ends_stage = data::xml_attr_bool(move, "EndsStage", false);  // `yda`
