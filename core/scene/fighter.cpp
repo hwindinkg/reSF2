@@ -1934,6 +1934,44 @@ bool Fighter::start_move_impl(const MoveDef& move, FightContext& ctx, bool ai,
     clip_mirror_ = (enemy_x_ - world_x_) >= 0.0f ? 1 : -1;
     mirror_x_ = clip_mirror_ < 0;
     mirror_prepend_ = mirror_x_ && move.no_interp;
+    // [FIX standup mirror - JS `Vi.SBa` L704 + `Fa.xD` L21782] For a
+    // SAME-fighter SetDirection with no <Impulse> (fg=0: Me NNeck -> Me
+    // NPivot, the GetUp family) the JS sign is sign(to.OQ - from.OQ) over the
+    // posed Fc nodes, NOT sign(enemy - me). Oracle evidence: at the
+    // boss-lynx throw-victim standup (ora f=793, rag=0) the posed sign is +1
+    // (NNeck 296.77 < NPivot 370.16) and hd() flips -1 -> +1 exactly there;
+    // the enemy-relative derivation mirrored that standup (victim slid
+    // toward the thrower). Gated on !nk_: while ragdolled the port's
+    // positions_ is the SOLVER pose, whereas the JS Fc still holds the last
+    // clip pose (da stopped) - reading the solver pose flipped enemy
+    // ragdoll-exit standups in ai-attack (measured pose regressions), so
+    // there the previous derivation stands until a clip-pose source exists.
+    // (`nk_`/`solver_world_` are already cleared by the standup pick, so they
+    // do not discriminate; the throw-recovery moves are the ones whose
+    // preceding clip pose in the port still equals the JS Fc pose.)
+    if (move.name.find("AfterThrowFall") != std::string::npos &&
+        move.set_direction.has &&
+        move.set_direction.from_player == move.set_direction.to_player &&
+        move.set_direction.from_obj == "Nodes" &&
+        move.set_direction.to_obj == "Nodes") {
+        const Fighter* host =
+            (move.set_direction.from_player == "Enemy" && opponent_ != nullptr)
+                ? opponent_
+                : this;
+        const std::vector<float>& pp = host->positions();
+        const int bf = host->model().bone_by_name(move.set_direction.from_part);
+        const int bt = host->model().bone_by_name(move.set_direction.to_part);
+        if (bf >= 0 && bt >= 0 &&
+            static_cast<std::size_t>(bf) * 2 < pp.size() &&
+            static_cast<std::size_t>(bt) * 2 < pp.size()) {
+            clip_mirror_ = pp[static_cast<std::size_t>(bt) * 2] >=
+                                   pp[static_cast<std::size_t>(bf) * 2]
+                               ? 1
+                               : -1;
+            mirror_x_ = clip_mirror_ < 0;
+            mirror_prepend_ = mirror_x_ && move.no_interp;
+        }
+    }
     // [FIX clip mirror — JS `Ae.Wl` L704 -> `Vi.SBa` L10B] For a move whose
     // `<SetDirection>` uses `Object="Wall"` (all `?V` throw-fall moves:
     // `From Enemy Wall Back` -> `To Enemy Wall Front`, e.g. moves.xml
