@@ -1087,6 +1087,10 @@ void Fighter::ragdoll_start(const std::string& reaction, float wall_min,
     // stashed the split vectors instead of writing the drawn `pos_` one frame
     // early (the reported 1-frame knockover jerk). The `jE` clamp below mirrors
     // the `Nd.jE()` that follows.
+    // JS `Bva(b)` runs `Nd.jE()` only when the impulse descriptor `b` is
+    // non-null (`a != null && (strike..., jE())`, L15540): a ragdoll start
+    // without a stashed hit impulse (dojo dummy spawn) gets NO relax here.
+    const bool had_impulse = !pending_impulses_.empty();
     apply_pending_impulses();
     // [probe, authorised] `SF2_RD_SEED_PROBE`: the SOLVER-state COM right
     // after the seed + impulse, to pin where the reported "the ragdoll flies
@@ -1141,7 +1145,76 @@ void Fighter::ragdoll_start(const std::string& reaction, float wall_min,
     // derived macro/fixed nodes (head, ceiling attach) to the arena wall on
     // the start frame. Mirror the per-frame `jE` edge walk exactly: same
     // `shock_latch_ && e.shock` edge skip, same `!fixed && !is_macro` `cA`.
-    if (ragdoll_wall_min_ != ragdoll_wall_max_) {
+    // [FIX ragdoll-start jE relax - JS `Bva` -> `Nd.jE` (L18054)]
+    // The JS start-tick jE is the FULL relax (`Al.jE`: `oTa`=xd.jE=2 passes
+    // of `fdb` = fha clamp + `yu.bFa` pair relax per edge), not a clamp-only
+    // pass. The port's clamp-only loop skipped bFa, so the seeded pose's
+    // edge violations (measured up to 90u at the ai-attack knockdown seed)
+    // were projected only AFTER the first Verlet step instead of before it,
+    // shifting the root +10.17 on the first ragdoll frame (nat274). Run the
+    // same 2 passes here, mirroring the per-frame sample relax math. Gated
+    // on `had_impulse` (JS `Bva(b)` null-descriptor skip, above); without an
+    // impulse the pre-existing clamp-only behavior stands (the same-tick
+    // sample jE clamps anyway).
+    if (had_impulse) {
+    for (int pass = 0; pass < 2; ++pass) {
+        for (std::size_t ei = 0; ei < model_.edges.size(); ++ei) {
+            const EdgeDef& e = model_.edges[ei];
+            if (shock_latch_ && e.shock) continue;
+            int bi1 = -1, bi2 = -1;
+            if (ei < edge_bone_idx_.size()) {
+                bi1 = edge_bone_idx_[ei].first;
+                bi2 = edge_bone_idx_[ei].second;
+            } else {
+                bi1 = model_.bone_by_name(e.end1);
+                bi2 = model_.bone_by_name(e.end2);
+            }
+            if (bi1 < 0 || bi2 < 0) continue;
+            const std::size_t i1 = static_cast<std::size_t>(bi1);
+            const std::size_t i2 = static_cast<std::size_t>(bi2);
+            if (i1 >= n || i2 >= n) continue;
+            // JS `Al.jE` cA with `nk` just set: nh && !NG (Fixed/MacroNode).
+            const bool cA1 = !model_.bones[i1].fixed && !model_.bones[i1].is_macro;
+            const bool cA2 = !model_.bones[i2].fixed && !model_.bones[i2].is_macro;
+            if (!cA1 && !cA2) continue;
+            if (ragdoll_wall_min_ != ragdoll_wall_max_) {
+                const std::size_t idx[2] = {i1, i2};
+                const bool cx[2] = {cA1, cA2};
+                for (int k = 0; k < 2; ++k) {
+                    if (!cx[k]) continue;
+                    float& x = sol_ma_[idx[k] * 3];
+                    if (x < ragdoll_wall_min_) x = ragdoll_wall_min_;
+                    else if (x > ragdoll_wall_max_) x = ragdoll_wall_max_;
+                }
+            }
+            const std::size_t u1 = i1 * 3, u2 = i2 * 3;
+            const float ex = sol_ma_[u2] - sol_ma_[u1];
+            const float ey = sol_ma_[u2 + 1] - sol_ma_[u1 + 1];
+            const float ez = sol_ma_[u2 + 2] - sol_ma_[u1 + 2];
+            const float dist = std::sqrt(ex * ex + ey * ey + ez * ez);
+            if (dist < 1e-9f) continue;
+            const float r = e.length / dist;
+            const float w1 = model_.bones[i1].mass;
+            const float w2 = model_.bones[i2].mass;
+            const float fk = (1.0f - r) / (w1 + w2);
+            const float g1 = w1 * fk;
+            const float g2 = w2 * fk;
+            const float bx = sol_ma_[u1] * g1 + sol_ma_[u2] * g2;
+            const float by = sol_ma_[u1 + 1] * g1 + sol_ma_[u2 + 1] * g2;
+            const float bz = sol_ma_[u1 + 2] * g1 + sol_ma_[u2 + 2] * g2;
+            if (cA1) {
+                sol_ma_[u1] = sol_ma_[u1] * r + bx;
+                sol_ma_[u1 + 1] = sol_ma_[u1 + 1] * r + by;
+                sol_ma_[u1 + 2] = sol_ma_[u1 + 2] * r + bz;
+            }
+            if (cA2) {
+                sol_ma_[u2] = sol_ma_[u2] * r + bx;
+                sol_ma_[u2 + 1] = sol_ma_[u2 + 1] * r + by;
+                sol_ma_[u2 + 2] = sol_ma_[u2 + 2] * r + bz;
+            }
+        }
+    }
+    } else if (ragdoll_wall_min_ != ragdoll_wall_max_) {
         for (const EdgeDef& e : model_.edges) {
             if (shock_latch_ && e.shock) continue;
             const int bi[2] = {model_.bone_by_name(e.end1),
