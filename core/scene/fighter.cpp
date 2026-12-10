@@ -5712,20 +5712,23 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
     // smoothly across clip frames instead of holding at the JS span end.
     const int sub_i = std::max(1, sub_);
     int play = playhead;  // the play-buffer slot the Bezier window starts on
-    float t_num = static_cast<float>(subframe_) + 1.0f;
+    // [double px] Bezier parameter/weights in double (JS `wu.curve` is
+    // double; float weights/px rounded the clip pose ~1e-4/tick into the
+    // solver mirrors). sub_frac itself stays the float member value.
+    double t_num = static_cast<double>(subframe_) + 1.0;
     if (sub_i > 1 && sub_frac > 0.0f) {
-        t_num += sub_frac;
-        if (t_num > static_cast<float>(sub_i)) {
-            t_num -= static_cast<float>(sub_i);
+        t_num += static_cast<double>(sub_frac);
+        if (t_num > static_cast<double>(sub_i)) {
+            t_num -= static_cast<double>(sub_i);
             ++play;  // roll to the next span (JS `mo` wrap)
         }
     }
-    const float t_bez = t_num / static_cast<float>(sub_i);
-    const float omt = 1.0f - t_bez;
-    const float w0 = omt * omt;
-    const float w1 = 2.0f * omt * t_bez;
-    const float w2 = t_bez * t_bez;
-    const float t_lin = static_cast<float>(subframe_) / static_cast<float>(sub_i);
+    const double t_bez = t_num / static_cast<double>(sub_i);
+    const double omt = 1.0 - t_bez;
+    const double w0 = omt * omt;
+    const double w1 = 2.0 * omt * t_bez;
+    const double w2 = t_bez * t_bez;
+    const double t_lin = static_cast<double>(subframe_) / static_cast<double>(sub_i);
 
     // [F3] JS `Ua.Oeb` L692: when `rw` (`mirror_swap_`) is true the buffered
     // clip's `_1`/`_2` pairs are swapped in EVERY slot from slot 2 up (the two
@@ -5746,7 +5749,7 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
     // clip-start prepend and slots >=2 are clip frame `FirstFrame + slot - 2`.
     // Returns false when the bone has no key at that slot (the caller then
     // keeps the bind position).
-    auto ctl = [&](int rel, std::size_t i, float& ox, float& oy, float& oz) -> bool {
+    auto ctl = [&](int rel, std::size_t i, double& ox, double& oy, double& oz) -> bool {
         // [probe] `SF2_TRACE_CTL=1`: the terms of the anchor's control-point
         // lookup on a wall reaction, to show which of them changes between the
         // several `sample()` calls of ONE fight frame (the reaction blend being
@@ -5867,11 +5870,11 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
         std::fflush(stdout);
     };
 
-    std::vector<float> px(n), py(n), pz(n);
+    std::vector<double> px(n), py(n), pz(n);
     for (std::size_t i = 0; i < n; ++i) {
-        float ax = 0.0f, ay = 0.0f, az = 0.0f;
-        float bx = 0.0f, by = 0.0f, bz = 0.0f;
-        float cx = 0.0f, cy = 0.0f, cz = 0.0f;
+        double ax = 0.0, ay = 0.0, az = 0.0;
+        double bx = 0.0, by = 0.0, bz = 0.0;
+        double cx = 0.0, cy = 0.0, cz = 0.0;
         const bool ha = ctl(0, i, ax, ay, az);
         const bool hb = ctl(1, i, bx, by, bz);
         const bool hc = ctl(2, i, cx, cy, cz);
@@ -5898,8 +5901,8 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
         // static mapping (`interp=false`, dojo/bag poses) keeps its legacy
         // `sub_i > 1` behaviour.
         if (i < nclip && hb && hc && (sub_i > 1 || interp)) {
-            const float p0x = (ax + bx) * 0.5f, p0y = (ay + by) * 0.5f, p0z = (az + bz) * 0.5f;
-            const float p2x = (bx + cx) * 0.5f, p2y = (by + cy) * 0.5f, p2z = (bz + cz) * 0.5f;
+            const double p0x = (ax + bx) * 0.5, p0y = (ay + by) * 0.5, p0z = (az + bz) * 0.5;
+            const double p2x = (bx + cx) * 0.5, p2y = (by + cy) * 0.5, p2z = (bz + cz) * 0.5;
             px[i] = w0 * p0x + w1 * bx + w2 * p2x;
             py[i] = w0 * p0y + w1 * by + w2 * p2y;
             pz[i] = w0 * p0z + w1 * bz + w2 * p2z;
@@ -5926,9 +5929,9 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
         }
         int& age = blend_age[this];
         if (age < 8) {
-            float ax = 0.0f, ay = 0.0f, az = 0.0f;
-            float bx = 0.0f, by = 0.0f, bz = 0.0f;
-            float cx = 0.0f, cy = 0.0f, cz = 0.0f;
+            double ax = 0.0, ay = 0.0, az = 0.0;
+            double bx = 0.0, by = 0.0, bz = 0.0;
+            double cx = 0.0, cy = 0.0, cz = 0.0;
             const bool ha = ctl(0, anchor_u, ax, ay, az);
             const bool hb = ctl(1, anchor_u, bx, by, bz);
             const bool hc = ctl(2, anchor_u, cx, cy, cz);
