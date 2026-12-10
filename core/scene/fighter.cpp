@@ -46,6 +46,16 @@ namespace sf2::scene {
 // with `[pos]`/`[hit]` lines. File-local; no simulation reads it.
 static int g_trace_fight_frame = -1;
 
+// The solver steps (sk Verlet, jE relax, Bva relax, LXa jE) run on double
+// scratch arrays with float storage round-trip at the seb boundary, like
+// the JS doubles (measured: float storage drifted the ragdoll roots
+// ~0.002-0.003u over a fall; double tracks the oracle to ~0.0004).
+// `SF2_SOLVER_FLOAT=1` opts back into the float path for A/B.
+static bool solver_double_on() {
+    static const bool on = std::getenv("SF2_SOLVER_FLOAT") == nullptr;
+    return on;
+}
+
 namespace {
 // JS `v.wya` (`internal_settings.xml` `<PivotNode Name>`, parse L1155:
 // `v.wya = b != null ? b : "NPivot"`). The config parse overwrites the
@@ -1223,7 +1233,80 @@ void Fighter::ragdoll_start(const std::string& reaction, float wall_min,
     // on `had_impulse` (JS `Bva(b)` null-descriptor skip, above); without an
     // impulse the pre-existing clamp-only behavior stands (the same-tick
     // sample jE clamps anyway).
-    if (had_impulse) {
+    // The Bva relax on double scratch (see solver_double_on).
+    if (had_impulse && solver_double_on() && sol_ma_.size() == n * 3 &&
+        sol_mf_.size() == n * 3) {
+        std::vector<double> ma_d(n * 3), mf_d(n * 3);
+        for (std::size_t q = 0; q < n * 3; ++q) {
+            ma_d[q] = sol_ma_[q];
+            mf_d[q] = sol_mf_[q];
+        }
+        for (int pass = 0; pass < 2; ++pass) {
+            for (std::size_t ei = 0; ei < model_.edges.size(); ++ei) {
+                const EdgeDef& e = model_.edges[ei];
+                if (shock_latch_ && e.shock) continue;
+                int bi1 = -1, bi2 = -1;
+                if (ei < edge_bone_idx_.size()) {
+                    bi1 = edge_bone_idx_[ei].first;
+                    bi2 = edge_bone_idx_[ei].second;
+                } else {
+                    bi1 = model_.bone_by_name(e.end1);
+                    bi2 = model_.bone_by_name(e.end2);
+                }
+                if (bi1 < 0 || bi2 < 0) continue;
+                const std::size_t i1 = static_cast<std::size_t>(bi1);
+                const std::size_t i2 = static_cast<std::size_t>(bi2);
+                if (i1 >= n || i2 >= n) continue;
+                const bool cA1 = !model_.bones[i1].fixed && !model_.bones[i1].is_macro;
+                const bool cA2 = !model_.bones[i2].fixed && !model_.bones[i2].is_macro;
+                if (!cA1 && !cA2) continue;
+                {
+                    const std::size_t idx[2] = {i1, i2};
+                    const bool cx[2] = {cA1, cA2};
+                    for (int k = 0; k < 2; ++k) {
+                        if (!cx[k]) continue;
+                        const std::size_t u = idx[k] * 3;
+                        sf2::scene::fha_body_d(
+                            ma_d[u], ma_d[u + 1], ma_d[u + 2],
+                            mf_d[u], mf_d[u + 2], model_.bones[idx[k]].collisible,
+                            static_cast<double>(ragdoll_wall_min_),
+                            static_cast<double>(ragdoll_wall_max_),
+                            static_cast<double>(ragdoll_friction_),
+                            static_cast<double>(ragdoll_floor_y_));
+                    }
+                }
+                const std::size_t u1 = i1 * 3, u2 = i2 * 3;
+                const double ex = ma_d[u2] - ma_d[u1];
+                const double ey = ma_d[u2 + 1] - ma_d[u1 + 1];
+                const double ez = ma_d[u2 + 2] - ma_d[u1 + 2];
+                const double dist = std::sqrt(ex * ex + ey * ey + ez * ez);
+                if (dist < 1e-9) continue;
+                const double r = static_cast<double>(e.length) / dist;
+                const double w1 = static_cast<double>(model_.bones[i1].mass);
+                const double w2 = static_cast<double>(model_.bones[i2].mass);
+                const double fk = (1.0 - r) / (w1 + w2);
+                const double g1 = w1 * fk;
+                const double g2 = w2 * fk;
+                const double bx = ma_d[u1] * g1 + ma_d[u2] * g2;
+                const double by = ma_d[u1 + 1] * g1 + ma_d[u2 + 1] * g2;
+                const double bz = ma_d[u1 + 2] * g1 + ma_d[u2 + 2] * g2;
+                if (cA1) {
+                    ma_d[u1] = ma_d[u1] * r + bx;
+                    ma_d[u1 + 1] = ma_d[u1 + 1] * r + by;
+                    ma_d[u1 + 2] = ma_d[u1 + 2] * r + bz;
+                }
+                if (cA2) {
+                    ma_d[u2] = ma_d[u2] * r + bx;
+                    ma_d[u2 + 1] = ma_d[u2 + 1] * r + by;
+                    ma_d[u2 + 2] = ma_d[u2 + 2] * r + bz;
+                }
+            }
+        }
+        for (std::size_t q = 0; q < n * 3; ++q) {
+            sol_ma_[q] = static_cast<float>(ma_d[q]);
+            sol_mf_[q] = static_cast<float>(mf_d[q]);
+        }
+    } else if (had_impulse) {
     for (int pass = 0; pass < 2; ++pass) {
         for (std::size_t ei = 0; ei < model_.edges.size(); ++ei) {
             const EdgeDef& e = model_.edges[ei];
@@ -1486,6 +1569,82 @@ void Fighter::jE_relax() {
         return;
     }
     ensure_solver_caches();
+    // Same relax on double scratch when solver_double_on (the default).
+    if (solver_double_on()) {
+        const std::vector<Bone>& bones = model_.bones;
+        auto cA_of_d = [&](std::size_t u) {
+            const Bone& b = bones[u];
+            if (b.fixed || b.is_macro) return false;
+            const bool jy = cloth_live_at(u) && !b.is_macro;
+            return nk_ || jy || (shock_latch_ && b.shock);
+        };
+        std::vector<double> ma_d(n * 3), mf_d(n * 3);
+        for (std::size_t q = 0; q < n * 3; ++q) {
+            ma_d[q] = sol_ma_[q];
+            mf_d[q] = sol_mf_[q];
+        }
+        for (int it = 0; it < 2; ++it) {
+            for (std::size_t ei = 0; ei < model_.edges.size(); ++ei) {
+                const EdgeDef& e = model_.edges[ei];
+                if (shock_latch_ && e.shock) continue;
+                const int bi1 = edge_bone_idx_[ei].first;
+                const int bi2 = edge_bone_idx_[ei].second;
+                if (bi1 < 0 || bi2 < 0) continue;
+                const std::size_t i1 = static_cast<std::size_t>(bi1);
+                const std::size_t i2 = static_cast<std::size_t>(bi2);
+                if (i1 >= n || i2 >= n) continue;
+                const bool cA1 = cA_of_d(i1);
+                const bool cA2 = cA_of_d(i2);
+                if (!cA1 && !cA2) continue;
+                if (solver_world_) {
+                    const std::size_t idx[2] = {i1, i2};
+                    const bool cax[2] = {cA1, cA2};
+                    for (int k = 0; k < 2; ++k) {
+                        if (!cax[k]) continue;
+                        const std::size_t u = idx[k] * 3;
+                        sf2::scene::fha_body_d(
+                            ma_d[u], ma_d[u + 1], ma_d[u + 2],
+                            mf_d[u], mf_d[u + 2], bones[idx[k]].collisible,
+                            static_cast<double>(ragdoll_wall_min_),
+                            static_cast<double>(ragdoll_wall_max_),
+                            static_cast<double>(ragdoll_friction_),
+                            static_cast<double>(ragdoll_floor_y_));
+                    }
+                }
+                const std::size_t u1 = i1 * 3;
+                const std::size_t u2 = i2 * 3;
+                const double ex = ma_d[u2] - ma_d[u1];
+                const double ey = ma_d[u2 + 1] - ma_d[u1 + 1];
+                const double ez = ma_d[u2 + 2] - ma_d[u1 + 2];
+                const double dist = std::sqrt(ex * ex + ey * ey + ez * ez);
+                if (dist < 1e-9) continue;
+                const double r = static_cast<double>(e.length) / dist;
+                const double w1 = static_cast<double>(bones[i1].mass);
+                const double w2 = static_cast<double>(bones[i2].mass);
+                const double fk = (1.0 - r) / (w1 + w2);
+                const double g1 = w1 * fk;
+                const double g2 = w2 * fk;
+                const double bx = ma_d[u1] * g1 + ma_d[u2] * g2;
+                const double by = ma_d[u1 + 1] * g1 + ma_d[u2 + 1] * g2;
+                const double bz = ma_d[u1 + 2] * g1 + ma_d[u2 + 2] * g2;
+                if (cA1) {
+                    ma_d[u1] = ma_d[u1] * r + bx;
+                    ma_d[u1 + 1] = ma_d[u1 + 1] * r + by;
+                    ma_d[u1 + 2] = ma_d[u1 + 2] * r + bz;
+                }
+                if (cA2) {
+                    ma_d[u2] = ma_d[u2] * r + bx;
+                    ma_d[u2 + 1] = ma_d[u2 + 1] * r + by;
+                    ma_d[u2 + 2] = ma_d[u2 + 2] * r + bz;
+                }
+            }
+        }
+        for (std::size_t q = 0; q < n * 3; ++q) {
+            sol_ma_[q] = static_cast<float>(ma_d[q]);
+            sol_mf_[q] = static_cast<float>(mf_d[q]);
+        }
+        return;
+    }
     const std::vector<Bone>& bones = model_.bones;
     auto cA_of = [&](std::size_t u) {
         const Bone& b = bones[u];
@@ -6504,7 +6663,37 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
         static const bool no_cloth_solver =
             std::getenv("SF2_NO_CLOTH_SOLVER") != nullptr;
         const float kGrav = kGravitation / (model_hd_ * model_hd_);  // JS `Al.O9a`
-        for (std::size_t i = 0; i < n; ++i) {
+        // Scratch-double copy of the solver state for the sk + relax loops
+        // below (seb stays float on the written-back state; the JS numbers
+        // are doubles). `SF2_SOLVER_FLOAT=1` selects the float loops.
+        const bool use_double = solver_double_on() &&
+                                sol_ma_.size() == n3 && sol_mf_.size() == n3;
+        std::vector<double> ma_d, mf_d;
+        if (use_double) {
+            ma_d.resize(n3);
+            mf_d.resize(n3);
+            for (std::size_t q = 0; q < n3; ++q) {
+                ma_d[q] = sol_ma_[q];
+                mf_d[q] = sol_mf_[q];
+            }
+            const double grav_d = static_cast<double>(kGrav);
+            for (std::size_t i = 0; i < n; ++i) {
+                const Bone& b = bones[i];
+                const bool ng = b.fixed || b.is_macro;
+                const bool jy = cloth_live_at(i) && !b.is_macro;
+                if (ng || !(nk_ || jy || (shock_latch_ && b.shock))) continue;
+                if (no_cloth_solver && jy) continue;
+                const std::size_t i3 = i * 3;
+                double ma3[3] = {ma_d[i3], ma_d[i3 + 1], ma_d[i3 + 2]};
+                double mf3[3] = {mf_d[i3], mf_d[i3 + 1], mf_d[i3 + 2]};
+                sf2::scene::verlet_step_d(ma3, mf3, jy,
+                                          static_cast<double>(b.attenuation),
+                                          grav_d);
+                ma_d[i3] = ma3[0]; ma_d[i3 + 1] = ma3[1]; ma_d[i3 + 2] = ma3[2];
+                mf_d[i3] = mf3[0]; mf_d[i3 + 1] = mf3[1]; mf_d[i3 + 2] = mf3[2];
+            }
+        }
+        if (!use_double) for (std::size_t i = 0; i < n; ++i) {
             const Bone& b = bones[i];
             // JS `Al.sk` (L583): `!c.NG && (this.nk || c.jy || oa.vc && c.vc)`.
             // NG = MG || !nh (MG = Fixed; nh false for MacroNodes, `QMa(1)`);
@@ -6664,6 +6853,78 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
         const bool first_posonly = relax_first_posonly && ia_ticks_ <= 2;
         std::vector<float> fp_pre;
         if (first_posonly) fp_pre = sol_ma_;
+        // The same 2-pass relax on the double scratch (posonly mirrors on
+        // scratch; writeback before seb below).
+        if (use_double) {
+            std::vector<double> rd_pre_d, fp_pre_d;
+            if (rd_apply_posonly) rd_pre_d = ma_d;
+            if (first_posonly) fp_pre_d = ma_d;
+            for (int it = 0; it < edge_iters; ++it) {
+                for (std::size_t ei = 0; ei < model_.edges.size(); ++ei) {
+                    const EdgeDef& e = model_.edges[ei];
+                    if (shock_latch_ && e.shock) continue;
+                    const int bi1 = edge_bone_idx_[ei].first;
+                    const int bi2 = edge_bone_idx_[ei].second;
+                    if (bi1 < 0 || bi2 < 0) continue;
+                    const std::size_t i1 = static_cast<std::size_t>(bi1);
+                    const std::size_t i2 = static_cast<std::size_t>(bi2);
+                    if (i1 >= n || i2 >= n) continue;
+                    const bool cA1 = cA_of(i1);
+                    const bool cA2 = cA_of(i2);
+                    if (!cA1 && !cA2) continue;
+                    if (solver_world_) {
+                        const std::size_t idx[2] = {i1, i2};
+                        const bool cax[2] = {cA1, cA2};
+                        for (int k = 0; k < 2; ++k) {
+                            if (!cax[k]) continue;
+                            const std::size_t u = idx[k] * 3;
+                            sf2::scene::fha_body_d(
+                                ma_d[u], ma_d[u + 1], ma_d[u + 2],
+                                mf_d[u], mf_d[u + 2], bones[idx[k]].collisible,
+                                static_cast<double>(ragdoll_wall_min_),
+                                static_cast<double>(ragdoll_wall_max_),
+                                static_cast<double>(ragdoll_friction_),
+                                static_cast<double>(ragdoll_floor_y_));
+                        }
+                    }
+                    const std::size_t u1 = i1 * 3;
+                    const std::size_t u2 = i2 * 3;
+                    const double ex = ma_d[u2] - ma_d[u1];
+                    const double ey = ma_d[u2 + 1] - ma_d[u1 + 1];
+                    const double ez = ma_d[u2 + 2] - ma_d[u1 + 2];
+                    const double dist = std::sqrt(ex * ex + ey * ey + ez * ez);
+                    if (dist < 1e-9) continue;
+                    const double r = static_cast<double>(e.length) / dist;
+                    const double w1 = static_cast<double>(bones[i1].mass);
+                    const double w2 = static_cast<double>(bones[i2].mass);
+                    const double fk = (1.0 - r) / (w1 + w2);
+                    const double g1 = w1 * fk;
+                    const double g2 = w2 * fk;
+                    const double bx = ma_d[u1] * g1 + ma_d[u2] * g2;
+                    const double by = ma_d[u1 + 1] * g1 + ma_d[u2 + 1] * g2;
+                    const double bz = ma_d[u1 + 2] * g1 + ma_d[u2 + 2] * g2;
+                    if (cA1) {
+                        ma_d[u1] = ma_d[u1] * r + bx;
+                        ma_d[u1 + 1] = ma_d[u1 + 1] * r + by;
+                        ma_d[u1 + 2] = ma_d[u1 + 2] * r + bz;
+                    }
+                    if (cA2) {
+                        ma_d[u2] = ma_d[u2] * r + bx;
+                        ma_d[u2 + 1] = ma_d[u2 + 1] * r + by;
+                        ma_d[u2 + 2] = ma_d[u2 + 2] * r + bz;
+                    }
+                }
+            }
+            if (rd_apply_posonly && rd_pre_d.size() == ma_d.size()) {
+                for (std::size_t q = 0; q < ma_d.size(); ++q)
+                    mf_d[q] += ma_d[q] - rd_pre_d[q];
+            }
+            if (first_posonly && fp_pre_d.size() == ma_d.size()) {
+                for (std::size_t q = 0; q < ma_d.size(); ++q)
+                    mf_d[q] += ma_d[q] - fp_pre_d[q];
+            }
+        }
+        if (!use_double) {
         for (int it = 0; it < edge_iters; ++it) {
             for (std::size_t ei = 0; ei < model_.edges.size(); ++ei) {
                 const EdgeDef& e = model_.edges[ei];
@@ -6797,6 +7058,13 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
         if (first_posonly && fp_pre.size() == sol_ma_.size()) {
             for (std::size_t q = 0; q < sol_ma_.size(); ++q) {
                 sol_mf_[q] += sol_ma_[q] - fp_pre[q];
+            }
+        }
+        }  // end if (!use_double) relax
+        if (use_double) {
+            for (std::size_t q = 0; q < n3; ++q) {
+                sol_ma_[q] = static_cast<float>(ma_d[q]);
+                sol_mf_[q] = static_cast<float>(mf_d[q]);
             }
         }
         chain_sol_probe("relax");

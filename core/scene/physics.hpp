@@ -244,6 +244,49 @@ inline void verlet_step(Vec3& ma, Vec3& mf, bool cloth, float attenuation,
     ma.y += gravity;                               // Vc.yC.y += a
     mf = old;                                      // mf = old ma
 }
+
+// Double-precision twins for the env-gated `SF2_SOLVER_DOUBLE` scratch path
+// (JS numbers are doubles; the float storage round-trips through these).
+inline void verlet_step_d(double (&ma)[3], double (&mf)[3], bool cloth,
+                          double attenuation, double gravity) {
+    double vel[3] = {ma[0] - mf[0], ma[1] - mf[1], ma[2] - mf[2]};
+    if (cloth) {
+        const double c = 1.0 - attenuation;
+        vel[0] *= c; vel[1] *= c; vel[2] *= c;
+    }
+    const double old[3] = {ma[0], ma[1], ma[2]};
+    ma[0] += vel[0];
+    ma[1] += vel[1];
+    ma[2] += vel[2];
+    ma[1] += gravity;
+    mf[0] = old[0]; mf[1] = old[1]; mf[2] = old[2];
+}
+
+// Double twin of `fha_body` (physics.cpp), same `Al.fha`/`P6a` math.
+inline void fha_body_d(double& x, double& y, double& z, double px, double pz,
+                       bool collisible, double wall_min, double wall_max,
+                       double friction, double floor_y) {
+    if (y >= floor_y) {
+        if (collisible && wall_min != wall_max) {
+            const double dx = x - px;
+            const double dz = z - pz;
+            const double e = dx * dx + dz * dz;
+            double f = (y - floor_y) * friction;
+            x = px;
+            y = floor_y;
+            z = pz;
+            if (f * f < e) {
+                f = 1.0 - f / std::sqrt(e);
+                x += dx * f;
+                z += dz * f;
+            }
+        }
+    }
+    if (wall_min != wall_max) {
+        if (x < wall_min) x = wall_min;
+        else if (x > wall_max) x = wall_max;
+    }
+}
 float apply_impulse(const HitCapsule& hit_cap, const CapsuleHit& hit,
                     Vec3 impulse, float fighter_x, float wall,
                     float width_minus_wall, ImpulseResult& out);
