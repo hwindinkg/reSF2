@@ -9416,49 +9416,6 @@ void FightController::update_fighter(FightFighter& me, FightFighter& foe, float 
     // sides every fight frame (as in the JS); an ordinary idle/attacking
     // fighter has no passing candidate — every recovery move gates on
     // `<CurrentAnimation Name="Physical..."/>`.
-    if (phase_ == fight_phase::fight || phase_ == fight_phase::start_stance ||
-        phase_ == fight_phase::end_stance) {
-        sf2::scene::FightContext ectx;
-        ectx.roll01 = [this]() { return draw01(); };  // shared fight stream (`Da.pg`)
-        ectx.stage = static_cast<sf2::scene::round_stage>(phase_);
-        ectx.qb = me.is_player;
-        ectx.anims_me = anim_names_of(me.fighter);
-        ectx.anims_enemy = anim_names_of(foe.fighter);
-        for (const std::string& n : foe.fighter.active_intervals()) {
-            ectx.intervals_enemy.push_back({n, foe.fighter.interval_type(n), true});
-        }
-        fill_ctx_geometry(ectx, me, foe);
-        ectx.health_ratio = me.max_hp > 0.0f ? me.hp / me.max_hp : 0.0f;
-        // JS `Fm.zd` — the round-result flag the `<RoundResult Name="Defeat"
-        // Not="1"/>` getup gate reads. During the EndStance a KO'd loser is NOT
-        // the round winner, so `Standup` fails (the loser stays lying) while a
-        // winner may get up. The port never set this, so `Defeat` always read
-        // true and `Victory`-gated moves (`Win_Fists`) never resolved.
-        ectx.round_victory = me.is_winner;
-        // JS `Fm.he` context: `a.kh` (round-result latch) + `a.Iq` (end code).
-        ectx.round_result_set = me.kh;
-        // JS `Fm.n_a(a.Iq)` (L31970): TRUE for `Iq` in {2,3,4} (any) or `Iq==5`
-        // (all gated by `uO==1`, checked at the call site). So the fired rule
-        // (2), the plain timeout (3), ringout (4) and the survival rules (5).
-        ectx.round_end_timeout =
-            (rule_result_ == round_result::rule_win ||
-             rule_result_ == round_result::timeout ||
-             rule_result_ == round_result::ringout ||
-             rule_result_ == round_result::survival);
-        // JS `Cm.he` reads `Al.frameCount` (the ragdoll physics frame) — the
-        // `PhysicsFrameNumber` fallback in the recovery chain.
-        ectx.physics_frame = me.fighter.ragdoll_frame_count();
-        const std::string every =
-            me.fighter.try_every_frame_move(ectx, wall_min_, wall_max_);
-        if (!every.empty()) {
-            ++me.moves_started;
-            me.last_decision = "every:" + every;
-            std::fprintf(stdout, "[every] F%d %s -> %s nk=%d\n", frame_,
-                         me.name.c_str(), every.c_str(),
-                         me.fighter.ragdoll_active() ? 1 : 0);
-            std::fflush(stdout);
-        }
-    }
 
     // JS `wd.Pnb` (L528): pain decay + weapon-pickup timer, every fighter
     // tick. `Wqb` fires the pickup (unarmed fighters never arm it — Yi is
@@ -9604,6 +9561,58 @@ void FightController::update_fighter(FightFighter& me, FightFighter& foe, float 
     // the measured [iv] edges landed one frame late (port 253/304/313/352
     // against the oracle's 252/303/312/351 from ?tutrace=1).
     tick_bus_side(&me == &player_ ? 0 : 1);
+    // [FIX EveryFrame eval order - moved post-advance] JS evaluates the
+    // EveryFrame pick in Gc.ia (L20944) AFTER both fighters' wd.ia (clip
+    // advance + solver + v6 COM), with Eu.ma = post-solver COM of THIS
+    // tick and Eu.mf = previous tick's. The pick is staged (qs/Ml) and
+    // starts at the NEXT wd.ia head. Evaluating pre-advance (as before)
+    // read through tick T-1 and queued to T+1: every recovery transition
+    // landed one tick late (measured ai-attack Fall->GroundHit f295 vs
+    // JS f294). Evaluate now, after advance+tick_bus_side (the Bx
+    // snapshot position); the drain at the top of next tick starts it.
+    if (phase_ == fight_phase::fight || phase_ == fight_phase::start_stance ||
+        phase_ == fight_phase::end_stance) {
+        sf2::scene::FightContext ectx;
+        ectx.roll01 = [this]() { return draw01(); };  // shared fight stream (`Da.pg`)
+        ectx.stage = static_cast<sf2::scene::round_stage>(phase_);
+        ectx.qb = me.is_player;
+        ectx.anims_me = anim_names_of(me.fighter);
+        ectx.anims_enemy = anim_names_of(foe.fighter);
+        for (const std::string& n : foe.fighter.active_intervals()) {
+            ectx.intervals_enemy.push_back({n, foe.fighter.interval_type(n), true});
+        }
+        fill_ctx_geometry(ectx, me, foe);
+        ectx.health_ratio = me.max_hp > 0.0f ? me.hp / me.max_hp : 0.0f;
+        // JS `Fm.zd` — the round-result flag the `<RoundResult Name="Defeat"
+        // Not="1"/>` getup gate reads. During the EndStance a KO'd loser is NOT
+        // the round winner, so `Standup` fails (the loser stays lying) while a
+        // winner may get up. The port never set this, so `Defeat` always read
+        // true and `Victory`-gated moves (`Win_Fists`) never resolved.
+        ectx.round_victory = me.is_winner;
+        // JS `Fm.he` context: `a.kh` (round-result latch) + `a.Iq` (end code).
+        ectx.round_result_set = me.kh;
+        // JS `Fm.n_a(a.Iq)` (L31970): TRUE for `Iq` in {2,3,4} (any) or `Iq==5`
+        // (all gated by `uO==1`, checked at the call site). So the fired rule
+        // (2), the plain timeout (3), ringout (4) and the survival rules (5).
+        ectx.round_end_timeout =
+            (rule_result_ == round_result::rule_win ||
+             rule_result_ == round_result::timeout ||
+             rule_result_ == round_result::ringout ||
+             rule_result_ == round_result::survival);
+        // JS `Cm.he` reads `Al.frameCount` (the ragdoll physics frame) — the
+        // `PhysicsFrameNumber` fallback in the recovery chain.
+        ectx.physics_frame = me.fighter.ragdoll_frame_count();
+        const std::string every =
+            me.fighter.try_every_frame_move(ectx, wall_min_, wall_max_);
+        if (!every.empty()) {
+            ++me.moves_started;
+            me.last_decision = "every:" + every;
+            std::fprintf(stdout, "[every] F%d %s -> %s nk=%d\n", frame_,
+                         me.name.c_str(), every.c_str(),
+                         me.fighter.ragdoll_active() ? 1 : 0);
+            std::fflush(stdout);
+        }
+    }
     // [weapon drop, probe] The flung weapon's `Shock="1"` nodes must TRANSLATE
     // after the `Wqb` impulse. Log the max render-pose delta of those nodes
     // for the first frames after the drop (JS `Wqb` L268496 writes `e.ma`;
