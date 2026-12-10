@@ -4621,15 +4621,17 @@ void FightController::enter_start_stance() {
     // oscillated around the oracle trajectory for the whole fight (seed
     // error ~19u on BODY-Node20 at the ai-attack ragdoll entry, shifting
     // the entry root by ~0.008 through the relax). Top the steps since
-    // `round_start` up to 131 with bind-pose advances (no move is playing:
-    // `clear_move` + `teleport` above are the JS `reset` + `oL` point).
+    // `round_start` up to 130 with bind-pose advances (no move is playing:
+    // `clear_move` + `teleport` above are the JS `reset` + `oL` point; the
+    // expiry-frame advance after this block is the 131st step, matching
+    // the JS drawn frame-0 step count and `ia_ticks_` exactly).
     // FightNone (the dojo viewer) takes no warmup: it has no ROUND-plate
     // lead-in in the JS (the viewer fighters pose idle from the menu, so
     // their cloth state at fight start is menu-duration dependent, not the
     // fixed 131-step plate settle — measured: warming it up there only
     // moved dojo-move's pose counts away from the oracle).
     if (battle_.type != "FightNone") {
-        constexpr int kWarmupSteps = 131;
+        constexpr int kWarmupSteps = 130;
         FightFighter* pair[2] = {&player_, &enemy_};
         for (int s = 0; s < 2; ++s) {
             Fighter& f = pair[s]->fighter;
@@ -4639,6 +4641,19 @@ void FightController::enter_start_stance() {
             // root match), and its `ia_ticks_` never ticks (QD-gated in JS
             // too), so the lead-in step count is not observable there.
             if (f.not_animation()) continue;
+            // Fresh fighter (`ia_ticks_ == 0`: round 1 / wave spawn): replay
+            // the JS creation `oL` (L15244) — bind re-seed (dropping the
+            // ctor idle-sample step, which Verlet-stepped the solver once
+            // vs the authored macros without ticking `ia_ticks_`), one `jE`
+            // vs the authored macros, `seb`, `CKa` — then the bind-hold
+            // advances. Round 2+ keeps the persisted state (JS `reset`+`oL`
+            // rigid-translates it, cloth dynamics continue).
+            if (f.ia_ticks_count() == 0) {
+                f.reseed_bind_solver();
+                f.jE_relax();
+                f.seb_all_once();
+                f.f4_all();
+            }
             int need = kWarmupSteps -
                        (f.ia_ticks_count() - round_start_ia_ticks_[s]);
             if (need < 0) need = 0;
@@ -4668,8 +4683,12 @@ void FightController::enter_start_stance() {
     // reads the bind exactly like the oracle.
     const std::vector<float> held_p = player_.fighter.positions();
     const std::vector<float> held_e = enemy_.fighter.positions();
-    sample_idle(player_);
-    sample_enemy_idle();
+    // [STEP COUNT] No sample here: the old capture-block `sample_idle`
+    // took one extra solver step (the drawn pose was restored afterwards,
+    // but the solver state kept the step), putting the drawn frame-0 pose
+    // one step past the JS count. The expiry-frame `advance()` in the
+    // phase case below is the real next tick and seeds the solver for
+    // frame 1 exactly like the JS stance tick.
     if (std::getenv("SF2_TRACE_POS") != nullptr) {
         std::fprintf(stdout,
                      "[reset] after-idle Me wx=%.1f off=%.1f Enemy wx=%.1f "

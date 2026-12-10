@@ -1431,6 +1431,17 @@ public:
     // ones; the trailing `CKa` (`f4_all`) zeroes the snap velocity exactly
     // like the JS (without it the snap becomes Verlet velocity next tick).
     void jE_relax();
+    // Re-seed the solver state to the bind seed (`sol_ma_ = sol_mf_ =` bind,
+    // the `set_model` seed incl. the spawn-z shift): the JS creation (`oL`
+    // L15244) midpoint — authored bind state before the lead-in steps. Used
+    // by the round-1 lead-in warmup to drop the ctor's idle-sample step
+    // (which posed the skeleton from the bind sample for one solver step
+    // the JS `oL` relax does not Verlet-step) and reproduce the JS
+    // bind-hold lead-in exactly.
+    void reseed_bind_solver();
+    // One `seb` pass over every macro (the `sample()` macro stage with
+    // `nclip = 0`): recompute each macro from its children (`mf =` old ma).
+    void seb_all_once();
     // JS `oa.CKa()` (L17921): `f4()` on every node (`mf = ma`). The LXa
     // `Fub` terminator — after it, cloth velocity is zero (JS f133 sk>
     // shows mf == ma exactly), so the snap does not become motion.

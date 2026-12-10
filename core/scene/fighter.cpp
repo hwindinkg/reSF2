@@ -1550,6 +1550,60 @@ void Fighter::jE_relax() {
     }
 }
 
+void Fighter::reseed_bind_solver() {
+    const std::size_t n = model_.bones.size();
+    if (sol_ma_.size() != n * 3 || sol_mf_.size() != n * 3) return;
+    const int pivot_bone = model_.bone_by_name(fighter_pivot_bone());
+    const float pivot_bind_z =
+        pivot_bone >= 0 ? model_.bones[pivot_bone].z : 0.0f;
+    for (std::size_t i = 0; i < n; ++i) {
+        const Bone& b = model_.bones[i];
+        sol_ma_[i * 3] = b.x;
+        sol_ma_[i * 3 + 1] = b.y;
+        sol_ma_[i * 3 + 2] = b.z - pivot_bind_z;
+    }
+    sol_mf_ = sol_ma_;
+}
+
+void Fighter::seb_all_once() {
+    const std::size_t n = model_.bones.size();
+    if (sol_ma_.size() != n * 3 || sol_mf_.size() != n * 3) return;
+    ensure_solver_caches();
+    const std::vector<Bone>& bones = model_.bones;
+    std::vector<std::uint8_t>& visiting = macro_visiting_;
+    if (visiting.size() != n) visiting.assign(n, 0);
+    std::fill(visiting.begin(), visiting.end(), 0);
+    auto compute_macro = [&](auto&& self, std::size_t idx) -> void {
+        if (visiting[idx]) return;
+        visiting[idx] = 1;
+        const MacroChildIdx& mc = macro_child_idx_[idx];
+        if (mc.present) {
+            float ax = 0.0f, ay = 0.0f, az = 0.0f;
+            for (std::size_t c = 0; c < mc.child.size(); ++c) {
+                const int ci = mc.child[c];
+                if (ci < 0) continue;
+                const std::size_t u = static_cast<std::size_t>(ci);
+                if (u >= n) continue;
+                if (bones[u].is_macro) self(self, u);
+                const float w = mc.weight[c];
+                ax += sol_ma_[u * 3] * w;
+                ay += sol_ma_[u * 3 + 1] * w;
+                az += sol_ma_[u * 3 + 2] * w;
+            }
+            sol_mf_[idx * 3] = sol_ma_[idx * 3];
+            sol_mf_[idx * 3 + 1] = sol_ma_[idx * 3 + 1];
+            sol_mf_[idx * 3 + 2] = sol_ma_[idx * 3 + 2];
+            sol_ma_[idx * 3] = ax;
+            sol_ma_[idx * 3 + 1] = ay;
+            sol_ma_[idx * 3 + 2] = az;
+        }
+        visiting[idx] = 0;
+    };
+    for (std::size_t i = 0; i < n; ++i) {
+        if (bones[i].is_macro) compute_macro(compute_macro, i);
+    }
+}
+
 // JS `oa.CKa()` (L17921): `f4()` (`mf = ma`) on every node — the `wd.Fub`
 // terminator. Zeroes all solver velocity after the LXa snap.
 void Fighter::f4_all() {
