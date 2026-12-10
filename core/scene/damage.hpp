@@ -638,10 +638,12 @@ struct ShockState {
     bool weapon_ws = false;   // `ws` - weapon strike (adds 0 pain; ola OPEN)
 };
 
-// JS `Orb(a)` (L517): `sr+=a; return !vc && sr>threshold`.
-inline bool orb_hit(ShockState& st, float add, float threshold) {
+// JS `Orb(a)` (L517): `sr+=a; return !vc && sr>threshold` — the gate is
+// the MODEL `oa.vc` (set only by Wqb/punchbag shock), not the fighter
+// `wd.vc` ShockState latch (that one gates R8a itself, L531 `vc->false`).
+inline bool orb_hit(ShockState& st, float add, float threshold, bool model_vc) {
     st.pain_sr += add;
-    return !st.shocked_vc && st.pain_sr > threshold;
+    return !model_vc && st.pain_sr > threshold;
 }
 
 // JS `Pnb` (L528): `sr=max(sr-Xza,0)` decay every tick; the pickup timer

@@ -7830,7 +7830,8 @@ void FightController::apply_hit(FightFighter& atk, FightFighter& def,
         const sf2::scene::FightParams& gfp = sf2::scene::FightParams::defaults();
         const float b = dmg;  // Zi/so with so=1.0 (OPEN)
         const bool pain_c = sf2::scene::orb_hit(
-            def.shock, def.shock.weapon_ws ? 0.0f : b, gfp.shock_threshold);
+            def.shock, def.shock.weapon_ws ? 0.0f : b, gfp.shock_threshold,
+            def.fighter.shock_latch());
         // JS `R8a` (L531): `a=v.Ub.iya; d.attributes.get(v.Ub.hya,e); a*=e.G`
         // — MULTIPLY (an absent attr makes the chance 0), not the old `+`.
         // JS `R8a` (L531): `v.Ub.hya`/`v.Ub.oDa` are the ATTRIBUTE NAMES parsed
@@ -7862,6 +7863,22 @@ void FightController::apply_hit(FightFighter& atk, FightFighter& def,
         bool ub = sf2::scene::r8a_decide(
             ecb, target_vc, b, pain_c, crit_term, critical, crit_roll,
             head_term, rec.head_hit, blocked, head_roll).raw;
+        if (std::getenv("SF2_DEBUG_SHOCK") != nullptr) {
+            std::fprintf(stdout,
+                         "[shockdbg] F%d ub=%d pain_c=%d sr=%.3f b=%.4f thr=%.3f "
+                         "crit=%d head=%d blocked=%d crit_term=%.5f head_term=%.5f "
+                         "crit_roll=%.4f head_roll=%.4f vc=%d\n",
+                         frame_, ub ? 1 : 0, pain_c ? 1 : 0,
+                         static_cast<double>(def.shock.pain_sr),
+                         static_cast<double>(b),
+                         static_cast<double>(gfp.shock_threshold),
+                         critical ? 1 : 0, rec.head_hit ? 1 : 0,
+                         blocked ? 1 : 0, static_cast<double>(crit_term),
+                         static_cast<double>(head_term),
+                         static_cast<double>(crit_roll),
+                         static_cast<double>(head_roll), target_vc ? 1 : 0);
+            std::fflush(stdout);
+        }
         // [dev panel, key 5] forced shock for testing: the tester toggles
         // "100% shock" per side, so a hit from the matching attacker always
         // shocks (the latch still vetoes a re-shock on the next hit).
@@ -7873,13 +7890,18 @@ void FightController::apply_hit(FightFighter& atk, FightFighter& def,
             }
         }
         rec.shock = ub;
-        // JS `Cgb` shock apply (L394): `Ub&&(vc?Ub=false:vc=true)`.
+        // JS `Cgb` shock apply (L394): `Ub&&(vc?Ub=false:vc=true)` — `vc`
+        // here is the FIGHTER's `wd.vc` (ShockState latch, the state-dump
+        // `shock` field), NOT the model `oa.vc`. The model latch is set only
+        // by Wqb (`oa.vc=!0`, L16108) and the punchbag shock path; setting
+        // it here made the Al.sk/jE gates skip Shock="1" edges at every
+        // later ragdoll start (measured huntress nat356: JS oa.vc=false on
+        // all 3294 sampled frames vs port latch=true from the F325 Cgb).
         if (ub) {
             if (def.shock.shocked_vc) {
                 rec.shock = false;
             } else {
                 def.shock.shocked_vc = true;
-                def.fighter.set_shock_latch(true);  // `oa.vc` (Al.sk/jE gate)
             }
         }
         // JS `Cgb` L397 tail: `a.Pd.parameters.qb ? wqb(...) :
