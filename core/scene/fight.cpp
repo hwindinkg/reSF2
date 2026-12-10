@@ -4383,6 +4383,10 @@ void FightController::round_start() {
     // between_rounds_recover() when the previous round ends.
     round_.number++;   // JS `this.round.round++` (L409)
     round_init();
+    // [FIX lead-in solver steps] Mark the step counts the lead-in top-up in
+    // `enter_start_stance` measures from (the JS reset point of the round).
+    round_start_ia_ticks_[0] = player_.fighter.ia_ticks_count();
+    round_start_ia_ticks_[1] = enemy_.fighter.ia_ticks_count();
     // JS `IKa` L417 / ctor `F1` (L381): the rule pass runs at round SETUP,
     // before the StartStance, so `Iga` (InvertJoystick) is already live for
     // the phase-1 buffered press (`N0a` L426 -> `LBa` L399). `du.osb` (L898)
@@ -4604,6 +4608,43 @@ void FightController::enter_start_stance() {
     }
     player_.fighter.teleport(battle_.player_spawn_x, battle_.player_spawn_y);
     enemy_.fighter.teleport(battle_.enemy_spawn_x, battle_.enemy_spawn_y);
+    // [FIX lead-in solver steps — JS `wd.ia` under the VS overlay + ROUND
+    // plate] The JS fighters exist from the fight-screen mount with
+    // `da.Ua = null` (bind pose held, view hidden) and `Nd.ia` steps every
+    // frame through the VS overlay and the ROUND plate (500 ms arm delay +
+    // 1.666 s ≈ 131 frames) before phase 1: at the first live frame the
+    // solver has taken 131 steps (the oracle trace alignment f131, and a
+    // bind-hold sim of 131 steps from the spawn seed reproduces the
+    // oracle's frame-0 cloth state to <0.15u on every cloth bone). The port
+    // held the fighters unsampled through the lead-in (`ia_ticks_ = 0` at
+    // frame 0), so cloth started phase 1 from the raw bind seed and
+    // oscillated around the oracle trajectory for the whole fight (seed
+    // error ~19u on BODY-Node20 at the ai-attack ragdoll entry, shifting
+    // the entry root by ~0.008 through the relax). Top the steps since
+    // `round_start` up to 131 with bind-pose advances (no move is playing:
+    // `clear_move` + `teleport` above are the JS `reset` + `oL` point).
+    // FightNone (the dojo viewer) takes no warmup: it has no ROUND-plate
+    // lead-in in the JS (the viewer fighters pose idle from the menu, so
+    // their cloth state at fight start is menu-duration dependent, not the
+    // fixed 131-step plate settle — measured: warming it up there only
+    // moved dojo-move's pose counts away from the oracle).
+    if (battle_.type != "FightNone") {
+        constexpr int kWarmupSteps = 131;
+        FightFighter* pair[2] = {&player_, &enemy_};
+        for (int s = 0; s < 2; ++s) {
+            Fighter& f = pair[s]->fighter;
+            // The NotAnimation dummy (dojo bag) takes no warmup: its bind
+            // sample re-anchors `world_x_` off the spawn pivot (measured:
+            // -0.49/-3.43 drift at frame 0, breaking dojo-move's exact
+            // root match), and its `ia_ticks_` never ticks (QD-gated in JS
+            // too), so the lead-in step count is not observable there.
+            if (f.not_animation()) continue;
+            int need = kWarmupSteps -
+                       (f.ia_ticks_count() - round_start_ia_ticks_[s]);
+            if (need < 0) need = 0;
+            for (int i = 0; i < need; ++i) f.advance(1.0f / 60.0f, s);
+        }
+    }
     if (std::getenv("SF2_TRACE_POS") != nullptr) {
         std::fprintf(stdout,
                      "[reset] teleport f=%d Me wx=%.1f off=%.1f Enemy wx=%.1f "

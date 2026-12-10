@@ -2706,6 +2706,12 @@ private:
     // set, `banner_tick` does not run, so the ROUND plate is not consumed
     // during the overlay. Cleared by `release_intro` once `!vs_active_`.
     bool intro_hold_ = true;
+    // [FIX lead-in solver steps] Each fighter's `ia_ticks_` at `round_start`
+    // (player slot 0, enemy slot 1): `enter_start_stance` tops the steps
+    // since this mark up to the JS lead-in count (131) with bind-pose
+    // advances, reproducing the solver stepping the JS runs under the VS
+    // overlay + ROUND plate before phase 1.
+    int round_start_ia_ticks_[2] = {0, 0};
     // The visual effects layer (hit sparks) — presentation only.
     EffectSystem fx_;
     // The magic/effect containers (JS `tl.Rf` = `Gq`/`Hq`, L842-844): the

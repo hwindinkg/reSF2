@@ -720,6 +720,10 @@ public:
     int m2() const {
         return (first_start_tick_ < 0 ? ia_ticks_ : ia_ticks_ - first_start_tick_) - 4;
     }
+    // Raw `ia_ticks_` (`Te.M2` before the `first_start_tick_` rebasing): the
+    // fight controller reads it for the lead-in step top-up (the JS fighters
+    // step the solver through the VS/ROUND-plate lead-in).
+    int ia_ticks_count() const { return ia_ticks_; }
     // Subframe state (JS `Te.mo`): `subframe()` is the current subframe
     // index within the clip-frame, `sub()` the subframes per clip-frame.
     // Pose-trace accessors only — no behavior change.
