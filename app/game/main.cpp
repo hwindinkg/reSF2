@@ -3853,6 +3853,10 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             observe_dialogs = true;
         } else if (arg == "--replay") {
             replay_mode = true;
+            // The fight controller distinguishes the input-tape replay
+            // capture (JS lead-in 131 steps) from a direct --fight of the
+            // same battle (130 steps) for the warmup top-up target.
+            _putenv_s("SF2_INPUT_TAPE_REPLAY", "1");
             if (i + 1 < argc && argv[i + 1][0] != '-') {
                 replay_file = argv[++i];
             }

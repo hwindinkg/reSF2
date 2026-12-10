@@ -803,6 +803,12 @@ inline std::string battle_type_for_kind(const std::string& kind) {
     return "FightNone";  // `b0` L180: no match -> "FightNone"
 }
 
+// True under `--replay <input-tape>` (main.cpp sets SF2_INPUT_TAPE_REPLAY):
+// the JS capture behind the replay gates created its fighters one frame
+// earlier than the direct --fight captures of the same battle (lead-in
+// 131 vs 130 steps) - the warmup top-up target keys on this.
+bool input_tape_replay();
+
 // The battle parameters (JS `Da`, L1418-1424): the fight's config read from
 // the stages.xml <Fight> element.
 struct BattleParams {

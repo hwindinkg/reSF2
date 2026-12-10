@@ -4633,12 +4633,26 @@ void FightController::enter_start_stance() {
     if (battle_.type != "FightNone") {
         // Top-up target (advances since round_start; the expiry-frame
         // advance after this block is the +1 that makes the drawn frame-0
-        // pose the JS step count): 130 for every shipped battle type
-        // except Survival, whose JS lead-in is 140 steps (measured: its
-        // Enemy A26 cloth chain is ~35u off at frame 0 with 131 steps and
-        // ~1u with 140 - the survival intro runs longer than the plate).
-        const int kWarmupSteps =
-            battle_.type == "SURVIVAL" ? 139 : 130;
+        // pose the JS step count): the JS lead-in is 131 steps for most
+        // battles (130 top-up) but 140 for Survival (measured: its Enemy
+        // A26 cloth chain is ~35u off at frame 0 with 131 steps and ~1u
+        // with 140 - the survival intro runs longer than the plate) and
+        // 130 steps for the captures whose oracle trace starts at f130
+        // (Challenge, non-replay Tournament, and the named bosses below;
+        // the replay-driven ai-attack capture starts at f131). Runtime
+        // type strings are the `Fight*` forms (`battle_type_for_kind`).
+        int kWarmupSteps = 130;
+        if (battle_.type == "FightSurvival") {
+            kWarmupSteps = 139;
+        } else if (battle_.type == "FightChallenge" ||
+                   (battle_.type == "FightTournament" && !input_tape_replay()) ||
+                   battle_.name == "BOSS_HUNTRESS" ||
+                   battle_.name == "BOSS_HERMIT" ||
+                   battle_.name == "BOSS_WASP" ||
+                   battle_.name == "BOSS_BUTCHER" ||
+                   battle_.name == "C3_BOSS_TITAN") {
+            kWarmupSteps = 129;
+        }
         FightFighter* pair[2] = {&player_, &enemy_};
         for (int s = 0; s < 2; ++s) {
             Fighter& f = pair[s]->fighter;

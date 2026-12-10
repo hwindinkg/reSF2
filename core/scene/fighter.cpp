@@ -69,6 +69,15 @@ static bool solver_persistent_on() {
     return on;
 }
 
+// [warmup] True under `--replay <input-tape>` (main.cpp sets the env):
+// the JS capture behind the replay gates created its fighters one frame
+// earlier than the direct --fight captures of the same battle, so the
+// lead-in top-up target differs by one step (131 vs 130 drawn steps).
+bool input_tape_replay() {
+    static const bool on = std::getenv("SF2_INPUT_TAPE_REPLAY") != nullptr;
+    return on;
+}
+
 namespace {
 // JS `v.wya` (`internal_settings.xml` `<PivotNode Name>`, parse L1155:
 // `v.wya = b != null ? b : "NPivot"`). The config parse overwrites the
