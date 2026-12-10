@@ -23,11 +23,15 @@ namespace sf2::scene {
 // (the game parses H(X, -Y, Z)); MacroNode X is additionally negated.
 struct Bone {
     std::string name;
-    float x = 0.0f;
-    float y = 0.0f;
-    float z = 0.0f;
+    // [double storage] JS parses DAT model attributes as doubles; float32
+    // storage perturbed the warmup seed (G-f32 vs G-dbl sim: Node83 L1
+    // 0.016 at step140) and also round-tripped through sol_ma_ at reseed.
+    // Stored double; float consumers (render/placement) convert explicitly.
+    double x = 0.0;
+    double y = 0.0;
+    double z = 0.0;
     bool is_macro = false;
-    float mass = 1.0f;  // `<Nodes>` Mass attr (JS `Vc.weight` / `HPa`)
+    double mass = 1.0;  // `<Nodes>` Mass attr (JS `Vc.weight` / `HPa`)
     // [FIX stretched mesh] Ragdoll-solver attrs (JS `Yc.Ijb` L290482-290797):
     // `cloth` = the Cloth="1" flag (`Vc.PG`/`jy` — the node is always
     // solver-active and its Verlet velocity is damped by `attenuation`
@@ -36,7 +40,7 @@ struct Bone {
     // always immovable (JS `Fl` ctor calls `QMa(1)` -> `nh=false` ->
     // `NG=true`).
     bool cloth = false;
-    float attenuation = 0.0f;
+    double attenuation = 0.0;
     bool fixed = false;
     // `Shock="1"` (`Vc.vc`, JS `Yc.Ijb` L572 `d.vc=u.ka(b.attributes.get("Shock"))`):
     // the node integrates/relaxes while the model's shock latch (`Al.oa.vc`)
@@ -99,7 +103,7 @@ struct EdgeDef {
     std::string name;
     std::string end1;          // bone name (JS `yu.sx`)
     std::string end2;          // bone name (JS `yu.Zs`)
-    float length = 0.0f;       // rest length
+    double length = 0.0;       // rest length (double: solver constant, JS double)
     float radius = 0.0f;       // capsule radius (`yu.gb`)
     float margin1 = 0.0f;      // `yu.$Fa`
     float margin2 = 0.0f;      // `yu.aGa`
@@ -116,7 +120,7 @@ struct EdgeDef {
 // animation clip.
 struct MacroChildren {
     std::vector<std::string> child_names;  // referenced bone names (XML order)
-    std::vector<float> weights;            // LCC1..N barycentric weights
+    std::vector<double> weights;           // LCC1..N barycentric weights (double)
 };
 
 // A parsed ragdoll model (one models.*.dat entry).

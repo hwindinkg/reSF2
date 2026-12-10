@@ -38,5 +38,6 @@ private:
 bool xml_attr_bool(pugi::xml_node node, const char* name, bool def = false);
 int xml_attr_int(pugi::xml_node node, const char* name, int def = 0);
 float xml_attr_float(pugi::xml_node node, const char* name, float def = 0.0f);
+double xml_attr_double(pugi::xml_node node, const char* name, double def = 0.0);
 
 } // namespace sf2::data

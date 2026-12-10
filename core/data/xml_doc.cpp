@@ -37,4 +37,9 @@ float xml_attr_float(pugi::xml_node node, const char* name, float def) {
     return attr ? attr.as_float(def) : def;
 }
 
+double xml_attr_double(pugi::xml_node node, const char* name, double def) {
+    const pugi::xml_attribute attr = node.attribute(name);
+    return attr ? attr.as_double(def) : def;
+}
+
 } // namespace sf2::data

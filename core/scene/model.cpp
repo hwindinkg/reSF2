@@ -19,20 +19,20 @@ namespace {
 Bone parse_bone(const pugi::xml_node& node) {
     Bone b;
     b.name = node.name();
-    b.x = sf2::data::xml_attr_float(node, "X");
-    b.y = -sf2::data::xml_attr_float(node, "Y");
-    b.z = sf2::data::xml_attr_float(node, "Z");
+    b.x = sf2::data::xml_attr_double(node, "X");
+    b.y = -sf2::data::xml_attr_double(node, "Y");
+    b.z = sf2::data::xml_attr_double(node, "Z");
     const char* type = node.attribute("Type").value();
     b.is_macro = std::strcmp(type, "MacroNode") == 0;
     if (b.is_macro) {
         b.x = -b.x;
     }
-    b.mass = sf2::data::xml_attr_float(node, "Mass", 1.0f);
+    b.mass = sf2::data::xml_attr_double(node, "Mass", 1.0);
     // [FIX stretched mesh] Solver attrs (JS `Yc.Ijb` L290482/L290534/L290797):
     // Cloth -> `Vc.PG` (always solver-active + damped velocity), Attenuation ->
     // `Vc.bI`, Fixed -> `Vc.MG` (immovable).
     b.cloth = sf2::data::xml_attr_bool(node, "Cloth", false);
-    b.attenuation = sf2::data::xml_attr_float(node, "Attenuation", 0.0f);
+    b.attenuation = sf2::data::xml_attr_double(node, "Attenuation", 0.0);
     b.fixed = sf2::data::xml_attr_bool(node, "Fixed", false);
     // JS `Yc.Ijb` L572: `d.UEa=u.ka(b.attributes.get("Weak"))` - the node's
     // `V_a()` release flag (`mdl_skeleton_punching_bag` Node12 `Weak="1"`).
@@ -108,8 +108,8 @@ Model model_parse(const std::uint8_t* xml, std::size_t size) {
                     }
                     mc.child_names.push_back(child);
                     mc.weights.push_back(
-                        sf2::data::xml_attr_float(node,
-                                                  ("LCC" + std::to_string(c)).c_str()));
+                        sf2::data::xml_attr_double(node,
+                                                   ("LCC" + std::to_string(c)).c_str()));
                 }
                 model.macro_children[b.name] = std::move(mc);
             }
@@ -184,7 +184,7 @@ Model model_parse(const std::uint8_t* xml, std::size_t size) {
             ed.name = edge.name();
             ed.end1 = edge.attribute("End1").value();
             ed.end2 = edge.attribute("End2").value();
-            ed.length = sf2::data::xml_attr_float(edge, "Length");
+            ed.length = sf2::data::xml_attr_double(edge, "Length");
             ed.radius = sf2::data::xml_attr_float(edge, "Radius");
             ed.margin1 = sf2::data::xml_attr_float(edge, "Margin1");
             ed.margin2 = sf2::data::xml_attr_float(edge, "Margin2");

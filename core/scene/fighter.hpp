@@ -1817,7 +1817,7 @@ private:
     struct MacroChildIdx {
         bool present = false;
         std::vector<int> child;
-        std::vector<float> weight;
+        std::vector<double> weight;
     };
     std::vector<MacroChildIdx> macro_child_idx_;
     // Reused recursion scratch for the macro re-derivation (was a fresh

@@ -1798,7 +1798,27 @@ void Fighter::reseed_bind_solver() {
         sol_ma_[i * 3 + 2] = b.z - pivot_bind_z;
     }
     sol_mf_ = sol_ma_;
-    persist_sync_from_float();
+    // [double seed] Seed the persistent doubles DIRECTLY from the double
+    // bind values (no float round-trip): persist_sync_from_float rounded
+    // every bind coordinate to float32, reintroducing the G-f32 seed error
+    // (Node83 L1 0.016 at warmup end vs 5e-6 for DAT doubles) that the
+    // double Bone storage removed. Float sol above stays the mirror.
+    if (solver_persistent_on()) {
+        sol_ma_d_.resize(n * 3);
+        sol_mf_d_.resize(n * 3);
+        const double pivot_z_d =
+            pivot_bone >= 0 ? model_.bones[pivot_bone].z : 0.0;
+        for (std::size_t i = 0; i < n; ++i) {
+            const Bone& b = model_.bones[i];
+            sol_ma_d_[i * 3] = b.x;
+            sol_ma_d_[i * 3 + 1] = b.y;
+            sol_ma_d_[i * 3 + 2] = b.z - pivot_z_d;
+        }
+        sol_mf_d_ = sol_ma_d_;
+        sol_persist_valid_ = true;
+    } else {
+        persist_sync_from_float();
+    }
 }
 
 void Fighter::seb_translation(double& tx, double& ty) const {
@@ -1819,6 +1839,58 @@ void Fighter::seb_all_once() {
     if (sol_ma_.size() != n * 3 || sol_mf_.size() != n * 3) return;
     ensure_solver_caches();
     const std::vector<Bone>& bones = model_.bones;
+    // [double oL seb] Persistent-double path: seb on sol_ma_d_ (seeded
+    // directly from double bind values by reseed_bind_solver), then float
+    // writeback for the mirrors. The float seb below + persist_sync rounded
+    // the whole oL state to float32 (macros via float accumulation error
+    // ~3e-5 on top of the bind rounding) - the warmup entry desync class.
+    if (solver_persistent_on() && solver_double_on() && sol_persist_valid_ &&
+        sol_ma_d_.size() == n * 3 && sol_mf_d_.size() == n * 3) {
+        std::vector<std::uint8_t>& visiting_d = macro_visiting_;
+        if (visiting_d.size() != n) visiting_d.assign(n, 0);
+        std::fill(visiting_d.begin(), visiting_d.end(), 0);
+        double seb_tx_o = 0.0, seb_ty_o = 0.0;
+        seb_translation(seb_tx_o, seb_ty_o);
+        auto compute_macro_d = [&](auto&& self, std::size_t idx) -> void {
+            if (visiting_d[idx]) return;
+            visiting_d[idx] = 1;
+            const MacroChildIdx& mc = macro_child_idx_[idx];
+            if (mc.present) {
+                double ax = 0.0, ay = 0.0, az = 0.0;
+                double sw = 0.0;
+                for (std::size_t c = 0; c < mc.child.size(); ++c) {
+                    const int ci = mc.child[c];
+                    if (ci < 0) continue;
+                    const std::size_t u = static_cast<std::size_t>(ci);
+                    if (u >= n) continue;
+                    if (bones[u].is_macro) self(self, u);
+                    const double w = mc.weight[c];
+                    sw += w;
+                    ax += sol_ma_d_[u * 3] * w;
+                    ay += sol_ma_d_[u * 3 + 1] * w;
+                    az += sol_ma_d_[u * 3 + 2] * w;
+                }
+                // [FIX seb translation] see seb_translation.
+                ax += seb_tx_o * (sw - 1.0);
+                ay += seb_ty_o * (sw - 1.0);
+                sol_mf_d_[idx * 3] = sol_ma_d_[idx * 3];
+                sol_mf_d_[idx * 3 + 1] = sol_ma_d_[idx * 3 + 1];
+                sol_mf_d_[idx * 3 + 2] = sol_ma_d_[idx * 3 + 2];
+                sol_ma_d_[idx * 3] = ax;
+                sol_ma_d_[idx * 3 + 1] = ay;
+                sol_ma_d_[idx * 3 + 2] = az;
+            }
+            visiting_d[idx] = 0;
+        };
+        for (std::size_t i = 0; i < n; ++i) {
+            if (bones[i].is_macro) compute_macro_d(compute_macro_d, i);
+        }
+        for (std::size_t q = 0; q < n * 3; ++q) {
+            sol_ma_[q] = static_cast<float>(sol_ma_d_[q]);
+            sol_mf_[q] = static_cast<float>(sol_mf_d_[q]);
+        }
+        return;
+    }
     std::vector<std::uint8_t>& visiting = macro_visiting_;
     if (visiting.size() != n) visiting.assign(n, 0);
     std::fill(visiting.begin(), visiting.end(), 0);
@@ -1839,7 +1911,7 @@ void Fighter::seb_all_once() {
                 const std::size_t u = static_cast<std::size_t>(ci);
                 if (u >= n) continue;
                 if (bones[u].is_macro) self(self, u);
-                const float w = mc.weight[c];
+                const float w = static_cast<float>(mc.weight[c]);
                 sw += w;
                 ax += sol_ma_[u * 3] * w;
                 ay += sol_ma_[u * 3 + 1] * w;
@@ -7345,7 +7417,7 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
                     if (bones[u].is_macro && u >= nclip) {
                         self(self, u);
                     }
-                    const float w = mc.weight[c];
+                    const float w = static_cast<float>(mc.weight[c]);
                     sw += w;
                     ax += sol_ma_[u * 3] * w;
                     ay += sol_ma_[u * 3 + 1] * w;
@@ -7618,10 +7690,10 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
                 st.lo_y = std::min(st.lo_y, vy[k]);
                 st.hi_y = std::max(st.hi_y, vy[k]);
                 // BIND extent from the un-posed bones (node x/y are the rest pose).
-                st.blo_x = std::min(st.blo_x, bones[static_cast<std::size_t>(idx[k])].x);
-                st.bhi_x = std::max(st.bhi_x, bones[static_cast<std::size_t>(idx[k])].x);
-                st.blo_y = std::min(st.blo_y, bones[static_cast<std::size_t>(idx[k])].y);
-                st.bhi_y = std::max(st.bhi_y, bones[static_cast<std::size_t>(idx[k])].y);
+                st.blo_x = std::min(st.blo_x, static_cast<float>(bones[static_cast<std::size_t>(idx[k])].x));
+                st.bhi_x = std::max(st.bhi_x, static_cast<float>(bones[static_cast<std::size_t>(idx[k])].x));
+                st.blo_y = std::min(st.blo_y, static_cast<float>(bones[static_cast<std::size_t>(idx[k])].y));
+                st.bhi_y = std::max(st.bhi_y, static_cast<float>(bones[static_cast<std::size_t>(idx[k])].y));
                 if (all_first) {
                     all_lo_x = all_hi_x = vx[k];
                     all_lo_y = all_hi_y = vy[k];
