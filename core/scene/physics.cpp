@@ -195,18 +195,23 @@ bool capsule_capsule_overlap(const HitCapsule& atk, const HitCapsule& tgt,
         return true;
     }
 
-    // Endpoint-vs-capsule checks (JS `Bz` L13). The `n$`/`o$` pairing is
-    // NOT uniform: cases 1-2 (`Ls(n/f,...)`) set `o$` to the Ls PROJECTION,
-    // but cases 3-4 (`Ls(q/r,...)`) set BOTH `n$` and `o$` to the tested
-    // point itself (`h.x=d.x` / `h.x=e.x`). `o$` is the impulse anchor
-    // (`Bl.strike` -> `apply_impulse`), so storing the projection here
-    // mis-splits the knockback between the endpoint bodies and deforms the
-    // mesh.
+    // Endpoint-vs-capsule checks (JS `Bz` L13): the JS roles are
+    // (a,b)=ATTACKER insets, (d,e)=DEFENDER insets, so JS case1 tests the
+    // attacker p1 against the DEFENDER segment (`Ls(n)` with n = atk.p1's
+    // signed distance to the defender line = this function's `q`), case2
+    // the attacker p2 (`r`), case3 the defender p1 against the attacker
+    // segment (`n`), case4 the defender p2 (`f2v`). `o$` (the impulse
+    // anchor): cases 1-2 keep the Ls PROJECTION; cases 3-4 overwrite it with
+    // the tested point itself (`h.x=d.x` / `h.x=e.x`). The port previously
+    // checked its c1 (=JS case3) first with the projection as o$, inverting
+    // both priority and anchor (measured at ai-attack nat273: JS split
+    // b=0.220 from the case1 projection, port b=0.415 from its case1
+    // projection - toe impulse -626 vs -470).
     Vec3 o1 = x8, o2 = x8, o3 = x8, o4 = x8;
-    const bool c1 = in_capsule(n, c, l, a, o1, d, e);
-    const bool c2 = in_capsule(f2v, c, l, b, o2, d, e);
-    const bool c3 = in_capsule(q, c, k, d, o3, a, b);
-    const bool c4 = in_capsule(r, c, k, e, o4, a, b);
+    const bool c1 = in_capsule(q, c, k, d, o1, a, b);       // JS case1: atk p1 vs defender seg
+    const bool c2 = in_capsule(r, c, k, e, o2, a, b);       // JS case2: atk p2 vs defender seg
+    const bool c3 = in_capsule(n, c, l, a, o3, d, e);       // JS case3: tgt p1 vs attacker seg
+    const bool c4 = in_capsule(f2v, c, l, b, o4, d, e);     // JS case4: tgt p2 vs attacker seg
     // [probe] `SF2_TRACE_CAPGEOM=1`: the four endpoint-vs-capsule outcomes with
     // their operands. A pair whose segment distance is inside the radii sum but
     // whose four checks all fail is a false negative in the predicate.
@@ -225,16 +230,16 @@ bool capsule_capsule_overlap(const HitCapsule& atk, const HitCapsule& tgt,
                      c4 ? 1 : 0, again ? 1 : 0);
     }
     if (c1) {
-        out.n = a; out.o = o1; out.point = a; out.hit = true; return true;
+        out.n = d; out.o = o1; out.point = d; out.hit = true; return true;
     }
     if (c2) {
-        out.n = b; out.o = o2; out.point = b; out.hit = true; return true;
+        out.n = e; out.o = o2; out.point = e; out.hit = true; return true;
     }
     if (c3) {
-        out.n = d; out.o = d; out.point = d; out.hit = true; return true;
+        out.n = a; out.o = a; out.point = a; out.hit = true; return true;
     }
     if (c4) {
-        out.n = e; out.o = e; out.point = e; out.hit = true; return true;
+        out.n = b; out.o = b; out.point = b; out.hit = true; return true;
     }
     return false;
 }
