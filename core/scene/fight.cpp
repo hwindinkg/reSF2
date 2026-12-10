@@ -4631,7 +4631,14 @@ void FightController::enter_start_stance() {
     // fixed 131-step plate settle — measured: warming it up there only
     // moved dojo-move's pose counts away from the oracle).
     if (battle_.type != "FightNone") {
-        constexpr int kWarmupSteps = 130;
+        // Top-up target (advances since round_start; the expiry-frame
+        // advance after this block is the +1 that makes the drawn frame-0
+        // pose the JS step count): 130 for every shipped battle type
+        // except Survival, whose JS lead-in is 140 steps (measured: its
+        // Enemy A26 cloth chain is ~35u off at frame 0 with 131 steps and
+        // ~1u with 140 - the survival intro runs longer than the plate).
+        const int kWarmupSteps =
+            battle_.type == "SURVIVAL" ? 139 : 130;
         FightFighter* pair[2] = {&player_, &enemy_};
         for (int s = 0; s < 2; ++s) {
             Fighter& f = pair[s]->fighter;
