@@ -56,6 +56,19 @@ static bool solver_double_on() {
     return on;
 }
 
+// The double solver state is persistent across samples by default (no
+// per-tick float round-trip seeding - measured: round-trip seeding still
+// drifted ragdoll roots ~0.001-0.002u into plateau offsets, persistent
+// tracks to ~0.0004). `SF2_SOLVER_PERSISTENT=0` opts back into the
+// per-tick scratch seeding for A/B.
+static bool solver_persistent_on() {
+    static const bool on = [] {
+        const char* e = std::getenv("SF2_SOLVER_PERSISTENT");
+        return !(e != nullptr && e[0] == '0');
+    }();
+    return on;
+}
+
 namespace {
 // JS `v.wya` (`internal_settings.xml` `<PivotNode Name>`, parse L1155:
 // `v.wya = b != null ? b : "NPivot"`). The config parse overwrites the
@@ -172,6 +185,7 @@ void Fighter::set_model(const Model& model) {
         sol_mf_[i * 3 + 1] = b.y;
         sol_mf_[i * 3 + 2] = b.z - pivot_bind_z;
     }
+    persist_sync_from_float();
     // [FIX root-motion - no cross-clip state translation] The old solver-state
     // continuity seed and the per-move `translate_solver_state` it fed are
     // REMOVED: the align shift in `compute_align` (JS `Te.Gub`/`Gla`) already
@@ -908,6 +922,10 @@ void Fighter::shift_world_x(float dx) {
     for (std::size_t i = 0; i + 1 < prev_pos_.size(); i += 2) prev_pos_[i] += dx;
     for (std::size_t i = 0; i + 2 < sol_ma_.size(); i += 3) sol_ma_[i] += dx;
     for (std::size_t i = 0; i + 2 < sol_mf_.size(); i += 3) sol_mf_[i] += dx;
+    if (sol_persist_valid_) {
+        for (std::size_t i = 0; i + 2 < sol_ma_d_.size(); i += 3) sol_ma_d_[i] += static_cast<double>(dx);
+        for (std::size_t i = 0; i + 2 < sol_mf_d_.size(); i += 3) sol_mf_d_[i] += static_cast<double>(dx);
+    }
     for (std::size_t i = 0; i + 2 < prepend_.size(); i += 3) prepend_[i] += dx;
     align_x_ += dx;
     prev_align_pivot_world_x_ += dx;
@@ -1074,6 +1092,7 @@ void Fighter::ragdoll_start(const std::string& reaction, float wall_min,
         sol_mf_[i * 3 + 2] =
             have_sol_z ? old_solf_z[i * 3 + 2] : model_.bones[i].z;
     }
+    persist_sync_from_float();
     // [probe, authorised] `SF2_RD_SEED_PROBE=1`: the ragdoll SEED state — the
     // drawn COM the bag is seeded from, the previous-frame COM the Verlet
     // velocity is taken from, and their difference (the seed velocity). This
@@ -1237,9 +1256,17 @@ void Fighter::ragdoll_start(const std::string& reaction, float wall_min,
     if (had_impulse && solver_double_on() && sol_ma_.size() == n * 3 &&
         sol_mf_.size() == n * 3) {
         std::vector<double> ma_d(n * 3), mf_d(n * 3);
-        for (std::size_t q = 0; q < n * 3; ++q) {
-            ma_d[q] = sol_ma_[q];
-            mf_d[q] = sol_mf_[q];
+        const bool pers_bva = solver_persistent_on() && sol_persist_valid_ &&
+                              sol_ma_d_.size() == n * 3 &&
+                              sol_mf_d_.size() == n * 3;
+        if (pers_bva) {
+            ma_d = sol_ma_d_;
+            mf_d = sol_mf_d_;
+        } else {
+            for (std::size_t q = 0; q < n * 3; ++q) {
+                ma_d[q] = sol_ma_[q];
+                mf_d[q] = sol_mf_[q];
+            }
         }
         for (int pass = 0; pass < 2; ++pass) {
             for (std::size_t ei = 0; ei < model_.edges.size(); ++ei) {
@@ -1305,6 +1332,10 @@ void Fighter::ragdoll_start(const std::string& reaction, float wall_min,
         for (std::size_t q = 0; q < n * 3; ++q) {
             sol_ma_[q] = static_cast<float>(ma_d[q]);
             sol_mf_[q] = static_cast<float>(mf_d[q]);
+        }
+        if (pers_bva) {
+            sol_ma_d_ = ma_d;
+            sol_mf_d_ = mf_d;
         }
     } else if (had_impulse) {
     for (int pass = 0; pass < 2; ++pass) {
@@ -1418,6 +1449,13 @@ void Fighter::ragdoll_start(const std::string& reaction, float wall_min,
                 float& x = sol_ma_[u * 3];
                 if (x < ragdoll_wall_min_) x = ragdoll_wall_min_;
                 else if (x > ragdoll_wall_max_) x = ragdoll_wall_max_;
+                if (sol_persist_valid_ && sol_ma_d_.size() == n * 3) {
+                    double& xd = sol_ma_d_[u * 3];
+                    if (xd < static_cast<double>(ragdoll_wall_min_))
+                        xd = static_cast<double>(ragdoll_wall_min_);
+                    else if (xd > static_cast<double>(ragdoll_wall_max_))
+                        xd = static_cast<double>(ragdoll_wall_max_);
+                }
             }
         }
     }
@@ -1487,6 +1525,14 @@ void Fighter::ragdoll_stop() {
             sol_ma_[i + 1] -= solver_base_y_;
             sol_mf_[i] -= solver_base_x_;
             sol_mf_[i + 1] -= solver_base_y_;
+        }
+        if (sol_persist_valid_ && sol_ma_d_.size() == sol_ma_.size()) {
+            for (std::size_t i = 0; i < sol_ma_d_.size(); i += 3) {
+                sol_ma_d_[i] -= static_cast<double>(solver_base_x_);
+                sol_ma_d_[i + 1] -= static_cast<double>(solver_base_y_);
+                sol_mf_d_[i] -= static_cast<double>(solver_base_x_);
+                sol_mf_d_[i + 1] -= static_cast<double>(solver_base_y_);
+            }
         }
     }
     // [FIX getup stretch — gate `wall-span`, measured] The cloth CARRY keeps the
@@ -1579,9 +1625,17 @@ void Fighter::jE_relax() {
             return nk_ || jy || (shock_latch_ && b.shock);
         };
         std::vector<double> ma_d(n * 3), mf_d(n * 3);
-        for (std::size_t q = 0; q < n * 3; ++q) {
-            ma_d[q] = sol_ma_[q];
-            mf_d[q] = sol_mf_[q];
+        const bool pers_je = solver_persistent_on() && sol_persist_valid_ &&
+                             sol_ma_d_.size() == n * 3 &&
+                             sol_mf_d_.size() == n * 3;
+        if (pers_je) {
+            ma_d = sol_ma_d_;
+            mf_d = sol_mf_d_;
+        } else {
+            for (std::size_t q = 0; q < n * 3; ++q) {
+                ma_d[q] = sol_ma_[q];
+                mf_d[q] = sol_mf_[q];
+            }
         }
         for (int it = 0; it < 2; ++it) {
             for (std::size_t ei = 0; ei < model_.edges.size(); ++ei) {
@@ -1642,6 +1696,10 @@ void Fighter::jE_relax() {
         for (std::size_t q = 0; q < n * 3; ++q) {
             sol_ma_[q] = static_cast<float>(ma_d[q]);
             sol_mf_[q] = static_cast<float>(mf_d[q]);
+        }
+        if (pers_je) {
+            sol_ma_d_ = ma_d;
+            sol_mf_d_ = mf_d;
         }
         return;
     }
@@ -1709,6 +1767,15 @@ void Fighter::jE_relax() {
     }
 }
 
+void Fighter::persist_sync_from_float() {
+    if (!solver_persistent_on()) return;
+    sol_ma_d_.resize(sol_ma_.size());
+    sol_mf_d_.resize(sol_mf_.size());
+    for (std::size_t q = 0; q < sol_ma_.size(); ++q) sol_ma_d_[q] = sol_ma_[q];
+    for (std::size_t q = 0; q < sol_mf_.size(); ++q) sol_mf_d_[q] = sol_mf_[q];
+    sol_persist_valid_ = true;
+}
+
 void Fighter::reseed_bind_solver() {
     const std::size_t n = model_.bones.size();
     if (sol_ma_.size() != n * 3 || sol_mf_.size() != n * 3) return;
@@ -1722,6 +1789,7 @@ void Fighter::reseed_bind_solver() {
         sol_ma_[i * 3 + 2] = b.z - pivot_bind_z;
     }
     sol_mf_ = sol_ma_;
+    persist_sync_from_float();
 }
 
 void Fighter::seb_all_once() {
@@ -1761,12 +1829,18 @@ void Fighter::seb_all_once() {
     for (std::size_t i = 0; i < n; ++i) {
         if (bones[i].is_macro) compute_macro(compute_macro, i);
     }
+    // The float seb just rewrote every macro: resync the doubles (this was
+    // the persistent experiment's entry desync - warmup step 1 relaxed
+    // against authored macros in the double state).
+    persist_sync_from_float();
 }
 
 // JS `oa.CKa()` (L17921): `f4()` (`mf = ma`) on every node — the `wd.Fub`
 // terminator. Zeroes all solver velocity after the LXa snap.
 void Fighter::f4_all() {
     if (sol_ma_.size() == sol_mf_.size()) sol_mf_ = sol_ma_;
+    if (sol_persist_valid_ && sol_ma_d_.size() == sol_mf_d_.size())
+        sol_mf_d_ = sol_ma_d_;
 }
 
 void Fighter::refresh_drawn_from_sol() {
@@ -1812,6 +1886,11 @@ void Fighter::strike_node(int bone, const sf2::scene::Vec3& v) {
         sol_ma_[u * 3] += v.x;
         sol_ma_[u * 3 + 1] += v.y;
         sol_ma_[u * 3 + 2] += v.z;
+        if (sol_persist_valid_ && sol_ma_d_.size() == n * 3) {
+            sol_ma_d_[u * 3] += static_cast<double>(v.x);
+            sol_ma_d_[u * 3 + 1] += static_cast<double>(v.y);
+            sol_ma_d_[u * 3 + 2] += static_cast<double>(v.z);
+        }
         return;
     }
     // No world-space solver: the node `ma` is the drawn `pos_`. The next
@@ -1854,6 +1933,11 @@ void Fighter::apply_pending_impulses() {
             sol_ma_[u * 3] += p.v.x;
             sol_ma_[u * 3 + 1] += p.v.y;
             sol_ma_[u * 3 + 2] += p.v.z;
+            if (sol_persist_valid_ && sol_ma_d_.size() == n * 3) {
+                sol_ma_d_[u * 3] += static_cast<double>(p.v.x);
+                sol_ma_d_[u * 3 + 1] += static_cast<double>(p.v.y);
+                sol_ma_d_[u * 3 + 2] += static_cast<double>(p.v.z);
+            }
         }
         const float vx1 = (u0 < n) ? sol_ma_[u0 * 3] - sol_mf_[u0 * 3] : 0.0f;
         const float vy1 = (u0 < n) ? sol_ma_[u0 * 3 + 1] - sol_mf_[u0 * 3 + 1] : 0.0f;
@@ -1886,6 +1970,12 @@ void Fighter::weapon_fling(float ix, float iy, float iz) {
         sol_ma_[i * 3] += ix / d;
         sol_ma_[i * 3 + 1] += iy / d;
         sol_ma_[i * 3 + 2] += iz / d;
+        if (sol_persist_valid_ && sol_ma_d_.size() == n * 3) {
+            const double dd = static_cast<double>(d);
+            sol_ma_d_[i * 3] += static_cast<double>(ix) / dd;
+            sol_ma_d_[i * 3 + 1] += static_cast<double>(iy) / dd;
+            sol_ma_d_[i * 3 + 2] += static_cast<double>(iz) / dd;
+        }
         ++flung;
     }
     (void)flung;
@@ -2047,6 +2137,11 @@ void Fighter::strike_midpoint_smooth() {
     if (!solver_init_ || sol_ma_.size() != sol_mf_.size()) return;
     for (std::size_t i = 0; i < sol_ma_.size(); ++i) {
         sol_mf_[i] = (sol_mf_[i] + sol_ma_[i]) * 0.5f;
+    }
+    if (sol_persist_valid_ && sol_ma_d_.size() == sol_ma_.size()) {
+        for (std::size_t i = 0; i < sol_ma_d_.size(); ++i) {
+            sol_mf_d_[i] = (sol_mf_d_[i] + sol_ma_d_[i]) * 0.5;
+        }
     }
 }
 
@@ -3121,6 +3216,10 @@ bool Fighter::start_move_impl(const MoveDef& move, FightContext& ctx, bool ai,
                     for (std::size_t i = nb * 3; i + 1 < sol_ma_.size(); i += 3) {
                         sol_ma_[i] -= doff;
                         sol_mf_[i] -= doff;
+                        if (sol_persist_valid_ && i < sol_ma_d_.size()) {
+                            sol_ma_d_[i] -= static_cast<double>(doff);
+                            sol_mf_d_[i] -= static_cast<double>(doff);
+                        }
                     }
                 }
             }
@@ -4434,6 +4533,7 @@ void Fighter::sample_bind_pose() {
         solver_base_x_ = render_offset_ + j8_x_;
         solver_base_y_ = render_offset_y_;
     }
+    persist_sync_from_float();
     sample(bind_clip, 0, world_x_, world_y_, facing_);
 }
 
@@ -4530,6 +4630,7 @@ void Fighter::reseat_preview_anchor(float node_x, float node_y) {
         sol_mf_[i + 1] += dy;
         sol_mf_[i + 2] += dz;
     }
+    persist_sync_from_float();
     world_x_ = node_x;
     world_y_ = node_y;
 }
@@ -4629,6 +4730,7 @@ void Fighter::start_preview_clip(const MoveDef& move, const sf2::data::anim_clip
             sol_ma_[i * 3 + 1] = sol_mf_[i * 3 + 1] = b.y;
             sol_ma_[i * 3 + 2] = sol_mf_[i * 3 + 2] = b.z;
         }
+        persist_sync_from_float();
         solver_init_ = true;
         solver_world_ = false;  // a fresh `Dl` has no ragdoll (`nk = false`)
         pose_sampled_ = false;  // `compute_align` must read the fresh solver
@@ -6469,6 +6571,18 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
     if (solver_init_ && sol_ma_.size() == n3) {
         ensure_solver_caches();  // [perf] build the index caches once
         chain_sol_probe("pre");
+        // [A/B] Persistent double state: when valid, the double scratch
+        // below aliases the member doubles (no per-tick float round-trip
+        // seeding); eda/carry mirror into them at their float writes.
+        const bool use_persistent = solver_double_on() &&
+                                    solver_persistent_on() && sol_persist_valid_ &&
+                                    sol_ma_d_.size() == n3 &&
+                                    sol_mf_d_.size() == n3;
+        std::vector<double> ma_scratch_v, mf_scratch_v;
+        std::vector<double>& ma_d =
+            use_persistent ? sol_ma_d_ : ma_scratch_v;
+        std::vector<double>& mf_d =
+            use_persistent ? sol_mf_d_ : mf_scratch_v;
 
         // [F9] The per-sample COM translation that used to live here is
         // REMOVED. The JS solver space is inherently continuous: compute_align
@@ -6496,9 +6610,19 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
                 sol_mf_[i * 3] = sol_ma_[i * 3];
                 sol_mf_[i * 3 + 1] = sol_ma_[i * 3 + 1];
                 sol_mf_[i * 3 + 2] = sol_ma_[i * 3 + 2];
+                if (use_persistent) {
+                    mf_d[i * 3] = ma_d[i * 3];
+                    mf_d[i * 3 + 1] = ma_d[i * 3 + 1];
+                    mf_d[i * 3 + 2] = ma_d[i * 3 + 2];
+                }
                 sol_ma_[i * 3] = px[i];
                 sol_ma_[i * 3 + 1] = py[i];
                 sol_ma_[i * 3 + 2] = pz[i];
+                if (use_persistent) {
+                    ma_d[i * 3] = static_cast<double>(px[i]);
+                    ma_d[i * 3 + 1] = static_cast<double>(py[i]);
+                    ma_d[i * 3 + 2] = static_cast<double>(pz[i]);
+                }
             }
         }
         chain_sol_probe("clip");
@@ -6590,6 +6714,12 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
                     sol_ma_[i2 * 3 + 1] += jdy;
                     sol_mf_[i2 * 3] += jdx;
                     sol_mf_[i2 * 3 + 1] += jdy;
+                    if (use_persistent) {
+                        ma_d[i2 * 3] += static_cast<double>(jdx);
+                        ma_d[i2 * 3 + 1] += static_cast<double>(jdy);
+                        mf_d[i2 * 3] += static_cast<double>(jdx);
+                        mf_d[i2 * 3 + 1] += static_cast<double>(jdy);
+                    }
                 }
                 if (std::getenv("SF2_TRACE_CLOTHSPACE") != nullptr) {
                     static int carry_logs = 0;
@@ -6668,14 +6798,15 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
         // are doubles). `SF2_SOLVER_FLOAT=1` selects the float loops.
         const bool use_double = solver_double_on() &&
                                 sol_ma_.size() == n3 && sol_mf_.size() == n3;
-        std::vector<double> ma_d, mf_d;
-        if (use_double) {
-            ma_d.resize(n3);
-            mf_d.resize(n3);
+        if (use_double && !use_persistent) {
+            ma_scratch_v.resize(n3);
+            mf_scratch_v.resize(n3);
             for (std::size_t q = 0; q < n3; ++q) {
-                ma_d[q] = sol_ma_[q];
-                mf_d[q] = sol_mf_[q];
+                ma_scratch_v[q] = sol_ma_[q];
+                mf_scratch_v[q] = sol_mf_[q];
             }
+        }
+        if (use_double) {
             const double grav_d = static_cast<double>(kGrav);
             for (std::size_t i = 0; i < n; ++i) {
                 const Bone& b = bones[i];
@@ -7061,7 +7192,7 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
             }
         }
         }  // end if (!use_double) relax
-        if (use_double) {
+        if (use_double && !use_persistent) {
             for (std::size_t q = 0; q < n3; ++q) {
                 sol_ma_[q] = static_cast<float>(ma_d[q]);
                 sol_mf_[q] = static_cast<float>(mf_d[q]);
@@ -7106,6 +7237,45 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
         // is authored inside the arena). The port's world y is down-positive
         // (the model parse negates the XML Y), so `Al.P6a`'s `a.y = 0` is
         // `y = floor`.
+        // Persistent double: seb on the member doubles, then writeback.
+        if (use_persistent) {
+            std::vector<std::uint8_t>& visiting_d = macro_visiting_;
+            std::fill(visiting_d.begin(), visiting_d.end(), 0);
+            auto compute_macro_d = [&](auto&& self, std::size_t idx) -> void {
+                if (visiting_d[idx]) return;
+                visiting_d[idx] = 1;
+                const MacroChildIdx& mc = macro_child_idx_[idx];
+                if (mc.present) {
+                    double ax = 0.0, ay = 0.0, az = 0.0;
+                    for (std::size_t c = 0; c < mc.child.size(); ++c) {
+                        const int ci = mc.child[c];
+                        if (ci < 0) continue;
+                        const std::size_t u = static_cast<std::size_t>(ci);
+                        if (u >= n) continue;
+                        if (bones[u].is_macro && u >= nclip) self(self, u);
+                        const double w = static_cast<double>(mc.weight[c]);
+                        ax += ma_d[u * 3] * w;
+                        ay += ma_d[u * 3 + 1] * w;
+                        az += ma_d[u * 3 + 2] * w;
+                    }
+                    mf_d[idx * 3] = ma_d[idx * 3];
+                    mf_d[idx * 3 + 1] = ma_d[idx * 3 + 1];
+                    mf_d[idx * 3 + 2] = ma_d[idx * 3 + 2];
+                    ma_d[idx * 3] = ax;
+                    ma_d[idx * 3 + 1] = ay;
+                    ma_d[idx * 3 + 2] = az;
+                }
+                visiting_d[idx] = 0;
+            };
+            for (std::size_t i = nclip; i < n; ++i) {
+                if (bones[i].is_macro) compute_macro_d(compute_macro_d, i);
+            }
+            for (std::size_t q = 0; q < n3; ++q) {
+                sol_ma_[q] = static_cast<float>(ma_d[q]);
+                sol_mf_[q] = static_cast<float>(mf_d[q]);
+            }
+        }
+        if (!use_persistent) {
         // (d) Qja/seb: macros re-derived from the solved children.
         // [perf] Reused scratch + a non-allocating recursive lambda (the old
         // code allocated a fresh `visiting` vector AND a `std::function` every
@@ -7156,6 +7326,7 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
                 compute_macro(compute_macro, i);
             }
         }
+        }  // end if (!use_persistent) seb
         chain_sol_probe("macro");
         // [probe, authorised] SF2_RAGDOLL_PROBE: the visible per-frame bone
         // delta (new solved pose vs the previous drawn `pos_`) on the first
@@ -7189,6 +7360,13 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
                 sol_mf_[i2 * 3] = sol_ma_[i2 * 3];
                 sol_mf_[i2 * 3 + 1] = sol_ma_[i2 * 3 + 1];
                 sol_mf_[i2 * 3 + 2] = sol_ma_[i2 * 3 + 2];
+            }
+            if (sol_persist_valid_ && sol_ma_d_.size() == n * 3) {
+                for (std::size_t i2 = 0; i2 < n; ++i2) {
+                    sol_mf_d_[i2 * 3] = sol_ma_d_[i2 * 3];
+                    sol_mf_d_[i2 * 3 + 1] = sol_ma_d_[i2 * 3 + 1];
+                    sol_mf_d_[i2 * 3 + 2] = sol_ma_d_[i2 * 3 + 2];
+                }
             }
         }
         // The solved pose becomes this frame's positions.

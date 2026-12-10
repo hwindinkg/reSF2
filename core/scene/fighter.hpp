@@ -1442,6 +1442,11 @@ public:
     // One `seb` pass over every macro (the `sample()` macro stage with
     // `nclip = 0`): recompute each macro from its children (`mf =` old ma).
     void seb_all_once();
+    // Copy the float solver state into the persistent double state
+    // (no-op unless persistent mode is on): used after float-only
+    // write sites (seeds, seb_all_once, preview reseat/seed) to keep the
+    // doubles authoritative-consistent.
+    void persist_sync_from_float();
     // JS `oa.CKa()` (L17921): `f4()` on every node (`mf = ma`). The LXa
     // `Fub` terminator — after it, cloth velocity is zero (JS f133 sk>
     // shows mf == ma exactly), so the snap does not become motion.
@@ -1743,6 +1748,16 @@ private:
     // cloth nodes to DIFFERENT bones (head macros, knees, ankles) than the
     // bind-nearest skeleton bone.
     std::vector<float> sol_ma_;  // 3*n: current posed positions (JS `ma`)
+    // Persistent double solver state (default; `SF2_SOLVER_PERSISTENT=0`
+    // opts out to per-tick scratch seeding):
+    // authoritative across samples when valid; `sol_ma_`/`sol_mf_` above
+    // are its float writeback mirror for the rest of the engine. Seeded
+    // from the float state at set_model/reseed/ragdoll_start and kept in
+    // sync at every external float write (LXa shift, strikes, rebase,
+    // preview reseat/seed, QD post-seb zeroing, cloth-keep, clamp-only).
+    std::vector<double> sol_ma_d_;
+    std::vector<double> sol_mf_d_;
+    bool sol_persist_valid_ = false;
     std::vector<float> sol_mf_;  // 3*n: previous positions (JS `mf`)
     // [FIX kusarigama rope jitter] The LIVE cloth flag (JS `Vc.jy`), which is
     // NOT the authored `Cloth="1"` (`Vc.ura`, `Bone::cloth`): `Dl.Mkb`
