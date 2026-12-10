@@ -9150,68 +9150,6 @@ void FightController::update_fighter(FightFighter& me, FightFighter& foe, float 
         // selection so the selection sees the same aged buffer the JS
         // `wd.BHa` handler would.
         me.fighter.age_keys();
-        sf2::scene::FightContext ctx;
-        ctx.roll01 = [this]() { return draw01(); };  // shared fight stream (`Da.pg`)
-        ctx.stage = static_cast<sf2::scene::round_stage>(phase_);
-        // [FIX input anim list — Root 3] JS `lg.he` CurrentAnimation reads the
-        // fighter's OWN animation-name list (`a.rr.ef(player)`, L749). The
-        // port passed `{}`, so every non-negated CurrentAnimation gate on the
-        // input path read false (and `$NoAnimation$` read true). The list
-        // carries the current move plus the logical stance state
-        // (`StanceLeft`/`StanceRight` — the names used by moves.xml
-        // `<CurrentAnimation Name="StanceLeft"/>` in the stance-idle set).
-        // [TASK A] JS `lg.vQ` slot 1 (`XH`) = the current animation's `xl`:
-        // the move's own name + its transitive `<Template>` chain. The old
-        // fill carried only the move NAME + the logical stance state, so the
-        // `Step` template's `<CurrentAnimation Name="Step"/>` restart guard
-        // (inherited by StepForward) read false and the move restarted on a
-        // re-press inside `SelfUninterrupt`.
-        ctx.anims_me = anim_names_of(me.fighter);
-        ctx.anims_me.push_back(me.is_player ? "StanceLeft" : "StanceRight");
-        ctx.anims_enemy = anim_names_of(foe.fighter);
-        // `<CurrentInterval Player="Enemy">` reads the OPPONENT's live
-        // intervals (JS `tm.he` + `Nd.ol`); the `Throw` template's Throwable
-        // gate (moves.xml:553/565) depends on it.
-        ctx.intervals_enemy.clear();
-        for (const std::string& n : foe.fighter.active_intervals()) {
-            ctx.intervals_enemy.push_back({n, foe.fighter.interval_type(n), true});
-        }
-        // JS `Dm.he` Player condition source (`a.qb=b.parameters.qb` L680).
-        ctx.qb = me.is_player;
-        fill_ctx_geometry(ctx, me, foe);
-        ctx.health_ratio = me.max_hp > 0.0f ? me.hp / me.max_hp : 0.0f;
-        // JS-exact PLAYER path — the `Gc.DK` `c == false` branch (L673-674):
-        // candidates by <KeyPressed> + own <Conditions>, then the `Aua`
-        // max-<Priority> group picked UNIFORMLY (`f[uf.sja(f.length)]`).
-        // The `Pkb` tail — `M7.Wcb` mirror filter, `va.Ts`
-        // <Tactics><Conditions> filter and the `Md.jL`/`iCa` weighted
-        // roulette — is on the AI's `eb=true` (`Gc.Vkb`) path only and is
-        // deliberately NOT applied here (see `Fighter::try_select_move`).
-        // JS `Gc.Gnb` L672 order: `Tu` holds the type-13 `EStopIntervalEvent`
-        // (moved out of `GB` at the END of the previous `Gnb`) BEFORE this
-        // frame's type-2 `KeyPressed`, so `Rwa` runs the IntervalEnd pass
-        // first. `tick_bus_side` filled `pending_interval_ends` LAST frame.
-        for (const auto& ie : me.pending_interval_ends) {
-            const std::string c2 =
-                me.fighter.try_select_move(ctx, "IntervalEnd", ie.first, ie.second);
-            if (!c2.empty()) {
-                ++me.moves_started;
-                me.last_decision = "interval:" + c2;
-                std::fprintf(stdout,
-                             "[fight] player IntervalEnd(%s) -> %s (F%d)\n",
-                             ie.first.c_str(), c2.c_str(), frame_);
-                std::fflush(stdout);
-            }
-        }
-        me.pending_interval_ends.clear();
-        const std::string chosen = me.fighter.try_select_move(ctx);
-        if (!chosen.empty()) {
-            ++me.moves_started;
-            me.last_decision = "input:" + chosen;
-            std::fprintf(stdout, "[fight] player input -> %s (F%d)\n", chosen.c_str(),
-                         frame_);
-            std::fflush(stdout);
-        }
     }
 
     // The stance idle auto-play (the game plays the weapon stance idle
@@ -9555,6 +9493,81 @@ void FightController::update_fighter(FightFighter& me, FightFighter& foe, float 
         if (v > 0.0f && !me.is_player) me.fighter.set_time_scale(v);
     }
     me.fighter.advance(dt, me.is_player ? 0 : 1);
+    // [FIX input pick order - moved post-advance] JS resolves the player
+    // pick in Gc.ia at the END of the ca tick (Bx snapshot on post-solver
+    // state), staged to the next wd.ia head drain. Evaluating pre-advance
+    // read through tick T-1: a tap whose gate (e.g. Standup Uninterrupt
+    // expiry at mf=26) opens on tick T was refused at T and the buffered
+    // tap aged out (measured ai-attack nat361 kick refused at mf=25, JS
+    // admitted at ora494). age_keys above stays pre-advance (JS zl.ia
+    // cadence); the ctx/pick below rebuilds post-advance state. The
+    // IntervalEnd pass still consumes LAST tick's pending ends (before
+    // this tick's tick_bus_side appends new ones), matching the JS
+    // GB->Tu one-tick delay (fight.cpp comment at the old site).
+    if (me.ai == nullptr && !auto_attack_ && phase_ == fight_phase::fight) {
+        sf2::scene::FightContext ctx;
+        ctx.roll01 = [this]() { return draw01(); };  // shared fight stream (`Da.pg`)
+        ctx.stage = static_cast<sf2::scene::round_stage>(phase_);
+        // [FIX input anim list — Root 3] JS `lg.he` CurrentAnimation reads the
+        // fighter's OWN animation-name list (`a.rr.ef(player)`, L749). The
+        // port passed `{}`, so every non-negated CurrentAnimation gate on the
+        // input path read false (and `$NoAnimation$` read true). The list
+        // carries the current move plus the logical stance state
+        // (`StanceLeft`/`StanceRight` — the names used by moves.xml
+        // `<CurrentAnimation Name="StanceLeft"/>` in the stance-idle set).
+        // [TASK A] JS `lg.vQ` slot 1 (`XH`) = the current animation's `xl`:
+        // the move's own name + its transitive `<Template>` chain. The old
+        // fill carried only the move NAME + the logical stance state, so the
+        // `Step` template's `<CurrentAnimation Name="Step"/>` restart guard
+        // (inherited by StepForward) read false and the move restarted on a
+        // re-press inside `SelfUninterrupt`.
+        ctx.anims_me = anim_names_of(me.fighter);
+        ctx.anims_me.push_back(me.is_player ? "StanceLeft" : "StanceRight");
+        ctx.anims_enemy = anim_names_of(foe.fighter);
+        // `<CurrentInterval Player="Enemy">` reads the OPPONENT's live
+        // intervals (JS `tm.he` + `Nd.ol`); the `Throw` template's Throwable
+        // gate (moves.xml:553/565) depends on it.
+        ctx.intervals_enemy.clear();
+        for (const std::string& n : foe.fighter.active_intervals()) {
+            ctx.intervals_enemy.push_back({n, foe.fighter.interval_type(n), true});
+        }
+        // JS `Dm.he` Player condition source (`a.qb=b.parameters.qb` L680).
+        ctx.qb = me.is_player;
+        fill_ctx_geometry(ctx, me, foe);
+        ctx.health_ratio = me.max_hp > 0.0f ? me.hp / me.max_hp : 0.0f;
+        // JS-exact PLAYER path — the `Gc.DK` `c == false` branch (L673-674):
+        // candidates by <KeyPressed> + own <Conditions>, then the `Aua`
+        // max-<Priority> group picked UNIFORMLY (`f[uf.sja(f.length)]`).
+        // The `Pkb` tail — `M7.Wcb` mirror filter, `va.Ts`
+        // <Tactics><Conditions> filter and the `Md.jL`/`iCa` weighted
+        // roulette — is on the AI's `eb=true` (`Gc.Vkb`) path only and is
+        // deliberately NOT applied here (see `Fighter::try_select_move`).
+        // JS `Gc.Gnb` L672 order: `Tu` holds the type-13 `EStopIntervalEvent`
+        // (moved out of `GB` at the END of the previous `Gnb`) BEFORE this
+        // frame's type-2 `KeyPressed`, so `Rwa` runs the IntervalEnd pass
+        // first. `tick_bus_side` filled `pending_interval_ends` LAST frame.
+        for (const auto& ie : me.pending_interval_ends) {
+            const std::string c2 =
+                me.fighter.try_select_move(ctx, "IntervalEnd", ie.first, ie.second);
+            if (!c2.empty()) {
+                ++me.moves_started;
+                me.last_decision = "interval:" + c2;
+                std::fprintf(stdout,
+                             "[fight] player IntervalEnd(%s) -> %s (F%d)\n",
+                             ie.first.c_str(), c2.c_str(), frame_);
+                std::fflush(stdout);
+            }
+        }
+        me.pending_interval_ends.clear();
+        const std::string chosen = me.fighter.try_select_move(ctx);
+        if (!chosen.empty()) {
+            ++me.moves_started;
+            me.last_decision = "input:" + chosen;
+            std::fprintf(stdout, "[fight] player input -> %s (F%d)\n", chosen.c_str(),
+                         frame_);
+            std::fflush(stdout);
+        }
+    }
     // [FIX interval-edge frame] JS raises the interval edges from the clip
     // frame that just advanced (EStopIntervalEvent after wd.ia), so the
     // prev/cur comparison must run AFTER Fighter::advance. It ran before, and

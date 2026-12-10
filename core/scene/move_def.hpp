@@ -536,6 +536,9 @@ struct Rotation {
 // Player/Object fields kept here.
 struct SetDirectionDef {
     bool has = false;                 // JS `Vi.mh`
+    int fg = 0;                       // JS `Vi.fg` (`Vi.orb`): 0 = no <Impulse>
+                                      // (posed-node sign), 1 = <Impulse>,
+                                      // 2 = <Impulse Reverse="1">
     std::string from_player = "Me", from_obj = "Pivot", from_part;
     std::string to_player = "Me", to_obj = "Pivot", to_part;
 };

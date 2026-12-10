@@ -1396,6 +1396,10 @@ bool parse_moves(const std::string& xml_text, std::map<std::string, MoveDef>& ou
                 if (pugi::xml_attribute o = t.attribute("Object")) d.to_obj = o.value();
                 if (pugi::xml_attribute p = t.attribute("Part")) d.to_part = p.value();
             }
+            // JS `Vi.orb` L22106: fg = Impulse present ? (Reverse>0 ? 2 : 1) : 0.
+            if (pugi::xml_node imp = sd.child("Impulse")) {
+                d.fg = data::xml_attr_int(imp, "Reverse", 0) > 0 ? 2 : 1;
+            }
         };
         if (pugi::xml_node sd = move.child("SetDirection")) {
             parse_set_direction(sd, def.set_direction);

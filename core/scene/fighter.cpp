@@ -2160,16 +2160,16 @@ bool Fighter::start_move_impl(const MoveDef& move, FightContext& ctx, bool ai,
     // boss-lynx throw-victim standup (ora f=793, rag=0) the posed sign is +1
     // (NNeck 296.77 < NPivot 370.16) and hd() flips -1 -> +1 exactly there;
     // the enemy-relative derivation mirrored that standup (victim slid
-    // toward the thrower). Gated on !nk_: while ragdolled the port's
-    // positions_ is the SOLVER pose, whereas the JS Fc still holds the last
-    // clip pose (da stopped) - reading the solver pose flipped enemy
-    // ragdoll-exit standups in ai-attack (measured pose regressions), so
-    // there the previous derivation stands until a clip-pose source exists.
-    // (`nk_`/`solver_world_` are already cleared by the standup pick, so they
-    // do not discriminate; the throw-recovery moves are the ones whose
-    // preceding clip pose in the port still equals the JS Fc pose.)
-    if (move.name.find("AfterThrowFall") != std::string::npos &&
-        move.set_direction.has &&
+    // toward the thrower). Generalized from the AfterThrowFall-scoped gate
+    // (169455d3) to every fg=0 same-fighter Nodes pair (Standup/StandupBack
+    // included): measured ai-attack nat302 Standup - JS hd=-1 (posed sign,
+    // neck toward boss) mirrored the clip travel (root net -39); the
+    // geometry derivation (+1) followed the authored travel (+44) and the
+    // root drifted +73 by f363, letting HighKneeUp connect where JS whiffs.
+    // The earlier solver-pose caution no longer applies: at ragdoll stop
+    // `positions_` is the solver pose the JS Fc holds (root matched to
+    // 0.02 through f301 after the Bz/Bva/z-seed fixes).
+    if (move.set_direction.has && move.set_direction.fg == 0 &&
         move.set_direction.from_player == move.set_direction.to_player &&
         move.set_direction.from_obj == "Nodes" &&
         move.set_direction.to_obj == "Nodes") {
