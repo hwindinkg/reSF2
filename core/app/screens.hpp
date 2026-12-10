@@ -1209,7 +1209,7 @@ private:
     // centre over 0.5 s. This is the "COMBO" banner + the hit count.
     struct ComboElement {
         int count = 0;      // `Ix.count` remaining life frames
-        float time = 0.0f;  // `Ix.time` slide clock (seconds)
+        double time = 0.0;      // `Ix.time` slide clock (seconds, JS double)
         bool fp = false;    // `Ix.fp` fade latch
         int value = 0;      // `Hx` label text (shown for types 3/4 only)
         // `Hx.wZ` sprite index (`Hx.i8a`, L2048): 0 first_strike, 1 head_hit,

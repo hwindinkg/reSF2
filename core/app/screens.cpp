@@ -18172,8 +18172,8 @@ void FightScreen::tick_callouts() {
                 ++i;  // frozen mid-slide (`l_a` false)
                 continue;
             }
-            e.time += 1.0f / 60.0f;  // `L.K.sk.Bm` (the fixed step)
-            const float a = std::min(1.0f, e.time / kSlide);
+            e.time += 1.0 / 60.0;  // `L.K.sk.Bm` (the fixed step, JS double)
+            const double a = std::min(1.0, e.time / 0.5);
             const bool landed = (a >= 1.0f);
             if (e.count > 0) {
                 if (landed && --e.count == 0) {
@@ -20556,7 +20556,7 @@ void FightScreen::render_impl(App& app) {
                     // -> `tick_callouts()` advances `time` once per fixed
                     // 60 Hz step (`L.K.sk.Bm`), so the slide is present-rate
                     // independent. `b` = `fp ? KK(1-a) : Ln(a)`.
-                    const float a = std::min(1.0f, e.time / kSlide);
+                    const float a = std::min(1.0f, static_cast<float>(e.time / kSlide));
                     const float b = e.fp ? (1.0f - a) * (1.0f - a)
                                          : 1.0f - (1.0f - a) * (1.0f - a);
                     // `Ix.move`: `target.node.C(Pp + (y_ - Pp)*b)`. `Pp`
