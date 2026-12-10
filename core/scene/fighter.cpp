@@ -1801,6 +1801,19 @@ void Fighter::reseed_bind_solver() {
     persist_sync_from_float();
 }
 
+void Fighter::seb_translation(double& tx, double& ty) const {
+    tx = 0.0;
+    ty = 0.0;
+    if (solver_world_) return;  // sol == world: JS seb is already exact
+    const int anchor = model_.bone_by_name(fighter_pivot_bone());
+    const std::size_t a =
+        anchor >= 0 ? static_cast<std::size_t>(anchor) : 0;
+    if (a >= model_.bones.size()) return;
+    if (a * 2 + 1 >= pos_.size() || a * 3 + 1 >= sol_ma_.size()) return;
+    tx = static_cast<double>(pos_[a * 2]) - static_cast<double>(sol_ma_[a * 3]);
+    ty = static_cast<double>(pos_[a * 2 + 1]) - static_cast<double>(sol_ma_[a * 3 + 1]);
+}
+
 void Fighter::seb_all_once() {
     const std::size_t n = model_.bones.size();
     if (sol_ma_.size() != n * 3 || sol_mf_.size() != n * 3) return;
@@ -1809,12 +1822,17 @@ void Fighter::seb_all_once() {
     std::vector<std::uint8_t>& visiting = macro_visiting_;
     if (visiting.size() != n) visiting.assign(n, 0);
     std::fill(visiting.begin(), visiting.end(), 0);
+    double seb_tx_d = 0.0, seb_ty_d = 0.0;
+    seb_translation(seb_tx_d, seb_ty_d);
+    const float seb_tx = static_cast<float>(seb_tx_d);
+    const float seb_ty = static_cast<float>(seb_ty_d);
     auto compute_macro = [&](auto&& self, std::size_t idx) -> void {
         if (visiting[idx]) return;
         visiting[idx] = 1;
         const MacroChildIdx& mc = macro_child_idx_[idx];
         if (mc.present) {
             float ax = 0.0f, ay = 0.0f, az = 0.0f;
+            float sw = 0.0f;
             for (std::size_t c = 0; c < mc.child.size(); ++c) {
                 const int ci = mc.child[c];
                 if (ci < 0) continue;
@@ -1822,10 +1840,15 @@ void Fighter::seb_all_once() {
                 if (u >= n) continue;
                 if (bones[u].is_macro) self(self, u);
                 const float w = mc.weight[c];
+                sw += w;
                 ax += sol_ma_[u * 3] * w;
                 ay += sol_ma_[u * 3 + 1] * w;
                 az += sol_ma_[u * 3 + 2] * w;
             }
+            // [FIX seb translation] world-space seb in translated sol space:
+            // macro_sol = sumw*child_sol + T*(sumw-1) (see seb_translation).
+            ax += seb_tx * (sw - 1.0f);
+            ay += seb_ty * (sw - 1.0f);
             sol_mf_[idx * 3] = sol_ma_[idx * 3];
             sol_mf_[idx * 3 + 1] = sol_ma_[idx * 3 + 1];
             sol_mf_[idx * 3 + 2] = sol_ma_[idx * 3 + 2];
@@ -7250,12 +7273,15 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
         if (use_persistent) {
             std::vector<std::uint8_t>& visiting_d = macro_visiting_;
             std::fill(visiting_d.begin(), visiting_d.end(), 0);
+            double seb_tx = 0.0, seb_ty = 0.0;
+            seb_translation(seb_tx, seb_ty);
             auto compute_macro_d = [&](auto&& self, std::size_t idx) -> void {
                 if (visiting_d[idx]) return;
                 visiting_d[idx] = 1;
                 const MacroChildIdx& mc = macro_child_idx_[idx];
                 if (mc.present) {
                     double ax = 0.0, ay = 0.0, az = 0.0;
+                    double sw = 0.0;
                     for (std::size_t c = 0; c < mc.child.size(); ++c) {
                         const int ci = mc.child[c];
                         if (ci < 0) continue;
@@ -7263,10 +7289,15 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
                         if (u >= n) continue;
                         if (bones[u].is_macro && u >= nclip) self(self, u);
                         const double w = static_cast<double>(mc.weight[c]);
+                        sw += w;
                         ax += ma_d[u * 3] * w;
                         ay += ma_d[u * 3 + 1] * w;
                         az += ma_d[u * 3 + 2] * w;
                     }
+                    // [FIX seb translation] see seb_translation: world seb
+                    // in translated sol space needs T*(sumw-1).
+                    ax += seb_tx * (sw - 1.0);
+                    ay += seb_ty * (sw - 1.0);
                     mf_d[idx * 3] = ma_d[idx * 3];
                     mf_d[idx * 3 + 1] = ma_d[idx * 3 + 1];
                     mf_d[idx * 3 + 2] = ma_d[idx * 3 + 2];
@@ -7293,6 +7324,10 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
         // `bone_by_name(child)` string hashes.
         std::vector<std::uint8_t>& visiting = macro_visiting_;
         std::fill(visiting.begin(), visiting.end(), 0);
+        double seb_tx_d2 = 0.0, seb_ty_d2 = 0.0;
+        seb_translation(seb_tx_d2, seb_ty_d2);
+        const float seb_tx_f = static_cast<float>(seb_tx_d2);
+        const float seb_ty_f = static_cast<float>(seb_ty_d2);
         auto compute_macro = [&](auto&& self, std::size_t idx) -> void {
             if (visiting[idx]) {
                 return;  // cycle guard
@@ -7301,6 +7336,7 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
             const MacroChildIdx& mc = macro_child_idx_[idx];
             if (mc.present) {
                 float ax = 0.0f, ay = 0.0f, az = 0.0f;
+                float sw = 0.0f;
                 for (std::size_t c = 0; c < mc.child.size(); ++c) {
                     const int ci = mc.child[c];
                     if (ci < 0) continue;
@@ -7310,10 +7346,14 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
                         self(self, u);
                     }
                     const float w = mc.weight[c];
+                    sw += w;
                     ax += sol_ma_[u * 3] * w;
                     ay += sol_ma_[u * 3 + 1] * w;
                     az += sol_ma_[u * 3 + 2] * w;
                 }
+                // [FIX seb translation] see seb_translation.
+                ax += seb_tx_f * (sw - 1.0f);
+                ay += seb_ty_f * (sw - 1.0f);
                 // JS `Fl.seb` (L33763-33767): `let a=this.mf; let b=this.ma;
                 // a.x=b.x; a.y=b.y; a.z=b.z;` — the macro's PREVIOUS position
                 // is the OLD `ma`, so the macro carries a real Verlet VELOCITY

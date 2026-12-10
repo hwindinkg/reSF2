@@ -1442,6 +1442,17 @@ public:
     // One `seb` pass over every macro (the `sample()` macro stage with
     // `nclip = 0`): recompute each macro from its children (`mf =` old ma).
     void seb_all_once();
+    // [FIX seb translation] JS `Fl.seb` (L25350) sums macro children in
+    // WORLD space. The port solver space is translated from world by
+    // T = drawn - sol (bind-local through warmup/fight: T ~ spawn - bind
+    // pivot, e.g. (1083.83, 75.48) for the survival boss). DAT LCC weights
+    // truncated to 5 decimals sum to 0.99999 for some macros, so seb in
+    // translated space errs by T*(1-sumw) (~+0.0108x on macro75/80, measured
+    // against a float64 DAT sim). Correct sol macro =
+    // sumw*child_sol + T*(sumw-1) (== world seb - T). T estimated from the
+    // previous drawn anchor (`pos_`) minus the current sol anchor; zero in
+    // the world solver (ragdoll), where sol == world.
+    void seb_translation(double& tx, double& ty) const;
     // Copy the float solver state into the persistent double state
     // (no-op unless persistent mode is on): used after float-only
     // write sites (seeds, seb_all_once, preview reseat/seed) to keep the
