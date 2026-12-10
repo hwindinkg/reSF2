@@ -1233,14 +1233,22 @@ void Fighter::ragdoll_start(const std::string& reaction, float wall_min,
             const bool cA1 = !model_.bones[i1].fixed && !model_.bones[i1].is_macro;
             const bool cA2 = !model_.bones[i2].fixed && !model_.bones[i2].is_macro;
             if (!cA1 && !cA2) continue;
-            if (ragdoll_wall_min_ != ragdoll_wall_max_) {
+            // JS `fdb` runs `Al.fha` (P6a floor snap + friction, then the
+            // wall clamp) on each cA endpoint BEFORE `bFa` - the floor
+            // response is part of the start-tick relax, not just the clamp
+            // (measured huntress nat356: without P6a the pelvis relaxes
+            // downward through planted feet instead of compressing upward).
+            {
                 const std::size_t idx[2] = {i1, i2};
                 const bool cx[2] = {cA1, cA2};
                 for (int k = 0; k < 2; ++k) {
                     if (!cx[k]) continue;
-                    float& x = sol_ma_[idx[k] * 3];
-                    if (x < ragdoll_wall_min_) x = ragdoll_wall_min_;
-                    else if (x > ragdoll_wall_max_) x = ragdoll_wall_max_;
+                    const std::size_t u = idx[k] * 3;
+                    (void)sf2::scene::fha_body(
+                        sol_ma_[u], sol_ma_[u + 1], sol_ma_[u + 2],
+                        sol_mf_[u], sol_mf_[u + 2], model_.bones[idx[k]].collisible,
+                        ragdoll_wall_min_, ragdoll_wall_max_,
+                        ragdoll_friction_, ragdoll_floor_y_);
                 }
             }
             const std::size_t u1 = i1 * 3, u2 = i2 * 3;
