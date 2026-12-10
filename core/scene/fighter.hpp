@@ -1423,6 +1423,25 @@ public:
     void ragdoll_start(const std::string& reaction, float wall_min,
                        float wall_max, float floor_y);
     void ragdoll_stop();
+    // JS `Nd.jE()` (L583) standalone: the 2-pass edge relax (`fdb` = `fha` +
+    // `yu.bFa`) over the persisted solver state. Called by the LXa `Fub`
+    // path (`wd.Fub` L15251: `Hub` shift, then `Nd.jE()`, `v6`, `Qja`,
+    // `CKa`) — the per-frame `sample()` relax ran against the previous
+    // frame's macros, and this second relax snaps the cloth to the current
+    // ones; the trailing `CKa` (`f4_all`) zeroes the snap velocity exactly
+    // like the JS (without it the snap becomes Verlet velocity next tick).
+    void jE_relax();
+    // JS `oa.CKa()` (L17921): `f4()` on every node (`mf = ma`). The LXa
+    // `Fub` terminator — after it, cloth velocity is zero (JS f133 sk>
+    // shows mf == ma exactly), so the snap does not become motion.
+    void f4_all();
+    // Re-derive the drawn pose (`pos_`) from the solver state after a
+    // post-sample relax (the LXa `Fub` jE): in the JS the drawn pose IS
+    // node `ma`, so the extra relax is visible the same frame; the port's
+    // `pos_` is built during `sample()` (pre-LXa), so without this refresh
+    // the snap lags one frame in the drawn cloth.
+    // Placement-identical to the `sample()` else-branch formula.
+    void refresh_drawn_from_sol();
     // JS `Bva` (L21136): replay the hit impulse stashed by `stash_hit_impulse`
     // onto the solver `ma` (JS `Bl.strike` + its `s2a`). Called from
     // `ragdoll_start` after the seed, exactly as `Lwb` does `Nd.start` then

@@ -1473,6 +1473,103 @@ void Fighter::ragdoll_stop() {
     solver_world_ = false;
 }
 
+// JS `Nd.jE()` standalone (the `wd.Fub` LXa path, L15251): 2 passes of
+// `fdb` (per-edge `fha` on cA endpoints, then the mass-weighted `yu.bFa`
+// relax) over the persisted solver state — the same math as the per-frame
+// relax in `sample()`, without its probes/A-B hooks. The LXa call site
+// (com_align_pass) runs it right after the COM shift, against the macros
+// `seb` just recomputed from the current clip pose.
+void Fighter::jE_relax() {
+    const std::size_t n = model_.bones.size();
+    if (!solver_init_ || sol_ma_.size() != n * 3 || sol_mf_.size() != n * 3 ||
+        edge_bone_idx_.size() != model_.edges.size()) {
+        return;
+    }
+    ensure_solver_caches();
+    const std::vector<Bone>& bones = model_.bones;
+    auto cA_of = [&](std::size_t u) {
+        const Bone& b = bones[u];
+        if (b.fixed || b.is_macro) return false;
+        const bool jy = cloth_live_at(u) && !b.is_macro;
+        return nk_ || jy || (shock_latch_ && b.shock);
+    };
+    constexpr int kEdgeIters = 2;  // `xd.jE` IterativeProcess
+    for (int it = 0; it < kEdgeIters; ++it) {
+        for (std::size_t ei = 0; ei < model_.edges.size(); ++ei) {
+            const EdgeDef& e = model_.edges[ei];
+            if (shock_latch_ && e.shock) continue;
+            const int bi1 = edge_bone_idx_[ei].first;
+            const int bi2 = edge_bone_idx_[ei].second;
+            if (bi1 < 0 || bi2 < 0) continue;
+            const std::size_t i1 = static_cast<std::size_t>(bi1);
+            const std::size_t i2 = static_cast<std::size_t>(bi2);
+            if (i1 >= n || i2 >= n) continue;
+            const bool cA1 = cA_of(i1);
+            const bool cA2 = cA_of(i2);
+            if (!cA1 && !cA2) continue;
+            if (solver_world_) {
+                const std::size_t idx[2] = {i1, i2};
+                const bool cax[2] = {cA1, cA2};
+                for (int k = 0; k < 2; ++k) {
+                    if (!cax[k]) continue;
+                    const std::size_t u = idx[k] * 3;
+                    (void)sf2::scene::fha_body(
+                        sol_ma_[u], sol_ma_[u + 1], sol_ma_[u + 2],
+                        sol_mf_[u], sol_mf_[u + 2], bones[idx[k]].collisible,
+                        ragdoll_wall_min_, ragdoll_wall_max_,
+                        ragdoll_friction_, ragdoll_floor_y_);
+                }
+            }
+            const std::size_t u1 = i1 * 3;
+            const std::size_t u2 = i2 * 3;
+            const float ex = sol_ma_[u2] - sol_ma_[u1];
+            const float ey = sol_ma_[u2 + 1] - sol_ma_[u1 + 1];
+            const float ez = sol_ma_[u2 + 2] - sol_ma_[u1 + 2];
+            const float dist = std::sqrt(ex * ex + ey * ey + ez * ez);
+            if (dist < 1e-9f) continue;
+            const float r = e.length / dist;
+            const float w1 = bones[i1].mass;
+            const float w2 = bones[i2].mass;
+            const float fk = (1.0f - r) / (w1 + w2);
+            const float g1 = w1 * fk;
+            const float g2 = w2 * fk;
+            const float bx = sol_ma_[u1] * g1 + sol_ma_[u2] * g2;
+            const float by = sol_ma_[u1 + 1] * g1 + sol_ma_[u2 + 1] * g2;
+            const float bz = sol_ma_[u1 + 2] * g1 + sol_ma_[u2 + 2] * g2;
+            if (cA1) {
+                sol_ma_[u1] = sol_ma_[u1] * r + bx;
+                sol_ma_[u1 + 1] = sol_ma_[u1 + 1] * r + by;
+                sol_ma_[u1 + 2] = sol_ma_[u1 + 2] * r + bz;
+            }
+            if (cA2) {
+                sol_ma_[u2] = sol_ma_[u2] * r + bx;
+                sol_ma_[u2 + 1] = sol_ma_[u2 + 1] * r + by;
+                sol_ma_[u2 + 2] = sol_ma_[u2 + 2] * r + bz;
+            }
+        }
+    }
+}
+
+// JS `oa.CKa()` (L17921): `f4()` (`mf = ma`) on every node — the `wd.Fub`
+// terminator. Zeroes all solver velocity after the LXa snap.
+void Fighter::f4_all() {
+    if (sol_ma_.size() == sol_mf_.size()) sol_mf_ = sol_ma_;
+}
+
+void Fighter::refresh_drawn_from_sol() {
+    const std::size_t n = model_.bones.size();
+    if (clip_space_ || pos_.size() != n * 2 || sol_ma_.size() != n * 3) return;
+    const int anchor = model_.bone_by_name(fighter_pivot_bone());
+    if (anchor < 0 || static_cast<std::size_t>(anchor) >= n) return;
+    const std::size_t au3 = static_cast<std::size_t>(anchor) * 3;
+    const float ax = sol_ma_[au3];
+    const float ay = sol_ma_[au3 + 1];
+    for (std::size_t i = 0; i < n; ++i) {
+        pos_[i * 2] = sol_ma_[i * 3] - ax + world_x_;
+        pos_[i * 2 + 1] = sol_ma_[i * 3 + 1] - ay + world_y_;
+    }
+}
+
 // JS `Bl.strike` (L587-588): `a.sx.XA(l)` / `a.Zs.XA(c)` — the impulse-split
 // vectors are ADDED to the endpoint nodes' world `ma` (persistent while the
 // ragdoll is active; the clip apply never overwrites them then).

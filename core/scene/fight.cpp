@@ -10941,9 +10941,23 @@ void FightController::com_align_pass() {
                          ? enemy_.fighter.current_move()->name.c_str() : "-");
         std::fflush(stdout);
     }
-    if (dx == 0.0f) return;
-    player_.fighter.shift_world_x(dx);
-    enemy_.fighter.shift_world_x(dx);
+    if (dx != 0.0f) {
+        player_.fighter.shift_world_x(dx);
+        enemy_.fighter.shift_world_x(dx);
+    }
+    // JS `wd.Fub` (L15251) tail: `Nd.jE()` (#2 relax vs the macros `seb`
+    // just recomputed), then `CKa` (`mf = ma` — without it the snap
+    // displacement becomes next tick's Verlet velocity; measured z-velocity
+    // -36.9 on BODY-Node6 at F2 in the no-CKa variant), then the buffer
+    // Gla/Eub (port: `align_x_` was already shifted by `shift_world_x`).
+    // The drawn refresh makes the snap visible this frame, as in the JS
+    // where the drawn pose is node `ma` itself.
+    player_.fighter.jE_relax();
+    enemy_.fighter.jE_relax();
+    player_.fighter.f4_all();
+    enemy_.fighter.f4_all();
+    player_.fighter.refresh_drawn_from_sol();
+    enemy_.fighter.refresh_drawn_from_sol();
 }
 
 void FightController::update(float dt) {
