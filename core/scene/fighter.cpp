@@ -142,14 +142,25 @@ void Fighter::set_model(const Model& model) {
     const std::size_t n3 = model_.bones.size() * 3;
     sol_ma_.assign(n3, 0.0f);
     sol_mf_.assign(n3, 0.0f);
+    // [FIX spawn z shift - JS `Dl.oL` at placement] JS spawns the model with
+    // `oL(position)`: every node ma/mf shifts by (spawn - bind PivotNode), so
+    // the pivot node's z becomes the spawn z (0 in every shipped location:
+    // params carry X/Y only). The port seeded sol z from bind verbatim,
+    // leaving a constant -0.578 (= -bind NPivot z) offset on every bone's z
+    // for the whole fight (measured ai-attack pose dz=-0.578 from frame 0,
+    // propagated by every clip's align_z_ capture). Seed z shifted by
+    // -bind(pivot).z so the pivot starts at z=0 like the JS spawn.
+    const int pivot_bone = model_.bone_by_name(fighter_pivot_bone());
+    const float pivot_bind_z =
+        pivot_bone >= 0 ? model_.bones[pivot_bone].z : 0.0f;
     for (std::size_t i = 0; i < model_.bones.size(); ++i) {
         const Bone& b = model_.bones[i];
         sol_ma_[i * 3] = b.x;
         sol_ma_[i * 3 + 1] = b.y;
-        sol_ma_[i * 3 + 2] = b.z;
+        sol_ma_[i * 3 + 2] = b.z - pivot_bind_z;
         sol_mf_[i * 3] = b.x;
         sol_mf_[i * 3 + 1] = b.y;
-        sol_mf_[i * 3 + 2] = b.z;
+        sol_mf_[i * 3 + 2] = b.z - pivot_bind_z;
     }
     // [FIX root-motion - no cross-clip state translation] The old solver-state
     // continuity seed and the per-move `translate_solver_state` it fed are
