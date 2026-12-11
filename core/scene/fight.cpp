@@ -8610,10 +8610,16 @@ void FightController::apply_hit(FightFighter& atk, FightFighter& def,
     // contact point, `fg` = the strike capsule's motion direction, `time` =
     // the flash speed (1/60 crit else 1/120). Presentation only: no RNG/sim.
     const float flash_time = hit_critical ? kFlashTimeCrit : kFlashTimeNormal;
-    if (!iv.no_effect) {
+    // JS `lrb` sits inside `if (b.Py != null)` (L12038) AND behind the
+    // `yD(4).DL` gate (L12047): a grapple/auto-hit with no strike capsule
+    // (Py null - e.g. ThrowThroughTheBack's empty-AttackingParts interval)
+    // applies damage via Kwb WITHOUT arming Vu.Ica, so the victim's
+    // HitEffect actions never spawn (measured: oracle has no tornado
+    // Hyb call at the throw-impact tick; port spawned effect_tornado_hit).
+    if (atk_cap != nullptr && !iv.no_effect) {
         def.fighter.latch_reaction(ch.point, hdir, flash_time);  // `lrb`
     } else {
-        def.fighter.clear_reaction();  // no `lrb` on a NoEffect interval
+        def.fighter.clear_reaction();  // no `lrb` (Py null or NoEffect)
     }
 
     // NOTE: there is NO `ta.ak` in `ca.Cgb` itself (L394-397) — the previous
