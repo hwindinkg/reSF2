@@ -1477,6 +1477,7 @@ public:
     // One `seb` pass over every macro (the `sample()` macro stage with
     // `nclip = 0`): recompute each macro from its children (`mf =` old ma).
     void seb_all_once();
+    void ol_trace(const char* stage) const;  // [probe SF2_TRACE_OL]
     // [variant C] Recompute only the DRAWN macro positions (pos_) from the
     // drawn children - the LXA/Fub drawn effect without touching solver
     // state. Called by com_align_pass after refresh_drawn_from_sol.

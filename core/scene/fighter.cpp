@@ -1745,6 +1745,7 @@ void Fighter::jE_relax() {
             sol_ma_d_ = ma_d;
             sol_mf_d_ = mf_d;
         }
+        ol_trace("jE");
         return;
     }
     const std::vector<Bone>& bones = model_.bones;
@@ -1809,6 +1810,7 @@ void Fighter::jE_relax() {
             }
         }
     }
+    ol_trace("jE");
 }
 
 void Fighter::persist_sync_from_float() {
@@ -1818,6 +1820,44 @@ void Fighter::persist_sync_from_float() {
     for (std::size_t q = 0; q < sol_ma_.size(); ++q) sol_ma_d_[q] = sol_ma_[q];
     for (std::size_t q = 0; q < sol_mf_.size(); ++q) sol_mf_d_[q] = sol_mf_[q];
     sol_persist_valid_ = true;
+}
+
+// [probe SF2_TRACE_OL] oL substage dump (bind/jE/seb/CKa) for cloth bones.
+void Fighter::ol_trace(const char* stage) const {
+    static const bool on = [] {
+        const char* e = std::getenv("SF2_TRACE_OL");
+        return e != nullptr && e[0] != '\0' && e[0] != '0';
+    }();
+    if (!on) return;
+    static const char* kNames[] = {"NPivot",   "BODY-Node10", "BODY-Node15",
+                                   "BODY-Node16", "BODY-Node17", "BODY-Node18",
+                                   "BODY-Node19", "BODY-Node20"};
+    const bool use_d = sol_persist_valid_ &&
+                       sol_ma_d_.size() == model_.bones.size() * 3;
+    std::printf("[ol] %s uid=%d ia=%d nk=%d clsz=%zu", stage, uid_, ia_ticks_,
+                nk_ ? 1 : 0, cloth_live_.size());
+    for (const char* nm : kNames) {
+        const int bi = model_.bone_by_name(nm);
+        if (bi < 0) continue;
+        const std::size_t u = static_cast<std::size_t>(bi) * 3;
+        if (use_d) {
+            std::printf(" | %s ma=(%.6f,%.6f,%.6f) mf=(%.6f,%.6f,%.6f) jy=%d", nm,
+                        sol_ma_d_[u], sol_ma_d_[u + 1], sol_ma_d_[u + 2],
+                        sol_mf_d_[u], sol_mf_d_[u + 1], sol_mf_d_[u + 2],
+                        cloth_live_at(static_cast<std::size_t>(bi)) ? 1 : 0);
+        } else if (u + 2 < sol_ma_.size() && u + 2 < sol_mf_.size()) {
+            std::printf(" | %s ma=(%.6f,%.6f,%.6f) mf=(%.6f,%.6f,%.6f) jy=%d", nm,
+                        static_cast<double>(sol_ma_[u]),
+                        static_cast<double>(sol_ma_[u + 1]),
+                        static_cast<double>(sol_ma_[u + 2]),
+                        static_cast<double>(sol_mf_[u]),
+                        static_cast<double>(sol_mf_[u + 1]),
+                        static_cast<double>(sol_mf_[u + 2]),
+                        cloth_live_at(static_cast<std::size_t>(bi)) ? 1 : 0);
+        }
+    }
+    std::printf("\n");
+    std::fflush(stdout);
 }
 
 void Fighter::reseed_bind_solver() {
@@ -1854,6 +1894,7 @@ void Fighter::reseed_bind_solver() {
     } else {
         persist_sync_from_float();
     }
+    ol_trace("bind");
 }
 
 void Fighter::seb_translation(double& tx, double& ty) const {
@@ -1928,6 +1969,7 @@ void Fighter::seb_all_once() {
             sol_ma_[q] = static_cast<float>(sol_ma_d_[q]);
             sol_mf_[q] = static_cast<float>(sol_mf_d_[q]);
         }
+        ol_trace("seb");
         return;
     }
     std::vector<std::uint8_t>& visiting = macro_visiting_;
@@ -1976,6 +2018,7 @@ void Fighter::seb_all_once() {
     // the persistent experiment's entry desync - warmup step 1 relaxed
     // against authored macros in the double state).
     persist_sync_from_float();
+    ol_trace("seb");
 }
 
 // JS `oa.CKa()` (L17921): `f4()` (`mf = ma`) on every node — the `wd.Fub`
@@ -1984,6 +2027,7 @@ void Fighter::f4_all() {
     if (sol_ma_.size() == sol_mf_.size()) sol_mf_ = sol_ma_;
     if (sol_persist_valid_ && sol_ma_d_.size() == sol_mf_d_.size())
         sol_mf_d_ = sol_ma_d_;
+    ol_trace("f4");
 }
 
 // [variant C] JS `wd.Fub` ends with `oa.Qja()` (seb) BEFORE `CKa`, so the
