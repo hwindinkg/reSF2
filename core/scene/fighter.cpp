@@ -6680,7 +6680,56 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
     static const bool trace_chain_solver =
         std::getenv("SF2_TRACE_CHAIN_SOLVER") != nullptr;
     static std::map<const void*, std::vector<int>> chain_sol_ids;
+    // [probe, authorised] `SF2_TRACE_RAGSTAGES=1`: per-stage solver ma/mf
+    // (persistent doubles when valid) for NPivot + BODY-Node15..19 — the
+    // bone set of the JS huntress sstage summary (oracle F486-497), to
+    // localise the PhysicalFall velocity deficit (sk vs jE) at cf8.
+    static const bool trace_ragstages =
+        std::getenv("SF2_TRACE_RAGSTAGES") != nullptr;
+    static std::map<const void*, std::vector<int>> rag_sol_ids;
     auto chain_sol_probe = [&](const char* stage) {
+        if (trace_ragstages) {
+            std::vector<int>& rids =
+                rag_sol_ids[static_cast<const void*>(this)];
+            if (rids.empty()) {
+                static const char* kRagNames[] = {
+                    "NPivot",          "BODY-Node15", "BODY-Node16",
+                    "BODY-Node17",     "BODY-Node18", "BODY-Node19"};
+                for (const char* nm : kRagNames)
+                    rids.push_back(model_.bone_by_name(nm));
+            }
+            const bool use_d = sol_persist_valid_ &&
+                               sol_ma_d_.size() == n3 &&
+                               sol_mf_d_.size() == n3;
+            std::printf("[ragstage] %-5s f=%d t=%d cf=%d nk=%d clip=%s",
+                        stage, g_trace_fight_frame, ia_ticks_,
+                        playhead_xh(), nk_ ? 1 : 0,
+                        current_move_ != nullptr ? current_move_->name.c_str()
+                                                 : "-");
+            for (int bi : rids) {
+                if (bi < 0) continue;
+                const std::size_t u = static_cast<std::size_t>(bi) * 3;
+                const std::string& bn = bones[static_cast<std::size_t>(bi)].name;
+                if (use_d) {
+                    std::printf(" | %s ma=(%.4f,%.4f,%.4f) mf=(%.4f,%.4f,%.4f)",
+                                bn.c_str(), sol_ma_d_[u], sol_ma_d_[u + 1],
+                                sol_ma_d_[u + 2], sol_mf_d_[u],
+                                sol_mf_d_[u + 1], sol_mf_d_[u + 2]);
+                } else {
+                    std::printf(" | %s ma=(%.4f,%.4f,%.4f) mf=(%.4f,%.4f,%.4f)",
+                                bn.c_str(),
+                                static_cast<double>(sol_ma_[u]),
+                                static_cast<double>(sol_ma_[u + 1]),
+                                static_cast<double>(sol_ma_[u + 2]),
+                                static_cast<double>(sol_mf_[u]),
+                                static_cast<double>(sol_mf_[u + 1]),
+                                static_cast<double>(sol_mf_[u + 2]));
+                }
+            }
+            std::printf("\n");
+            std::fflush(stdout);
+            return;
+        }
         if (!trace_chain_solver || solver_world_) return;
         std::vector<int>& ids = chain_sol_ids[static_cast<const void*>(this)];
         if (ids.empty()) {
