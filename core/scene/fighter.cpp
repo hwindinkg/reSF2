@@ -947,6 +947,7 @@ void Fighter::shift_world_x(double dx) {
     throw_own_x_ += dx;
     throw_ref_x_ += dx;
     prev_anchor_px_ += dx;
+    prev_anchor_world_x_ += dx;
 }
 
 // JS `Te.yD(7)` (L553): an `Invisible` interval (type 7) of the CURRENT clip is
@@ -6965,16 +6966,30 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
             const float jdx = px[anchor_u] - prev_anchor_px_;
             const float jdy = py[anchor_u] - prev_anchor_py_;
             if (std::fabs(jdx) > kCarryJump || std::fabs(jdy) > kCarryJump) {
+                // [FIX carry travel injection, variant B] The px jump =
+                // space change + this tick's anchor world travel. JS cloth
+                // stays world-fixed (no travel term); subtract the travel:
+                // delta = jump - (world_T - world_{T-1}). Measured wasp throw
+                // entry: jump 886.83, travel (+3.06,-1.45) was injected into
+                // every cloth bone's sk. (Variant A, off_old-off_new via
+                // render_offset_, regressed dojo/ai-attack - render_offset_
+                // at carry time is not world_T-px_T for normal clips.)
+                const double odx = static_cast<double>(jdx) -
+                                   (world_x_ - prev_anchor_world_x_);
+                const double ody = static_cast<double>(jdy) -
+                                   (world_y_ - prev_anchor_world_y_);
+                const float fdx = static_cast<float>(odx);
+                const float fdy = static_cast<float>(ody);
                 for (std::size_t i2 = nclip; i2 < n; ++i2) {
-                    sol_ma_[i2 * 3] += jdx;
-                    sol_ma_[i2 * 3 + 1] += jdy;
-                    sol_mf_[i2 * 3] += jdx;
-                    sol_mf_[i2 * 3 + 1] += jdy;
+                    sol_ma_[i2 * 3] += fdx;
+                    sol_ma_[i2 * 3 + 1] += fdy;
+                    sol_mf_[i2 * 3] += fdx;
+                    sol_mf_[i2 * 3 + 1] += fdy;
                     if (use_persistent) {
-                        ma_d[i2 * 3] += static_cast<double>(jdx);
-                        ma_d[i2 * 3 + 1] += static_cast<double>(jdy);
-                        mf_d[i2 * 3] += static_cast<double>(jdx);
-                        mf_d[i2 * 3 + 1] += static_cast<double>(jdy);
+                        ma_d[i2 * 3] += odx;
+                        ma_d[i2 * 3 + 1] += ody;
+                        mf_d[i2 * 3] += odx;
+                        mf_d[i2 * 3 + 1] += ody;
                     }
                 }
                 if (std::getenv("SF2_TRACE_CLOTHSPACE") != nullptr) {
@@ -6996,6 +7011,8 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
         if (anchor_u < n) {
             prev_anchor_px_ = px[anchor_u];
             prev_anchor_py_ = py[anchor_u];
+            prev_anchor_world_x_ = world_x_;
+            prev_anchor_world_y_ = world_y_;
             prev_anchor_px_valid_ = true;
         }
         // [probe, authorised] `SF2_TRACE_CLIPSAMPLES=1`: the PRE-SOLVER chain

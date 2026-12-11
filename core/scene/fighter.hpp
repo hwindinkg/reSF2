@@ -2129,6 +2129,11 @@ private:
     // nodes (real arenas only) so the mesh stays intact.
     double prev_anchor_px_ = 0.0;
     double prev_anchor_py_ = 0.0;
+    // World anchor at the previous carry-store (post-placement): the old
+    // render offset is (prev_anchor_world - prev_anchor_px); the cloth
+    // carry translates by off_old - off_new (space change only, no travel).
+    double prev_anchor_world_x_ = 0.0;
+    double prev_anchor_world_y_ = 0.0;
     bool prev_anchor_px_valid_ = false;
     float time_scale_ = 1.0f;  // anim timescale (SlowModel KT channel — single; hU noted)
     float model_hd_ = 1.0f;    // JS `KT`->`NMa` model scale (`HD()`, `Al.O9a`)
