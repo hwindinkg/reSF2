@@ -6692,11 +6692,33 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
             std::vector<int>& rids =
                 rag_sol_ids[static_cast<const void*>(this)];
             if (rids.empty()) {
-                static const char* kRagNames[] = {
-                    "NPivot",          "BODY-Node15", "BODY-Node16",
-                    "BODY-Node17",     "BODY-Node18", "BODY-Node19"};
-                for (const char* nm : kRagNames)
-                    rids.push_back(model_.bone_by_name(nm));
+                // `SF2_RAGPROBE_BONES=Name1,Name2,...` overrides the default
+                // huntress set (e.g. the dojo cloth band by name).
+                static const std::string rag_names_env = [] {
+                    const char* e = std::getenv("SF2_RAGPROBE_BONES");
+                    return e != nullptr ? std::string(e) : std::string();
+                }();
+                if (!rag_names_env.empty()) {
+                    std::size_t pos = 0;
+                    while (pos < rag_names_env.size()) {
+                        const std::size_t comma =
+                            rag_names_env.find(',', pos);
+                        const std::string nm = rag_names_env.substr(
+                            pos, comma == std::string::npos
+                                     ? std::string::npos
+                                     : comma - pos);
+                        if (!nm.empty())
+                            rids.push_back(model_.bone_by_name(nm));
+                        if (comma == std::string::npos) break;
+                        pos = comma + 1;
+                    }
+                } else {
+                    static const char* kRagNames[] = {
+                        "NPivot",          "BODY-Node15", "BODY-Node16",
+                        "BODY-Node17",     "BODY-Node18", "BODY-Node19"};
+                    for (const char* nm : kRagNames)
+                        rids.push_back(model_.bone_by_name(nm));
+                }
             }
             const bool use_d = sol_persist_valid_ &&
                                sol_ma_d_.size() == n3 &&
