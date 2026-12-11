@@ -1831,7 +1831,11 @@ void Fighter::ol_trace(const char* stage) const {
     if (!on) return;
     static const char* kNames[] = {"NPivot",   "BODY-Node10", "BODY-Node15",
                                    "BODY-Node16", "BODY-Node17", "BODY-Node18",
-                                   "BODY-Node19", "BODY-Node20"};
+                                   "BODY-Node19", "BODY-Node20",
+                                   "A26-Node82", "A26-Node83", "A26-Node106",
+                                   "A26-Node107", "A26-Node108", "A26-Node109",
+                                   "A26-Node114", "A26-Node115",
+                                   "A26-MacroNode69", "A26-MacroNode70"};
     const bool use_d = sol_persist_valid_ &&
                        sol_ma_d_.size() == model_.bones.size() * 3;
     std::printf("[ol] %s uid=%d ia=%d nk=%d clsz=%zu", stage, uid_, ia_ticks_,
