@@ -5540,17 +5540,21 @@ void Fighter::build_prepend(const MoveDef& move) {
     // solver space. Blending the two spaces in `px[anchor]` is what dragged the
     // root by `align` on the clip's first frames. Re-express the prepend in the
     // same world space (relative to the pivot, then offset to the fighter).
+    // [FIX prepend-z corruption] z is NOT re-expressed: drawn z is the raw
+    // solver z (no anchor placement adder exists for z, unlike x/y), so
+    // subtracting `sol_ma_[pivot].z` here corrupted every blended prepend z
+    // by −sdz·w (wasp throw victim: +5.027 uniform at f323, decaying with
+    // the prepend weight; JS prepend z is plain solver-space `ma.z`).
+    // X/Y re-expression kept (compensated by the anchor placement).
     if (walljump_abs_) {
         const int pa = model_.bone_by_name(fighter_pivot_bone());
         if (pa >= 0 && static_cast<std::size_t>(pa) < nclip) {
             const std::size_t ua = static_cast<std::size_t>(pa) * 3;
             const float sdx = sol_ma_[ua] - world_x_;
             const float sdy = sol_ma_[ua + 1] - world_y_;
-            const float sdz = sol_ma_[ua + 2];
             for (std::size_t u = 0; u + 2 < prepend_.size(); u += 3) {
                 prepend_[u] -= sdx;
                 prepend_[u + 1] -= sdy;
-                prepend_[u + 2] -= sdz;
             }
         }
     }
