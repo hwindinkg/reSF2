@@ -6687,11 +6687,21 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
     static const bool trace_ragstages =
         std::getenv("SF2_TRACE_RAGSTAGES") != nullptr;
     static std::map<const void*, std::vector<int>> rag_sol_ids;
+    // [probe cache] keyed by (this, bone count): a rebuilt Fighter can reuse
+    // the address with a different model (survival 456-bone rebuild poisoned
+    // the A26 name resolution to -1s, measured in the genesis capture).
+    static std::map<const void*, std::size_t> rag_sol_models;
+    static std::map<const void*, std::size_t> chain_sol_models;
     auto chain_sol_probe = [&](const char* stage) {
         if (trace_ragstages) {
             std::vector<int>& rids =
                 rag_sol_ids[static_cast<const void*>(this)];
-            if (rids.empty()) {
+            if (rids.empty() ||
+                rag_sol_models[static_cast<const void*>(this)] !=
+                    model_.bones.size()) {
+                rids.clear();
+                rag_sol_models[static_cast<const void*>(this)] =
+                    model_.bones.size();
                 // `SF2_RAGPROBE_BONES=Name1,Name2,...` overrides the default
                 // huntress set (e.g. the dojo cloth band by name).
                 static const std::string rag_names_env = [] {
@@ -6754,7 +6764,12 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
         }
         if (!trace_chain_solver || solver_world_) return;
         std::vector<int>& ids = chain_sol_ids[static_cast<const void*>(this)];
-        if (ids.empty()) {
+        if (ids.empty() ||
+            chain_sol_models[static_cast<const void*>(this)] !=
+                model_.bones.size()) {
+            ids.clear();
+            chain_sol_models[static_cast<const void*>(this)] =
+                model_.bones.size();
             static const char* kNames[] = {
                 "KusarigamaChain-Node29", "KusarigamaChain-Node33",
                 "KusarigamaChain-Node37", "KusarigamaChain-Node39",
