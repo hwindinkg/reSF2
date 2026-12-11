@@ -1880,7 +1880,11 @@ void Fighter::seb_all_once() {
                 sol_ma_d_[idx * 3 + 1] = ay;
                 sol_ma_d_[idx * 3 + 2] = az;
             }
-            visiting_d[idx] = 0;
+            // [FIX seb double-compute] visiting STAYS set for the whole
+            // pass (done-set): a nested macro reached via recursion must
+            // not be recomputed by the top-level loop - the second compute
+            // overwrote mf=ma and zeroed its velocity (measured: ai-attack
+            // BODY_MONKEY-MacroNode3 vel==0 on all 670 frames).
         };
         for (std::size_t i = 0; i < n; ++i) {
             if (bones[i].is_macro) compute_macro_d(compute_macro_d, i);
@@ -1928,7 +1932,7 @@ void Fighter::seb_all_once() {
             sol_ma_[idx * 3 + 1] = ay;
             sol_ma_[idx * 3 + 2] = az;
         }
-        visiting[idx] = 0;
+        // [FIX seb double-compute] visiting STAYS set (done-set), see above.
     };
     for (std::size_t i = 0; i < n; ++i) {
         if (bones[i].is_macro) compute_macro(compute_macro, i);
@@ -7380,7 +7384,7 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
                     ma_d[idx * 3 + 1] = ay;
                     ma_d[idx * 3 + 2] = az;
                 }
-                visiting_d[idx] = 0;
+                // [FIX seb double-compute] visiting STAYS set (done-set).
             };
             for (std::size_t i = nclip; i < n; ++i) {
                 if (bones[i].is_macro) compute_macro_d(compute_macro_d, i);
@@ -7443,7 +7447,7 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
                 sol_ma_[idx * 3 + 1] = ay;
                 sol_ma_[idx * 3 + 2] = az;
             }
-            visiting[idx] = 0;
+            // [FIX seb double-compute] visiting STAYS set (done-set).
         };
         for (std::size_t i = nclip; i < n; ++i) {
             if (bones[i].is_macro) {
