@@ -2306,6 +2306,13 @@ std::vector<CatalogItem> load_catalog(App& app);
 // and cached.
 std::vector<CatalogItem> load_full_catalog(App& app);
 
+// Child-model resolution for the `--ranged-probe` driver (thin wrapper over
+// the file-local child_model_for in screens.cpp).
+const sf2::scene::Model* child_model_for_probe(
+    FightAssets& assets, const std::vector<CatalogItem>& catalog,
+    const sf2::scene::MoveAction& act, bool is_player,
+    const std::vector<std::string>& spawner_items);
+
 // Factory: creates a screen by id (used by Screen::push).
 std::unique_ptr<Screen> make_screen(ScreenManager& mgr, ScreenId id);
 

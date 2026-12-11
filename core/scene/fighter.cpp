@@ -5647,6 +5647,13 @@ void Fighter::prepare_child_clip(const MoveDef& move,
                                  const data::anim_clip& clip) {
     current_move_ = &move;
     current_clip_ = &clip;
+    child_direct_ = true;
+    // [FIX child placement] JS `Skb` resets the animator continuity state
+    // every clip start; stale hold/clamp state from a recycled child slot
+    // must not leak into the new clip (measured Fly freeze +24f teleport).
+    clip_hold_pending_ = false;
+    clip_hold_clip_ = current_clip_;
+    clamp_prev_world_valid_ = false;
     move_base_ = std::max(0, move.first_frame);
     sub_ = std::max(1, move.mid_frames + 1);
     // `play_child_clip` already sets the child's world/base to the `<Align
@@ -6365,7 +6372,12 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
             // The two knife cases are both MID-FIGHT: `StandupAfterThrowFall`
             // `d=+1346.5` after `ThrowForwardV`, `KnivesStartStanceIdle`
             // `d=-979.3` after the stance clip.
-            if (align_absolute_ || wall_family || throw_victim_now()) {
+            if (align_absolute_ || wall_family || throw_victim_now() ||
+                clip_space_) {
+                // [FIX child placement] clip-space children (sampled directly,
+                // move_frame_ frozen at 0) can never settle-release the hold;
+                // JS has no hold concept (Skb continuity via Gub/Gla). Never
+                // arm for clip_space_ (measured shuriken Fly 24f freeze+teleport).
                 clip_hold_pending_ = false;    // placed explicitly, see above
             } else if (current_clip_ != clip_hold_clip_) {
                 // [probe] `SF2_TRACE_CLIPHOLD=1`: the arming decision with every
@@ -6580,7 +6592,7 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
             // the wall case WORSE (right wall 384.0 -> 402.7) because the clip is
             // re-clamped against a moving anchor instead of the previous pose.
             // Single-frame continuity stays.
-            if (clip_changed_now && clamp_prev_world_valid_) {
+            if (clip_changed_now && clamp_prev_world_valid_ && !clip_space_) {
                 constexpr float kMaxClipStartJump = 150.0f;
                 const float d = world_x_ - clamp_prev_world_;
                 if (!one_pose_on() && std::fabs(d) > kMaxClipStartJump) {
@@ -7848,6 +7860,15 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
         for (std::size_t i = 0; i < n; ++i) {
             pos_[i * 2] = px[i] - clip_anchor_x0_ + x;
             pos_[i * 2 + 1] = py[i] - clip_anchor_y0_ + y;
+        }
+        // [FIX child root sync] JS `oa.Fe().ma` (the traced projectile root)
+        // is the posed anchor bone itself - fb track included. Sync
+        // world_x_/y_ back to the drawn anchor for direct-sampled children
+        // (the advance_child stamp overwrites it next tick, so no
+        // accumulation; effect anchors read the synced value).
+        if (child_direct_ && anchor_u < n && pos_.size() > anchor_u * 2 + 1) {
+            world_x_ = pos_[anchor_u * 2];
+            world_y_ = pos_[anchor_u * 2 + 1];
         }
     } else {
     const float anchor_y = py[anchor_u];

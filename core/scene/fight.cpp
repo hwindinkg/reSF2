@@ -1838,10 +1838,9 @@ void FightController::advance_child(std::size_t i) {
     static const bool child_pose_stamp = [] {
         return std::getenv("SF2_CHILD_NOPOSE") == nullptr;
     }();
-    if (child_pose_stamp) {
-        c.fighter.set_world_pos(c.x, c.y);
-        c.fighter.set_facing(c.facing);
-    }
+    // [stamp moved] set_world_pos/set_facing now run just before sample()
+    // below (post-integration anchor - the pre-integration stamp lagged the
+    // posed root by one velocity step, 30u/tick in Fly).
     const std::size_t n = c.clip->frames.size();
     if (n == 0) {
         c.clip = nullptr;
@@ -1929,6 +1928,10 @@ void FightController::advance_child(std::size_t i) {
     // `sample(interp=false)` read `clip[clip_frame]`, so a child's first span
     // was the raw `FirstFrame` (211.9 on `fireball_start`) instead of the
     // oracle's Pka+Bezier sample (188.73).
+    if (child_pose_stamp) {
+        c.fighter.set_world_pos(c.x, c.y);
+        c.fighter.set_facing(c.facing);
+    }
     {
         const int cf_first = c.move != nullptr ? std::max(0, c.move->first_frame) : 0;
         const int span = std::max(0, c.clip_frame - cf_first);

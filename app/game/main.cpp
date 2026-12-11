@@ -3133,6 +3133,20 @@ static int run_ranged_probe(App& app) {
                            battle.enemy_spawn_y, battle.max_hp, battle.max_hp,
                            roll01, owned, sf2::scene::PerkSetup(), nullptr,
                            player_model);
+            // Child-model provider (mirror screens.cpp FightScreen wiring):
+            // without it probe children spawn on the spawner's 205-bone
+            // model and their posed root never follows the clip fb track.
+            ctl.set_child_model_provider(
+                [&catalog, &fa](const sf2::scene::MoveAction& act, bool is_player,
+                                const std::vector<sf2::scene::OwnedItem>& owner_items)
+                    -> const sf2::scene::Model* {
+                    std::vector<std::string> names;
+                    for (const sf2::scene::OwnedItem& oi : owner_items) {
+                        if (!oi.name.empty()) names.push_back(oi.name);
+                    }
+                    return sf2::app::child_model_for_probe(fa, catalog, act,
+                                                           is_player, names);
+                });
             ctl.release_intro();
             int guard = 0;
             while (guard < 20000 && ctl.phase() != 2) {

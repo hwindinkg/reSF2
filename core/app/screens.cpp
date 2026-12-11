@@ -8419,6 +8419,16 @@ sf2::scene::PerkSetup equipped_perks(App& app, FightAssets& assets,
 
 } // namespace
 
+// External entry for the `--ranged-probe` driver: `child_model_for` itself
+// has internal linkage (this file's anonymous namespace), so this thin
+// wrapper gives the probe a symbol to link against.
+const sf2::scene::Model* child_model_for_probe(
+    FightAssets& assets, const std::vector<CatalogItem>& catalog,
+    const sf2::scene::MoveAction& act, bool is_player,
+    const std::vector<std::string>& spawner_items) {
+    return child_model_for(assets, catalog, act, is_player, spawner_items);
+}
+
 
 // External entry for the `--reward-probe` driver: `battle_rewards` itself has
 // internal linkage (this file's anonymous namespace), so this thin wrapper

@@ -1392,6 +1392,10 @@ public:
     float model_off_y_ = 0.0f;
     // [FIX child clip-space placement] fixed clip->world origin (`Te.Fk`).
     bool clip_space_ = false;
+    // Direct-sampled <CreatePlayer> child (prepare_child_clip): sample()'s
+    // clip-space branch syncs world_x_/y_ back to the drawn anchor bone
+    // (JS Fe().ma) after posing. Preview fighters never set this.
+    bool child_direct_ = false;
     bool clip_origin_pending_ = false;
     int clip_anchor_bone_ = -1;  // `Te.Gub` pivot node; -1 = EObjectAnimation (d=0)
     double clip_anchor_x0_ = 0.0;
