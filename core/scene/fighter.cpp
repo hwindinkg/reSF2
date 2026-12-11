@@ -6829,12 +6829,12 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
                 const std::size_t u = static_cast<std::size_t>(bi) * 3;
                 const std::string& bn = bones[static_cast<std::size_t>(bi)].name;
                 if (use_d) {
-                    std::printf(" | %s ma=(%.4f,%.4f,%.4f) mf=(%.4f,%.4f,%.4f)",
+                    std::printf(" | %s ma=(%.6f,%.6f,%.6f) mf=(%.6f,%.6f,%.6f)",
                                 bn.c_str(), sol_ma_d_[u], sol_ma_d_[u + 1],
                                 sol_ma_d_[u + 2], sol_mf_d_[u],
                                 sol_mf_d_[u + 1], sol_mf_d_[u + 2]);
                 } else {
-                    std::printf(" | %s ma=(%.4f,%.4f,%.4f) mf=(%.4f,%.4f,%.4f)",
+                    std::printf(" | %s ma=(%.6f,%.6f,%.6f) mf=(%.6f,%.6f,%.6f)",
                                 bn.c_str(),
                                 static_cast<double>(sol_ma_[u]),
                                 static_cast<double>(sol_ma_[u + 1]),
