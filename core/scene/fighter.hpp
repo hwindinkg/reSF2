@@ -1291,6 +1291,14 @@ public:
     int hits_taken() const { return hits_taken_; }
     int hits_taken_ = 0;  // JS `sI`
     // Clip lookup callback — the demo supplies the archive.
+    // JS `ca.rgb` hook: fired inside advance_step when a type-4 interval
+    // ENDS this tick - after the interval rebuild, BEFORE sample() (the
+    // solver), mirroring JS `da.ia()` -> interval events -> `Nd.ia()`.
+    // The FightController binds it to `set_slowmo(false)` so the HD revert
+    // lands on THIS tick's solver (wasp tick-382 splice), not a tick late.
+    void set_interval_end_type4_hook(std::function<void()> fn) {
+        interval_end_type4_hook_ = std::move(fn);
+    }
     void set_clip_lookup(const std::function<const sf2::data::anim_clip*(const std::string&)>& fn) {
         clip_lookup_ = fn;
     }
@@ -1672,6 +1680,7 @@ private:
     // `uf.sja`'s `Math.random` mirror (`set_math_random`); unset -> no draw is
     // needed because the `Aua` group is a singleton (value-free).
     std::function<float()> math_random_;
+    std::function<void()> interval_end_type4_hook_;
 
    public:
     // [experiment] ONE `uf.sja` draw from the pinned `Math.random` stream - the

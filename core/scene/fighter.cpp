@@ -4274,6 +4274,7 @@ void Fighter::advance_step(int slot) {
     move_frame_ = move_start_ + std::max(0, xh - 2);  // JS `Te.M0()`
 
     // Interval update: active when max(start,qx) <= frame <= min(finish,Lj).
+    const auto prev_iv_snapshot = active_interval_list_;
     active_intervals_.clear();
     active_interval_list_.clear();
     for (const Interval& iv : current_move_->intervals) {
@@ -4292,6 +4293,24 @@ void Fighter::advance_step(int slot) {
     if (invisible_now != invisible_interval_prev_) {
         invisible_interval_prev_ = invisible_now;
         set_visible(!invisible_now);
+    }
+    // JS `ca.rgb` (L12625): a type-4 interval END turns the finishing-blow
+    // slow-mo OFF during THIS fighter's animator step (`da.ia` -> `vHa` ->
+    // `fIa` -> `vA` -> `rgb` -> `Zw(!1)` -> `v.YT(dB)` -> `KT(0,1)` ->
+    // `dba(0,1)` HD=1), BEFORE its solver (`Nd.ia`) runs this tick. The
+    // hook lands `set_slowmo(false)` here (pre-sample); the post-advance
+    // tick_bus_side check is now only a backstop (measured wasp tick-382:
+    // post-advance application was one tick late for the enemy fighter).
+    {
+        bool ended_type4 = false;
+        for (const auto& pr : prev_iv_snapshot) {
+            if (pr.second == 4 && active_intervals_.count(pr.first) == 0) {
+                ended_type4 = true;
+                break;
+            }
+        }
+        if (ended_type4 && interval_end_type4_hook_)
+            interval_end_type4_hook_();
     }
 
     // Root motion (JS `Te.eda` L556 + `Te.j8`/`DM`/`aV` L546/564).

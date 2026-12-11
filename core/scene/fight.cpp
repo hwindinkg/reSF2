@@ -5707,6 +5707,9 @@ void FightController::setup_bus(const PerkSetup& perks) {
         f->collidable = true;
         f->fighter.set_time_scale(1.0f);
         f->fighter.clear_kt_hd();
+        // JS `ca.rgb` pre-solver slow-mo OFF (see Fighter hook doc).
+        f->fighter.set_interval_end_type4_hook(
+            [this]() { set_slowmo(false); });
         f->fighter.set_color(fighter_color_);
         f->dots.clear();
     }
