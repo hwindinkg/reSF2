@@ -924,8 +924,8 @@ void Fighter::set_visible(bool v) {
 // (Bezier cache) touches. Per-slot `wall_shift_` entries are RELATIVE slot
 // offsets and stay; `render_offset_`/`j8_x_`/`solver_base_x_` are inter-space
 // offsets and stay (their px sources carry the shift).
-void Fighter::shift_world_x(float dx) {
-    if (dx == 0.0f) return;
+void Fighter::shift_world_x(double dx) {
+    if (dx == 0.0) return;
     world_x_ += dx;
     for (std::size_t i = 0; i + 1 < pos_.size(); i += 2) pos_[i] += dx;
     for (std::size_t i = 0; i + 1 < prev_pos_.size(); i += 2) prev_pos_[i] += dx;
@@ -1044,8 +1044,8 @@ void Fighter::ragdoll_start(const std::string& reaction, float wall_min,
     // teleporting across the arena into ragdoll. Derive the base from the
     // fighter's OWN last placement instead (identical to `off + j8` when the
     // clip is placed normally).
-    float ragdoll_base_x = render_offset_ + j8_x_;
-    float ragdoll_base_y = render_offset_y_;
+    double ragdoll_base_x = render_offset_ + j8_x_;
+    double ragdoll_base_y = render_offset_y_;
     if (!solver_world_) {
         const int anchor_b = model_.bone_by_name(fighter_pivot_bone());
         if (anchor_b >= 0 && static_cast<std::size_t>(anchor_b) < n) {
@@ -1089,6 +1089,39 @@ void Fighter::ragdoll_start(const std::string& reaction, float wall_min,
     // restores the old zero-velocity seed for A/B evidence only.
     const bool have_prev = prev_pos_.size() == n * 2;
     const bool old_seed = std::getenv("SF2_RAGDOLL_OLDSEED") != nullptr;
+    // [double ragdoll seed] JS Al.start keeps ma/mf (no reseed): translate
+    // the persistent solver doubles to world (base = world anchor - sol
+    // anchor) instead of reseeding from the float drawn pose via
+    // persist_sync_from_float (which rounded the entry state to float32
+    // and discarded the solver mf velocity the JS carries in).
+    // QD dummy (!not_animation_ guard): keeps the float reseed path below
+    // (its genesis matched the oracle through pos_ reseeding, shipped
+    // diff:dojo-move=0; the translated-doubles path shifts its f2 entry).
+    const bool persist_seed = solver_persistent_on() && sol_persist_valid_ &&
+                              solver_init_ && sol_ma_d_.size() == n * 3 &&
+                              sol_mf_d_.size() == n * 3 && !old_seed &&
+                              !not_animation_;
+    if (persist_seed) {
+        const int anchor_b = model_.bone_by_name(fighter_pivot_bone());
+        double base_x = 0.0, base_y = 0.0;
+        if (anchor_b >= 0 && static_cast<std::size_t>(anchor_b) < n) {
+            const std::size_t ua = static_cast<std::size_t>(anchor_b) * 3;
+            base_x = world_x_ - sol_ma_d_[ua];
+            base_y = world_y_ - sol_ma_d_[ua + 1];
+        }
+        for (std::size_t i = 0; i < n; ++i) {
+            sol_ma_d_[i * 3] += base_x;
+            sol_ma_d_[i * 3 + 1] += base_y;
+            sol_mf_d_[i * 3] += base_x;
+            sol_mf_d_[i * 3 + 1] += base_y;
+        }
+        ragdoll_base_x = base_x;
+        ragdoll_base_y = base_y;
+        for (std::size_t q = 0; q < n * 3; ++q) {
+            sol_ma_[q] = static_cast<float>(sol_ma_d_[q]);
+            sol_mf_[q] = static_cast<float>(sol_mf_d_[q]);
+        }
+    } else {
     for (std::size_t i = 0; i < n; ++i) {
         const float wx = have_pos ? pos_[i * 2] : model_.bones[i].x;
         const float wy = have_pos ? pos_[i * 2 + 1] : model_.bones[i].y;
@@ -1102,6 +1135,7 @@ void Fighter::ragdoll_start(const std::string& reaction, float wall_min,
             have_sol_z ? old_solf_z[i * 3 + 2] : model_.bones[i].z;
     }
     persist_sync_from_float();
+    }  // end float seed path (persist_seed branch above skips it)
     // [probe, authorised] `SF2_RD_SEED_PROBE=1`: the ragdoll SEED state — the
     // drawn COM the bag is seeded from, the previous-frame COM the Verlet
     // velocity is taken from, and their difference (the seed velocity). This
@@ -5305,8 +5339,8 @@ void Fighter::wall_repulsion_step() {
     if (src_i < 0) src_i = pivot;
     const std::size_t src = static_cast<std::size_t>(src_i);
     if (src >= fb.size()) return;
-    const float mneg = (clip_mirror_ < 0) ? -1.0f : 1.0f;
-    float fx = mneg * fb[src].x + align_x_ + render_offset_ -
+    const double mneg = (clip_mirror_ < 0) ? -1.0 : 1.0;
+    double fx = mneg * fb[src].x + align_x_ + render_offset_ -
                wall_shift_[static_cast<std::size_t>(c)];
     if (one_pose_on()) {
         const int an3 = model_.bone_by_name(fighter_pivot_bone());
@@ -5324,9 +5358,9 @@ void Fighter::wall_repulsion_step() {
     // deriving them from the CURRENT `clip_mirror_` (post-rub) measured a
     // 70-unit root divergence at boss-lynx f649 (ThrowThroughTheBack hd=-1 ->
     // KnivesUpperSlash hd=+1 near the left wall: JS bound yu+100, fresh 30).
-    const float lo = arena_wall_min_ + hra_;   // `this.yu+d`
-    const float hi = arena_wall_max_ - hta_;   // `this.zu-e`
-    float shift = 0.0f;
+    const double lo = arena_wall_min_ + hra_;   // `this.yu+d`
+    const double hi = arena_wall_max_ - hta_;   // `this.zu-e`
+    double shift = 0.0;
     if (fx < lo) shift = fx - lo;
     else if (fx > hi) shift = fx - hi;
     // [probe] `SF2_TRACE_IUB=1`: dump the clamp's inputs when it is large, so a
@@ -5386,9 +5420,9 @@ void Fighter::build_prepend(const MoveDef& move) {
     //   - `Pka` prepend (`no_interp`, `jW==false`): both run from slot 0, so
     //     the prepend is negated (facing<0) and then shifted by the align.
     const float msign = mirror_prepend_ ? -1.0f : 1.0f;
-    const float sh_x = move.no_interp ? align_x_ : 0.0f;
-    const float sh_y = move.no_interp ? align_y_ : 0.0f;
-    const float sh_z = move.no_interp ? align_z_ : 0.0f;
+    const float sh_x = move.no_interp ? static_cast<float>(align_x_) : 0.0f;
+    const float sh_y = move.no_interp ? static_cast<float>(align_y_) : 0.0f;
+    const float sh_z = move.no_interp ? static_cast<float>(align_z_) : 0.0f;
     if (move.no_interp) {
         // `vu.Pka` prepend: both slots = clip[min(len-1, FirstFrame+2)].
         const int f = std::min(static_cast<int>(current_clip_->frames.size()) - 1, ff + 2);
@@ -5815,7 +5849,7 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
         // the prepend contribution must NOT carry the align.
         // `wall_shift_` is `Te.Iub`'s per-slot repulsion (`b.data[d++].x -= f`),
         // applied to the same clip-frame slots.
-        float wshift = 0.0f;
+        double wshift = 0.0;
         if (interp && wall_shift_clip_ == current_clip_ &&
             static_cast<std::size_t>(abs_slot) < wall_shift_.size()) {
             wshift = wall_shift_[static_cast<std::size_t>(abs_slot)];
@@ -6233,7 +6267,7 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
             // every clip start that is continuous today (`d` below a body's
             // width) is bit-identical: only the starts that already tripped
             // `[clipjump]` and then kept sliding are held.
-            const float wx_new = px[anchor_u] + render_offset_ + j8_x_;
+            const double wx_new = px[anchor_u] + render_offset_ + j8_x_;
             // The gates must be read from the CURRENT move: `wall_pin_` and
             // `walljump_abs_` are only re-decided inside `start_move_impl`'s
             // absolute-align block, so a throw-victim clip leaves `walljump_abs_`
@@ -6354,7 +6388,7 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
                 // the earliest point; the settle test keeps the hold through the
                 // rest of the ease (`[hold]` measured 6 frames past it) and a cap
                 // guarantees the release.
-                const float dpx = px[anchor_u] - clip_hold_px_;
+                const double dpx = px[anchor_u] - clip_hold_px_;
                 clip_hold_px_ = px[anchor_u];
                 ++clip_hold_frames_;
                 if (move_frame_ > std::max(0, move_base_) &&

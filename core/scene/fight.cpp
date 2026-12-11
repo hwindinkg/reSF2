@@ -10981,15 +10981,15 @@ void FightController::com_align_pass() {
         f.clear_started_move_tick();
     }
     if (!pw[0] || !pw[1]) return;
-    const float du = (player_.fighter.com_prev_x() +
-                      enemy_.fighter.com_prev_x()) * 0.5f;
-    const float wp = player_.fighter.com_weight();
-    const float we = enemy_.fighter.com_weight();
-    const float wsum = wp + we;
-    if (wsum <= 0.0f) return;
-    const float avg = (player_.fighter.com_x() * wp +
-                       enemy_.fighter.com_x() * we) / wsum;
-    const float dx = du - avg;
+    const double du = (player_.fighter.com_prev_x() +
+                       enemy_.fighter.com_prev_x()) * 0.5;
+    const double wp = player_.fighter.com_weight();
+    const double we = enemy_.fighter.com_weight();
+    const double wsum = wp + we;
+    if (wsum <= 0.0) return;
+    const double avg = (player_.fighter.com_x() * wp +
+                        enemy_.fighter.com_x() * we) / wsum;
+    const double dx = du - avg;
     if (const char* t = std::getenv("SF2_TRACE_LXA")) {
         (void)t;
         std::fprintf(stdout,
@@ -11108,9 +11108,11 @@ void FightController::update(float dt) {
     // still occupies its index; `remove_child` keeps the slot).
     std::vector<sf2::scene::EffectAnchor> fx_anchors;
     fx_anchors.reserve(2 + children_.size());
-    fx_anchors.push_back({player_.fighter.world_x(), player_.fighter.world_y(),
+    fx_anchors.push_back({static_cast<float>(player_.fighter.world_x()),
+                          static_cast<float>(player_.fighter.world_y()),
                           player_.fighter.clip_mirror(), &player_.fighter, part_world});
-    fx_anchors.push_back({enemy_.fighter.world_x(), enemy_.fighter.world_y(),
+    fx_anchors.push_back({static_cast<float>(enemy_.fighter.world_x()),
+                          static_cast<float>(enemy_.fighter.world_y()),
                           enemy_.fighter.clip_mirror(), &enemy_.fighter, part_world});
     for (const sf2::scene::ChildModel& c : children_) {
         if (!c.active) {

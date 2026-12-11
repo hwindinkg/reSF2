@@ -859,7 +859,7 @@ public:
     const Fighter* opponent() const { return opponent_; }
     // [probe] Throw diagnostics (--verify-place): dump the align/Fk/root state.
     void debug_throw_probe(const char* tag) const;
-    void set_world_pos(float x, float y) {
+    void set_world_pos(double x, double y) {
         world_x_ = x;
         world_y_ = y;
     }
@@ -919,7 +919,7 @@ public:
             clamp_prev_world_valid_ = true;
         }
     }
-    float world_x() const { return world_x_; }
+    double world_x() const { return world_x_; }
     // [FIX "противник оказался за спиной игрока" — the player's own fight log]
     // The JS keeps a hard floor between the two bodies: measured over the whole
     // melee Survival trace (`reference/traces/console.log`, 1066 phase-2 frames)
@@ -981,7 +981,7 @@ public:
     bool throw_pin_flag() const { return throw_victim_now(); }  // probe only
     bool wall_pin_flag() const { return wall_pin_; }            // probe only
     float sep_bias_x_ = 0.0f;
-    float world_y() const { return world_y_; }
+    double world_y() const { return world_y_; }
     // Debug/probe accessor: the clip->world placement constant (see
     // `render_offset_`). Test-only; no simulation reads it.
     float debug_render_offset_x() const { return render_offset_; }
@@ -1037,18 +1037,18 @@ public:
     // filled by `Yc.Mia` → `Du.rWa`). The fight camera targets the midpoint
     // of the two fighters' COMs (`Dl.mea(a.Eu,b.Eu)`, L535/L581). Falls back
     // to the render anchor when the merged model carries no mass.
-    float com_x() const { return com_axis(0); }
-    float com_y() const { return com_axis(1); }
+    double com_x() const { return com_axis(0); }
+    double com_y() const { return com_axis(1); }
     // JS `Dl.VR` (`Dl.Esb`): the model's total COM weight (the `L0()` mass
     // sum `com_axis_in` normalizes by). `ca.LXa` weights the two fighters'
     // Eu.ma by VR when it COM-aligns the PW pair.
-    float com_weight() const {
+    double com_weight() const {
         const std::size_t n = model_.bones.size();
-        float wsum = 0.0f;
+        double wsum = 0.0;
         auto accum = [&](int idx) {
             if (idx < 0 || static_cast<std::size_t>(idx) >= n) return;
-            const float w = model_.bones[static_cast<std::size_t>(idx)].mass;
-            if (w > 0.0f) wsum += w;
+            const double w = model_.bones[static_cast<std::size_t>(idx)].mass;
+            if (w > 0.0) wsum += w;
         };
         if (!model_.com_children.empty()) {
             for (const int idx : model_.com_children) accum(idx);
@@ -1071,14 +1071,14 @@ public:
     // `j8_x_` stay: every px source (clip slots via `align_x_`, the solver
     // state) carries the shift itself, and the invariant-branch offset
     // (world - sol at clip start) is translation-invariant.
-    void shift_world_x(float dx);
+    void shift_world_x(double dx);
     // JS `ee.nt` case 6 (`Pg.Eu` = the `_CenterOfMass_` node, L401300): its
     // `ma`/`mf` — the CURRENT and PREVIOUS solver-frame world position.
     // `prev_pos_` is snapshotted at the top of `advance()` (the JS node `mf`
     // carries the previous frame's `ma`). `Distance ... Frame="Previous"`
     // refs read these (`Standup`/`PhysicalLying` getup gates).
-    float com_prev_x() const { return com_axis_in(prev_pos_, 0); }
-    float com_prev_y() const { return com_axis_in(prev_pos_, 1); }
+    double com_prev_x() const { return com_axis_prev(0); }
+    double com_prev_y() const { return com_axis_prev(1); }
     // JS `ee.nt` case 1 (`MQ(a).ma/mf`, L786): the posed world (x,y) of a
     // named node, current (`pos_`) or previous frame (`prev_pos_`).
     bool node_world_xy(const std::string& name, bool prev, float& x,
@@ -1363,8 +1363,8 @@ public:
     bool clip_space_ = false;
     bool clip_origin_pending_ = false;
     int clip_anchor_bone_ = -1;  // `Te.Gub` pivot node; -1 = EObjectAnimation (d=0)
-    float clip_anchor_x0_ = 0.0f;
-    float clip_anchor_y0_ = 0.0f;
+    double clip_anchor_x0_ = 0.0;
+    double clip_anchor_y0_ = 0.0;
     // [FIX TryOn child seat] JS `Te.Gub` `BBa(Player="Parent")` resolves the
     // OTHER controller (`this.F3`); a `<CreatePlayer>` child computes
     // `Fk = parent.Fk - pivot`. The port's `compute_align` needs that parent.
@@ -1876,7 +1876,7 @@ private:
     // sample; `render_offset_valid_ == false` = recompute). The old code
     // accumulated the clip's root-BONE-0 delta instead, which is a different
     // node's swing and drifted the intro stance ~19u off the JS.
-    float render_offset_ = 0.0f;
+    double render_offset_ = 0.0;
     std::string render_offset_src_ = "-";
     bool render_offset_valid_ = true;
     // [FIX clip start after an ABSOLUTE clip] the previous drawn frame was
@@ -1897,7 +1897,7 @@ private:
     // "after the weapons animation the character moves backward".
     bool preview_pin_x_ = false;
     float preview_seat_x_ = 0.0f;
-    float prev_align_pivot_world_x_ = 0.0f;  // previous frame's world x of the Part
+    double prev_align_pivot_world_x_ = 0.0;  // previous frame's world x of the Part
     // [B1 FIX — vertical render anchor] The y analog of `render_offset_`.
     // The JS anchor is a POSED node: `Te.eda` (L556) writes `ma = fq[mo] + j8`
     // for EVERY clip bone, so NPivot's y rides the clip exactly like its x, and
@@ -1907,8 +1907,8 @@ private:
     // i.e. `Fk.y` when the `<Align><Position>` declares the Y axis (JS `dI`),
     // else `ShiftY` (`eja`, 0 shipped). Captured in `start_move_impl` next to
     // `render_offset_`; 0 while no move plays.
-    float render_offset_y_ = 0.0f;
-    float prev_align_pivot_world_y_ = 0.0f;  // previous frame's world y of the Part
+    double render_offset_y_ = 0.0;
+    double prev_align_pivot_world_y_ = 0.0;  // previous frame's world y of the Part
     // [throw victim] JS `Dl.oL(a)` (L24171-24199) translates EVERY posed node by
     // `a - node[anchor].ma`, i.e. it places the anchor bone at the fighter's OWN
     // `parameters.position`; the clip's ABSOLUTE buffer values therefore cancel.
@@ -1919,8 +1919,8 @@ private:
     // moves the fighter keeps the position it had when the clip seated and the
     // render anchors the clip to it (`pos = clip - clip[anchor] + own`).
     bool align_absolute_ = false;
-    float align_own_x_ = 0.0f;
-    float align_own_y_ = 0.0f;
+    double align_own_x_ = 0.0;
+    double align_own_y_ = 0.0;
     int align_pivot_u_ = -1;                 // `<Align><Pivot Part>` bone index (`UE`)
     // JS `Te.Mqb` (L23543): `currentNode = model.Va.all[align.UE]` where
     // `align.UE = model.w0(<Align><Pivot Part>)` (`x6` L21148-21150). The
@@ -1937,7 +1937,7 @@ private:
     // [FIX root motion — JS `Te.j8.x` (L546, `eda` L556)] The authored
     // `<Velocity>` offset accumulated per frame (`Pab`/`Qab` L564:
     // `j8 += DM*sG`). JS adds `j8` to every posed bone, i.e. to the anchor.
-    float j8_x_ = 0.0f;
+    double j8_x_ = 0.0;
     // [FIX root motion — JS `Te.j8`/`Te.DM`/`Te.aV`] The move's authored
     // <Velocity> (JS `Fa.ykb` L721-722) integrated per frame exactly like
     // the JS controller (`Te` ctor L546; `Skb` L551-552 seeds `DM`/`aV`;
@@ -1949,8 +1949,8 @@ private:
     // `root_active_` is true only when the current move carries <Velocity>;
     // otherwise the COM-delta fallback (the clip's baked root bone) drives
     // world_x_, matching JS where `j8` stays 0 with no <Velocity>.
-    float root_dm_x_ = 0.0f;
-    float root_av_x_ = 0.0f;
+    double root_dm_x_ = 0.0;
+    double root_av_x_ = 0.0;
     bool root_active_ = false;
     // [FIX stretched mesh — JS-faithful] The game runs exactly one solver
     // step per frame (`Al.ia()` L582 = `sk(); jE();`); there is no warmup
@@ -2003,11 +2003,11 @@ private:
     // `Peb`→`MYa` operand swap (L560), the `Gub` align `hd()` factors
     // (L558-559) and the `<Velocity>` x seed (`Skb` L552 `this.DM.x*=b`).
     int clip_mirror_ = 1;
-    float world_x_ = 0.0f, world_y_ = 0.0f; // fighter anchor (pivot world pos)
+    double world_x_ = 0.0, world_y_ = 0.0; // fighter anchor (pivot world pos)
     // [FIX off-arena reaction entry] The fighter's world position when a move
     // starts, so a `<Position Object="Wall">` clip can re-express the `qrb`
     // prepend (still in the PREVIOUS clip's frame) into the clip's own frame.
-    float prev_move_world_x_ = 0.0f;
+    double prev_move_world_x_ = 0.0;
     float prev_move_world_y_ = 0.0f;
     // [FIX wall-reaction placement] A wall reaction must play WHERE THE FIGHTER
     // ALREADY IS. Placing it at `wall ± ShiftX` teleported him to the middle of
@@ -2030,9 +2030,9 @@ private:
     static int next_uid() { static int n = 0; return ++n; }
     int uid_ = next_uid();
     // [FIX wall-jump travel] rate limiter for the voluntary `WallJump_*` move
-    float prev_wall_jump_x_ = 0.0f;
+    double prev_wall_jump_x_ = 0.0;
     bool prev_wall_jump_valid_ = false;
-    float wall_jump_start_x_ = 0.0f;
+    double wall_jump_start_x_ = 0.0;
     bool wall_jump_active_ = false;
     // [EObjectWall] one-shot per clip: the buffer is placed ON the wall
     bool wall_align_done_ = false;
@@ -2044,7 +2044,7 @@ private:
     // more than a body's width on the frame the CLIP changes (his log
     // 20261126_205554: -862 then +2095 then converging over four frames).
     const void* clamp_clip_ = nullptr;
-    float clamp_prev_world_ = 0.0f;
+    double clamp_prev_world_ = 0.0;
     bool clamp_prev_world_valid_ = false;
     // [FIX clip-start root hold] The one-frame guard above is not enough: the
     // `qrb` prepend slots keep mixing the PREVIOUS pose's space into the played
@@ -2054,8 +2054,8 @@ private:
     // placement so the clip's own travel continues from there (see the fix in
     // `Fighter::sample()`).
     const void* clip_hold_clip_ = nullptr;
-    float clip_hold_x_ = 0.0f;
-    float clip_hold_px_ = 0.0f;
+    double clip_hold_x_ = 0.0;
+    double clip_hold_px_ = 0.0;
     int clip_hold_frames_ = 0;
     bool clip_hold_pending_ = false;
     // [FIX wall jump arc] The clip is placed ABSOLUTELY at its `<Position
@@ -2074,8 +2074,8 @@ private:
     // (`ThrowThroughTheBack` 313 -> 247 while the victim goes 225 -> 231), so the
     // victim must follow the thrower's DELTA, not stand still (the port's pair
     // collapsed to 73.6 while the JS stayed at 83.8).
-    float throw_own_x_ = 0.0f;
-    float throw_ref_x_ = 0.0f;
+    double throw_own_x_ = 0.0;
+    double throw_ref_x_ = 0.0;
     // [FIX throw animation sync — player report] The victim used to be pinned to
     // `throw_own_x_` for the whole clip, so his root never moved: measured on
     // `--throw-probe`, x = 750.0 on all 90 frames while his OWN clip
@@ -2084,7 +2084,7 @@ private:
     // (+154). The pin threw that away. The victim now follows the DELTA of his
     // clip from where he stood (`align_own_x_ + px - px0`), which is exactly the
     // authored fling, mirrored by his facing like every other clip.
-    float throw_px0_ = 0.0f;
+    double throw_px0_ = 0.0;
     bool throw_px0_valid_ = false;
     // [FIX throw pair — two JS references] The pair separation is derived from the
     // distance at the clip START: the oracle keeps ~45 in a melee throw (his own
@@ -2095,8 +2095,8 @@ private:
     // [FIX reaction-start mesh tear] The anchor's clip-space pose from the
     // previous sample: a teleport-sized entry jump is carried onto the simulated
     // nodes (real arenas only) so the mesh stays intact.
-    float prev_anchor_px_ = 0.0f;
-    float prev_anchor_py_ = 0.0f;
+    double prev_anchor_px_ = 0.0;
+    double prev_anchor_py_ = 0.0;
     bool prev_anchor_px_valid_ = false;
     float time_scale_ = 1.0f;  // anim timescale (SlowModel KT channel — single; hU noted)
     float model_hd_ = 1.0f;    // JS `KT`->`NMa` model scale (`HD()`, `Al.O9a`)
@@ -2126,8 +2126,8 @@ private:
     // the world->clip placement base captured at start; `ragdoll_stop`
     // subtracts it so the resuming clip apply stays continuous.
     bool solver_world_ = false;
-    float solver_base_x_ = 0.0f;
-    float solver_base_y_ = 0.0f;
+    double solver_base_x_ = 0.0;
+    double solver_base_y_ = 0.0;
     // Arena bounds for the per-frame body clamp (JS `Al.fha` L582).
     float ragdoll_wall_min_ = 0.0f;
     float ragdoll_wall_max_ = 0.0f;
@@ -2143,7 +2143,7 @@ private:
     // JS `Te.jc` buffer shift from `Te.Iub` (wall repulsion): per play-buffer
     // slot x offset subtracted at read time (`b.data[d++].x -= f`). Sized to
     // the buffer (`2 + clip_len - FirstFrame`) and reset at every clip start.
-    std::vector<float> wall_shift_;
+    std::vector<double> wall_shift_;
     // JS `Te.Hla` (`this.Hla = f = ...`): the last repulsion amount, read by a
     // parent's `Iub` when `AlignOnParentWallCollision` (`Te.F3.Hla`).
     float wall_rep_last_ = 0.0f;
@@ -2231,8 +2231,42 @@ private:
     // (JS `Dl.v6` L577: `Eu.ma`). `axis` 0 = x, 1 = y. Falls back to the
     // render anchor when `pos_` is not sampled yet or no listed bone carries
     // mass.
-    float com_axis(int axis) const {
+    // [double COM] JS `Eu.ma` is the mass-weighted centroid of the solver
+    // `ma` doubles in world space. The port computed it from the float
+    // drawn pose (`pos_`); compute from the persistent solver doubles
+    // (translated to world by the anchor offset) when they are valid.
+    double com_axis(int axis) const {
+        const std::size_t n = model_.bones.size();
+        if (sol_persist_valid_ && sol_ma_d_.size() == n * 3 && n > 0) {
+            const int anchor = model_.bone_by_name(fighter_pivot_bone());
+            const std::size_t au =
+                anchor >= 0 ? static_cast<std::size_t>(anchor) : 0;
+            const double anchor_v = sol_ma_d_[au * 3 + axis];
+            const double world_anchor = axis == 0 ? world_x_ : world_y_;
+            double acc = 0.0, wsum = 0.0;
+            auto accum = [&](int idx) {
+                if (idx < 0 || static_cast<std::size_t>(idx) >= n) return;
+                const double w = model_.bones[static_cast<std::size_t>(idx)].mass;
+                if (w <= 0.0) return;
+                acc += sol_ma_d_[static_cast<std::size_t>(idx) * 3 + axis] * w;
+                wsum += w;
+            };
+            if (!model_.com_children.empty()) {
+                for (const int idx : model_.com_children) accum(idx);
+            } else {
+                for (std::size_t i = 0; i < n; ++i) accum(static_cast<int>(i));
+            }
+            if (wsum > 0.0) return acc / wsum - anchor_v + world_anchor;
+            return world_anchor;
+        }
         return com_axis_in(pos_, axis);
+    }
+    // Previous-frame COM: the float `prev_pos_` snapshot (JS mf ref in
+    // world coords). [Stage D note] deriving it from sol_mf_d_ needs the
+    // PREVIOUS tick's world anchor (root motion between ticks shifts it);
+    // the float snapshot error (~3e-5) is far below the LXa tolerance.
+    double com_axis_prev(int axis) const {
+        return com_axis_in(prev_pos_, axis);
     }
     // Shared body: mass-weighted centroid of the posed body in `p` (JS
     // `Dl.v6` L577 `Eu.ma = Σ L0()[i].ma·weight / VR`). Used for both the
