@@ -4625,12 +4625,16 @@ void FightController::enter_start_stance() {
     // `clear_move` + `teleport` above are the JS `reset` + `oL` point; the
     // expiry-frame advance after this block is the 131st step, matching
     // the JS drawn frame-0 step count and `ia_ticks_` exactly).
-    // FightNone (the dojo viewer) takes no warmup: it has no ROUND-plate
-    // lead-in in the JS (the viewer fighters pose idle from the menu, so
-    // their cloth state at fight start is menu-duration dependent, not the
-    // fixed 131-step plate settle — measured: warming it up there only
-    // moved dojo-move's pose counts away from the oracle).
-    if (battle_.type != "FightNone") {
+    // FightNone (the dojo viewer) takes no top-up ADVANCES (measured:
+    // bind-hold warming there only moved dojo-move pose counts away), but
+    // it DOES take the creation `oL` reseed below: the JS oracle's dojo
+    // trace frame 0 is the post-oL state exactly (sim step0 from bind:
+    // BODY-Node3 world (714.994,-86.250,11.670) == oracle f0 to 0.001),
+    // while the port started the viewer from the ctor bind seed + one
+    // idle-sample tick (Node3 m0 off by 38u), whose cloth-state error
+    // oscillated through stance and amplified at StepForward (pose 553).
+    // FightNone therefore reseeds (kWarmupSteps=0: no advances).
+    {
         // Top-up target (advances since round_start; the expiry-frame
         // advance after this block is the +1 that makes the drawn frame-0
         // pose the JS step count): the JS lead-in is 131 steps for most
@@ -4642,7 +4646,9 @@ void FightController::enter_start_stance() {
         // the replay-driven ai-attack capture starts at f131). Runtime
         // type strings are the `Fight*` forms (`battle_type_for_kind`).
         int kWarmupSteps = 130;
-        if (battle_.type == "FightSurvival") {
+        if (battle_.type == "FightNone") {
+            kWarmupSteps = 0;  // oL reseed only (see above), no advances
+        } else if (battle_.type == "FightSurvival") {
             kWarmupSteps = 139;
         } else if (battle_.type == "FightChallenge" ||
                    (battle_.type == "FightTournament" && !input_tape_replay()) ||
@@ -4679,6 +4685,15 @@ void FightController::enter_start_stance() {
                        (f.ia_ticks_count() - round_start_ia_ticks_[s]);
             if (need < 0) need = 0;
             for (int i = 0; i < need; ++i) f.advance(1.0f / 60.0f, s);
+            // FightNone (need==0): refresh the drawn pose from the reseeded
+            // solver so the held frame-0 pose is the oL state (pos_ still
+            // holds the ctor idle-sample pose otherwise), and skip the
+            // viewer's first advance (JS trace f0 is that pre-tick pose).
+            if (need == 0) {
+                f.refresh_drawn_from_sol();
+                if (battle_.type == "FightNone")
+                    fightnone_first_tick_pending_ = true;
+            }
         }
     }
     if (std::getenv("SF2_TRACE_POS") != nullptr) {
@@ -9595,7 +9610,15 @@ void FightController::update_fighter(FightFighter& me, FightFighter& foe, float 
         const float v = static_cast<float>(std::atof(tf));
         if (v > 0.0f && !me.is_player) me.fighter.set_time_scale(v);
     }
-    me.fighter.advance(dt, me.is_player ? 0 : 1);
+    // [FIX dojo genesis alignment] FightNone viewer: skip the FIRST
+    // advance (JS oracle trace frame 0 is the pre-tick post-oL pose; the
+    // regular advance would draw post-tick-1 at frame 0 and shift the
+    // whole genesis by one solver tick - see enter_start_stance).
+    if (fightnone_first_tick_pending_ && me.is_player) {
+        fightnone_first_tick_pending_ = false;
+    } else {
+        me.fighter.advance(dt, me.is_player ? 0 : 1);
+    }
     // [FIX input pick order - moved post-advance] JS resolves the player
     // pick in Gc.ia at the END of the ca tick (Bx snapshot on post-solver
     // state), staged to the next wd.ia head drain. Evaluating pre-advance

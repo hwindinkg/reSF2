@@ -2650,6 +2650,11 @@ private:
     // (enter_fight) as if the player pressed now.
     sf2::scene::key_type start_buffer_key_ = sf2::scene::key_type::up;
     bool start_buffer_filled_ = false;
+    // FightNone (dojo viewer) genesis alignment: the JS trace frame 0 is
+    // the pre-tick post-oL pose; skip the viewer's first advance so the
+    // port's dump frame 0 draws that state instead of post-tick-1 (see
+    // the FightNone warmup comment in enter_start_stance).
+    bool fightnone_first_tick_pending_ = false;
     // JS `Cl.ia` one-shot (`dW`, L566-567): last-SUCCESSFULLY-tested
     // (move, interval) per attacker name. `dW` latches ONLY on a successful
     // test (`return this.dW=c,!0`), so a frame whose geometry whiffs
