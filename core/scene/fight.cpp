@@ -5476,6 +5476,11 @@ void FightController::set_slowmo(bool on) {
     const float rate = 1.0f / game_speed_;
     player_.fighter.set_anim_rate(rate);
     enemy_.fighter.set_anim_rate(rate);
+    // JS `v.YT` -> `sia.Z(0, on)` -> every model's subscribed `KT(0, on)`:
+    // channel-0 `dba` writes HD = kNa (gravity divisor 0.4/HD^2 = 0.4/49
+    // during the blow), under any active SlowModel perk channel.
+    player_.fighter.set_kt_slow_hd(on ? game_speed_ : 0.0f);
+    enemy_.fighter.set_kt_slow_hd(on ? game_speed_ : 0.0f);
     std::fprintf(stdout, "[fx] slow-mo %s on()=%.0f at F%d\n",
                  on ? "on" : "off", static_cast<double>(game_speed_), frame_);
     std::fflush(stdout);
@@ -5701,6 +5706,7 @@ void FightController::setup_bus(const PerkSetup& perks) {
         f->qz = 1.0f;
         f->collidable = true;
         f->fighter.set_time_scale(1.0f);
+        f->fighter.clear_kt_hd();
         f->fighter.set_color(fighter_color_);
         f->dots.clear();
     }
@@ -6370,10 +6376,15 @@ void FightController::exec_action(const sf2::scene::PerkTrigger& t,
         // verbatim no-op; else KT(hU, b) — single channel here.
         const double b = num("Speed", 1.0);
         if (b >= 1.0) {
+            // JS `Kvb` -> `KT(hU, b)` -> `dba`: `ePa(HD)` timescale AND
+            // `NMa(b)` model scale (gravity divisor). Both fighters at the
+            // huntress tick-440 rule event (HD 1 -> 7, measured).
             if (tgt == 0) {
                 player_.fighter.set_time_scale(static_cast<float>(b));
+                player_.fighter.set_kt_perk_hd(static_cast<float>(b));
             } else {
                 enemy_.fighter.set_time_scale(static_cast<float>(b));
+                enemy_.fighter.set_kt_perk_hd(static_cast<float>(b));
             }
             if (uf > 0) {
                 sf2::scene::ModState m;
@@ -6723,10 +6734,14 @@ sf2::scene::ModTickCtx FightController::mod_tick_ctx() {
     ctx.col_by_side[0] = &player_.collidable;
     ctx.col_by_side[1] = &enemy_.collidable;
     ctx.set_timescale = [this](int s, float v) {
+        // SlowModel revert (`KT(hU, v.dB)` -> `unb`): perk channel clears;
+        // effective HD falls back to the slow-mo channel if still active.
         if (s == 0) {
             player_.fighter.set_time_scale(v);
+            player_.fighter.set_kt_perk_hd(0.0f);
         } else {
             enemy_.fighter.set_time_scale(v);
+            enemy_.fighter.set_kt_perk_hd(0.0f);
         }
     };
     ctx.reset_color = [this](int s) {

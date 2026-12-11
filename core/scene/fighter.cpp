@@ -4302,13 +4302,15 @@ void Fighter::advance_step(int slot) {
     //      `DM += aV*sG`) at frame end; the `j8` offset is added to EVERY
     //      posed bone (`d.x+=c.x; d.y+=c.y; d.z+=c.z`) — i.e. the whole
     //      fighter shifts. `sG = 1/Tx`, `Tx = model.model.HD()` (`Gka`
-    //      L561) = 1.
+    //      L561/ePa) — HD is KT-written (7 during the huntress SlowModel
+    //      rule, measured), so sG = 1/7 there, NOT 1.
     //  (b) NO <Velocity>: `wua`/`Coa` = 0, so `DM`/`aV`/`j8` stay 0 (JS) and
     //      the ONLY placement is the clip itself, read by the render anchor
     //      in `sample()` (NPivot's interpolated clip x + the align constant).
     // NOTE: every shipped fighter/locomotion move is (b) — all 62 live
     // <Velocity> elements are on projectile/magic moves (summary).
-    constexpr float kSG = 1.0f;  // JS `Gka` L561: sG = 1/Tx, Tx = HD() = 1
+    const float kTxNow = time_scale_ / std::max(0.0001f, anim_rate_);
+    const float kSG = kTxNow > 0.0f ? 1.0f / kTxNow : 1.0f;  // JS `ePa`: sG = 1/Tx
     // [FIX render anchor] The whole-pose placement is now driven by the render
     // anchor in `sample()` (the clip-interpolated NPivot x + the align
     // constant), so here only the authored `<Velocity>` root motion is

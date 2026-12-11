@@ -453,11 +453,15 @@ public:
 
     // Anim timescale (SlowModel `Kvb`/`KT`): apply sets scale (Speed>=1;
     // Speed<1 is a verbatim no-op), revert restores 1.0 (`v.dB` assumed).
-    // NOTE: JS `KT` (char 271499) also writes the MODEL scale via `dba`
-    // (char 271571) -> `NMa` (char 251149) -> `Ita`, but that write is gated
-    // by `this.lb==null` and no shipped fighter model carries a scale attr, so
-    // `HD()` (char 251101) is 1 for shipped data. The timescale channel and
-    // the gravity model scale are therefore kept SEPARATE here (`model_hd_`).
+    // JS `KT` writes BOTH the model scale via `dba` -> `NMa` -> `Ita`
+    // (`HD()`) and the timescale via `ePa(HD())` (`Tx`, `sG=1/Tx`). The two
+    // are kept SEPARATE here only because the finishing-blow slow-mo
+    // (`v.YT(kNa)`) drives the timescale WITHOUT touching `HD()`: gravity
+    // follows `model_hd_` (KT only), span density follows `time_scale_`.
+    // MEASURED (boss-huntress idle capture, oracle tick 440): a shipped
+    // SlowModel rule fires `KT` on BOTH fighters — `HD()` 1 -> 7, gravity
+    // 0.4 -> 0.4/49 = 0.00816. The old "HD() is 1 for shipped data" note was
+    // wrong; `model_hd_` is assigned on the KT apply/revert paths only.
     // [FIX slow-mo re-set — JS `ePa` `@285802`] The JS `ePa(a){this.Tx=a;
     // this.sG=1/this.Tx}` sets the timescale and keeps NO reset-on-set
     // accumulator (`mo` is the JS subframe counter, reset only by `Gka` at a
@@ -466,6 +470,25 @@ public:
     // the SlowModel `KT` channel re-fired, so a per-frame re-set froze the
     // clip (`acc` pinned at the fraction, `steps=0`, no advance).
     void set_time_scale(float s) { time_scale_ = s; ++ts_set_calls_; }
+    // JS `KT`->`dba`->`NMa` model scale (`Ita`, the gravity divisor). Two
+    // writers reach it: (a) SlowModel marks (`KT(1|2, Speed)`, perk channel)
+    // and (b) the finishing-blow global slow-mo — every model subscribes
+    // `KT` itself to `v.sia`, so `v.YT(kNa)` lands as `KT(0, kNa)` (channel
+    // 0, lowest priority per `twa`). Effective HD = perk ?: slowmo ?: 1.
+    // Measured (boss-huntress, oracle tick 440): finishing blow -> HD 1->7
+    // on BOTH fighters, gravity 0.4 -> 0.4/49.
+    void set_kt_perk_hd(float s) { kt_perk_hd_ = s; refresh_model_hd(); }
+    void set_kt_slow_hd(float s) { kt_slow_hd_ = s; refresh_model_hd(); }
+    void clear_kt_hd() {
+        kt_perk_hd_ = 0.0f;
+        kt_slow_hd_ = 0.0f;
+        refresh_model_hd();
+    }
+    void refresh_model_hd() {
+        model_hd_ = kt_perk_hd_ > 0.0f ? kt_perk_hd_
+                                         : (kt_slow_hd_ > 0.0f ? kt_slow_hd_
+                                                               : 1.0f);
+    }
     float time_scale() const { return time_scale_; }
     // [probe, authorised] `SF2_TIMESCALE_PROBE=1`: the fractional subframe
     // accumulator (`scale_acc_`) and the lifetime count of `set_time_scale`
@@ -474,9 +497,9 @@ public:
     float scale_acc() const { return scale_acc_; }
     int ts_set_calls() const { return ts_set_calls_; }
     // JS `this.oa.model.HD()` (`Ita`), used by `Al.O9a` (char 296359):
-    // `xd.fDa/(HD()*HD())`. 1.0 for every shipped fighter (no model Scale
-    // attr; the JS `KT`->`NMa` writer does not fire on shipped data), so the
-    // divisor is inert: `kGravitation/1^2 == 0.4`.
+    // `xd.fDa/(HD()*HD())`. Written by the SlowModel `KT`->`dba`->`NMa`
+    // path on shipped data too (boss-huntress: HD 1 -> 7 at oracle tick
+    // 440, gravity 0.4 -> 0.00816, md. set_model_hd callers in fight.cpp).
     float model_hd() const { return model_hd_; }
     // JS `wd.y5(a)`/`Dfa()` (L251005/L251095): `wd.xpa` — the ACT-ALLOWED
     // flag. `ca.uhb` calls `a.model.y5(!1)` on the finishing blow (Dfa() then
@@ -2100,6 +2123,8 @@ private:
     bool prev_anchor_px_valid_ = false;
     float time_scale_ = 1.0f;  // anim timescale (SlowModel KT channel — single; hU noted)
     float model_hd_ = 1.0f;    // JS `KT`->`NMa` model scale (`HD()`, `Al.O9a`)
+    float kt_perk_hd_ = 0.0f;  // SlowModel perk channel value (0 = inactive)
+    float kt_slow_hd_ = 0.0f;  // finishing-blow YT channel value (0 = inactive)
     float scale_acc_ = 0.0f;   // timescale fractional accumulator
     int ts_set_calls_ = 0;     // [probe] lifetime `set_time_scale` calls
     // JS `wd.xpa` (`y5`): false while the finishing-blow disable holds.
