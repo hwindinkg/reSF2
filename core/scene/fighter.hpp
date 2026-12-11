@@ -1515,6 +1515,18 @@ public:
     // `mf = ma` for clip bones and the strike smoothing halves it), so the true
     // velocity has to be dumped rather than derived from positions.
     float posed_vel(std::size_t i, int axis) const {
+        // [drawn-mf mirror] Non-skeleton macros (idx >= 67, past the merged
+        // skeleton part): JS vel dump is ma-mf on the DRAWN-equivalent
+        // solver state (post Fub-seb pass 2 at LXA ticks). The port solver
+        // macro stays at pass-1 by design (variant C), so dump the drawn
+        // velocity (pos_ - drawn_mf_, mf mirroring JS Fl.seb/CKa updates in
+        // seb_drawn_once + sample seb) - trajectory-untouched readout.
+        if (axis < 2 && i >= 67 && i < model_.bones.size() &&
+            model_.bones[i].is_macro && drawn_mf_.size() == pos_.size() &&
+            i * 2 + static_cast<std::size_t>(axis) < drawn_mf_.size()) {
+            return pos_[i * 2 + static_cast<std::size_t>(axis)] -
+                   drawn_mf_[i * 2 + static_cast<std::size_t>(axis)];
+        }
         const std::size_t k = i * 3 + static_cast<std::size_t>(axis);
         if (k < sol_ma_.size() && k < sol_mf_.size()) return sol_ma_[k] - sol_mf_[k];
         return 0.0f;
@@ -1665,6 +1677,10 @@ private:
     // `yd` event as `Ft`.
     int ability_side_ = -1;
     std::vector<float> pos_;  // per-bone [x, y] after sampling (world space)
+    // Drawn-space mf mirror for non-skeleton macros (posed_vel readout):
+    // updated at sample-seb (mf := pre-seb drawn) and in seb_drawn_once
+    // (mf := pass-1 drawn, then CKa mirror mf := pass-2 drawn).
+    std::vector<float> drawn_mf_;
     // The previous frame's `pos_` (JS node `mf`). Snapshotted at the top of
     // `advance()`; the `Distance ... Frame="Previous"` refs read it.
     std::vector<float> prev_pos_;

@@ -2022,6 +2022,16 @@ void Fighter::seb_drawn_once() {
     for (std::size_t i = 0; i < n; ++i) {
         if (model_.bones[i].is_macro) compute_pos(compute_pos, i);
     }
+    // [drawn-mf mirror] Fl.seb writes mf := ma(pre-seb) then CKa mf := ma
+    // (post-seb): mirror both into drawn_mf_ for non-skeleton macros so
+    // posed_vel reproduces the JS vel dump at LXA ticks (pass2-pass1 then 0).
+    if (drawn_mf_.size() == pos_.size()) {
+        for (std::size_t i = 67; i < n; ++i) {
+            if (!model_.bones[i].is_macro) continue;
+            drawn_mf_[i * 2] = pos_[i * 2];
+            drawn_mf_[i * 2 + 1] = pos_[i * 2 + 1];
+        }
+    }
 }
 
 void Fighter::refresh_drawn_from_sol() {
@@ -7550,6 +7560,14 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
         // `y = floor`.
         // Persistent double: seb on the member doubles, then writeback.
         if (use_persistent) {
+            // [drawn-mf mirror] Fl.seb mf := ma(pre-seb): mirror into
+            // drawn_mf_ from pos_ (still last tick's drawn at this point).
+            if (drawn_mf_.size() != pos_.size()) drawn_mf_ = pos_;
+            for (std::size_t i = nclip; i < n; ++i) {
+                if (!bones[i].is_macro) continue;
+                drawn_mf_[i * 2] = pos_[i * 2];
+                drawn_mf_[i * 2 + 1] = pos_[i * 2 + 1];
+            }
             std::vector<std::uint8_t>& visiting_d = macro_visiting_;
             std::fill(visiting_d.begin(), visiting_d.end(), 0);
             double seb_tx = 0.0, seb_ty = 0.0;
@@ -7595,6 +7613,13 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
             }
         }
         if (!use_persistent) {
+        // [drawn-mf mirror] see the persistent path above.
+        if (drawn_mf_.size() != pos_.size()) drawn_mf_ = pos_;
+        for (std::size_t i = nclip; i < n; ++i) {
+            if (!bones[i].is_macro) continue;
+            drawn_mf_[i * 2] = pos_[i * 2];
+            drawn_mf_[i * 2 + 1] = pos_[i * 2 + 1];
+        }
         // (d) Qja/seb: macros re-derived from the solved children.
         // [perf] Reused scratch + a non-allocating recursive lambda (the old
         // code allocated a fresh `visiting` vector AND a `std::function` every
