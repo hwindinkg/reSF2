@@ -1986,6 +1986,44 @@ void Fighter::f4_all() {
         sol_mf_d_ = sol_ma_d_;
 }
 
+// [variant C] JS `wd.Fub` ends with `oa.Qja()` (seb) BEFORE `CKa`, so the
+// drawn macro at an LXA tick is seb(post-jE children). The port's
+// com_align_pass refreshes drawn from sol (macros still at their pass-1
+// sample-seb values - stale by -w*(Fub-jE cloth move), measured ai-attack
+// f1 spikes 2.85/14.62). Recomputing macros in the solver (seb_all_once)
+// perturbs next-tick relax partners chaotically (survival/challenge
+// regressions, reverted) - so recompute ONLY the drawn macro positions
+// here (pos_ is world space: no seb_translation term needed), leaving
+// sol_ma_/sol_mf_ untouched.
+void Fighter::seb_drawn_once() {
+    const std::size_t n = model_.bones.size();
+    if (clip_space_ || pos_.size() != n * 2) return;
+    ensure_solver_caches();
+    std::vector<std::uint8_t> visiting(n, 0);
+    auto compute_pos = [&](auto&& self, std::size_t idx) -> void {
+        if (visiting[idx]) return;
+        visiting[idx] = 1;
+        const MacroChildIdx& mc = macro_child_idx_[idx];
+        if (!mc.present) return;
+        double ax = 0.0, ay = 0.0;
+        for (std::size_t c = 0; c < mc.child.size(); ++c) {
+            const int ci = mc.child[c];
+            if (ci < 0) continue;
+            const std::size_t u = static_cast<std::size_t>(ci);
+            if (u >= n) continue;
+            if (model_.bones[u].is_macro) self(self, u);
+            const double w = mc.weight[c];
+            ax += static_cast<double>(pos_[u * 2]) * w;
+            ay += static_cast<double>(pos_[u * 2 + 1]) * w;
+        }
+        pos_[idx * 2] = static_cast<float>(ax);
+        pos_[idx * 2 + 1] = static_cast<float>(ay);
+    };
+    for (std::size_t i = 0; i < n; ++i) {
+        if (model_.bones[i].is_macro) compute_pos(compute_pos, i);
+    }
+}
+
 void Fighter::refresh_drawn_from_sol() {
     const std::size_t n = model_.bones.size();
     if (clip_space_ || pos_.size() != n * 2 || sol_ma_.size() != n * 3) return;

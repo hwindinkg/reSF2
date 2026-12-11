@@ -11039,6 +11039,11 @@ void FightController::com_align_pass() {
     enemy_.fighter.f4_all();
     player_.fighter.refresh_drawn_from_sol();
     enemy_.fighter.refresh_drawn_from_sol();
+    // [variant C] JS Fub's Qja seb recomputes the DRAWN macros from the
+    // post-jE children. Mirror that on pos_ only (solver untouched - the
+    // sol-level seb regressed survival/challenge via macro relax partners).
+    player_.fighter.seb_drawn_once();
+    enemy_.fighter.seb_drawn_once();
 }
 
 void FightController::update(float dt) {
