@@ -2159,6 +2159,19 @@ void Fighter::seb_drawn_once() {
 void Fighter::refresh_drawn_from_sol() {
     const std::size_t n = model_.bones.size();
     if (clip_space_ || pos_.size() != n * 2 || sol_ma_.size() != n * 3) return;
+    // [drawn-mf mirror] The oL replay reseeds sol/pos_ but the ctor idle
+    // sample left drawn_mf_ at the still-zero pos_ — the dump's f0 velocity
+    // readout (pos_ − drawn_mf_, macros ≥67) then spikes by the full world
+    // position (measured dojo f0: 709.497 on BODY-MacroNode2, sol vel = 0).
+    // Re-sync the mirror here (LXa's seb_drawn_once overwrites right after).
+    auto sync_drawn_mf = [&]() {
+        if (drawn_mf_.size() != pos_.size()) return;
+        for (std::size_t i = 67; i < n; ++i) {
+            if (!model_.bones[i].is_macro) continue;
+            drawn_mf_[i * 2] = pos_[i * 2];
+            drawn_mf_[i * 2 + 1] = pos_[i * 2 + 1];
+        }
+    };
     if (sol_world_seeded_ && sol_persist_valid_ &&
         sol_ma_d_.size() == n * 3) {
         if (pos_d_.size() != n * 2) pos_d_.assign(n * 2, 0.0);
@@ -2168,6 +2181,7 @@ void Fighter::refresh_drawn_from_sol() {
             pos_d_[i * 2] = sol_ma_d_[i * 3];
             pos_d_[i * 2 + 1] = sol_ma_d_[i * 3 + 1];
         }
+        sync_drawn_mf();
         return;
     }
     const int anchor = model_.bone_by_name(fighter_pivot_bone());
@@ -2192,6 +2206,7 @@ void Fighter::refresh_drawn_from_sol() {
         for (std::size_t i = 0; i < n * 2; ++i)
             pos_d_[i] = static_cast<double>(pos_[i]);
     }
+    sync_drawn_mf();
 }
 
 // JS `Bl.strike` (L587-588): `a.sx.XA(l)` / `a.Zs.XA(c)` — the impulse-split
