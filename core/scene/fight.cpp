@@ -1912,13 +1912,9 @@ void FightController::advance_child(std::size_t i) {
     // <Delete Player="Me" Frame="1"/>), which the port does not run yet.
     // Without a bound a missed projectile would live forever and accumulate
     // (the arrow never dies). Drop it once it is well past the arena.
-    if (c.x < wall_min_ - 400.0f || c.x > wall_max_ + 400.0f) {
-        std::fprintf(stdout, "[child] F%d #%zu child '%s' left the arena (x=%.0f) -> removed\n",
-                     frame_, i, c.name.c_str(), static_cast<double>(c.x));
-        std::fflush(stdout);
-        remove_child(i);
-        return;
-    }
+    // (Moved below the sample/hit path: checking at tick top removed
+    // assistants one tick before their cf19 IntervalEnd pick on the right
+    // wall (x already >wall+400 while the pick was pending).)
     if (std::getenv("SF2_CHILD_TICK") != nullptr && (c.clip_frame % 6) == 0) {
         // `#i` = the `children_` slot. A `<CreatePlayer>` child carries no
         // `Name` in the shipped moves (all 35 spawns of the 20261129_203532
@@ -2175,6 +2171,9 @@ void FightController::advance_child(std::size_t i) {
             }
         }
     }
+    // [safety] Arena-exit bound lives after the mid-clip IntervalEnd pick
+    // below (see there): checking it before the clip-frame advance removed
+    // right-wall assistants at cf18, one tick before their cf19 pick.
     // [FIX child clip timing] JS `Te.Gka`/`M0`: a clip frame lasts
     // `MidFrames+1` 60 Hz ticks (the Bézier is sampled inside that window).
     // The port stepped one clip frame per tick, so the bolt spun/flew 3x.
@@ -2185,6 +2184,66 @@ void FightController::advance_child(std::size_t i) {
     c.sub_tick = 0;
     if (static_cast<std::size_t>(c.clip_frame) + 1 < n) {
         ++c.clip_frame;
+        // [FIX child IntervalEnd transition] JS fires IntervalEnd picks
+        // MID-CLIP when an interval ends (Gc type-13 pass): the assistant
+        // chain Start(Uninterrupt End=19) -> End rides it at cf19 of a
+        // 35-frame clip — the clip-end pick below never sees it (the child
+        // was deleted at clip end or fell back to a generic move).
+        if (c.move != nullptr) {
+            for (const sf2::scene::Interval& iv : c.move->intervals) {
+                if (c.fighter.interval_last(iv) != c.clip_frame) continue;
+                sf2::scene::FightContext cctx;
+                cctx.fighter_name = c.name;
+                cctx.anims_me = {c.clip_name};
+                cctx.stage = static_cast<sf2::scene::round_stage>(phase_);
+                cctx.keys_gm = false;
+                cctx.roll01 = [this]() { return draw01(); };
+                {
+                    const std::vector<std::string>& pp =
+                        c.is_player ? perk_names_me_ : perk_names_enemy_;
+                    const FightFighter& par = c.is_player ? player_ : enemy_;
+                    const std::vector<std::string>& src =
+                        !pp.empty() ? pp : par.fighter.perks();
+                    for (const std::string& p : src)
+                        cctx.perks_parent.push_back(
+                            sf2::scene::FightContext::perk_info{"", p});
+                }
+                const sf2::scene::MoveDef* best = nullptr;
+                for (const sf2::scene::MoveDef* m : c.hb) {
+                    if (m == nullptr || m->interval_end_events.empty())
+                        continue;
+                    if (!m->interval_end_matches(iv.name, iv.type)) continue;
+                    if (!sf2::scene::eval_move_conditions(m->conditions, cctx))
+                        continue;
+                    if (best == nullptr || m->priority > best->priority)
+                        best = m;
+                }
+                if (best != nullptr) {
+                    FightFighter& owner = c.is_player ? player_ : enemy_;
+                    std::fprintf(stdout,
+                                 "[child] F%d #%zu child '%s' IntervalEnd(%s) "
+                                 "-> '%s' (velocity x=%.1f prio=%d)\n",
+                                 frame_, i, c.name.c_str(), iv.name.c_str(),
+                                 best->name.c_str(),
+                                 static_cast<double>(best->velocity.x),
+                                 best->priority);
+                    std::fflush(stdout);
+                    play_child_clip(c, best->name, owner);
+                    return;
+                }
+            }
+        }
+        // [safety] Arena-exit bound AFTER the mid-clip pick: a child whose
+        // interval ends on the boundary frame (assistants at cf19) must get
+        // its transition before the safety removal (JS has no such bound;
+        // authored chains retire via their own Delete actions).
+        if (c.x < wall_min_ - 400.0f || c.x > wall_max_ + 400.0f) {
+            std::fprintf(stdout, "[child] F%d #%zu child '%s' left the arena (x=%.0f) -> removed\n",
+                         frame_, i, c.name.c_str(), static_cast<double>(c.x));
+            std::fflush(stdout);
+            remove_child(i);
+            return;
+        }
         return;
     }
     const std::string anim = c.clip_name;
@@ -2198,6 +2257,24 @@ void FightController::advance_child(std::size_t i) {
         }
     }
     if (mov == nullptr) return;
+    // [FIX child Delete precedence] An authored `<Delete Player="Me"
+    // Event="AnimationEnd"/>` on the ended clip removes the child
+    // regardless of successor candidacy (AssistantLeave's whole purpose):
+    // checking it only after the pick let a generic successor
+    // (ShortJumpKick) hijack terminal clips forever — assistants looped
+    // forever and accumulated (measured: Leave -> ShortJumpKick loop in
+    // the DIST900 rig). JS dispatches the clip-end actions unconditionally.
+    for (const sf2::scene::MoveAction& a : mov->actions) {
+        if (a.frame_trigger || a.event != "AnimationEnd") continue;
+        if (a.kind == "Delete" && (a.player == 0 || a.player == 1)) {
+            std::fprintf(stdout,
+                         "[child] F%d #%zu child '%s' Delete(Me) at AnimationEnd -> removed\n",
+                         frame_, i, c.name.c_str());
+            std::fflush(stdout);
+            remove_child(i);
+            return;
+        }
+    }
     // JS `Gc.Gnb` (L672) -> `Rwa`/`EZa` (L28531-28570): on the clip end the
     // child re-picks a move whose `<Events>` contains `AnimationEnd` and whose
     // `<Conditions>` pass with `anims_me = {the clip just played}` and the
@@ -2232,20 +2309,40 @@ void FightController::advance_child(std::size_t i) {
         // the answer (StandupAfterThrowFall, Priority 400, passes every
         // clip end and would hijack the missile before ShurikenFly, 500).
         const sf2::scene::MoveDef* best = nullptr;
+        bool best_iv = false;
         for (const sf2::scene::MoveDef* m : c.hb) {
             if (m == nullptr) continue;
             // A missile's flight clip re-picks ITSELF (<CurrentAnimation
             // Name="ShurikenFly"/> + <Events><AnimationEnd/></Events>), so
             // the same move MUST stay eligible — skipping it made the arrow
             // fall back to StandupAfterThrowFall after one flight clip.
-            if (m->events.count("AnimationEnd") == 0) continue;
             // JS `Im.compare` (the `Gc.EZa` admission for an `AnimationEnd`
             // spec): a NAMED spec matches only that ended animation
             // (`StandupAfterThrowFall` -> `<AnimationEnd Name="ThrowFall"/>`),
             // an empty Name admits any clip end. Without this a missile whose
             // flight clip ended fell back to the getup move
             // (`StandupAfterThrowFall`, Priority 400) instead of continuing.
-            if (!m->anim_end_matches({anim})) continue;
+            const bool anim_ok = m->events.count("AnimationEnd") != 0 &&
+                                 m->anim_end_matches({anim});
+            // [FIX child IntervalEnd chain] Assistant Start->End transitions
+            // ride IntervalEnd (e.g. AssistantLongKatanaEnd: Events=
+            // IntervalEnd(Uninterrupt) + <CurrentAnimation
+            // Name="...Start"/>), fired when the ended clip's interval
+            // reaches its finish at the clip end. Without this the
+            // assistant was deleted at Start clip end and never attacked.
+            bool iv_ok = false;
+            if (!m->interval_end_events.empty()) {
+                for (const sf2::scene::Interval& iv : mov->intervals) {
+                    const int finish =
+                        iv.end_default ? static_cast<int>(n) + 2 : iv.end;
+                    if (finish >= static_cast<int>(n) - 1 &&
+                        m->interval_end_matches(iv.name, iv.type)) {
+                        iv_ok = true;
+                        break;
+                    }
+                }
+            }
+            if (!anim_ok && !iv_ok) continue;
             std::string ctr;
             if (!sf2::scene::eval_move_conditions(m->conditions, cctx, &ctr)) {
                 if (std::getenv("SF2_CHILD_TICK") != nullptr) {
@@ -2255,14 +2352,19 @@ void FightController::advance_child(std::size_t i) {
                 }
                 continue;
             }
-            if (best == nullptr || m->priority > best->priority) best = m;
+            if (best == nullptr || m->priority > best->priority) {
+                best = m;
+                best_iv = iv_ok && !anim_ok;
+            }
         }
         if (best != nullptr) {
             FightFighter& owner = c.is_player ? player_ : enemy_;
             std::fprintf(stdout,
-                         "[child] F%d #%zu child '%s' AnimationEnd -> '%s' "
+                         "[child] F%d #%zu child '%s' %s -> '%s' "
                          "(velocity x=%.1f prio=%d)\n",
-                         frame_, i, c.name.c_str(), best->name.c_str(),
+                         frame_, i, c.name.c_str(),
+                         best_iv ? "IntervalEnd" : "AnimationEnd",
+                         best->name.c_str(),
                          static_cast<double>(best->velocity.x), best->priority);
             std::fflush(stdout);
             play_child_clip(c, best->name, owner);
