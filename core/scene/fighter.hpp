@@ -1682,6 +1682,14 @@ private:
     // `yd` event as `Ft`.
     int ability_side_ = -1;
     std::vector<float> pos_;  // per-bone [x, y] after sampling (world space)
+    // Double twin of `pos_` (world space): written at placement from the
+    // double anchor (`world_x_`/`world_y_`) instead of the float `x`/`y`
+    // sample params, so `seb_translation`'s T and the previous-frame COM
+    // (`prev_pos_d_`, snapshotted in `advance()`) read double anchors rather
+    // than float32-rounded ones (~6e-5 at x~1083; T error * (sumw-1) ~1e-5
+    // leaves the ~1e-9..1e-11 creation-seb residue the warmup exit carries).
+    std::vector<double> pos_d_;
+    std::vector<double> prev_pos_d_;
     // Drawn-space mf mirror for non-skeleton macros (posed_vel readout):
     // updated at sample-seb (mf := pre-seb drawn) and in seb_drawn_once
     // (mf := pass-1 drawn, then CKa mirror mf := pass-2 drawn).
@@ -2325,11 +2333,28 @@ private:
         }
         return com_axis_in(pos_, axis);
     }
-    // Previous-frame COM: the float `prev_pos_` snapshot (JS mf ref in
-    // world coords). [Stage D note] deriving it from sol_mf_d_ needs the
-    // PREVIOUS tick's world anchor (root motion between ticks shifts it);
-    // the float snapshot error (~3e-5) is far below the LXa tolerance.
+    // Previous-frame COM: the double `prev_pos_d_` snapshot (JS mf ref in
+    // world coords; snapshotted beside `prev_pos_` in `advance()`, placed
+    // from the double anchor) when sized, else the float `prev_pos_`.
     double com_axis_prev(int axis) const {
+        const std::size_t n = model_.bones.size();
+        if (n > 0 && prev_pos_d_.size() == n * 2) {
+            double acc = 0.0, wsum = 0.0;
+            auto accum = [&](int idx) {
+                if (idx < 0 || static_cast<std::size_t>(idx) >= n) return;
+                const double w = model_.bones[static_cast<std::size_t>(idx)].mass;
+                if (w <= 0.0) return;
+                acc += prev_pos_d_[static_cast<std::size_t>(idx) * 2 +
+                                    static_cast<std::size_t>(axis)] * w;
+                wsum += w;
+            };
+            if (!model_.com_children.empty()) {
+                for (const int idx : model_.com_children) accum(idx);
+            } else {
+                for (std::size_t i = 0; i < n; ++i) accum(static_cast<int>(i));
+            }
+            if (wsum > 0.0) return acc / wsum;
+        }
         return com_axis_in(prev_pos_, axis);
     }
     // Shared body: mass-weighted centroid of the posed body in `p` (JS

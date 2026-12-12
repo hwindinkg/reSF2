@@ -97,6 +97,8 @@ void set_fighter_pivot_bone(const std::string& name) {
 void Fighter::set_model(const Model& model) {
     model_ = model;
     pos_.assign(model_.bones.size() * 2, 0.0f);
+    pos_d_.assign(model_.bones.size() * 2, 0.0);
+    prev_pos_d_.clear();
     playhead_ = 0;
     prepend_.clear();
     if (std::getenv("SF2_TRACE_ONEPOSE") != nullptr) {
@@ -928,7 +930,9 @@ void Fighter::shift_world_x(double dx) {
     if (dx == 0.0) return;
     world_x_ += dx;
     for (std::size_t i = 0; i + 1 < pos_.size(); i += 2) pos_[i] += dx;
+    for (std::size_t i = 0; i + 1 < pos_d_.size(); i += 2) pos_d_[i] += dx;
     for (std::size_t i = 0; i + 1 < prev_pos_.size(); i += 2) prev_pos_[i] += dx;
+    for (std::size_t i = 0; i + 1 < prev_pos_d_.size(); i += 2) prev_pos_d_[i] += dx;
     for (std::size_t i = 0; i + 2 < sol_ma_.size(); i += 3) sol_ma_[i] += dx;
     for (std::size_t i = 0; i + 2 < sol_mf_.size(); i += 3) sol_mf_[i] += dx;
     if (sol_persist_valid_) {
@@ -1909,6 +1913,19 @@ void Fighter::seb_translation(double& tx, double& ty) const {
     const std::size_t a =
         anchor >= 0 ? static_cast<std::size_t>(anchor) : 0;
     if (a >= model_.bones.size()) return;
+    // [double T] Persistent-double path: T from the double drawn anchor
+    // (`pos_d_`, placed from the double `world_x_`/`world_y_`) minus the
+    // double solver anchor (`sol_ma_d_`). The float reads rounded both
+    // terms to float32: at x~1083 the pos_ ulp is ~1.2e-4, and the T error
+    // times (sumw-1) ~ -1e-5 (5-decimal DAT weights) left a ~1e-9 residue
+    // on every macro at creation seb — part of the warmup-exit state the
+    // nf36 ramp amplifies.
+    if (sol_persist_valid_ && sol_ma_d_.size() == model_.bones.size() * 3 &&
+        pos_d_.size() == model_.bones.size() * 2) {
+        tx = pos_d_[a * 2] - sol_ma_d_[a * 3];
+        ty = pos_d_[a * 2 + 1] - sol_ma_d_[a * 3 + 1];
+        return;
+    }
     if (a * 2 + 1 >= pos_.size() || a * 3 + 1 >= sol_ma_.size()) return;
     tx = static_cast<double>(pos_[a * 2]) - static_cast<double>(sol_ma_[a * 3]);
     ty = static_cast<double>(pos_[a * 2 + 1]) - static_cast<double>(sol_ma_[a * 3 + 1]);
@@ -2066,6 +2083,10 @@ void Fighter::seb_drawn_once() {
         }
         pos_[idx * 2] = static_cast<float>(ax);
         pos_[idx * 2 + 1] = static_cast<float>(ay);
+        if (pos_d_.size() == n * 2) {
+            pos_d_[idx * 2] = ax;
+            pos_d_[idx * 2 + 1] = ay;
+        }
     };
     for (std::size_t i = 0; i < n; ++i) {
         if (model_.bones[i].is_macro) compute_pos(compute_pos, i);
@@ -2093,6 +2114,19 @@ void Fighter::refresh_drawn_from_sol() {
     for (std::size_t i = 0; i < n; ++i) {
         pos_[i * 2] = sol_ma_[i * 3] - ax + world_x_;
         pos_[i * 2 + 1] = sol_ma_[i * 3 + 1] - ay + world_y_;
+    }
+    // [double drawn] Mirror into `pos_d_` from the solver doubles when
+    // persistent (anchor term is exactly `world_x_`/`world_y_`), else cast.
+    if (pos_d_.size() != n * 2) pos_d_.assign(n * 2, 0.0);
+    if (sol_persist_valid_ && sol_ma_d_.size() == n * 3) {
+        const double adx = sol_ma_d_[au3], ady = sol_ma_d_[au3 + 1];
+        for (std::size_t i = 0; i < n; ++i) {
+            pos_d_[i * 2] = sol_ma_d_[i * 3] - adx + world_x_;
+            pos_d_[i * 2 + 1] = sol_ma_d_[i * 3 + 1] - ady + world_y_;
+        }
+    } else {
+        for (std::size_t i = 0; i < n * 2; ++i)
+            pos_d_[i] = static_cast<double>(pos_[i]);
     }
 }
 
@@ -2139,6 +2173,10 @@ void Fighter::strike_node(int bone, const sf2::scene::Vec3& v) {
     if (pos_.size() == n * 2) {
         pos_[u * 2] += v.x;
         pos_[u * 2 + 1] += v.y;
+    }
+    if (pos_d_.size() == n * 2) {
+        pos_d_[u * 2] += static_cast<double>(v.x);
+        pos_d_[u * 2 + 1] += static_cast<double>(v.y);
     }
 }
 
@@ -4196,6 +4234,7 @@ void Fighter::advance(float dt, int slot) {
     // pose BEFORE this frame re-samples it, so `Distance ... Frame="Previous"`
     // COM/node refs read last frame's position.
     prev_pos_ = pos_;
+    prev_pos_d_ = pos_d_;
     // Knockback decay is the JS `Vc.sk` (@405734) Verlet VELOCITY carry
     // (the shared `verlet_step`), arrested by the `Al.jE` `bFa` relax and the
     // `fha`/`P6a` ground friction. The former `kb_` pool + `decay_knockback`
@@ -7889,6 +7928,9 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
             pos_[i * 2] = px[i];
             pos_[i * 2 + 1] = py[i];
         }
+        if (pos_d_.size() != n * 2) pos_d_.assign(n * 2, 0.0);
+        for (std::size_t i = 0; i < n * 2; ++i)
+            pos_d_[i] = static_cast<double>(pos_[i]);
     } else if (clip_space_) {
         // JS `Te.eda`: `ma = clip + Fk`, with `Fk` fixed at clip start. The
         // first sample captures `Fk = x - raw_anchor` (the child's pivot lands
@@ -7909,6 +7951,15 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
             pos_[i * 2] = px[i] - clip_anchor_x0_ + x;
             pos_[i * 2 + 1] = py[i] - clip_anchor_y0_ + y;
         }
+        // [double drawn] Same placement in double (clip_anchor_*_ are
+        // already double members); `x`/`y` are the float sample params.
+        if (pos_d_.size() != n * 2) pos_d_.assign(n * 2, 0.0);
+        for (std::size_t i = 0; i < n; ++i) {
+            pos_d_[i * 2] = static_cast<double>(px[i]) - clip_anchor_x0_ +
+                            static_cast<double>(x);
+            pos_d_[i * 2 + 1] = static_cast<double>(py[i]) - clip_anchor_y0_ +
+                                static_cast<double>(y);
+        }
         // [FIX child root sync] JS `oa.Fe().ma` (the traced projectile root)
         // is the posed anchor bone itself - fb track included. Sync
         // world_x_/y_ back to the drawn anchor for direct-sampled children
@@ -7925,6 +7976,16 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
     for (std::size_t i = 0; i < n; ++i) {
         pos_[i * 2] = px[i] - px[anchor_u] + x;
         pos_[i * 2 + 1] = py[i] + dy;
+    }
+    // [double drawn] Same placement in double from the double anchor
+    // (`world_x_`/`world_y_`, the source of the float params `x`/`y`): the
+    // anchor term is exactly the double anchor, no float32 rounding.
+    if (pos_d_.size() != n * 2) pos_d_.assign(n * 2, 0.0);
+    for (std::size_t i = 0; i < n; ++i) {
+        pos_d_[i * 2] = static_cast<double>(px[i]) -
+                        static_cast<double>(px[anchor_u]) + world_x_;
+        pos_d_[i * 2 + 1] = static_cast<double>(py[i]) -
+                            static_cast<double>(py[anchor_u]) + world_y_;
         // DEAD `kb_` knockback ride REMOVED (port-only, not in the JS): a
         // landed hit displaces the endpoint node `ma` via `Bl.strike`
         // (L587-588) -> `strike_node`; there is no per-bone clip-space offset
