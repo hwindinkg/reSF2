@@ -4939,7 +4939,10 @@ void Fighter::sample_bind_pose() {
                     model_.bones[i].x - model_.bones[au].x + world_x_;
                 sol_ma_[i * 3 + 1] =
                     model_.bones[i].y - model_.bones[au].y + world_y_;
-                sol_ma_[i * 3 + 2] = model_.bones[i].z;
+                // [QD z seed] JS oL shifts z by -bind(pivot).z like x/y
+                // (spawn z = 0): verbatim bind z left a uniform -0.20639
+                // z offset on every dummy bone forever (dummy_genesis audit).
+                sol_ma_[i * 3 + 2] = model_.bones[i].z - model_.bones[au].z;
                 sol_mf_[i * 3] = sol_ma_[i * 3];
                 sol_mf_[i * 3 + 1] = sol_ma_[i * 3 + 1];
                 sol_mf_[i * 3 + 2] = sol_ma_[i * 3 + 2];

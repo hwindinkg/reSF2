@@ -4849,8 +4849,13 @@ void FightController::enter_fight() {
     // smoothly (root-relative 19.6 units), while the port's pre-pose broke
     // the pose by 353 units. Leaving the pose at the intro's end keeps the
     // solver space continuous; the idle move starts on the next update.
-    // The NotAnimation dummy still needs its bind pose.
-    if (battle_.enemy_not_animation) sample_enemy_idle();
+    // [FIX dummy double-step] The NotAnimation dummy needs NO bind-pose
+    // sample here: its solver already ticks every advance via
+    // sample_bind_pose, so this extra sample_enemy_idle() stepped the dummy
+    // solver TWICE in the transition frame (measured dummy_genesis: from
+    // f134 the port dummy drew one tick ahead of JS — settled offset
+    // 0.21-0.45 = uniform z seed err + 1-tick velocity). JS Rkb samples
+    // nothing; the dummy's tick comes from the regular advance only.
     rebuild_body(player_, enemy_);
     rebuild_body(enemy_, player_);
 
