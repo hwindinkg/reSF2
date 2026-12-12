@@ -3374,9 +3374,18 @@ bool Fighter::start_move_impl(const MoveDef& move, FightContext& ctx, bool ai,
             const bool place_from_drawn =
                 (align_is_world || prev_abs_placement_) && move.align.has_align &&
                 move.align.axis_x;
+            // [double off] solver term from sol_ma_d_ when persistent (the y
+            // twin below already does): float sol_ma_ here rounded the whole
+            // placement anchor by f32(sol) err (measured dojo genesis F2:
+            // -6.87e-07 — the seb-T seed the whole fight amplifies).
             render_offset_ = place_from_drawn
-                                 ? 0.0f
-                                 : (prev_align_pivot_world_x_ - sol_ma_[pu * 3]);
+                                 ? 0.0
+                                 : (prev_align_pivot_world_x_ -
+                                    (sol_persist_valid_ &&
+                                             sol_ma_d_.size() ==
+                                                 model_.bones.size() * 3
+                                         ? sol_ma_d_[pu * 3]
+                                         : static_cast<double>(sol_ma_[pu * 3])));
             if (std::getenv("SF2_TRACE_ONEPOSE") != nullptr) {
                 std::fprintf(stdout,
                              "[inv] F%d uid=%d move=%s abs=%d nointerp=%d wjabs=%d wpin=%d "
