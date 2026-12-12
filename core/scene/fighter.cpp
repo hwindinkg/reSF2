@@ -4959,8 +4959,13 @@ void Fighter::sample_bind_pose() {
         //   nudge -0.4 -> f=0  0.000, f=290 mean 0.000 (max 0.006)
         //   nudge -0.6 -> f=0 -0.200, f=290 mean 0.000
         constexpr float kQdSeedNudgeY = -0.4f;
-        for (std::size_t i = 0; i < model_.bones.size(); ++i) {
-            if (model_.bones[i].fixed || model_.bones[i].is_macro) continue;
+        for (std::size_t i = 0; i < n; ++i) {
+            // [QD COM nudge] COM is not integrated at nk=0 (gravity never
+            // cancels the nudge there): exclude it or it sits -0.4y off the
+            // JS COM forever (measured dojo dummy COM dy=-0.403 constant).
+            if (model_.bones[i].fixed || model_.bones[i].is_macro ||
+                model_.bones[i].name == "COM")
+                continue;
             sol_ma_[i * 3 + 1] += kQdSeedNudgeY;
             sol_mf_[i * 3 + 1] += kQdSeedNudgeY;
         }
