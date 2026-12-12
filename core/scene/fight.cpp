@@ -1414,6 +1414,21 @@ void FightController::spawn_child(FightFighter& owner,
         bctx.stage = static_cast<sf2::scene::round_stage>(phase_);
         bctx.keys_gm = false;
         bctx.roll01 = [this]() { return draw01(); };
+        // [FIX child Birth Parent perks] JS resolves Player="Parent" (case 3)
+        // to the SPAWNER's live perk list (a.rr.lb.parameters.Oa) for child
+        // ctxs; the port never filled perks_parent anywhere, so every
+        // Parent-perk term failed — HermitStormStart (PERK_HERMITSTORM)
+        // never picked at Birth and the storm child froze at spawn with no
+        // lightning (measured). Mirror fill_ctx_cond_state's live-set rule.
+        {
+            const std::vector<std::string>& pp =
+                owner.is_player ? perk_names_me_ : perk_names_enemy_;
+            const std::vector<std::string>& src =
+                !pp.empty() ? pp : owner.fighter.perks();
+            for (const std::string& p : src)
+                bctx.perks_parent.push_back(
+                    sf2::scene::FightContext::perk_info{"", p});
+        }
         const sf2::scene::MoveDef* best = nullptr;
         for (const sf2::scene::MoveDef* m : c->hb) {
             if (m == nullptr || m->events.count("Birth") == 0) continue;
@@ -2200,6 +2215,18 @@ void FightController::advance_child(std::size_t i) {
         cctx.stage = static_cast<sf2::scene::round_stage>(phase_);
         cctx.keys_gm = false;
         cctx.roll01 = [this]() { return draw01(); };
+        // [FIX child clip-end Parent perks] Same JS parent resolution as
+        // the Birth pick above (successor conditions may carry Parent terms).
+        {
+            const FightFighter& par = c.is_player ? player_ : enemy_;
+            const std::vector<std::string>& pp =
+                c.is_player ? perk_names_me_ : perk_names_enemy_;
+            const std::vector<std::string>& src =
+                !pp.empty() ? pp : par.fighter.perks();
+            for (const std::string& p : src)
+                cctx.perks_parent.push_back(
+                    sf2::scene::FightContext::perk_info{"", p});
+        }
         // JS Gc.EZa (L28531-28570) keeps the MAX-<Priority> group (ties in
         // document order), exactly like Aua; the first passing move is NOT
         // the answer (StandupAfterThrowFall, Priority 400, passes every

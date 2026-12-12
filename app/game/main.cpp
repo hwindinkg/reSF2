@@ -14289,11 +14289,29 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         const sf2::scene::TacticDef* tactic = nullptr;
         const auto tit = fa.tactic_defs.find("Standard");
         if (tit != fa.tactic_defs.end()) tactic = &tit->second;
+        // [probe] `SF2_WALL_PROBE_PERKS=A|B`: grant the player learned perks
+        // (e.g. PERK_HERMITSTORM so the HermitStorm child's Parent-perk
+        // Birth condition can pass in the rig like the real boss path).
+        sf2::scene::PerkSetup wall_perks;
+        if (const char* wp = std::getenv("SF2_WALL_PROBE_PERKS")) {
+            std::string rest = wp;
+            while (!rest.empty()) {
+                const std::size_t bar = rest.find('|');
+                const std::string nm = rest.substr(0, bar);
+                if (!nm.empty()) {
+                    wall_perks.learned.push_back(nm);
+                    wall_perks.learned_refs.push_back(
+                        sf2::scene::ItemPerkRef{nm, {}, {}, false});
+                }
+                if (bar == std::string::npos) break;
+                rest = rest.substr(bar + 1);
+            }
+        }
         ctl.init_locks(battle, fa.merged, fa.moves, fa.clips, fa.select_tactics("Fists", battle.enemy_weapon_subtype),
                        tactic, "Player", "Enemy", battle.player_spawn_x,
                        battle.player_spawn_y, battle.enemy_spawn_x,
                        battle.enemy_spawn_y, battle.max_hp, battle.max_hp,
-                       roll01, owned, sf2::scene::PerkSetup(), nullptr, nullptr);
+                       roll01, owned, wall_perks, nullptr, nullptr);
         ctl.release_intro();
         {
             int pguard = 0;
@@ -14359,6 +14377,14 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             const float v = static_cast<float>(std::atof(sd));
             if (v > 1.0f) spot_off = v;
         }
+        // [probe] `SF2_WALL_PROBE_GAP=<n>`: foe distance from the spot (the
+        // default 60 fails tactics gates measured foe-dist>100/>400, e.g.
+        // HermitStormPlayer dist>100, Assistant*Player dist>400).
+        float foe_gap = 60.0f;
+        if (const char* sg = std::getenv("SF2_WALL_PROBE_GAP")) {
+            const float v = static_cast<float>(std::atof(sg));
+            if (v > 1.0f) foe_gap = v;
+        }
         const WallSpot kSpots[2] = {
             // LEFT first: an absolute-align move pins `world_x_`, and a pin
             // that outlives the move would make `debug_place_fighters` fail for
@@ -14367,8 +14393,8 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             // `SF2_WALL_PROBE_DIST=<n>` moves the spots off the wall: the move's
             // `<Distance Min="100" Max="150">` is measured to the HEEL, not to the
             // root, so a sweep finds the window the game actually accepts.
-            {"left", wall_lo + spot_off, wall_lo + spot_off + 60.0f},
-            {"right", wall_hi - spot_off, wall_hi - spot_off - 60.0f},
+            {"left", wall_lo + spot_off, wall_lo + spot_off + foe_gap},
+            {"right", wall_hi - spot_off, wall_hi - spot_off - foe_gap},
         };
         int wide_frames = 0;
         int out_of_arena = 0;
