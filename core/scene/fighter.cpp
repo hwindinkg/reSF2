@@ -38,6 +38,19 @@ static bool one_pose_on() {
     }();
     return on;
 }
+// [SF2_WSOLVER] Full world-space solver transport (default ON): the
+// persistent doubles hold WORLD values (seed transported at creation/reseed,
+// clip-apply writes world fq+j8, seb needs no T, placement/com/refresh read
+// world directly) — the JS node space. Measured (wsol3_ab): dojo-move pose
+// 22->0, survival/butcher/ai-attack/challenge stay 0, state 0 everywhere.
+// `SF2_WSOLVER=0` opts back to the translated-local solver for A/B.
+static bool wsolver_on() {
+    static const bool on = [] {
+        const char* v = std::getenv("SF2_WSOLVER");
+        return v == nullptr || std::atoi(v) != 0;
+    }();
+    return on;
+}
 
 namespace sf2::scene {
 
@@ -203,6 +216,7 @@ void Fighter::set_model(const Model& model) {
     // re-expresses every new clip into the previous pose own continuous space,
     // so `sol_ma_` needs no translation (JS `Vc` ctor L793-794: ma = mf = bind,
     // then one `Al.ia` step per frame, L582 - no warmup, no cross-clip shift).
+    sol_world_seeded_ = false;
     solver_init_ = true;
     // JS `Vc` ctor (L793-794): ma = mf = the bind position (`p8`). The
     // solver then runs exactly one `Al.ia()` step per frame (L582) — the
@@ -1899,8 +1913,33 @@ void Fighter::reseed_bind_solver() {
         }
         sol_mf_d_ = sol_ma_d_;
         sol_persist_valid_ = true;
+        // [SF2_WSOLVER] Seed DIRECTLY in world (JS oL shifts bind→spawn at
+        // creation; the oL jE/seb replay right after this reseed must run at
+        // world magnitudes like the JS, not local): shift by spawn−bind pivot
+        // now and mark seeded so the first-sample transport does not re-fire.
+        sol_world_seeded_ = false;
+        if (wsolver_on()) {
+            const std::size_t au =
+                pivot_bone >= 0 ? static_cast<std::size_t>(pivot_bone) : 0;
+            if (au < n) {
+                const double dxw = world_x_ - sol_ma_d_[au * 3];
+                const double dyw = world_y_ - sol_ma_d_[au * 3 + 1];
+                for (std::size_t q = 0; q < n * 3; q += 3) {
+                    sol_ma_d_[q] += dxw;
+                    sol_ma_d_[q + 1] += dyw;
+                    sol_mf_d_[q] += dxw;
+                    sol_mf_d_[q + 1] += dyw;
+                }
+                for (std::size_t q = 0; q < n * 3; ++q) {
+                    sol_ma_[q] = static_cast<float>(sol_ma_d_[q]);
+                    sol_mf_[q] = static_cast<float>(sol_mf_d_[q]);
+                }
+                sol_world_seeded_ = true;
+            }
+        }
     } else {
         persist_sync_from_float();
+        sol_world_seeded_ = false;
     }
     ol_trace("bind");
 }
@@ -1909,6 +1948,7 @@ void Fighter::seb_translation(double& tx, double& ty) const {
     tx = 0.0;
     ty = 0.0;
     if (solver_world_) return;  // sol == world: JS seb is already exact
+    if (sol_world_seeded_) return;
     const int anchor = model_.bone_by_name(fighter_pivot_bone());
     const std::size_t a =
         anchor >= 0 ? static_cast<std::size_t>(anchor) : 0;
@@ -2119,6 +2159,17 @@ void Fighter::seb_drawn_once() {
 void Fighter::refresh_drawn_from_sol() {
     const std::size_t n = model_.bones.size();
     if (clip_space_ || pos_.size() != n * 2 || sol_ma_.size() != n * 3) return;
+    if (sol_world_seeded_ && sol_persist_valid_ &&
+        sol_ma_d_.size() == n * 3) {
+        if (pos_d_.size() != n * 2) pos_d_.assign(n * 2, 0.0);
+        for (std::size_t i = 0; i < n; ++i) {
+            pos_[i * 2] = static_cast<float>(sol_ma_d_[i * 3]);
+            pos_[i * 2 + 1] = static_cast<float>(sol_ma_d_[i * 3 + 1]);
+            pos_d_[i * 2] = sol_ma_d_[i * 3];
+            pos_d_[i * 2 + 1] = sol_ma_d_[i * 3 + 1];
+        }
+        return;
+    }
     const int anchor = model_.bone_by_name(fighter_pivot_bone());
     if (anchor < 0 || static_cast<std::size_t>(anchor) >= n) return;
     const std::size_t au3 = static_cast<std::size_t>(anchor) * 3;
@@ -2168,7 +2219,7 @@ void Fighter::strike_node(int bone, const sf2::scene::Vec3& v) {
     // `Bl.strike` writes `ma` directly and the ragdoll start does NOT re-seed
     // it (`Al.start` L24409 only re-arms `BKa`), so the impulse IS the
     // ragdoll's initial velocity (`Vc.sk` L33706 `vel = ma - mf`).
-    if (solver_world_ && sol_ma_.size() == n * 3) {
+    if ((solver_world_ || sol_world_seeded_) && sol_ma_.size() == n * 3) {
         sol_ma_[u * 3] += v.x;
         sol_ma_[u * 3 + 1] += v.y;
         sol_ma_[u * 3 + 2] += v.z;
@@ -3378,14 +3429,17 @@ bool Fighter::start_move_impl(const MoveDef& move, FightContext& ctx, bool ai,
             // twin below already does): float sol_ma_ here rounded the whole
             // placement anchor by f32(sol) err (measured dojo genesis F2:
             // -6.87e-07 — the seb-T seed the whole fight amplifies).
+            const double inv_pu_x =
+                (sol_world_seeded_ && sol_persist_valid_ &&
+                 sol_ma_d_.size() == model_.bones.size() * 3)
+                    ? sol_ma_d_[pu * 3] - (world_x_ - sol_ma_d_[au * 3])
+                    : (sol_persist_valid_ &&
+                               sol_ma_d_.size() == model_.bones.size() * 3
+                           ? sol_ma_d_[pu * 3]
+                           : static_cast<double>(sol_ma_[pu * 3]));
             render_offset_ = place_from_drawn
                                  ? 0.0
-                                 : (prev_align_pivot_world_x_ -
-                                    (sol_persist_valid_ &&
-                                             sol_ma_d_.size() ==
-                                                 model_.bones.size() * 3
-                                         ? sol_ma_d_[pu * 3]
-                                         : static_cast<double>(sol_ma_[pu * 3])));
+                                 : (prev_align_pivot_world_x_ - inv_pu_x);
             if (std::getenv("SF2_TRACE_ONEPOSE") != nullptr) {
                 std::fprintf(stdout,
                              "[inv] F%d uid=%d move=%s abs=%d nointerp=%d wjabs=%d wpin=%d "
@@ -3516,13 +3570,18 @@ bool Fighter::start_move_impl(const MoveDef& move, FightContext& ctx, bool ai,
             // `Gub`'s `Fk.y = posed_world(Pivot) - raw_clip(Pivot)` computed
             // against `pos_` (see `compute_align`'s `posed_from_drawn`).
             const bool y_from_drawn = align_is_world || prev_abs_placement_;
+            const double inv_pu_y =
+                (sol_world_seeded_ && sol_persist_valid_ &&
+                 sol_ma_d_.size() == model_.bones.size() * 3)
+                    ? sol_ma_d_[pu * 3 + 1] -
+                          (world_y_ - sol_ma_d_[au * 3 + 1])
+                    : (sol_persist_valid_ &&
+                               sol_ma_d_.size() == model_.bones.size() * 3
+                           ? sol_ma_d_[pu * 3 + 1]
+                           : static_cast<double>(sol_ma_[pu * 3 + 1]));
             render_offset_y_ =
                 (y_place_old || !y_from_drawn)
-                    ? (prev_align_pivot_world_y_ -
-                       (sol_persist_valid_ &&
-                                sol_ma_d_.size() == model_.bones.size() * 3
-                            ? sol_ma_d_[pu * 3 + 1]
-                            : static_cast<double>(sol_ma_[pu * 3 + 1])))
+                    ? (prev_align_pivot_world_y_ - inv_pu_y)
                     : 0.0;
             render_offset_valid_ = true;
             // [FIX cloth across a clip start — JS keeps the solver `ma` in
@@ -6091,13 +6150,29 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
     // passes `clip_mirror_`, so this matches the `mirror_x_` used at move
     // start (both are the `Te.FX`/`hd()` clip-mirror term, JS L547/L550).
     const float mneg = (mirror_sign < 0) ? -1.0f : 1.0f;
+    const double gla_x = align_x_ + render_offset_;
+    const double gla_y = align_y_ + render_offset_y_;
+    const int w_anchor = model_.bone_by_name(fighter_pivot_bone());
+    const std::size_t w_anchor_u =
+        w_anchor >= 0 ? static_cast<std::size_t>(w_anchor) : 0;
+    double sol_anchor_dx = 0.0, sol_anchor_dy = 0.0;
+    if (w_anchor_u < n) {
+        if (sol_persist_valid_ && sol_ma_d_.size() == n * 3) {
+            sol_anchor_dx = sol_ma_d_[w_anchor_u * 3];
+            sol_anchor_dy = sol_ma_d_[w_anchor_u * 3 + 1];
+        } else if (w_anchor_u * 3 + 1 < sol_ma_.size()) {
+            sol_anchor_dx = static_cast<double>(sol_ma_[w_anchor_u * 3]);
+            sol_anchor_dy = static_cast<double>(sol_ma_[w_anchor_u * 3 + 1]);
+        }
+    }
 
     // Resolve one (control slot, bone) position in clip/model space. In the
     // playback path the buffer index is `playhead + rel`; slots 0,1 are the
     // clip-start prepend and slots >=2 are clip frame `FirstFrame + slot - 2`.
     // Returns false when the bone has no key at that slot (the caller then
     // keeps the bind position).
-    auto ctl = [&](int rel, std::size_t i, double& ox, double& oy, double& oz) -> bool {
+    auto ctl = [&](int rel, std::size_t i, double& ox, double& oy, double& oz,
+                   bool world) -> bool {
         // [probe] `SF2_TRACE_CTL=1`: the terms of the anchor's control-point
         // lookup on a wall reaction, to show which of them changes between the
         // several `sample()` calls of ONE fight frame (the reaction blend being
@@ -6139,6 +6214,15 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
                 ox = prepend_[u];
                 oy = prepend_[u + 1];
                 oz = prepend_[u + 2];
+                if (world) {
+                    if (current_move_ != nullptr && current_move_->no_interp) {
+                        ox += render_offset_;
+                        oy += render_offset_y_;
+                    } else {
+                        ox += world_x_ - sol_anchor_dx;
+                        oy += world_y_ - sol_anchor_dy;
+                    }
+                }
                 dbg(abs_slot, -1);
                 return true;
             }
@@ -6164,8 +6248,8 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
             static_cast<std::size_t>(abs_slot) < wall_shift_.size()) {
             wshift = wall_shift_[static_cast<std::size_t>(abs_slot)];
         }
-        ox = mneg * fb[src].x + align_x_ - wshift;
-        oy = fb[src].y + align_y_;
+        ox = mneg * fb[src].x + (world ? gla_x : align_x_) - wshift;
+        oy = fb[src].y + (world ? gla_y : align_y_);
         oz = fb[src].z + align_z_;
         dbg(abs_slot, f);
         return true;
@@ -6219,13 +6303,29 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
     };
 
     std::vector<double> px(n), py(n), pz(n);
+    std::vector<double> pxw, pyw, pzw;
+    const bool wsol_px = wsolver_on();
+    if (wsol_px) {
+        pxw.assign(n, 0.0);
+        pyw.assign(n, 0.0);
+        pzw.assign(n, 0.0);
+    }
     for (std::size_t i = 0; i < n; ++i) {
         double ax = 0.0, ay = 0.0, az = 0.0;
         double bx = 0.0, by = 0.0, bz = 0.0;
         double cx = 0.0, cy = 0.0, cz = 0.0;
-        const bool ha = ctl(0, i, ax, ay, az);
-        const bool hb = ctl(1, i, bx, by, bz);
-        const bool hc = ctl(2, i, cx, cy, cz);
+        const bool ha = ctl(0, i, ax, ay, az, false);
+        const bool hb = ctl(1, i, bx, by, bz, false);
+        const bool hc = ctl(2, i, cx, cy, cz, false);
+        double axw = 0.0, ayw = 0.0, azw = 0.0;
+        double bxw = 0.0, byw = 0.0, bzw = 0.0;
+        double cxw = 0.0, cyw = 0.0, czw = 0.0;
+        bool haw = false, hbw = false, hcw = false;
+        if (wsol_px) {
+            haw = ctl(0, i, axw, ayw, azw, true);
+            hbw = ctl(1, i, bxw, byw, bzw, true);
+            hcw = ctl(2, i, cxw, cyw, czw, true);
+        }
         // [FIX `wu.curve` at UM==1 — JS `wu.initialize`/`wu.curve`/`wu.f6a`
         // L53451-53505 + `Te.Gka` L23485 + `Te.eda` L23256]
         // The old guard `sub_i > 1` made the UM==1 case (MidFrames absent ->
@@ -6262,6 +6362,23 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
         } else if (i < nclip && ha) {
             px[i] = ax; py[i] = ay; pz[i] = az;
         } else { px[i] = bones[i].x; py[i] = bones[i].y; pz[i] = bones[i].z; }
+        if (wsol_px) {
+            if (i < nclip && hbw && hcw && (sub_i > 1 || interp)) {
+                const double p0wx = axw + (bxw - axw) * 0.5, p0wy = ayw + (byw - ayw) * 0.5, p0wz = azw + (bzw - azw) * 0.5;
+                const double p2wx = bxw + (cxw - bxw) * 0.5, p2wy = byw + (cyw - byw) * 0.5, p2wz = bzw + (czw - bzw) * 0.5;
+                pxw[i] = w0 * p0wx + w1 * bxw + w2 * p2wx;
+                pyw[i] = w0 * p0wy + w1 * byw + w2 * p2wy;
+                pzw[i] = w0 * p0wz + w1 * bzw + w2 * p2wz;
+            } else if (i < nclip && hbw) {
+                pxw[i] = axw + (bxw - axw) * t_lin;
+                pyw[i] = ayw + (byw - ayw) * t_lin;
+                pzw[i] = azw + (bzw - azw) * t_lin;
+            } else if (i < nclip && haw) {
+                pxw[i] = axw; pyw[i] = ayw; pzw[i] = azw;
+            } else {
+                pxw[i] = bones[i].x; pyw[i] = bones[i].y; pzw[i] = bones[i].z;
+            }
+        }
     }
 
     // [probe, authorised] `SF2_TRACE_BLEND=1`: the three control points that
@@ -6281,9 +6398,9 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
             double ax = 0.0, ay = 0.0, az = 0.0;
             double bx = 0.0, by = 0.0, bz = 0.0;
             double cx = 0.0, cy = 0.0, cz = 0.0;
-            const bool ha = ctl(0, anchor_u, ax, ay, az);
-            const bool hb = ctl(1, anchor_u, bx, by, bz);
-            const bool hc = ctl(2, anchor_u, cx, cy, cz);
+            const bool ha = ctl(0, anchor_u, ax, ay, az, false);
+            const bool hb = ctl(1, anchor_u, bx, by, bz, false);
+            const bool hc = ctl(2, anchor_u, cx, cy, cz, false);
             const std::size_t up = anchor_u * 3;
             int sswap = mirror_swap_src(static_cast<int>(anchor_u),
                                         static_cast<int>(nclip));
@@ -7115,6 +7232,7 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
         std::printf("\n");
         std::fflush(stdout);
     };
+    bool wsol_active = false;
     if (solver_init_ && sol_ma_.size() == n3) {
         ensure_solver_caches();  // [perf] build the index caches once
         chain_sol_probe("pre");
@@ -7130,6 +7248,31 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
             use_persistent ? sol_ma_d_ : ma_scratch_v;
         std::vector<double>& mf_d =
             use_persistent ? sol_mf_d_ : mf_scratch_v;
+        if (wsolver_on() && use_persistent && !sol_world_seeded_) {
+            if (solver_world_) {
+                sol_world_seeded_ = true;
+            } else {
+                const int anch = model_.bone_by_name(fighter_pivot_bone());
+                const std::size_t au =
+                    anch >= 0 ? static_cast<std::size_t>(anch) : 0;
+                if (au < n) {
+                    const double shx = world_x_ - ma_d[au * 3];
+                    const double shy = world_y_ - ma_d[au * 3 + 1];
+                    for (std::size_t q = 0; q + 1 < n3; q += 3) {
+                        ma_d[q] += shx;
+                        ma_d[q + 1] += shy;
+                        mf_d[q] += shx;
+                        mf_d[q + 1] += shy;
+                    }
+                    for (std::size_t q = 0; q < n3; ++q) {
+                        sol_ma_[q] = static_cast<float>(ma_d[q]);
+                        sol_mf_[q] = static_cast<float>(mf_d[q]);
+                    }
+                }
+                sol_world_seeded_ = true;
+            }
+        }
+        wsol_active = use_persistent && sol_world_seeded_;
 
         // [F9] The per-sample COM translation that used to live here is
         // REMOVED. The JS solver space is inherently continuous: compute_align
@@ -7162,13 +7305,22 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
                     mf_d[i * 3 + 1] = ma_d[i * 3 + 1];
                     mf_d[i * 3 + 2] = ma_d[i * 3 + 2];
                 }
-                sol_ma_[i * 3] = px[i];
-                sol_ma_[i * 3 + 1] = py[i];
-                sol_ma_[i * 3 + 2] = pz[i];
-                if (use_persistent) {
-                    ma_d[i * 3] = static_cast<double>(px[i]);
-                    ma_d[i * 3 + 1] = static_cast<double>(py[i]);
-                    ma_d[i * 3 + 2] = static_cast<double>(pz[i]);
+                if (wsol_active) {
+                    ma_d[i * 3] = pxw[i] + j8_x_;
+                    ma_d[i * 3 + 1] = pyw[i];
+                    ma_d[i * 3 + 2] = pzw[i];
+                    sol_ma_[i * 3] = static_cast<float>(ma_d[i * 3]);
+                    sol_ma_[i * 3 + 1] = static_cast<float>(ma_d[i * 3 + 1]);
+                    sol_ma_[i * 3 + 2] = static_cast<float>(ma_d[i * 3 + 2]);
+                } else {
+                    sol_ma_[i * 3] = px[i];
+                    sol_ma_[i * 3 + 1] = py[i];
+                    sol_ma_[i * 3 + 2] = pz[i];
+                    if (use_persistent) {
+                        ma_d[i * 3] = static_cast<double>(px[i]);
+                        ma_d[i * 3 + 1] = static_cast<double>(py[i]);
+                        ma_d[i * 3 + 2] = static_cast<double>(pz[i]);
+                    }
                 }
             }
         }
@@ -7252,7 +7404,7 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
         constexpr float kCarryJump = 150.0f;
         const bool real_arena = arena_wall_max_ > arena_wall_min_;
         if (real_arena && prev_anchor_px_valid_ && anchor_u < n && nclip < n &&
-            !nk_) {
+            !nk_ && !wsol_active) {
             const float jdx = px[anchor_u] - prev_anchor_px_;
             const float jdy = py[anchor_u] - prev_anchor_py_;
             if (std::fabs(jdx) > kCarryJump || std::fabs(jdy) > kCarryJump) {
@@ -7973,9 +8125,9 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
         }
         // The solved pose becomes this frame's positions.
         for (std::size_t i = 0; i < n; ++i) {
-            px[i] = sol_ma_[i * 3];
-            py[i] = sol_ma_[i * 3 + 1];
-            pz[i] = sol_ma_[i * 3 + 2];
+            px[i] = wsol_active ? ma_d[i * 3] : sol_ma_[i * 3];
+            py[i] = wsol_active ? ma_d[i * 3 + 1] : sol_ma_[i * 3 + 1];
+            pz[i] = wsol_active ? ma_d[i * 3 + 2] : sol_ma_[i * 3 + 2];
         }
     } else {
         // No solver state (defensive): fall back to the bind pose for the
@@ -8067,7 +8219,7 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
     //    L1155, default "NPivot"); `anchor`/`anchor_u` were resolved above
     //    (shared with the anchor drive, which rewrites `x` to the JS-posed
     //    NPivot world x).
-    if (solver_world_) {
+    if (solver_world_ || wsol_active) {
         // The ragdoll wins: `px/py` are already WORLD (the solver state was
         // promoted to world by `ragdoll_start`), so there is no clip
         // placement and no offset — the clipped/reaction displacement
@@ -8079,8 +8231,15 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
             pos_[i * 2 + 1] = py[i];
         }
         if (pos_d_.size() != n * 2) pos_d_.assign(n * 2, 0.0);
-        for (std::size_t i = 0; i < n * 2; ++i)
-            pos_d_[i] = static_cast<double>(pos_[i]);
+        if (wsol_active && !solver_world_) {
+            for (std::size_t i = 0; i < n; ++i) {
+                pos_d_[i * 2] = px[i];
+                pos_d_[i * 2 + 1] = py[i];
+            }
+        } else {
+            for (std::size_t i = 0; i < n * 2; ++i)
+                pos_d_[i] = static_cast<double>(pos_[i]);
+        }
     } else if (clip_space_) {
         // JS `Te.eda`: `ma = clip + Fk`, with `Fk` fixed at clip start. The
         // first sample captures `Fk = x - raw_anchor` (the child's pivot lands

@@ -906,6 +906,26 @@ public:
         j8_x_ = 0.0f;
         prev_align_pivot_world_x_ += dx;
         prev_align_pivot_world_y_ += dy;
+        if (sol_world_seeded_) {
+            const double sdx = static_cast<double>(x) - world_x_;
+            const double sdy = static_cast<double>(y) - world_y_;
+            for (std::size_t i = 0; i + 1 < sol_ma_d_.size(); i += 3) {
+                sol_ma_d_[i] += sdx;
+                sol_ma_d_[i + 1] += sdy;
+            }
+            for (std::size_t i = 0; i + 1 < sol_mf_d_.size(); i += 3) {
+                sol_mf_d_[i] += sdx;
+                sol_mf_d_[i + 1] += sdy;
+            }
+            for (std::size_t i = 0; i + 1 < sol_ma_.size(); i += 3) {
+                sol_ma_[i] += static_cast<float>(sdx);
+                sol_ma_[i + 1] += static_cast<float>(sdy);
+            }
+            for (std::size_t i = 0; i + 1 < sol_mf_.size(); i += 3) {
+                sol_mf_[i] += static_cast<float>(sdx);
+                sol_mf_[i + 1] += static_cast<float>(sdy);
+            }
+        }
         world_x_ = x;
         world_y_ = y;
         // [FIX clip-start root hold] An absolute re-seat cancels an ACTIVE hold
@@ -1838,6 +1858,7 @@ private:
     std::vector<double> sol_ma_d_;
     std::vector<double> sol_mf_d_;
     bool sol_persist_valid_ = false;
+    bool sol_world_seeded_ = false;
     std::vector<float> sol_mf_;  // 3*n: previous positions (JS `mf`)
     // [FIX kusarigama rope jitter] The LIVE cloth flag (JS `Vc.jy`), which is
     // NOT the authored `Cloth="1"` (`Vc.ura`, `Bone::cloth`): `Dl.Mkb`
@@ -2336,7 +2357,9 @@ private:
             } else {
                 for (std::size_t i = 0; i < n; ++i) accum(static_cast<int>(i));
             }
-            if (wsum > 0.0) return acc / wsum - anchor_v + world_anchor;
+            if (wsum > 0.0)
+                return sol_world_seeded_ ? acc / wsum
+                                         : acc / wsum - anchor_v + world_anchor;
             return world_anchor;
         }
         return com_axis_in(pos_, axis);
