@@ -257,8 +257,9 @@ struct Align {
     std::string pos_object;   // Position Object
     std::string pos_part;     // Position Part
     std::string pos_player;   // "Me"/"Enemy"
-    float shift_x = 0.0f;     // <Position ShiftX> (JS `dja`)
-    float shift_y = 0.0f;     // <Position ShiftY> (JS `eja`)
+    double shift_x = 0.0;     // <Position ShiftX> (JS `dja`; double parse —
+    double shift_y = 0.0;     // <Position ShiftY> (JS `eja`)  float32 parse
+                              // left ~1e-5 uniform align residue)
     std::string shift_model_node;  // <Align ShiftModelNode> (JS `Fla`)
 };
 

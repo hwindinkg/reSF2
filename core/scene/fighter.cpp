@@ -1922,8 +1922,21 @@ void Fighter::seb_translation(double& tx, double& ty) const {
     // nf36 ramp amplifies.
     if (sol_persist_valid_ && sol_ma_d_.size() == model_.bones.size() * 3 &&
         pos_d_.size() == model_.bones.size() * 2) {
-        tx = pos_d_[a * 2] - sol_ma_d_[a * 3];
-        ty = pos_d_[a * 2 + 1] - sol_ma_d_[a * 3 + 1];
+        // [current-tick T] `pos_d_` here is the PREVIOUS tick's drawn anchor
+        // (placement rewrites it after seb) — stale exactly when the solver
+        // anchor jumps (first clip tick: measured Δanchor=(24.8,-39.6) at
+        // nf1, seeding every macro by -Δ·(Σw−1) ~ 4e-4..8e-4, the survival
+        // ramp seed). The current drawn anchor IS `world_x_`/`world_y_`
+        // (anchor drive already ran this tick; placement puts the anchor
+        // there by construction), so T_current = world − sol anchor.
+        // clip_space_ children place by their own origin — keep pos_d_ there.
+        if (!clip_space_) {
+            tx = world_x_ - sol_ma_d_[a * 3];
+            ty = world_y_ - sol_ma_d_[a * 3 + 1];
+        } else {
+            tx = pos_d_[a * 2] - sol_ma_d_[a * 3];
+            ty = pos_d_[a * 2 + 1] - sol_ma_d_[a * 3 + 1];
+        }
         return;
     }
     if (a * 2 + 1 >= pos_.size() || a * 3 + 1 >= sol_ma_.size()) return;
@@ -3271,10 +3284,33 @@ bool Fighter::start_move_impl(const MoveDef& move, FightContext& ctx, bool ai,
             // DRAWN pose `pos_` already holds the true world x of every node, so
             // read the Pivot Part from it (the variable's own definition) and fall
             // back to the solver term only before the first drawn frame.
+            // [double align] Normal clips (solver space == drawn space): the
+            // solver-derived term from sol_ma_d_ is BIT-EXACT vs the JS posed
+            // node (measured vy_decomp: drawn term carries the float32 py
+            // rounding of the placement loop, -6.92e-6 on NHeel_1 y — the nf1
+            // uniform Vy seed). The drawn term is only needed after an
+            // ABSOLUTELY placed clip (prev_abs_placement_), where sol_ma_ is
+            // that clip's space (see the teleport note above).
             if (pos_.size() > pu * 2 &&
-                std::getenv("SF2_ALIGN_FROM_SOLVER") == nullptr) {
-                prev_align_pivot_world_x_ = pos_[pu * 2];
-                prev_align_pivot_world_y_ = pos_[pu * 2 + 1];
+                std::getenv("SF2_ALIGN_FROM_SOLVER") == nullptr &&
+                (prev_abs_placement_ ||
+                 !(sol_persist_valid_ &&
+                   sol_ma_d_.size() == model_.bones.size() * 3))) {
+                // [double align] previous drawn Part from pos_d_ when sized
+                // (float pos_ here was half of the t141 Vy/roy residue).
+                if (pos_d_.size() == pos_.size()) {
+                    prev_align_pivot_world_x_ = pos_d_[pu * 2];
+                    prev_align_pivot_world_y_ = pos_d_[pu * 2 + 1];
+                } else {
+                    prev_align_pivot_world_x_ = pos_[pu * 2];
+                    prev_align_pivot_world_y_ = pos_[pu * 2 + 1];
+                }
+            } else if (sol_persist_valid_ &&
+                       sol_ma_d_.size() == model_.bones.size() * 3) {
+                prev_align_pivot_world_x_ =
+                    (sol_ma_d_[pu * 3] - sol_ma_d_[au * 3]) + world_x_;
+                prev_align_pivot_world_y_ =
+                    (sol_ma_d_[pu * 3 + 1] - sol_ma_d_[au * 3 + 1]) + world_y_;
             } else {
                 prev_align_pivot_world_x_ =
                     (sol_ma_[pu * 3] - sol_ma_[au * 3]) + world_x_;
@@ -3473,8 +3509,12 @@ bool Fighter::start_move_impl(const MoveDef& move, FightContext& ctx, bool ai,
             const bool y_from_drawn = align_is_world || prev_abs_placement_;
             render_offset_y_ =
                 (y_place_old || !y_from_drawn)
-                    ? (prev_align_pivot_world_y_ - sol_ma_[pu * 3 + 1])
-                    : 0.0f;
+                    ? (prev_align_pivot_world_y_ -
+                       (sol_persist_valid_ &&
+                                sol_ma_d_.size() == model_.bones.size() * 3
+                            ? sol_ma_d_[pu * 3 + 1]
+                            : static_cast<double>(sol_ma_[pu * 3 + 1])))
+                    : 0.0;
             render_offset_valid_ = true;
             // [FIX cloth across a clip start — JS keeps the solver `ma` in
             // WORLD space] `pos = sol + render_offset_`, so changing
@@ -3560,7 +3600,13 @@ bool Fighter::start_move_impl(const MoveDef& move, FightContext& ctx, bool ai,
             const std::size_t au_r = static_cast<std::size_t>(an_r) * 2;
             if (static_cast<std::size_t>(src_r) < fb_r.size() && au_r + 1 < pos_.size()) {
                 const float mneg_r = (clip_mirror_ < 0) ? -1.0f : 1.0f;
-                align_x_ = pos_[au_r] - mneg_r * fb_r[static_cast<std::size_t>(src_r)].x;
+                // [double align] drawn anchor from pos_d_ when sized.
+                align_x_ = (pos_d_.size() == pos_.size()
+                                ? pos_d_[au_r]
+                                : static_cast<double>(pos_[au_r])) -
+                           static_cast<double>(mneg_r) *
+                               static_cast<double>(
+                                   fb_r[static_cast<std::size_t>(src_r)].x);
                 align_pivot_u_ = an_r;
                 render_offset_src_ = "restart";
                 render_offset_ = 0.0f;
@@ -3610,7 +3656,12 @@ bool Fighter::start_move_impl(const MoveDef& move, FightContext& ctx, bool ai,
                 // the clip slots become WORLD through `align_x_` (the JS `Gla`
                 // shift), so the placement offset is zero and the prepend (already
                 // world) is not shifted a second time.
-                align_x_ = pos_[au2] - mneg2 * fb2[static_cast<std::size_t>(src2)].x;
+                align_x_ = (pos_d_.size() == pos_.size()
+                                ? pos_d_[au2]
+                                : static_cast<double>(pos_[au2])) -
+                           static_cast<double>(mneg2) *
+                               static_cast<double>(
+                                   fb2[static_cast<std::size_t>(src2)].x);
                 render_offset_src_ = "onepose";
                 render_offset_ = 0.0f;
                 render_offset_valid_ = true;
@@ -4831,8 +4882,14 @@ void Fighter::sample_bind_pose() {
         solver_world_ = true;
         solver_base_x_ = render_offset_ + j8_x_;
         solver_base_y_ = render_offset_y_;
+        persist_sync_from_float();  // float seed above -> doubles (promotion only)
     }
-    persist_sync_from_float();
+    // [FIX warmup double round-trip] NO unconditional sync on the normal
+    // path: the persistent doubles are authoritative (reseed_bind_solver
+    // seeded them directly); syncing from the float mirrors rounded the
+    // whole warmup-entry state to float32 (measured boss t1: pre ==
+    // float32(ol f4) to all 66 coords, ~1e-5 - the seed the nf36 ramp
+    // amplifies). Mirrors resync FROM doubles at writebacks.
     sample(bind_clip, 0, world_x_, world_y_, facing_);
 }
 
@@ -5239,7 +5296,7 @@ void Fighter::compute_align(const MoveDef& move) {
     // `vu.Neb` (L668) has ALREADY negated the buffer x (from slot `jW?2:0`,
     // and slot 2 — the `Kh(2)` this reads — is always covered), so `d` must be
     // the MIRRORED clip x when facing -1. The old port read the raw `fb[u].x`.
-    float dx = 0.0f, dy = 0.0f, dz = 0.0f;
+    double dx = 0.0, dy = 0.0, dz = 0.0;  // [double align] JS Gub in doubles
     if (ve == 1 || ve == 4) {  // EObjectNodes / EObjectPivot: clip buffer node
         // `align_ref` == `align_idx` except for a display preview whose clip
         // declares `ShiftModelNode` (see above).
@@ -5267,7 +5324,7 @@ void Fighter::compute_align(const MoveDef& move) {
 
     // e/f/g = the Position object's position (JS `Gub` L559), in solver
     // (clip) space: `currentNode.ma` / `L7a(i).ma` are the posed positions.
-    float ex = 0.0f, ey = 0.0f, ez = 0.0f;
+    double ex = 0.0, ey = 0.0, ez = 0.0;  // [double align]
     int e_idx = -1;  // node `e` was read from (jk 1/4), for the world-space Fk
     // [A/B `SF2_ALIGN_DRAWN=1` — from the original, verified in the bundle] JS
     // `Gub` reads `e` from the POSED node (`currentNode.ma` / `L7a(id).ma`), which
@@ -5281,13 +5338,26 @@ void Fighter::compute_align(const MoveDef& move) {
     const bool posed_from_drawn =
         (std::getenv("SF2_ALIGN_DRAWN") != nullptr || prev_abs_placement_) &&
         al.axis_x && pose_sampled_ && pos_.size() >= n * 2;
-    auto posed = [&](int idx, float& ox, float& oy, float& oz) {
+    auto posed = [&](int idx, double& ox, double& oy, double& oz) {
         if (idx < 0 || static_cast<std::size_t>(idx) >= n) return;
         const std::size_t u = static_cast<std::size_t>(idx);
         if (posed_from_drawn) {
-            ox = pos_[u * 2];
-            oy = pos_[u * 2 + 1];
-            oz = 0.0f;
+            // [double align] drawn anchor from pos_d_ when sized.
+            if (pos_d_.size() == n * 2) {
+                ox = pos_d_[u * 2];
+                oy = pos_d_[u * 2 + 1];
+            } else {
+                ox = pos_[u * 2];
+                oy = pos_[u * 2 + 1];
+            }
+            oz = 0.0;
+            return;
+        }
+        // [double align] posed node from the solver doubles when persistent.
+        if (sol_persist_valid_ && sol_ma_d_.size() == n * 3) {
+            ox = sol_ma_d_[u * 3];
+            oy = sol_ma_d_[u * 3 + 1];
+            oz = sol_ma_d_[u * 3 + 2];
             return;
         }
         if (sol_ma_.size() != n * 3) return;
@@ -5316,9 +5386,15 @@ void Fighter::compute_align(const MoveDef& move) {
             // child origin (effects/weapon at the feet).
             const std::vector<float>& pp = pc->pos_;
             if (pi >= 0 && static_cast<std::size_t>(pi) * 2 + 1 < pp.size()) {
-                ex = pp[static_cast<std::size_t>(pi) * 2];
-                ey = pp[static_cast<std::size_t>(pi) * 2 + 1];
-                ez = 0.0f;
+                // [double align] other controller's drawn node from pos_d_.
+                if (pc->pos_d_.size() == pp.size()) {
+                    ex = pc->pos_d_[static_cast<std::size_t>(pi) * 2];
+                    ey = pc->pos_d_[static_cast<std::size_t>(pi) * 2 + 1];
+                } else {
+                    ex = pp[static_cast<std::size_t>(pi) * 2];
+                    ey = pp[static_cast<std::size_t>(pi) * 2 + 1];
+                }
+                ez = 0.0;
                 e_idx = -1;  // already a posed node, do not re-convert
             }
         } else {
@@ -5333,9 +5409,14 @@ void Fighter::compute_align(const MoveDef& move) {
             const int ref = pc->align_ref_u_;
             const std::vector<float>& pp = pc->pos_;
             if (ref >= 0 && static_cast<std::size_t>(ref) * 2 + 1 < pp.size()) {
-                ex = pp[static_cast<std::size_t>(ref) * 2];
-                ey = pp[static_cast<std::size_t>(ref) * 2 + 1];
-                ez = 0.0f;
+                if (pc->pos_d_.size() == pp.size()) {
+                    ex = pc->pos_d_[static_cast<std::size_t>(ref) * 2];
+                    ey = pc->pos_d_[static_cast<std::size_t>(ref) * 2 + 1];
+                } else {
+                    ex = pp[static_cast<std::size_t>(ref) * 2];
+                    ey = pp[static_cast<std::size_t>(ref) * 2 + 1];
+                }
+                ez = 0.0;
                 e_idx = -1;
             }
         } else {
@@ -5385,7 +5466,7 @@ void Fighter::compute_align(const MoveDef& move) {
     // `(sol_ma_[i] - sol_ma_[anchor]) + world_*` — this is the value a
     // cross-fighter `<Position Player="Enemy" Object="Animation"/>` reads as
     // `e = opponent.Fk` (jk == 2 already carries a controller `Fk` = world).
-    float wx = ex, wy = ey, wz = ez;
+    double wx = ex, wy = ey, wz = ez;  // [double align]
     if (jk != 2 && e_idx >= 0) {
         const int anchor_w = model_.bone_by_name(fighter_pivot_bone());
         if (anchor_w >= 0 && static_cast<std::size_t>(anchor_w) < n &&
@@ -5566,7 +5647,7 @@ void Fighter::build_prepend(const MoveDef& move) {
     if (nclip == 0) {
         return;
     }
-    prepend_.assign(nclip * 2 * 3, 0.0f);
+    prepend_.assign(nclip * 2 * 3, 0.0);
     // The `Pka` base (JS `Te.Skb` L23024 passes the local `f`, unclamped).
     const int ff = std::max(0, move_base_);
     // [F1] JS `Te.Skb` L551 order is `Peb()` (mirror) THEN `Gub()` (align), so
@@ -5576,10 +5657,11 @@ void Fighter::build_prepend(const MoveDef& move) {
     //     the shift touches slots 0/1, so they are stored verbatim;
     //   - `Pka` prepend (`no_interp`, `jW==false`): both run from slot 0, so
     //     the prepend is negated (facing<0) and then shifted by the align.
-    const float msign = mirror_prepend_ ? -1.0f : 1.0f;
-    const float sh_x = move.no_interp ? static_cast<float>(align_x_) : 0.0f;
-    const float sh_y = move.no_interp ? static_cast<float>(align_y_) : 0.0f;
-    const float sh_z = move.no_interp ? static_cast<float>(align_z_) : 0.0f;
+    const double msign = mirror_prepend_ ? -1.0 : 1.0;
+    // [double prepend] no float casts: f32(align) was the t141 uniform Vx/Vz.
+    const double sh_x = move.no_interp ? align_x_ : 0.0;
+    const double sh_y = move.no_interp ? align_y_ : 0.0;
+    const double sh_z = move.no_interp ? align_z_ : 0.0;
     if (move.no_interp) {
         // `vu.Pka` prepend: both slots = clip[min(len-1, FirstFrame+2)].
         const int f = std::min(static_cast<int>(current_clip_->frames.size()) - 1, ff + 2);
@@ -5618,28 +5700,42 @@ void Fighter::build_prepend(const MoveDef& move) {
     // space). JS `Te.qrb` reads the posed node, which is exactly this.
     const bool one_pose = one_pose_on();
     if (one_pose && pose_sampled_ && pos_.size() >= nclip * 2) {
+        const bool use_pd = pos_d_.size() >= nclip * 2;
         for (std::size_t i = 0; i < nclip; ++i) {
-            prepend_[(0 * nclip + i) * 3] = pos_[i * 2];
-            prepend_[(0 * nclip + i) * 3 + 1] = pos_[i * 2 + 1];
-            prepend_[(1 * nclip + i) * 3] = pos_[i * 2];
-            prepend_[(1 * nclip + i) * 3 + 1] = pos_[i * 2 + 1];
+            const double dxv = use_pd ? pos_d_[i * 2] : pos_[i * 2];
+            const double dyv = use_pd ? pos_d_[i * 2 + 1] : pos_[i * 2 + 1];
+            prepend_[(0 * nclip + i) * 3] = dxv;
+            prepend_[(0 * nclip + i) * 3 + 1] = dyv;
+            prepend_[(1 * nclip + i) * 3] = dxv;
+            prepend_[(1 * nclip + i) * 3 + 1] = dyv;
         }
         return;
     }
-    const float half = static_cast<float>(move.mid_frames + 1) * 0.5f;  // (XJ+1)/2
+    // [double prepend] qrb seed from the solver doubles when persistent
+    // (JS ma/mf are doubles); float mirrors rounded the blend seed.
+    const double half = (move.mid_frames + 1) * 0.5;  // (XJ+1)/2
+    const bool use_pd = sol_persist_valid_ &&
+                        sol_ma_d_.size() == model_.bones.size() * 3 &&
+                        sol_mf_d_.size() == sol_ma_d_.size();
     for (std::size_t i = 0; i < nclip; ++i) {
         const std::size_t u = i * 3;
-        const float vx = (sol_ma_[u] - sol_mf_[u]) * half;
-        const float vy = (sol_ma_[u + 1] - sol_mf_[u + 1]) * half;
-        const float vz = (sol_ma_[u + 2] - sol_mf_[u + 2]) * half;
+        const double ma_x = use_pd ? sol_ma_d_[u] : sol_ma_[u];
+        const double ma_y = use_pd ? sol_ma_d_[u + 1] : sol_ma_[u + 1];
+        const double ma_z = use_pd ? sol_ma_d_[u + 2] : sol_ma_[u + 2];
+        const double vx = ((use_pd ? sol_ma_d_[u] : sol_ma_[u]) -
+                           (use_pd ? sol_mf_d_[u] : sol_mf_[u])) * half;
+        const double vy = ((use_pd ? sol_ma_d_[u + 1] : sol_ma_[u + 1]) -
+                           (use_pd ? sol_mf_d_[u + 1] : sol_mf_[u + 1])) * half;
+        const double vz = ((use_pd ? sol_ma_d_[u + 2] : sol_ma_[u + 2]) -
+                           (use_pd ? sol_mf_d_[u + 2] : sol_mf_[u + 2])) * half;
         const std::size_t u0 = (0 * nclip + i) * 3;
         const std::size_t u1 = (1 * nclip + i) * 3;
-        prepend_[u0] = sol_ma_[u] - vx;
-        prepend_[u0 + 1] = sol_ma_[u + 1] - vy;
-        prepend_[u0 + 2] = sol_ma_[u + 2] - vz;
-        prepend_[u1] = sol_ma_[u] + vx;
-        prepend_[u1 + 1] = sol_ma_[u + 1] + vy;
-        prepend_[u1 + 2] = sol_ma_[u + 2] + vz;
+        prepend_[u0] = ma_x - vx;
+        prepend_[u0 + 1] = ma_y - vy;
+        prepend_[u0 + 2] = ma_z - vz;
+        prepend_[u1] = ma_x + vx;
+        prepend_[u1 + 1] = ma_y + vy;
+        prepend_[u1 + 2] = ma_z + vz;
     }
     // [probe, authorised] `SF2_TRACE_PREP=1`: the `qrb` seed for the anchor and
     // the align pivot, next to the new clip's own value at `FirstFrame` - the
@@ -5686,8 +5782,16 @@ void Fighter::build_prepend(const MoveDef& move) {
         const int pa = model_.bone_by_name(fighter_pivot_bone());
         if (pa >= 0 && static_cast<std::size_t>(pa) < nclip) {
             const std::size_t ua = static_cast<std::size_t>(pa) * 3;
-            const float sdx = sol_ma_[ua] - world_x_;
-            const float sdy = sol_ma_[ua + 1] - world_y_;
+            const double sdx =
+                (sol_persist_valid_ && sol_ma_d_.size() == model_.bones.size() * 3
+                     ? sol_ma_d_[ua]
+                     : static_cast<double>(sol_ma_[ua])) -
+                world_x_;
+            const double sdy =
+                (sol_persist_valid_ && sol_ma_d_.size() == model_.bones.size() * 3
+                     ? sol_ma_d_[ua + 1]
+                     : static_cast<double>(sol_ma_[ua + 1])) -
+                world_y_;
             for (std::size_t u = 0; u + 2 < prepend_.size(); u += 3) {
                 prepend_[u] -= sdx;
                 prepend_[u + 1] -= sdy;
@@ -5710,11 +5814,11 @@ void Fighter::build_prepend(const MoveDef& move) {
         const int au = model_.bone_by_name(fighter_pivot_bone());
         if (au >= 0 && static_cast<std::size_t>(au) < nclip) {
             const std::size_t ua = static_cast<std::size_t>(au) * 3;
-            const float p0x = prepend_[ua];
+            const double p0x = prepend_[ua];
             if (p0x < arena_wall_min_ || p0x > arena_wall_max_) {
-                const float dx = prev_move_world_x_ - p0x;
-                const float dy = prev_move_world_y_ - prepend_[ua + 1];
-                if (std::fabs(dx) > 0.5f || std::fabs(dy) > 0.5f) {
+                const double dx = prev_move_world_x_ - p0x;
+                const double dy = prev_move_world_y_ - prepend_[ua + 1];
+                if (std::fabs(dx) > 0.5 || std::fabs(dy) > 0.5) {
                     for (std::size_t u = 0; u + 2 < prepend_.size(); u += 3) {
                         prepend_[u] += dx;
                         prepend_[u + 1] += dy;
@@ -5930,10 +6034,39 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
         }
     }
     const double t_bez = t_num / static_cast<double>(sub_i);
-    const double omt = 1.0 - t_bez;
-    const double w0 = omt * omt;
-    const double w1 = 2.0 * omt * t_bez;
-    const double w2 = t_bez * t_bez;
+    // [JS curve recurrence] `wu.curve` (sf2.readable.js:41629-41657) does NOT
+    // evaluate Bernstein weights directly: it accumulates them incrementally
+    // (`f+=nta; d-=DB-f; g+=DB-f-f; h+=f` from `initialize(UM)`:
+    // DB=1/UM, BX=-DB/UM, nta=-BX-BX, DB+=DB). The accumulated rounding
+    // differs from direct `(1-t)^2, 2t(1-t), t^2` by 1-2 ulp (bit-proven:
+    // JS-form replay matches JS fq/ia> 0/15678, direct form fails 3849) —
+    // per-tick skeleton reseeds the cloth ramp amplifies (geo ~1.27/frame
+    // in the intro stance). Replicate the recurrence for integer subframe
+    // samples (steps = subframe_+1, 0-based k); fractional slow-mo samples
+    // (sub_frac>0) have no JS integer counterpart, keep direct weights.
+    double w0, w1, w2;
+    if (sub_frac == 0.0f && sub_i > 1) {
+        double DB = 1.0 / static_cast<double>(sub_i);
+        const double BX = -DB / static_cast<double>(sub_i);
+        const double nta = -BX - BX;
+        DB += DB;
+        double f = BX, d = 1.0, g = 0.0, h = 0.0;
+        const int steps = subframe_ + 1;
+        for (int s = 0; s < steps; ++s) {
+            f += nta;
+            d -= DB - f;
+            g += DB - f - f;
+            h += f;
+        }
+        w0 = d;
+        w1 = g;
+        w2 = h;
+    } else {
+        const double omt = 1.0 - t_bez;
+        w0 = omt * omt;
+        w1 = 2.0 * omt * t_bez;
+        w2 = t_bez * t_bez;
+    }
     const double t_lin = static_cast<double>(subframe_) / static_cast<double>(sub_i);
 
     // [F3] JS `Ua.Oeb` L692: when `rw` (`mirror_swap_`) is true the buffered
@@ -6107,8 +6240,9 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
         // static mapping (`interp=false`, dojo/bag poses) keeps its legacy
         // `sub_i > 1` behaviour.
         if (i < nclip && hb && hc && (sub_i > 1 || interp)) {
-            const double p0x = (ax + bx) * 0.5, p0y = (ay + by) * 0.5, p0z = (az + bz) * 0.5;
-            const double p2x = (bx + cx) * 0.5, p2y = (by + cy) * 0.5, p2z = (bz + cz) * 0.5;
+            // JS `f6a` mids: `a + (b-a)*.5` (sf2.readable.js:41658-41668).
+            const double p0x = ax + (bx - ax) * 0.5, p0y = ay + (by - ay) * 0.5, p0z = az + (bz - az) * 0.5;
+            const double p2x = bx + (cx - bx) * 0.5, p2y = by + (cy - by) * 0.5, p2z = bz + (cz - bz) * 0.5;
             px[i] = w0 * p0x + w1 * bx + w2 * p2x;
             py[i] = w0 * p0y + w1 * by + w2 * p2y;
             pz[i] = w0 * p0z + w1 * bz + w2 * p2z;
@@ -7227,7 +7361,14 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
             }
         }
         if (use_double) {
-            const double grav_d = static_cast<double>(kGrav);
+            // [double kGrav] JS computes `xd.fDa/(HD()*HD())` in doubles
+            // (0.4 double). Routing through the float `kGrav` cast
+            // 0.4f=0.40000000596 into the double Verlet added +5.96e-9/tick
+            // on every cloth y (SK replay: float-grav control fails
+            // 777/777, double grav bit-exact). Float path keeps `kGrav`.
+            const double grav_d =
+                0.4 / (static_cast<double>(model_hd_) *
+                       static_cast<double>(model_hd_));
             for (std::size_t i = 0; i < n; ++i) {
                 const Bone& b = bones[i];
                 const bool ng = b.fixed || b.is_macro;
@@ -7981,11 +8122,21 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
     // (`world_x_`/`world_y_`, the source of the float params `x`/`y`): the
     // anchor term is exactly the double anchor, no float32 rounding.
     if (pos_d_.size() != n * 2) pos_d_.assign(n * 2, 0.0);
+    // [double drawn] Solver-fed bones (i>=nclip) took px/py from the float
+    // sol_ma_ mirror (px[i]=sol_ma_ assignment above), rounding pos_d_ to
+    // float32 at solver magnitudes (measured: py f32 errs -8.9e-7/+6.0e-6 on
+    // the stance pivot part — the nf1 uniform Vy seed via prev_align).
+    // Read those from sol_ma_d_ when persistent; clip bones keep ctl px.
+    const bool pd_ok = sol_persist_valid_ && sol_ma_d_.size() == n * 3;
+    const double anchor_px_d =
+        (pd_ok && anchor_u >= nclip) ? sol_ma_d_[anchor_u * 3] : px[anchor_u];
+    const double anchor_py_d =
+        (pd_ok && anchor_u >= nclip) ? sol_ma_d_[anchor_u * 3 + 1] : py[anchor_u];
     for (std::size_t i = 0; i < n; ++i) {
-        pos_d_[i * 2] = static_cast<double>(px[i]) -
-                        static_cast<double>(px[anchor_u]) + world_x_;
-        pos_d_[i * 2 + 1] = static_cast<double>(py[i]) -
-                            static_cast<double>(py[anchor_u]) + world_y_;
+        const double sx = (pd_ok && i >= nclip) ? sol_ma_d_[i * 3] : px[i];
+        const double sy = (pd_ok && i >= nclip) ? sol_ma_d_[i * 3 + 1] : py[i];
+        pos_d_[i * 2] = sx - anchor_px_d + world_x_;
+        pos_d_[i * 2 + 1] = sy - anchor_py_d + world_y_;
         // DEAD `kb_` knockback ride REMOVED (port-only, not in the JS): a
         // landed hit displaces the endpoint node `ma` via `Bl.strike`
         // (L587-588) -> `strike_node`; there is no per-bone clip-space offset

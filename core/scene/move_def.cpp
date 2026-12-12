@@ -1376,8 +1376,8 @@ bool parse_moves(const std::string& xml_text, std::map<std::string, MoveDef>& ou
                 if (pugi::xml_attribute o = pos.attribute("Object")) def.align.pos_object = o.value();
                 if (pugi::xml_attribute p = pos.attribute("Part")) def.align.pos_part = p.value();
                 if (pugi::xml_attribute p = pos.attribute("Player")) def.align.pos_player = p.value();
-                if (pugi::xml_attribute sx = pos.attribute("ShiftX")) def.align.shift_x = sx.as_float();
-                if (pugi::xml_attribute sy = pos.attribute("ShiftY")) def.align.shift_y = sy.as_float();
+                if (pugi::xml_attribute sx = pos.attribute("ShiftX")) def.align.shift_x = sx.as_double();
+                if (pugi::xml_attribute sy = pos.attribute("ShiftY")) def.align.shift_y = sy.as_double();
             }
         }
 

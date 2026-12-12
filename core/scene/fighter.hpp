@@ -1013,7 +1013,7 @@ public:
     // clip->world PLACEMENT on y, `align_y_` the buffer shift, `world_y_` the
     // anchor the drawn pose is placed on.
     float debug_render_offset_y() const { return render_offset_y_; }
-    float debug_align_y() const { return align_y_; }
+    double debug_align_y() const { return align_y_; }
     float debug_prev_pivot_y() const { return prev_align_pivot_world_y_; }
     // The DRAWN pose's y bounds + COM y (`pos_`, the input of `build_vertices`):
     // the feet are the MAX y of the drawn pose in this model's convention
@@ -1801,7 +1801,11 @@ private:
     int playhead_ = 0;
     // Clip-start prepend pose, stride 3 (x,y,z) over the clip bone count
     // (2 slots). Built by `build_prepend` at clip start; cleared when idle.
-    std::vector<float> prepend_;
+    // [double prepend] JS play-buffer slots are doubles; float storage (and
+    // the float `sh_*` align casts feeding the Pka slots) shifted the whole
+    // skeleton uniformly at clip starts (measured survival t141: Vx from
+    // f32(align) cast, Vz likewise; weight 17/18 through the first blend).
+    std::vector<double> prepend_;
     // [FIX Phase 4a — pacing] The subframe phase within the current
     // clip-frame (JS `Te.mo`). `sub_` = (MidFrames+1) subframes per
     // clip-frame (JS `eda`: `mo += Tx`, `Tx=(XJ+1)*HD`). The sample()
@@ -1928,9 +1932,13 @@ private:
     // a shift of the whole clip buffer. Native equivalent: added to every
     // clip-driven bone in sample() before the solver runs. Computed by
     // `compute_align` in start_move_impl; zero while no move is playing.
-    float align_x_ = 0.0f;
-    float align_y_ = 0.0f;
-    float align_z_ = 0.0f;
+    // [double align] JS `jc.shift`/`Fk` are doubles; float storage rounded
+    // the uniform buffer shift to float32 (measured survival warmup exit
+    // t141: whole skeleton shifted by V=(-1.9e-6,+6.0e-6,-3.8e-6), the
+    // settle-boundary seed the fight ramp amplifies).
+    double align_x_ = 0.0;
+    double align_y_ = 0.0;
+    double align_z_ = 0.0;
     // [FIX render anchor — JS `Dl.Fe()` (L575, `Va.Yd` = the `<PivotNode
     // Name>` node) + `Te.Gub`/`Te.Gla` (L557-559/L550)] The JS trace/camera
     // anchor is NPivot's POSED x, and the align shifts the whole clip buffer
