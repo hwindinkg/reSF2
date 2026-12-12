@@ -1859,6 +1859,9 @@ private:
     std::vector<double> sol_mf_d_;
     bool sol_persist_valid_ = false;
     bool sol_world_seeded_ = false;
+    // [SF2_WSOLVER clamp shift] Arena-clamp delta captured in anchor drive
+    // (WallJump/NoWallRepulsion branch only), consumed by the solver shift.
+    double wsol_clamp_dx_ = 0.0;
     // [SF2_QDCKA1] QD zero-velocity (CKa-equivalent) consumed at the
     // promotion sample only (default); later no-move ticks keep Verlet mf.
     bool qd_ckae_done_ = false;

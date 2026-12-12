@@ -2172,18 +2172,10 @@ void Fighter::refresh_drawn_from_sol() {
             drawn_mf_[i * 2 + 1] = pos_[i * 2 + 1];
         }
     };
-    if (sol_world_seeded_ && sol_persist_valid_ &&
-        sol_ma_d_.size() == n * 3) {
-        if (pos_d_.size() != n * 2) pos_d_.assign(n * 2, 0.0);
-        for (std::size_t i = 0; i < n; ++i) {
-            pos_[i * 2] = static_cast<float>(sol_ma_d_[i * 3]);
-            pos_[i * 2 + 1] = static_cast<float>(sol_ma_d_[i * 3 + 1]);
-            pos_d_[i * 2] = sol_ma_d_[i * 3];
-            pos_d_[i * 2 + 1] = sol_ma_d_[i * 3 + 1];
-        }
-        sync_drawn_mf();
-        return;
-    }
+    // [SF2_WSOLVER] No direct branch here either: the solver-anchor formula
+    // below (pos = sol − sol[anchor] + world) is placement-consistent for
+    // world sol too (anchor-drive clamps live in world_x_); a direct
+    // pos=sol copy ignored them (see placement note in sample()).
     const int anchor = model_.bone_by_name(fighter_pivot_bone());
     if (anchor < 0 || static_cast<std::size_t>(anchor) >= n) return;
     const std::size_t au3 = static_cast<std::size_t>(anchor) * 3;
@@ -6174,6 +6166,10 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
     // passes `clip_mirror_`, so this matches the `mirror_x_` used at move
     // start (both are the `Te.FX`/`hd()` clip-mirror term, JS L547/L550).
     const float mneg = (mirror_sign < 0) ? -1.0f : 1.0f;
+    // [gla freeze REVERTED] Live sums (align+render_offset per sample):
+    // freezing at clip start broke pose everywhere (render_offset_ is
+    // legitimately recaptured/adjusted by anchor-drive holds after the
+    // freeze point - measured pose 481-775 on 6 scenarios, boss_spin2).
     const double gla_x = align_x_ + render_offset_;
     const double gla_y = align_y_ + render_offset_y_;
     const int w_anchor = model_.bone_by_name(fighter_pivot_bone());
@@ -6328,7 +6324,13 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
 
     std::vector<double> px(n), py(n), pz(n);
     std::vector<double> pxw, pyw, pzw;
-    const bool wsol_px = wsolver_on();
+    // [wsolver scope] World transport applies to fight fighters only:
+    // clip_space children (projectiles/effects/assistants — placement is
+    // origin-based, pxw would double-offset them: measured wasp-flight
+    // teleport-back, hermit lightning missing, assistants hanging) and
+    // shop preview fighters (seat-based placement; fresh-skeleton reseeds
+    // would mix local doubles into a seeded-world state: loop jerk).
+    const bool wsol_px = wsolver_on() && !clip_space_ && !preview_mode_;
     if (wsol_px) {
         pxw.assign(n, 0.0);
         pyw.assign(n, 0.0);
@@ -6889,6 +6891,7 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
                 else if (world_x_ > hi) world_x_ = hi;
             }
         }
+        const double wx_pre_clamp = world_x_;
         if (current_move_ != nullptr && arena_wall_max_ > arena_wall_min_ &&
             (current_move_->name.compare(0, 8, "WallJump") == 0 ||
              current_move_->no_wall_repulsion)) {
@@ -6901,6 +6904,12 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
             if (world_x_ < arena_wall_min_) world_x_ = arena_wall_min_;
             else if (world_x_ > arena_wall_max_) world_x_ = arena_wall_max_;
         }
+        // [SF2_WSOLVER clamp shift] JS Iub shifts the buffer/nodes by the
+        // clamp delta; capture it for the solver-section rigid shift.
+        // Hold/invariant/wall-snap deltas are deliberately NOT captured
+        // (port guards for local-space jumps; applying them to sol broke
+        // the shield probe's punch timing — measured).
+        wsol_clamp_dx_ = world_x_ - wx_pre_clamp;
         // [FIX wall-jump teleport / no-motion — same player log] A `WallJump_*`
         // clip covers ~1000 units, ~500 of them in its first 4 frames (measured
         // on `WallJump_250`: px -449.9 -> +614.8 with -301.6/-54.1/+193.2 in the
@@ -7272,7 +7281,7 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
             use_persistent ? sol_ma_d_ : ma_scratch_v;
         std::vector<double>& mf_d =
             use_persistent ? sol_mf_d_ : mf_scratch_v;
-        if (wsolver_on() && use_persistent && !sol_world_seeded_) {
+        if (wsol_px && use_persistent && !sol_world_seeded_) {
             if (solver_world_) {
                 sol_world_seeded_ = true;
             } else {
@@ -7297,6 +7306,27 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
             }
         }
         wsol_active = use_persistent && sol_world_seeded_;
+        // [SF2_WSOLVER anchor-drive shift] Anchor-drive clamps/holds adjust
+        // world_x_ (arena walls, clip_hold) — under direct placement the
+        // drawn pose is sol itself, so the ARENA CLAMP delta must shift the
+        // solver state rigidly (JS Iub buffer-shift semantics: ma/mf +=
+        // delta, velocity preserved), else flight clips exit the arena
+        // (measured WaspFly wx→-1138). Only the WallJump/NoWallRepulsion
+        // clamp delta is captured (wsol_clamp_dx_): hold/invariant deltas
+        // are port guards for local-space jumps — applying those to sol
+        // measured as breaking the shield probe's punch timing.
+        double wsol_shx = 0.0, wsol_shy = 0.0;
+        if (wsol_active && std::fabs(wsol_clamp_dx_) > 1e-9) {
+            wsol_shx = wsol_clamp_dx_;
+            for (std::size_t q = 0; q < n3; q += 3) {
+                ma_d[q] += wsol_shx;
+                mf_d[q] += wsol_shx;
+                sol_ma_[q] = static_cast<float>(ma_d[q]);
+                sol_ma_[q + 1] = static_cast<float>(ma_d[q + 1]);
+                sol_mf_[q] = static_cast<float>(mf_d[q]);
+                sol_mf_[q + 1] = static_cast<float>(mf_d[q + 1]);
+            }
+        }
 
         // [F9] The per-sample COM translation that used to live here is
         // REMOVED. The JS solver space is inherently continuous: compute_align
@@ -7330,8 +7360,8 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
                     mf_d[i * 3 + 2] = ma_d[i * 3 + 2];
                 }
                 if (wsol_active) {
-                    ma_d[i * 3] = pxw[i] + j8_x_;
-                    ma_d[i * 3 + 1] = pyw[i];
+                    ma_d[i * 3] = pxw[i] + j8_x_ + wsol_shx;
+                    ma_d[i * 3 + 1] = pyw[i] + wsol_shy;
                     ma_d[i * 3 + 2] = pzw[i];
                     sol_ma_[i * 3] = static_cast<float>(ma_d[i * 3]);
                     sol_ma_[i * 3 + 1] = static_cast<float>(ma_d[i * 3 + 1]);
@@ -8257,13 +8287,25 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
     //    L1155, default "NPivot"); `anchor`/`anchor_u` were resolved above
     //    (shared with the anchor drive, which rewrites `x` to the JS-posed
     //    NPivot world x).
+    // [SF2_WSOLVER placement] The world-seeded solver takes the NORMAL
+    // else-branch below (pos = px − px[anchor] + x): px is fed from the
+    // world doubles there, so drawn == sol transported by the anchor-drive
+    // world point — which is where arena clamps/holds apply. A direct
+    // pos=px branch (earlier experiment) ignored those clamps entirely
+    // (measured: WaspFly exits the arena, wx→−1138 vs clamped shipped).
     if (solver_world_ || wsol_active) {
         // The ragdoll wins: `px/py` are already WORLD (the solver state was
         // promoted to world by `ragdoll_start`), so there is no clip
         // placement and no offset — the clipped/reaction displacement
         // persists across frames.
-        world_x_ = px[anchor_u];
-        world_y_ = py[anchor_u];
+        // [SF2_WSOLVER] Do not overwrite the anchor-drive world point for
+        // the wsol direct branch: clamps/holds already adjusted it (and the
+        // sol shift applied the clamp delta), overwriting with px[anchor]
+        // undid the arena clamp (measured WaspFly wx→-1138).
+        if (!wsol_active || solver_world_) {
+            world_x_ = px[anchor_u];
+            world_y_ = py[anchor_u];
+        }
         for (std::size_t i = 0; i < n; ++i) {
             pos_[i * 2] = px[i];
             pos_[i * 2 + 1] = py[i];

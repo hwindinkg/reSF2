@@ -5335,6 +5335,26 @@ void FightController::begin_next_mode_fight(const ModeSetup& setup) {
     // The old code called `enter_start_stance()` directly with the scene
     // SHOWN: it teleported the fighters on screen and skipped the ROUND plate.
     set_scene_visible(false);
+    // [FIX mode-wave player reset + HUD latch] JS `mfb` runs under the
+    // hidden view and the round gate (ZK -> L4 reset+oL) re-seats BOTH
+    // fighters; the mode path reused the player as-is: persisted
+    // end-of-wave pose/sol state (teleport without reseat_reference at
+    // enter_start_stance, warmup reseed only for ia_ticks==0) became the
+    // next wave's "initial pose" (bbox drift compounding per wave). Mirror
+    // the plain-round gate: reseat_reference teleport + oL reseed replay
+    // (reseed_bind_solver + jE + seb + f4) + bind sample, under the hidden
+    // view. Also release the bea HUD freeze latch (spawn_next_enemy_wave
+    // does for the non-mode path): bars kept the KO'd 0 HP on later waves.
+    hud_bars_frozen_ = false;
+    player_.fighter.clear_move();
+    player_.fighter.teleport(battle_.player_spawn_x,
+                              battle_.player_spawn_y,
+                              /*reseat_reference=*/true);
+    player_.fighter.reseed_bind_solver();
+    player_.fighter.jE_relax();
+    player_.fighter.seb_all_once();
+    player_.fighter.f4_all();
+    sample_idle(player_);
     apply_mode_setup(setup);
     // [FIX wave round number — JS `mfb` L205744] Do NOT zero `round.round`
     // here. `mfb` only swaps the enemy (`Rk++` / `Zb = pf[Rk]`) and the plate

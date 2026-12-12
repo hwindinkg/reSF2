@@ -5863,12 +5863,18 @@ void draw_vs_intro(App& app, float t, const std::string& pname,
     const float edx = (1412.0f - 570.0f * slide) * s;
     const float pcy = 367.8f * s;
     const float ecy = 207.1f * s;
-    const float dia = 512.0f * s;  // JS `oe` natural canvas * node scale
-    if (!draw_user_image(app, pimg, pdx, pcy, dia, dia, alpha, /*flip_x=*/true)) {
-        draw_user_image(app, "avatar_hero", pdx, pcy, dia, dia, alpha, /*flip_x=*/true);
+    // JS `oe` natural canvas * node scale (per-image natural size, not a
+    // fixed 512 box — 1024px-canvas avatars drew ~half size box-fit).
+    float pnw2 = 512.0f, pnh2 = 512.0f, enw2 = 512.0f, enh2 = 512.0f;
+    user_image_natural_size(app, pimg, pnw2, pnh2);
+    user_image_natural_size(app, eimg, enw2, enh2);
+    const float pdia_w = pnw2 * s, pdia_h = pnh2 * s;
+    const float edia_w = enw2 * s, edia_h = enh2 * s;
+    if (!draw_user_image(app, pimg, pdx, pcy, pdia_w, pdia_h, alpha, /*flip_x=*/true)) {
+        draw_user_image(app, "avatar_hero", pdx, pcy, pdia_w, pdia_h, alpha, /*flip_x=*/true);
     }
-    if (!draw_user_image(app, eimg, edx, ecy, dia, dia, alpha)) {
-        draw_user_image(app, "avatar_masked", edx, ecy, dia, dia, alpha);
+    if (!draw_user_image(app, eimg, edx, ecy, edia_w, edia_h, alpha)) {
+        draw_user_image(app, "avatar_masked", edx, ecy, edia_w, edia_h, alpha);
     }
     // VS glyph `Tr` (C(486,286) design): scale 10 -> natural (252x507), fade in.
     {
@@ -19684,6 +19690,14 @@ void FightScreen::render_impl(App& app) {
     // NOT cover the bars; the previous order matches the capture.
     draw_fight_banner(app, *fight_);
 
+    // [FIX HUD hidden window] JS `Ta.XF(!1)` hides regularly the whole HUD
+    // (Sf.fla → node.R(!1)): during the round-break window only the banner/
+    // plate show. The port gated only on !results_covered, so bars/
+    // portraits/names drew (and visibly swapped identity) through the
+    // hidden window. Gate the HUD block on scene_visible() like the
+    // results overlay (banner above stays visible).
+    if (scene_visible()) {
+
     // --- Fight HUD (JS `Ar`/`Sf`/`lk`/`Er` L2016-2041) ------------------
     // Frames: fight/ui.json -> HealthBar_Empty (bg), HealthBar_Full (player
     // fill), HealthBarBlue_Full (enemy fill), HealthBar_Hit/Blue_Hit (leak),
@@ -20150,13 +20164,23 @@ void FightScreen::render_impl(App& app) {
         // Use the SAME `hud_c`/`panel_*`/`panel_y` the bars are laid out with.
         const float port_px = panel_player_x, port_ex = panel_enemy_x;
         const float port_py = panel_y;
-        if (!draw_user_image(app, vs_player_image_, port_px, port_py, port_d, port_d, 1.0f,
+        // [FIX avatar natural size] JS `oe` draws at natural texture size x
+        // panel scale (hud_c); the fixed 300px box-fit squeezed the 1024px
+        // canvas set (73 images, content authored same px as the 512 set)
+        // to ~half size. Canvas = natural * hud_c per portrait.
+        float pnw = 512.0f, pnh = 512.0f, enw = 512.0f, enh = 512.0f;
+        user_image_natural_size(app, vs_player_image_, pnw, pnh);
+        user_image_natural_size(app, vs_enemy_image_, enw, enh);
+        const float pwid = pnw * hud_c, phgt = pnh * hud_c;
+        const float ewid = enw * hud_c, ehgt = enh * hud_c;
+        (void)port_d;
+        if (!draw_user_image(app, vs_player_image_, port_px, port_py, pwid, phgt, 1.0f,
                              /*flip_x=*/true)) {
-            draw_user_image(app, "avatar_hero", port_px, port_py, port_d, port_d, 1.0f,
+            draw_user_image(app, "avatar_hero", port_px, port_py, pwid, phgt, 1.0f,
                             /*flip_x=*/true);
         }
-        if (!draw_user_image(app, vs_enemy_image_, port_ex, port_py, port_d, port_d, 1.0f)) {
-            draw_user_image(app, "avatar_masked", port_ex, port_py, port_d, port_d, 1.0f);
+        if (!draw_user_image(app, vs_enemy_image_, port_ex, port_py, ewid, ehgt, 1.0f)) {
+            draw_user_image(app, "avatar_masked", port_ex, port_py, ewid, ehgt, 1.0f);
         }
         const sf2::data::font* nf = app.menu_font();
         const unsigned int nt = app.font_texture();
@@ -20697,7 +20721,8 @@ void FightScreen::render_impl(App& app) {
     // ui/controller atlas. Hidden during the round-break window
     // (`round_wait()`, JS `Ta.XF(!1)` until `FNa` shows it again).
     draw_gamepad(app);
-    }  // !results_covered (the fight HUD/gamepad)
+    }  // scene_visible (the fight HUD/gamepad)
+    }  // !results_covered
 
     // The JS has NO between-rounds "NEXT" button (JS `Onb`/`Cr` advances
     // rounds with the `Cr.tca` timers, L2023). The native Next button was
