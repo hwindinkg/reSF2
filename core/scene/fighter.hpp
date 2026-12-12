@@ -1859,6 +1859,9 @@ private:
     std::vector<double> sol_mf_d_;
     bool sol_persist_valid_ = false;
     bool sol_world_seeded_ = false;
+    // [SF2_QDCKA1] QD zero-velocity (CKa-equivalent) consumed at the
+    // promotion sample only (default); later no-move ticks keep Verlet mf.
+    bool qd_ckae_done_ = false;
     std::vector<float> sol_mf_;  // 3*n: previous positions (JS `mf`)
     // [FIX kusarigama rope jitter] The LIVE cloth flag (JS `Vc.jy`), which is
     // NOT the authored `Cloth="1"` (`Vc.ura`, `Bone::cloth`): `Dl.Mkb`

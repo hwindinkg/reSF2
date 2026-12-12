@@ -4971,6 +4971,7 @@ void Fighter::sample_bind_pose() {
         }
         solver_init_ = true;
         solver_world_ = true;
+        qd_ckae_done_ = false;  // [SF2_QDCKA1] re-arm promotion CKa-equivalent
         solver_base_x_ = render_offset_ + j8_x_;
         solver_base_y_ = render_offset_y_;
         persist_sync_from_float();  // float seed above -> doubles (promotion only)
@@ -8132,7 +8133,20 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
         // relaxation (+2.286) into frame 1 and stepped -106.462 where the oracle
         // goes to -107.281. Damping it only in this window keeps the later
         // physics (from PhysicalDummy at f=2) untouched.
-        if (not_animation_ && current_move_ == nullptr) {
+        // [SF2_QDCKA1] Zero mf only on the promotion sample (the oL CKa
+        // equivalent — solver_world_ just latched; ctor direct samples
+        // pre-promotion neither apply nor consume), then let mf develop
+        // Verlet-style like JS Nd.ia (mf=prev ma per sk) so the
+        // PhysicalDummy start carries a developed vel_z. Measured
+        // (qdcka1_ab): dummy f2-49 transient 0.057->0.001, settled
+        // 0.010->0.001, f1 guard holds, gates 0. SF2_QDCKA1=0 restores
+        // zero-every-no-move-tick.
+        static const bool qd_ckae_once = [] {
+            const char* v = std::getenv("SF2_QDCKA1");
+            return v == nullptr || std::atoi(v) != 0;
+        }();
+        if (not_animation_ && current_move_ == nullptr &&
+            solver_world_ && (!qd_ckae_once || !qd_ckae_done_)) {
             for (std::size_t i2 = 0; i2 < n; ++i2) {
                 sol_mf_[i2 * 3] = sol_ma_[i2 * 3];
                 sol_mf_[i2 * 3 + 1] = sol_ma_[i2 * 3 + 1];
@@ -8145,6 +8159,7 @@ void Fighter::sample(const sf2::data::anim_clip& clip, int frame, float x,
                     sol_mf_d_[i2 * 3 + 2] = sol_ma_d_[i2 * 3 + 2];
                 }
             }
+            if (qd_ckae_once) qd_ckae_done_ = true;
         }
         // The solved pose becomes this frame's positions.
         for (std::size_t i = 0; i < n; ++i) {
