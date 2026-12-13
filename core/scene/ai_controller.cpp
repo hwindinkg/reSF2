@@ -2142,6 +2142,16 @@ std::string AiController::gc_frame(const AiFightState& st) {
     // `best`/`v1` (admitting these types into the start set measured
     // diff:boss-lynx 0 -> 182).
     auto event_matches_js = [this, &fired](const MoveDef& m) -> bool {
+        // JS `Su.dea` (readable.js:16475) falls back to `B1` (all moves)
+        // for types outside {1,2,3,6,7,9,10,12,13,14,15,16} (in practice
+        // 11), BUT `EZa` still gates each candidate by
+        // `Gc.iEa(spec, Ek, event)` = `spec.compare(event)` (L21157-21160):
+        // a type-11 event admits only specs whose compare accepts it
+        // (spec type 11) - the generic type match below. Admitting all
+        // own moves on 11 measured pass-every-frame (cand=141), so no
+        // blanket fallback. The boss-lynx movement bucket enters via a
+        // real AnimationEnd (type 10) in JS; port phase (interrupt before
+        // natural end) is the remaining gap.
         for (const MoveDef::EventSpecDef& spec : m.event_specs) {
             if (spec.player != 1 && spec.player != 5) continue;  // OGa (own)
             const int t = js_event_type(spec.event);
