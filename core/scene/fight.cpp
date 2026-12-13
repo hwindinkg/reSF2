@@ -2109,7 +2109,11 @@ void FightController::advance_child(std::size_t i) {
         // port child tick had Birth/IntervalEnd/AnimationEnd picks only,
         // so missiles overshot (measured x=2307) before the arena
         // safety bound removed them (boss_abilities_sweep F7).
-        {
+        // [probe] `SF2_NO_EVERYFRAME_CHILD=1`: A/B the F7 pass (RNG-draw
+        // audit for the post-6s challenge divergence).
+        static const bool everyframe_child_off =
+            std::getenv("SF2_NO_EVERYFRAME_CHILD") != nullptr;
+        if (!everyframe_child_off) {
             sf2::scene::FightContext ectx;
             ectx.fighter_name = c.name;
             ectx.anims_me = {c.clip_name};
