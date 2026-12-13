@@ -1252,6 +1252,12 @@ bool parse_moves(const std::string& xml_text, std::map<std::string, MoveDef>& ou
             if (!list) return;
             for (pugi::xml_node ev : list.children()) {
                 def.events.insert(ev.name());
+                // `tb.init` (L24126-24127): absent `Player` defaults to "Me".
+                if (pugi::xml_attribute pa = ev.attribute("Player"))
+                    def.event_specs.push_back(
+                        {ev.name(), player_from_attr(pa.value())});
+                else
+                    def.event_specs.push_back({ev.name(), 1});
                 // JS `tb.init` (L763): `this.Ki = a.attributes.get("Name")`.
                 // `Gc.EZa`'s `iEa` -> `Nm.compare` (L767) compares it to the
                 // attacker's hit name (`UC`); the port kept only the node name

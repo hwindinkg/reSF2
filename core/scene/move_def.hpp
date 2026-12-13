@@ -738,6 +738,29 @@ struct MoveDef {
     // input path (JS `Gc.Vkb` L671 -> `Gc.EZa` L676) only considers moves
     // whose Events contain "KeyPressed".
     std::set<std::string> events;
+    // JS `tb.init` (readable.js:24119-24128): EVERY `<Events>` spec carries
+    // `Ob` = the `Player` attr mapped by `Nd.ol` (absent -> "Me" = 1).
+    // `Gc.OGa(event.model, candidate.model, spec.Ob)` admits a candidate
+    // for its OWN events only when Ob is Me(1)/Both(5) (Parent/Child need
+    // model relations a top fighter fails). The port kept only event
+    // names, so the pump applied an event-TYPE filter (1-6) instead -
+    // the wrong domain (Gc-pump draw gap: bucket kept=0 on boss-lynx).
+    struct EventSpecDef {
+        std::string event;    // element name ("EveryFrame", "KeyPressed", ...)
+        int player = 1;       // `tb.Ob` (Nd.ol; Me=1 default)
+    };
+    std::vector<EventSpecDef> event_specs;
+    // JS `Gc.OGa(a, b, c)` (readable.js:21237) for a spec raised by MY OWN
+    // model (a == b == me): Me(1) -> true, Both(5) -> true, all else false
+    // for a top-level fighter (Parent needs a == b.lb, Child a == b.ef(4),
+    // EnemyChild a == b.ef(6) - none hold for a == b).
+    bool event_spec_admits_own(const char* event_name) const {
+        for (const EventSpecDef& s : event_specs) {
+            if (s.event == event_name && (s.player == 1 || s.player == 5))
+                return true;
+        }
+        return false;
+    }
     // JS `kz` `<Hit>` EVENT (`Nm`, L768) — one per `<Events><Hit .../>` node,
     // carrying the three attrs `tb.init` (L763) reads:
     //   `Ki` = Name, `zC` = Type, `cb` = Not.

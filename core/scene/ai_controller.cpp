@@ -2093,20 +2093,19 @@ std::string AiController::gc_frame(const AiFightState& st) {
     // so the pump produced no candidate for the events the port actually fires
     // (its bus carries 9/10/11/12/13/14 - measured matched=0 on 367/367 frames,
     // hence 11 `uf.sja` draws per fight against the oracle's 112).
+    // [MEASURED 2026-12-13] Spec-based OGa admission (Player slot, incl.
+    // type 14) in THIS start-set matcher broke diff:challenge (0 -> 355):
+    // the port's downstream Yz ctx (keys_gm=false always) admits candidates
+    // the JS rejects, and pump starts diverge. The JS admission domain is
+    // the spec Player (readable.js:21237) - KEPT in the draw-accounting
+    // matcher below and in update_random - but the start set stays on the
+    // measured-safe type filter until the Yz ctx (gm toggling per EZa,
+    // candidate pivot) is aligned. Do not re-admit without that ctx.
     static const bool gc_all_types = std::getenv("SF2_GC_ALLTYPES") != nullptr;
     auto gc_type_admitted = [](int t) -> bool {
         static const bool all =
             std::getenv("SF2_GC_ALLTYPES") != nullptr;
         if (all) return t != 0;
-        // [experiment] `SF2_GC_ANIMTYPES=1`: admit the ANIMATION/INTERVAL event
-        // types (9 AnimationStart, 10 AnimationEnd, 11 Interrupted, 12
-        // IntervalStart, 13 IntervalEnd) but NOT 14 EveryFrame. The port's bus
-        // carries exactly {14 on all 367 frames, 12 x13, 13 x10, 9 x5, 11 x4,
-        // 10 x1} - i.e. the non-EveryFrame events fire on ~12 distinct frames,
-        // which is exactly the oracle's in-window pick count (12). The old
-        // filter admitted only 1-6, so those frames could never produce a
-        // candidate; admitting 14 instead only produces the EveryFrame reaction
-        // moves (Loss_1 / WallHit), which correctly fail their conditions.
         static const bool animtypes =
             std::getenv("SF2_GC_ANIMTYPES") != nullptr;
         if (animtypes) return t == 1 || t == 2 || t == 3 || t == 4 || t == 5 ||
@@ -2145,9 +2144,10 @@ std::string AiController::gc_frame(const AiFightState& st) {
     // `best`/`v1` (admitting these types into the start set measured
     // diff:boss-lynx 0 -> 182).
     auto event_matches_js = [this, &fired](const MoveDef& m) -> bool {
-        for (const std::string& ev : m.events) {
-            const int t = js_event_type(ev);
-            if (t == 0 || t == 14) continue;   // 14 = EveryFrame
+        for (const MoveDef::EventSpecDef& spec : m.event_specs) {
+            if (spec.player != 1 && spec.player != 5) continue;  // OGa (own)
+            const int t = js_event_type(spec.event);
+            if (t == 0) continue;   // 14 (EveryFrame) included, as in JS
 
             for (const auto& fe : fired) {
                 if (fe.first != t) continue;
@@ -3044,7 +3044,8 @@ std::string AiController::update(const AiFightState& st) {
         std::vector<const MoveDef*> bucket;
         if (st.my_moves != nullptr) {
             for (const MoveDef* m : *st.my_moves) {
-                if (m == nullptr || !m->has_event("KeyPressed")) continue;
+                if (m == nullptr || !m->has_event("KeyPressed") ||
+                !m->event_spec_admits_own("KeyPressed")) continue;
                 if (m->no_animation) continue;
                 if (!v1(*m, st, nullptr, /*mirror_filter=*/false)) continue;
                 bucket.push_back(m);
@@ -3499,7 +3500,8 @@ std::string AiController::update_random(const AiFightState& st,
     std::vector<std::pair<const MoveDef*, std::string>> rej_why;
     if (st.my_moves != nullptr) {
         for (const MoveDef* m : *st.my_moves) {
-            if (m == nullptr || !m->has_event("KeyPressed")) continue;
+            if (m == nullptr || !m->has_event("KeyPressed") ||
+                !m->event_spec_admits_own("KeyPressed")) continue;
             // `Gc.EZa` (L28531) gates: the type-2 slot match (`Gc.iEa` ->
             // `Qm.compare`, `g.type == ctx.type`) + the move's own
             // `<Conditions>` (`f.Yz(b,null,g)`). `de.V1`'s `$Q` sibling gate
