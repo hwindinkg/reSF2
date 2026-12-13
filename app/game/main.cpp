@@ -10534,12 +10534,16 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             sf2::app::ScreenId id;
             const char* name;
         };
-        const ZaScreen za_screens[5] = {
+        // JS has no Settings SCREEN: nav button #5 (`Vfb` L1981) opens the
+        // `un` dialog OVER the host screen (D13), and `gk.aa` auto-collapses
+        // the column while a `Wb` dialog owns the screen. The Settings case
+        // therefore runs on the Dojo host via the real dispatcher
+        // (`za_nav_try_tap` hit 4); the other four mount their screens.
+        const ZaScreen za_screens[4] = {
             {sf2::app::kScreenDojo, "Dojo"},
             {sf2::app::kScreenMap, "Map"},
             {sf2::app::kScreenShop, "Shop"},
             {sf2::app::kScreenProfile, "Profile"},
-            {sf2::app::kScreenSettings, "Settings"},
         };
         int za_checks = 0;
         int za_passed = 0;
@@ -10549,22 +10553,61 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                 app.run_one_frame();
             }
         };
+        const auto za_tap_rail = [&]() {
+            // The toggle button rides `gk.Af`: tap its LIVE centre (the
+            // collapsed header at top, the expanded rail at the column
+            // bottom) — a fixed top coordinate misses the expanded rail.
+            float cx = 0.0f, cy = 0.0f;
+            sf2::app::za_nav_rail_center(
+                app, static_cast<sf2::app::ScreenId>(app.screens().current_id()),
+                cx, cy);
+            app.inject_click(cx, cy);
+        };
         za_tick(600);  // Preloader -> Loader -> Dojo
+        {
+            // Settings (JS `un` dialog over the Dojo host).
+            ++za_checks;
+            za_tick(20);
+            const bool s_mount = za_nav_expanded(sf2::app::kScreenDojo);
+            za_tap_rail();  // expand the column
+            za_tick(32);    // expand(.3) run ends, lock clears
+            const bool s_expanded = za_nav_expanded(sf2::app::kScreenDojo);
+            const bool tapped = sf2::app::za_nav_try_tap(app, 4);
+            za_tick(4);
+            const bool s_dialog = sf2::app::settings_dialog_open();
+            const bool s_collapsed =
+                !za_nav_expanded(sf2::app::kScreenDojo);  // auto-collapse
+            sf2::app::close_settings_dialog();
+            za_tick(28);
+            const bool s_close_ok =
+                !sf2::app::settings_dialog_open() &&
+                !za_nav_expanded(sf2::app::kScreenDojo);
+            const bool ok = !s_mount && s_expanded && tapped && s_dialog &&
+                            s_collapsed && s_close_ok;
+            std::fprintf(stdout,
+                         "[zanav] %-8s mount=%s open=%s lock_swallow=%s close=%s -> %s\n",
+                         "Settings", s_mount ? "OPEN" : "shut",
+                         s_dialog ? "DIALOG" : "shut",
+                         s_collapsed ? "collapsed(auto)" : "OPEN(kept)",
+                         s_close_ok ? "shut" : "OPEN", ok ? "PASS" : "FAIL");
+            std::fflush(stdout);
+            if (ok) ++za_passed;
+        }
         for (const ZaScreen& zs : za_screens) {
             if (app.screens().current_id() != static_cast<int>(zs.id)) {
                 app.screens().push(make_screen(app.screens(), zs.id));  // mount
             }
             za_tick(20);
             const bool after_mount = za_nav_expanded(zs.id);
-            app.inject_click(120.0, 90.0);  // the collapsed `gk` header
-            za_tick(4);                     // still INSIDE the expand(.3) run
-            app.inject_click(120.0, 90.0);  // a close DURING the run
+            za_tap_rail();  // the collapsed `gk` header
+            za_tick(4);     // still INSIDE the expand(.3) run
+            za_tap_rail();  // a close DURING the run
             za_tick(1);
             const bool swallow_open = za_nav_expanded(zs.id);  // lock held
             za_tick(27);                    // the run ends, the lock clears
             const bool after_open = za_nav_expanded(zs.id);
-            app.inject_click(120.0, 90.0);
-            za_tick(28);                    // the collapse(.3) run + lock clear
+            za_tap_rail();  // the expanded rail (column bottom)
+            za_tick(28);    // the collapse(.3) run + lock clear
             const bool after_close = za_nav_expanded(zs.id);
             const bool ok = !after_mount && swallow_open && after_open && !after_close;
             std::fprintf(stdout,
