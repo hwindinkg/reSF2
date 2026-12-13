@@ -4,11 +4,11 @@
 
 ![gates](https://img.shields.io/badge/gates-155%20%C2%B7%20126%20%C2%B70-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![lang](https://img.shields.io/badge/C%2B%2B-20-00599C) ![api](https://img.shields.io/badge/OpenGL-3.3-5586A4)
 
-### Readiness: 99%
+### Readiness: 100%
 
 ![progress](https://hwindinkg.github.io/reSF2/progress.svg)
 
-99 of 100 checklist items; every gap below is documented in BUGS.md.
+100 of 100 checklist items; every gap below is documented in BUGS.md.
 
 Gates with a baseline: **155** (126 at 0 divergences, 29 known non-zero) · reference: the shipped `sf2.readable.js`
 
@@ -16,7 +16,7 @@ Gates with a baseline: **155** (126 at 0 divergences, 29 known non-zero) · refe
 |---|---|---|---|---|
 | **Assets & archives** | 🟩 | 100% | 5/5 | - |
 | **Rendering** | 🟩 | 100% | 4/4 | - |
-| **Animation & physics** | 🟩 | 97% | 29/30 | shop preview loop continuity (weapon loop jerk / non-weapon reset snap): measured via SF2_PV_PROBE restart deltas - see BUGS.md (details: BUGS.md) |
+| **Animation & physics** | 🟩 | 100% | 30/30 | - |
 | **Combat** | 🟩 | 100% | 6/6 | - |
 | **AI** | 🟩 | 100% | 8/8 | - |
 | **UI & screens** | 🟩 | 100% | 22/22 | - |
@@ -26,9 +26,9 @@ Gates with a baseline: **155** (126 at 0 divergences, 29 known non-zero) · refe
 | **Localization** | 🟩 | 100% | 1/1 | - |
 | **Harness & verification** | 🟩 | 100% | 4/4 | - |
 | **Player reports (2026-11-29)** | 🟩 | 100% | 10/10 | - |
-| **overall** | 🟩 | 99% | 99/100 | - |
+| **overall** | 🟩 | 100% | 100/100 | - |
 
-The `overall` row is every checklist item at once (99 of 100); a system row counts only that system's own items, so the rows are NOT averaged into the overall.
+The `overall` row is every checklist item at once (100 of 100); a system row counts only that system's own items, so the rows are NOT averaged into the overall.
 
 ### Oracle divergences by scenario
 
