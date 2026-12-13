@@ -3320,6 +3320,12 @@ FightFighter FightController::make_fighter(
     static const bool ai_both = std::getenv("SF2_AI_BOTH") != nullptr;
     if ((!is_player || ai_both) && !not_ai && tactic_ != nullptr) {
         f.ai = std::make_unique<sf2::scene::AiController>();
+    } else if (is_player && !not_ai && tactic_ != nullptr) {
+        // [Gc pump] manual player: pump-only controller (see fight.hpp).
+        f.ai_pump = std::make_unique<sf2::scene::AiController>();
+        f.ai_pump->init(subtype, tactics_, tactic_, moves_);
+    }
+    if (f.ai != nullptr) {
         // JS `de` L589: the AI's weapon pair is the fighter's OWN move-list
         // subtype (`Fd` L808) — not a hardcoded "Fists" — so a knives boss
         // resolves the Knives tactics tables.
@@ -10431,7 +10437,9 @@ void FightController::update_fighter(FightFighter& me, FightFighter& foe, float 
         }
         if (cand) me.fighter.pump_draw();
     }
-    if (me.ai != nullptr && !ai_off) {
+    // [Gc pump] a manual fighter enters only for the pump pass below
+    // (its `ai_pump` controller); the decision derefs guard on `me.ai`.
+    if ((me.ai != nullptr || me.ai_pump != nullptr) && !ai_off) {
         sf2::scene::AiFightState st;
         st.phase_fight = (phase_ == fight_phase::fight);
         st.current_move = me.fighter.current_move();
@@ -10757,12 +10765,23 @@ void FightController::update_fighter(FightFighter& me, FightFighter& foe, float 
         {
             FightFighter* pm = &me;
             FightFighter* pf = &foe;
-            st.full_conditions = [this, pm, pf](const sf2::scene::MoveDef& m, std::string* trace) {
+            st.full_conditions = [this, pm, pf, &make_cand_pivot](const sf2::scene::MoveDef& m, std::string* trace) {
                 sf2::scene::FightContext c;
                 c.roll01 = [this]() { return draw01(); };
                 c.stage = static_cast<sf2::scene::round_stage>(phase_);
                 c.anims_me = anim_names_of(pm->fighter);
                 c.anims_enemy = anim_names_of(pf->fighter);
+                // JS `EZa` (readable.js:21097): `Ek[d].xK = f.xl` before
+                // `Yz` - backs the `$Move` leaf. Without it `$Move` was
+                // always false in pump Yz evals.
+                c.candidate_moves = m.anim_names;
+                // JS `yma`: `a.qb = b.parameters.qb` backs the `Dm` Player
+                // leaf (default false failed Number=1 for the PLAYER).
+                c.qb = pm->is_player;
+                c.candidate_pivot_pos = [&make_cand_pivot, pm, pf, &m](
+                    int player, bool prev, float& x, float& y) {
+                    return make_cand_pivot(*pm, *pf)(m, player, prev, x, y);
+                };
                 fill_ctx_geometry(c, *pm, *pf);
                 c.health_ratio =
                     pm->max_hp > 0.0f ? pm->hp / pm->max_hp : 0.0f;
@@ -10773,7 +10792,18 @@ void FightController::update_fighter(FightFighter& me, FightFighter& foe, float 
                     c.intervals_enemy.push_back(
                         {n, pf->fighter.interval_type(n), true});
                 }
-                c.keys_gm = false;  // the AI path bypasses the `<Keys>` gate
+                // JS `EZa` gm toggle: `Ek.gm` is cleared ONLY around the
+                // type-2 Yz test (readable.js:21102); otherwise the model's
+                // gm=true evaluates `<Keys>` against `Ek.keys`. The pump
+                // sets the controller's `ykeys_bypass_` per candidate; the
+                // legacy default (true) keeps the old unconditional bypass
+                // for non-pump callers.
+                {
+                    bool ykb = true;
+                    if (pm->ai) ykb = pm->ai->ykeys_bypass_get();
+                    else if (pm->ai_pump) ykb = pm->ai_pump->ykeys_bypass_get();
+                    c.keys_gm = !ykb;
+                }
                 // [probe] `SF2_TRACE_COND=1`: show WHICH `<Conditions>` node
                 // rejects a `Gc` pump candidate (JS `Yz`, L29205 -> `he()`).
                 // `Gc.DK` picks on ~18% of the JS frames and only ~2% of the
@@ -10825,9 +10855,11 @@ void FightController::update_fighter(FightFighter& me, FightFighter& foe, float 
                 }
             }
         }
-        const std::string decision = me.ai->update(st);
-        me.last_decision = decision;
-        me.last_ai_stage = me.ai->last_stage();
+        const std::string decision = me.ai != nullptr ? me.ai->update(st) : std::string();
+        // [Gc pump] the pump-only player controller must not overwrite the
+        // input decision string (verify-input probes read it).
+        if (me.ai != nullptr) me.last_decision = decision;
+        me.last_ai_stage = me.ai != nullptr ? me.ai->last_stage() : 0;
         // Wave log: the JS-exact values the audit asked to surface —
         // `K2` (with/without the NoRanged item), `pZ` (Tba = max `M2`)
         // vs the raw move frame, the strike-memory counters, the stream.
@@ -10835,8 +10867,12 @@ void FightController::update_fighter(FightFighter& me, FightFighter& foe, float 
         // no candidate (`pcb` false / watch) returns the SAME `decision` as
         // the preceding idle frame, so the decision-dedup would hide the very
         // branch the AI audit needs to see (`gate=$x<kJ&&!Ycb`, JS L604).
-        const sf2::scene::AiFeatureState& ff = me.ai->features();
-        const sf2::scene::AiController::AiDebug& d = me.ai->last_debug();
+        static const sf2::scene::AiFeatureState empty_ff{};
+        static const sf2::scene::AiController::AiDebug empty_dbg{};
+        const sf2::scene::AiFeatureState& ff =
+            me.ai != nullptr ? me.ai->features() : empty_ff;
+        const sf2::scene::AiController::AiDebug& d =
+            me.ai != nullptr ? me.ai->last_debug() : empty_dbg;
         // [probe, authorised] `SF2_TRACE_AI_FRAME=1`: emit the `[ai]` line on
         // EVERY frame (the default dedup on `decision`/`gate` hides the idle
         // frames the oracle's per-frame `chances{CZ,bda,tba,...}` comparison
@@ -10891,7 +10927,12 @@ void FightController::update_fighter(FightFighter& me, FightFighter& foe, float 
         // `Gnb`) runs EVERY frame independently of `de.ia`; its stored pick is
         // started only when the fighter is idle (`Bnb` gates on `!Pe`).
         static const bool gc_pump_off = std::getenv("SF2_NO_GC_PUMP") != nullptr;
-        if (me.ai != nullptr && !gc_pump_off) {
+        // [Gc pump] a manual fighter runs the pump on its pump-only
+        // controller (JS `Gc.ia` covers every model); decisions stay with
+        // `me.ai` (null for the manual player).
+        sf2::scene::AiController* gc_ctl =
+            me.ai != nullptr ? me.ai.get() : me.ai_pump.get();
+        if (gc_ctl != nullptr && !gc_pump_off) {
             // [FIX pump event frame] JS Gc.ia (L28336) dispatches the events
             // raised THIS frame (Gc.Tu), and the pump runs at the end of the
             // frame (ca.ia L15877-15886). The port handed it the PREVIOUS
@@ -10911,7 +10952,8 @@ void FightController::update_fighter(FightFighter& me, FightFighter& foe, float 
                     }
                 }
             }
-            (void)me.ai->gc_frame(st_cur);
+            st_cur.ykeys_bypass = gc_ctl->ykeys_bypass_ptr();
+            (void)gc_ctl->gc_frame(st_cur);
         }
         if (!decision.empty()) {
             const sf2::scene::MoveDef* chosen = nullptr;

@@ -475,6 +475,10 @@ struct AiFightState {
     // `trace` (optional) receives `eval_move_conditions`' explanation, so a
     // probe can name the exact `<Condition>` that rejects a pump candidate.
     std::function<bool(const MoveDef&, std::string*)> full_conditions;
+    // [Gc pump] per-candidate `gm` override for the pump's Yz evals (JS
+    // `EZa`: `Ek.gm` is cleared only for type-2 eb candidates). Set by
+    // `gc_frame` via the controller's own bool; null = legacy bypass.
+    bool* ykeys_bypass = nullptr;
     // My fighter (the one being controlled).
     const MoveDef* current_move = nullptr;   // `da.Ua`
     int move_frame = 0;                      // `Te.Xh` (playback frame)
@@ -701,6 +705,9 @@ public:
     // (`Ml.animation`); the caller starts it only when the fighter is idle
     // (`Bnb` gates on `!Pe`). Returns "" when nothing is stored/ready.
     std::string gc_frame(const AiFightState& st);
+    bool ykeys_bypass_get() const { return ykeys_bypass_; }
+    void set_ykeys_bypass(bool v) { ykeys_bypass_ = v; }
+    bool* ykeys_bypass_ptr() { return &ykeys_bypass_; }
     const std::string& gc_stored() const { return gc_stored_; }
     void gc_clear() { gc_stored_.clear(); }
     // JS `wd.ctb(!0)` (L20376-20380, reached from `swb`->`Eaa(!0)` L16637):
@@ -1012,6 +1019,7 @@ private:
     // where the JS attacks come from - `de.ld` only carries the Steps.
     std::string gc_attack(const AiFightState& st, const std::string& picked);
     std::string gc_stored_;
+    float dk_f_r_ = -1.0f;  // this frame's DK f-draw value (best-pick reuse)
     // [experiment] The `Gc` PUMP: JS `Ykb` -> `Okb` (L20643/L20887) fires when
     // `de.ia` starts a move; the next `Gc.ia` (L28299) rebuilds the KeyPressed
     // candidates and may start a different move (`Pkb`). Armed by `iwb_event`
@@ -1136,6 +1144,11 @@ private:
         if (math_random_fn_) return math_random_fn_();
         return roll01();
     }
+    // [Gc pump] `Ek.gm` toggle target for the pump's Yz evals: `gc_frame`
+    // sets it per candidate (false only for type-2-matched candidates,
+    // JS `EZa` L21102/21115); the fight's `full_conditions` reads it
+    // through the owning controller.
+    bool ykeys_bypass_ = true;
 };
 
 } // namespace sf2::scene

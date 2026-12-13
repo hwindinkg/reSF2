@@ -18661,7 +18661,13 @@ void FightScreen::update_impl(float dt) {
     // Transparency loop per frame (its own `fight_location`, separate from
     // the hub's `dojo`).
     if (app().has_fight_assets()) {
-        app().fight_assets().fight_location.update(dt);
+        // JS `Qi.ia` (L14875): location layers step `update(1/60 * (1/v.on()))`
+        // — the finishing-blow slow-mo stretches the ambient particle spawn
+        // cadence 7x, which also keeps the shared `Math.random` stream in
+        // lockstep with the oracle (particle spawns draw from it).
+        const float loc_dt =
+            fight_ != nullptr ? dt / fight_->game_speed() : dt;
+        app().fight_assets().fight_location.update(loc_dt);
     }
     if (!auto_attack_wired_) {
         auto_attack_wired_ = true;

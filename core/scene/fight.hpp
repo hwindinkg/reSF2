@@ -1203,6 +1203,13 @@ struct FightFighter {
     sf2::scene::BodyState body;
     sf2::scene::FighterParams params;
     std::unique_ptr<sf2::scene::AiController> ai;  // null for a manual fighter
+    // [Gc pump] pump-only controller for a MANUAL fighter (the player):
+    // JS runs `Gc.ia`/`Gnb` for EVERY model (`xF(2)` sets Je=2 on all), so
+    // the player's DK bucket evaluates and spends its `uf.sja` draws even
+    // though a human/script owns its decisions. This instance only ever
+    // runs `gc_frame` (draw accounting); its stored pick is never started
+    // (the decision path stays `ai`-only, null for the manual player).
+    std::unique_ptr<sf2::scene::AiController> ai_pump;
     float hp = 0.0f;          // `parameters.gd`
     float max_hp = 0.0f;      // `parameters.Zn`
     int rounds_won = 0;       // `parameters.ng` — rounds won
@@ -1825,6 +1832,11 @@ public:
     // layer has to set that state before resolving (see `rules_begin_round`,
     // which reseeds to the same value at the round start).
     void mode_reseed_stream(int seed) { reseed_stream(seed); }
+
+    // JS `v.on()` (the global timescale `v.rO`): 1 at rest, `v.kNa` during
+    // the finishing-blow slow-mo. Location layers step with it (`Qi.ia`:
+    // `update(1/60 * (1/v.on()))`).
+    float game_speed() const { return game_speed_; }
 
     // JS `v.EQ(a.Xs)` (the VS-intro roster resolution, L50341) runs AFTER the
     // round start's `du.qob` reseed: its draws are 0..40 of the round stream.

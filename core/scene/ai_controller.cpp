@@ -2166,6 +2166,19 @@ std::string AiController::gc_frame(const AiFightState& st) {
         }
         return false;
     };
+    // JS `EZa` gm toggle: `Ek.gm` is cleared ONLY around the type-2 Yz
+    // test (readable.js:21102/21115). Per candidate: bypass (<Keys> pass)
+    // iff a fired type-2 event matches one of its admitted specs.
+    auto matched_type2 = [&fired](const MoveDef& m) -> bool {
+        for (const MoveDef::EventSpecDef& spec : m.event_specs) {
+            if (spec.player != 1 && spec.player != 5) continue;
+            if (js_event_type(spec.event) != 2) continue;
+            for (const auto& fe : fired) {
+                if (fe.first == 2) return true;
+            }
+        }
+        return false;
+    };
     static const bool gc_every = std::getenv("SF2_GC_EVERY") != nullptr;
     if (fired.empty()) return gc_every ? std::string() : gc_stored_;
     // [probe] SF2_TRACE_GC=1: the fired types + what the buckets keep.
@@ -2270,6 +2283,7 @@ std::string AiController::gc_frame(const AiFightState& st) {
         // the HIT-reaction and `try_every_frame_move` recovery chains.
         // [experiment] SF2_GC_NOCOND=1: skip the Yz / <Conditions> gate.
         static const bool gc_nocond = std::getenv("SF2_GC_NOCOND") != nullptr;
+        ykeys_bypass_ = matched_type2(*m);
         if (!gc_nocond && st.full_conditions && !st.full_conditions(*m, nullptr)) continue;
         // `EZa` admits no type-10/13 candidates (`Gc.OGa` L28730), so the
         // idle family can never be a pump pick: only MOVE/ATTACK and the
@@ -2306,20 +2320,25 @@ std::string AiController::gc_frame(const AiFightState& st) {
         // `oz` bucket (EveryFrame) passes where the oracle draws.
         static const bool trace_yz = std::getenv("SF2_TRACE_YZ") != nullptr;
         int yz_cand = 0, yz_pass = 0;
+        bool yz_eb_nonrha = false, yz_eb_rha = false;  // DK `d` partition
         std::string yz_first_fail;
         for (const MoveDef* m : *st.my_moves) {
             if (m == nullptr) continue;
             if (!event_matches_js(*m)) continue;
             ++yz_cand;
+            const bool eb = matched_type2(*m);
+            ykeys_bypass_ = eb;
             const bool ok = !(st.full_conditions && !st.full_conditions(*m, nullptr));
             if (ok) {
                 ++yz_pass;
                 if (m->no_animation) {
                     yz_rha = true;
+                    if (eb) yz_eb_rha = true;
                 } else {
                     yz_nonrha = true;
+                    if (eb) yz_eb_nonrha = true;
                 }
-                if (yz_nonrha && yz_rha) break;
+                if (yz_nonrha && yz_rha && yz_eb_nonrha && yz_eb_rha) break;
             } else if (yz_first_fail.empty()) {
                 yz_first_fail = m->name;
                 if (trace_yz) {
@@ -2337,21 +2356,34 @@ std::string AiController::gc_frame(const AiFightState& st) {
                          yz_first_fail.c_str());
             std::fflush(stdout);
         }
-        const int want = (yz_nonrha ? 1 : 0) + (yz_rha ? 1 : 0);
-        const int have = (!best.empty() ? 1 : 0) + (!rha_best.empty() ? 1 : 0);
-        for (int k = have; k < want && !drew_this_frame_; ++k) {
-            float ry = math_roll();
-            if (ry < 0.0f) ry = 0.0f;
-            if (ry >= 1.0f) ry = 0.9999999f;
-            (void)ry;
+        // [exact Gc.DK draw emulation] JS `DK(a, bucket, false)`
+        // (readable.js:21020-21032) over the Yz bucket: partition into
+        // f (non-Rha Aua group), g (Rha Aua group), d (eb && !Rha).
+        // Spends: f[sja] if f, g[sja] if g, then if d nonempty Pkb:
+        // jL roulette draw (Da.pg stream = roll01) + recursive
+        // DK(true) f2[sja] (+ g2[sja] if eb Rha passers). The keypress
+        // path (`pkb_from`) already spent f+jL+f2 for the eb bucket this
+        // frame, leaving only the g draw unspent. The started pick below
+        // reuses the f draw value (JS starts `e = f[uf.sja]`).
+        float f_r = -1.0f;
+        auto draw_math = [this]() -> float {
+            float r = math_roll();
+            if (r < 0.0f) r = 0.0f;
+            if (r >= 1.0f) r = 0.9999999f;
+            return r;
+        };
+        if (!keypress_owned && !drew_this_frame_) {
+            if (yz_nonrha) f_r = draw_math();
+            if (yz_rha) (void)draw_math();
+            if (yz_eb_nonrha) {
+                (void)roll01();  // Pkb `jL` roulette (Da.pg stream)
+                (void)draw_math();  // recursive DK(true) f2 draw
+                if (yz_eb_rha) (void)draw_math();  // g2 draw
+            }
+        } else if (keypress_owned && yz_rha && !drew_this_frame_) {
+            (void)draw_math();  // g draw (pkb_from draws no g)
         }
-    }
-    if (!rha_best.empty()) {
-        // JS `g[uf.sja(g.length)]` -> `Ukb(...)`: one draw, nothing stored.
-        float rr = math_roll();
-        if (rr < 0.0f) rr = 0.0f;
-        if (rr >= 1.0f) rr = 0.9999999f;
-        (void)rr;
+        dk_f_r_ = f_r;
     }
     // [experiment] `SF2_GC_TWOPICK=1`: JS `Gnb` runs `dxa(this.td, this.Hsa)` AND
     // `dxa(this.wg, this.Isa)` (L28360-28362); each `dxa` calls `Gc.DK` once per
@@ -2373,9 +2405,15 @@ std::string AiController::gc_frame(const AiFightState& st) {
     // here on a decision frame and this guard is inert; it becomes load-
     // bearing if the hit pass is moved before the AI to match JS order.
     if (!best.empty() && !keypress_owned && !drew_this_frame_) {
-        float r = math_roll();
-        if (r < 0.0f) r = 0.0f;
-        if (r >= 1.0f) r = 0.9999999f;
+        // Reuse the DK f draw spent above (JS starts `e = f[uf.sja]`);
+        // spend only when the JS bucket had no f group (start-filter
+        // mismatch fallback, one draw as before).
+        float r = dk_f_r_;
+        if (r < 0.0f) {
+            r = math_roll();
+            if (r < 0.0f) r = 0.0f;
+            if (r >= 1.0f) r = 0.9999999f;
+        }
         std::size_t idx = static_cast<std::size_t>(r * static_cast<float>(best.size()));
         if (idx >= best.size()) idx = best.size() - 1;
         gc_stored_ = best[idx]->name;

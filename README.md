@@ -2,15 +2,15 @@
 
 <!-- STATUS:START -->
 
-![gates](https://img.shields.io/badge/gates-180%20%C2%B7%20150%20%C2%B70-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![lang](https://img.shields.io/badge/C%2B%2B-20-00599C) ![api](https://img.shields.io/badge/OpenGL-3.3-5586A4)
+![gates](https://img.shields.io/badge/gates-180%20%C2%B7%20152%20%C2%B70-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![lang](https://img.shields.io/badge/C%2B%2B-20-00599C) ![api](https://img.shields.io/badge/OpenGL-3.3-5586A4)
 
 ### Readiness: 35% verified
 
 ![progress](https://hwindinkg.github.io/reSF2/progress.svg)
 
-Of 145936 measured lines: **35% verified** (gate-proven vs the original), 60% ported but unverified, 5% missing (7604 lines). Checklist: 98 of 108 items; every gap below is documented in BUGS.md. The treemap tiles are per-file (area = lines of code, colour = verified / ported / missing).
+Of 146047 measured lines: **35% verified** (gate-proven vs the original), 60% ported but unverified, 5% missing (7604 lines). Checklist: 98 of 108 items; every gap below is documented in BUGS.md. The treemap tiles are per-file (area = lines of code, colour = verified / ported / missing).
 
-Gates with a baseline: **180** (150 at 0 divergences, 30 known non-zero) · reference: the shipped `sf2.readable.js`
+Gates with a baseline: **180** (152 at 0 divergences, 28 known non-zero) · reference: the shipped `sf2.readable.js`
 
 | System | | Verified | Ported | Missing | Gaps |
 |---|---|---:|---:|---:|---|
@@ -49,8 +49,8 @@ Percentages are LOC-weighted over the per-file classification (FILES in `harness
 
 | Module | Lines | Files |
 |---|---:|---:|
-| `core/app` | 55315 | 18 |
-| `core/scene` | 49038 | 35 |
+| `core/app` | 55321 | 18 |
+| `core/scene` | 49143 | 35 |
 | `app/game` | 16691 | 1 |
 | `core/data` | 2168 | 20 |
 | `core/audio` | 1363 | 4 |
@@ -66,5 +66,5 @@ Percentages are LOC-weighted over the per-file classification (FILES in `harness
 | `app/anim_model_probe` | 335 | 1 |
 | `app/move_probe` | 296 | 1 |
 | `app/asset_explorer` | 263 | 1 |
-| **total** | **131191** | |
+| **total** | **131302** | |
 <!-- STATUS:END -->
