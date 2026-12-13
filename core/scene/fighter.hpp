@@ -644,6 +644,9 @@ public:
 
     // --- state accessors (Phase 3.2b) -------------------------------------
     const MoveDef* current_move() const { return current_move_; }
+    // JS `Kl.zg` via `b.Lea(a.sign)` (`Ek.keys`): the buffered input rows
+    // the pump's Yz `<Keys>` leaves read when `gm` is true.
+    const std::vector<key_input>& buffered_keys() const { return keys_; }
     // JS `Te.Pe` — a clip is PLAYING (as opposed to merely SET). After a clip
     // ends, `Te.KNa` (L548) sets `Pe=false` but leaves `Ua`/`Xh`/`xj` set, so
     // `da.Ua.name`/`da.Xh` keep reporting the JUST-ENDED clip until the next

@@ -2094,13 +2094,11 @@ std::string AiController::gc_frame(const AiFightState& st) {
     // (its bus carries 9/10/11/12/13/14 - measured matched=0 on 367/367 frames,
     // hence 11 `uf.sja` draws per fight against the oracle's 112).
     // [MEASURED 2026-12-13] Spec-based OGa admission (Player slot, incl.
-    // type 14) in THIS start-set matcher broke diff:challenge (0 -> 355):
-    // the port's downstream Yz ctx (keys_gm=false always) admits candidates
-    // the JS rejects, and pump starts diverge. The JS admission domain is
-    // the spec Player (readable.js:21237) - KEPT in the draw-accounting
-    // matcher below and in update_random - but the start set stays on the
-    // measured-safe type filter until the Yz ctx (gm toggling per EZa,
-    // candidate pivot) is aligned. Do not re-admit without that ctx.
+    // type 14) in the START set broke diff:challenge (0 -> 355) while the
+    // Yz ctx was unaligned (keys_gm=false always). After the ctx alignment
+    // (gm toggle per EZa, candidate pivot, xK, qb, keys) the same admission
+    // measures diff:boss-lynx/diff:challenge state+audio 0 and is now the
+    // permanent start-set matcher (`event_matches_js` below).
     static const bool gc_all_types = std::getenv("SF2_GC_ALLTYPES") != nullptr;
     auto gc_type_admitted = [](int t) -> bool {
         static const bool all =
@@ -2246,10 +2244,16 @@ std::string AiController::gc_frame(const AiFightState& st) {
     // (~1.67/frame). The port built only the non-`Rha` list, so it could never
     // spend the second draw.
     static const bool gc_two = std::getenv("SF2_GC_TWOBUCKET") != nullptr;
+    // JS `EZa`/`Su.dea`: the START set uses the same spec-based OGa
+    // admission as the draw accounting (`event_matches_js`, Player slot
+    // incl. type 14). Admitting it before the Yz ctx alignment (gm
+    // toggle/xK/qb/pivot/keys) regressed diff:challenge 0->355; with the
+    // aligned ctx it measures diff:boss-lynx/diff:challenge state+audio 0.
+    (void)event_matches;
     std::vector<const MoveDef*> rha_best;
     for (const MoveDef* m : *st.my_moves) {
         if (m == nullptr) continue;
-        if (!event_matches(*m)) continue;
+        if (!event_matches_js(*m)) continue;
         if (m->no_animation) {
             // JS `g` (`d.Ukb(g[uf.sja(g.length)].animation)`): picked, but it
             // starts nothing - only the DRAW is consumed.

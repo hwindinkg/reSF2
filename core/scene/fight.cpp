@@ -10778,6 +10778,12 @@ void FightController::update_fighter(FightFighter& me, FightFighter& foe, float 
                 // JS `yma`: `a.qb = b.parameters.qb` backs the `Dm` Player
                 // leaf (default false failed Number=1 for the PLAYER).
                 c.qb = pm->is_player;
+                // JS `EZa`: `Ek[d].keys = b.Lea(a.sign)` — the model's
+                // buffered inputs (`Kl.zg`) back the `<Keys>` leaves when
+                // `gm` is true. `move_conditions_pass` fills the same rows
+                // for the input path; the pump left it empty, so every
+                // gm=true Keys leaf failed.
+                c.keys = pm->fighter.buffered_keys();
                 c.candidate_pivot_pos = [&make_cand_pivot, pm, pf, &m](
                     int player, bool prev, float& x, float& y) {
                     return make_cand_pivot(*pm, *pf)(m, player, prev, x, y);
