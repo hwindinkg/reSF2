@@ -1696,7 +1696,8 @@ public:
     // + `dlgCurrencyQuestion{icon}{price}?`, plates `shopBuy` / `CANCEL`); only
     // the dialog callback (`ZYa` -> `Pa.iwa`) deducts money, saves and fires
     // `QUEST_EVENT_PURCHASE`.
-    bool open_buy_confirm(App& app, const CatalogItem& bit, bool ruby = false);
+    bool open_buy_confirm(App& app, const CatalogItem& bit, bool ruby = false,
+                          bool upgrade = false, int upgrade_tier = 0);
     // [FIX "не хватает денег" dialog — player screenshot 4] `Pa.iwa` failure
     // (`Bv(a,2)`) shows Мэй's notice: `characterMay` title, the
     // `dlgNotEnoughGoldMessage` body with her portrait, a Dark CANCEL and a
@@ -1706,7 +1707,11 @@ public:
     bool buy_confirm_open() const { return buy_confirm_; }
     // The confirm plate (probe/verify) — runs the deferred purchase.
     bool buy_confirm_accept(App& app);
-    void buy_confirm_cancel() { buy_confirm_ = false; }
+    void buy_confirm_cancel() {
+        buy_confirm_ = false;
+        buy_ruby_ = false;
+        buy_upgrade_ = false;
+    }
     // [probe] the dialog's plate centres, so the driver presses what it drew.
     bool buy_confirm_plates(App& app, float& ok_x, float& ok_y, float& cancel_x,
                             float& cancel_y);
@@ -1722,6 +1727,15 @@ private:
     // list, so the order and the membership both matter.
     std::vector<std::string> eua_gold_;
     CatalogItem buy_item_;
+    // [FIX D1 ruby confirm] the currency the open confirm dialog charges
+    // (`Pa.EYa` ruby vs `Pa.iwa` gold) — without it the accept path always
+    // charged gold (econ_sweep D1: crystal-only rows granted free).
+    bool buy_ruby_ = false;
+    // [FIX D2 upgrade confirm] the open dialog is an UPGRADE transaction
+    // (`Ehb` cases 8/9 -> `transaction` -> `$hb`): accept routes to
+    // `Pa.DYa`/`Pa.FYa` at this tier instead of the buy plates.
+    bool buy_upgrade_ = false;
+    int buy_upgrade_tier_ = 0;
     std::shared_ptr<EngineDialog> buy_dlg_;
     // the visible dialog is the "not enough money" notice, not the buy confirm
     bool not_enough_ = false;

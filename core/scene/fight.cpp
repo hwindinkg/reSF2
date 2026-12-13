@@ -1230,6 +1230,9 @@ void FightController::spawn_child(FightFighter& owner,
         pool.pop_back();
         c = &children_[idx];
         c->active = true;
+        // Same spawner-parameter inheritance as the fresh branch (F2).
+        c->fighter.set_perks(owner.fighter.perks());
+        c->fighter.set_other_perks(owner.fighter.other_perks());
     } else {
         children_.emplace_back();
         c = &children_.back();
@@ -1281,6 +1284,14 @@ void FightController::spawn_child(FightFighter& owner,
         }
         c->fighter.set_math_random([]() { return FightController::math_random01(); });
         c->fighter.set_color(fighter_color_);
+        // [FIX F2 child perks] JS `wd.fya` builds the child from the
+        // spawner's parameter set (`h7a(items)`), so the child's own perk
+        // list carries the spawner's perks — perk-locked child moves
+        // (Blackness HandStart, LightingChainStart) then enter `hb`.
+        // The port left the child fighter's perk set empty, so every
+        // Me-perk lock failed closed (boss_abilities_sweep F2).
+        c->fighter.set_perks(owner.fighter.perks());
+        c->fighter.set_other_perks(owner.fighter.other_perks());
         // `me` — the child's move list. JS `wd.fya` (L22287) -> `a.h7a(items)`
         // -> `ra.Hza` builds it from the CHILD's own item set (`<CreatePlayer>`
         // children), not the spawner's: each row is either a NAMED catalog item
@@ -1316,6 +1327,23 @@ void FightController::spawn_child(FightFighter& owner,
                     oi.name = ci.name;
                     oi.type = ci.type;
                     oi.subtype = ci.name;
+                    if (child_item_provider_) {
+                        // JS `ylb` (readable.js:16209): the named item is
+                        // its catalog clone or NOTHING — unresolved names
+                        // (MAGIC_PROJECTILE/ABILITY_SPORE, absent from the
+                        // shipped catalog) add no item, so SubType-locked
+                        // moves stay out of `hb` exactly as in the JS
+                        // (boss_abilities_sweep F1: they were frozen there
+                        // too). Catalog-present rows (MAGIC_FIRE_AURA ->
+                        // SubType=MagicFireAura) now resolve correctly.
+                        sf2::scene::OwnedItem cat;
+                        if (!child_item_provider_(ci.name, cat)) continue;
+                        oi.name = cat.name.empty() ? ci.name : cat.name;
+                        // Authored `Type=` wins (`Geb`); subtype = catalog.
+                        if (oi.type.empty()) oi.type = cat.type;
+                        oi.subtype =
+                            cat.subtype.empty() ? ci.name : cat.subtype;
+                    }
                 }
                 if (!oi.type.empty()) citems.push_back(std::move(oi));
             }
@@ -1414,6 +1442,7 @@ void FightController::spawn_child(FightFighter& owner,
         bctx.stage = static_cast<sf2::scene::round_stage>(phase_);
         bctx.keys_gm = false;
         bctx.roll01 = [this]() { return draw01(); };
+        fill_child_pick_ctx(bctx, *c);  // [FIX F4] posed geometry
         // [FIX child Birth Parent perks] JS resolves Player="Parent" (case 3)
         // to the SPAWNER's live perk list (a.rr.lb.parameters.Oa) for child
         // ctxs; the port never filled perks_parent anywhere, so every
@@ -1748,7 +1777,18 @@ void FightController::remove_child(std::size_t i) {
 
 void FightController::update_children() {
     for (std::size_t i = 0; i < children_.size(); ++i) {
-        if (!children_[i].active || children_[i].clip == nullptr) continue;
+        if (!children_[i].active) continue;
+        if (children_[i].clip == nullptr) {
+            // [safety F6] a Birth-less child (no clip ever picked) is
+            // skipped by advance_child forever; retire it only once its
+            // anchor leaves the arena band (in-arena frozen children are
+            // JS-exact: EarthStrike's _UNUSED_ pack drops in the JS too).
+            const ChildModel& nc = children_[i];
+            if (nc.x < wall_min_ - 400.0f || nc.x > wall_max_ + 400.0f) {
+                remove_child(i);
+            }
+            continue;
+        }
         // JS `Te.vp` (L563) -> `Lwa` (L563-564): the clip frame just displayed
         // fires its OWN `<Actions>` entries whose `Frame` matches (`$eb(b)`
         // with `b = ip()`). On a child model those rows are the visible half of
@@ -1835,6 +1875,59 @@ void FightController::dispatch_child_actions(
                           slot < children_.size() ? &children_[slot] : nullptr);
 }
 
+// [FIX F4] JS `qm.he` resolves Distance refs against the POSED nodes of
+// both models (`ee.nt`), Me = the child `ih` itself. The child pick
+// ctxs carried no geometry, so every Distance term read the `dist_x=0`
+// fallback and tiered successors (HermitStormMiddle0/150/300/400 by foe
+// distance) always took the first branch. Fill roots + walls + a
+// `ref_pos` over the posed child (player 1) and the foe (player 2);
+// an unposed child (Birth, before the first sample) falls back to its
+// spawn anchor.
+void FightController::fill_child_pick_ctx(sf2::scene::FightContext& ctx,
+                                          const ChildModel& c) const {
+    const FightFighter& foe = c.is_player ? enemy_ : player_;
+    const bool posed = !c.fighter.positions().empty();
+    ctx.me_x = posed ? c.fighter.world_x() : c.x;
+    ctx.enemy_x = foe.fighter.world_x();
+    // JS `qm.he` scales by the model's own direction (`Wl` = `hd()`, the
+    // CLIP mirror — `play_child_clip` seats the child with
+    // `set_facing(c.mirror)`), not the spawner's facing: DirectorIcePins
+    // flies +x at mirror=+1 while spawner-facing is -1, and its authored
+    // Distance-to-FrontWall only fires with the mirror sign.
+    ctx.direction = c.mirror >= 0 ? 1.0f : -1.0f;
+    ctx.wall_min = wall_min_;
+    ctx.wall_max = wall_max_;
+    ctx.dist_x = ctx.enemy_x - ctx.me_x;
+    ctx.dist_y = foe.fighter.world_y() - c.fighter.world_y();
+    ctx.dist_3d = std::sqrt(ctx.dist_x * ctx.dist_x + ctx.dist_y * ctx.dist_y);
+    const float cx = ctx.me_x;
+    const float cy = posed ? c.fighter.world_y() : c.y;
+    const float ex = ctx.enemy_x;
+    const float ey = foe.fighter.world_y();
+    ctx.ref_pos = [&c, &foe, cx, cy, ex, ey](
+                      const std::string& obj, const std::string& part,
+                      int player, bool frame_prev, float& x, float& y) -> bool {
+        (void)frame_prev;
+        const sf2::scene::Fighter& f =
+            player == 2 ? foe.fighter : c.fighter;
+        if (obj == "Nodes" || obj == "Pivot") {
+            const int bi = f.model().bone_by_name(part);
+            const std::vector<float>& pos = f.positions();
+            if (bi < 0 || static_cast<std::size_t>(bi) * 2 + 1 >= pos.size())
+                return false;
+            x = pos[static_cast<std::size_t>(bi) * 2];
+            y = pos[static_cast<std::size_t>(bi) * 2 + 1];
+            return true;
+        }
+        if (obj == "COM") {
+            x = player == 2 ? ex : cx;
+            y = player == 2 ? ey : cy;
+            return true;
+        }
+        return false;
+    };
+}
+
 // JS `da.ia` (L547): advance the clip one 60 Hz frame and re-sample the pose.
 // When the clip ends, the child's own `Event="AnimationEnd"` actions run —
 // the shipped child clips (`ShopMagicMassBomb`, moves.xml:46230) carry
@@ -1861,6 +1954,16 @@ void FightController::advance_child(std::size_t i) {
         c.clip = nullptr;
         return;
     }
+    // [FIX F2 child EndFrame] JS `Te.ia` ends the buffer at the move's
+    // `<EndFrame>` (fighter path: `end_play`, fighter.cpp:4620), NOT at
+    // the archive clip length. The child tail used `n` everywhere, so
+    // EndFrame-authored child clips overran by their whole static tail
+    // (TonfaShotLowStart End3/archive41: 119 rows vs ~9 authored ticks;
+    // TitansHarpoonFly End24/archive100: static cf27-99 tail).
+    const int c_last =
+        (c.move != nullptr && c.move->end_frame > 0)
+            ? std::min(c.move->end_frame, static_cast<int>(n) - 1)
+            : static_cast<int>(n) - 1;
     // JS `Te.eda` (L17106-17134) runs `Pab()`/`Nab()` EVERY 60 Hz tick while a
     // clip plays (`Te.ia` L16800 -> `eda`), and `Pab` is `j8 += DM` with
     // `DM = <Velocity>` seeded at the clip start: the root displacement is a
@@ -1998,6 +2101,74 @@ void FightController::advance_child(std::size_t i) {
         c.body.build(c.fighter.model(), c.fighter.positions(), wall_min_,
                      wall_max_, nullptr, nullptr);
         atk.body = c.body;
+        // [FIX F7 child EveryFrame picks] JS `Gc` re-runs the EveryFrame
+        // (type 14) selection every tick for `ih` children too: the
+        // authored `<Move ...Wall>` rows (`DirectorIcePinsWall`,
+        // `DirectorWaterBallWall`: EveryFrame + Distance-to-Wall +
+        // `<Delete Frame="1"/>`) retire the missile AT the wall. The
+        // port child tick had Birth/IntervalEnd/AnimationEnd picks only,
+        // so missiles overshot (measured x=2307) before the arena
+        // safety bound removed them (boss_abilities_sweep F7).
+        {
+            sf2::scene::FightContext ectx;
+            ectx.fighter_name = c.name;
+            ectx.anims_me = {c.clip_name};
+            ectx.stage = static_cast<sf2::scene::round_stage>(phase_);
+            ectx.keys_gm = false;
+            ectx.roll01 = [this]() { return draw01(); };
+            fill_child_pick_ctx(ectx, c);  // [FIX F4] posed geometry
+            {
+                const std::vector<std::string>& pp =
+                    c.is_player ? perk_names_me_ : perk_names_enemy_;
+                const FightFighter& par = c.is_player ? player_ : enemy_;
+                const std::vector<std::string>& src =
+                    !pp.empty() ? pp : par.fighter.perks();
+                for (const std::string& p : src)
+                    ectx.perks_parent.push_back(
+                        sf2::scene::FightContext::perk_info{"", p});
+            }
+            const sf2::scene::MoveDef* best = nullptr;
+            for (const sf2::scene::MoveDef* m : c.hb) {
+                if (m == nullptr || m == c.move) continue;
+                if (m->events.count("EveryFrame") == 0) continue;
+                if (!sf2::scene::eval_move_conditions(m->conditions, ectx))
+                    continue;
+                if (best == nullptr || m->priority > best->priority) best = m;
+            }
+            if (best != nullptr) {
+                FightFighter& owner = c.is_player ? player_ : enemy_;
+                std::fprintf(stdout,
+                             "[child] F%d #%zu child '%s' EveryFrame -> '%s'\n",
+                             frame_, i, c.name.c_str(), best->name.c_str());
+                std::fflush(stdout);
+                play_child_clip(c, best->name, owner);
+                if (c.move == best) {
+                    // The picked move's frame-1 actions (`Te.Lwa`): the
+                    // Wall rows' whole payload is `<Delete Frame="1"/>`.
+                    bool wall_delete = false;
+                    std::vector<const sf2::scene::MoveAction*> facts;
+                    for (const sf2::scene::MoveAction& a : best->actions) {
+                        if (!a.frame_trigger || a.frame != c.clip_frame) continue;
+                        if (a.kind == "Delete" && (a.player == 0 || a.player == 1)) {
+                            wall_delete = true;
+                            continue;
+                        }
+                        facts.push_back(&a);
+                    }
+                    if (!facts.empty())
+                        dispatch_child_actions(i, facts, "child-everyframe");
+                    if (wall_delete) {
+                        remove_child(i);
+                        return;
+                    }
+                }
+                // The clip switched (or failed to): the rest of this tick
+                // would read the stale pre-pick move/`n`. Next tick
+                // re-enters with the new clip — JS picks on the next
+                // `Gc` pass the same way.
+                return;
+            }
+        }
         // The interval window comes from the CHILD's clip length: the child's
         // Fighter never runs a move (move_end_frame_ == 0), so
         // interval_last would clamp a no-End interval to frame 2 and the
@@ -2025,7 +2196,7 @@ void FightController::advance_child(std::size_t i) {
             if (iv.type != 4) continue;
             const int st = std::max(iv.start, c.move->first_frame);
             const int en = iv.end_default ? static_cast<int>(n) + 2 : iv.end;
-            const int lim = std::min(en, static_cast<int>(n) - 1);
+            const int lim = std::min(en, c_last);  // F2: EndFrame-capped
             if (st <= c.clip_frame && c.clip_frame <= lim) {
                 pick = &iv;
                 break;
@@ -2093,10 +2264,24 @@ void FightController::advance_child(std::size_t i) {
                 // capsule_capsule_overlap guards degenerate (p1==p2)
                 // segments ($z = |a-b|<1e-10), and the swept segment also
                 // matches the JS frame-delta test better.
-                self.p1 = sf2::scene::Vec3{c.x - 8.0f, c.y, 0.0f};
-                self.p2 = sf2::scene::Vec3{c.x + 8.0f, c.y, 0.0f};
-                self.r1 = self.p1;
-                self.r2 = self.p2;
+                // [FIX F8 fallback centre] velocity-integrated children
+                // test at the anchor (smooth); clip-root-motion children
+                // (no <Velocity>: TitansHarpoonFly, BlasterBullet) fly by
+                // their POSED root while the anchor sits still — testing
+                // the anchor let them pass through the foe with no HIT
+                // (magic_catalog_sweep F8).
+                const bool clip_driven =
+                    !(c.move != nullptr && c.move->velocity.has_velocity);
+                const float hx = clip_driven ? c.fighter.world_x() : c.x;
+                const float hy = clip_driven ? c.fighter.world_y() : c.y;
+                // [F8 dual centre] neither centre alone is right for every
+                // child (ButcherEarthquake connects at the anchor, the
+                // harpoon only at the posed root): test the primary
+                // centre, then the other one when it differs. The JS
+                // tests the posed edges; the anchor is the smooth path
+                // the posed root reseats around at clip switches.
+                const float ox = clip_driven ? c.x : c.fighter.world_x();
+                const float oy = clip_driven ? c.y : c.fighter.world_y();
                 self.radius = 14.0f;
                 self.collidable = true;
                 if (std::getenv("SF2_CHILD_TICK") != nullptr) {
@@ -2116,16 +2301,30 @@ void FightController::advance_child(std::size_t i) {
                                  static_cast<double>(best));
                     std::fflush(stdout);
                 }
-                for (const sf2::scene::HitCapsule& tgt : victim.body.capsules) {
-                    if (!tgt.collidable) continue;
-                    sf2::scene::CapsuleHit och;
-                    if (!sf2::scene::capsule_capsule_overlap(self, tgt, och)) {
-                        continue;
+                {
+                    auto try_centre = [&](float ccx, float ccy) -> bool {
+                        self.p1 = sf2::scene::Vec3{ccx - 8.0f, ccy, 0.0f};
+                        self.p2 = sf2::scene::Vec3{ccx + 8.0f, ccy, 0.0f};
+                        self.r1 = self.p1;
+                        self.r2 = self.p2;
+                        for (const sf2::scene::HitCapsule& tgt :
+                             victim.body.capsules) {
+                            if (!tgt.collidable) continue;
+                            sf2::scene::CapsuleHit och;
+                            if (!sf2::scene::capsule_capsule_overlap(self, tgt,
+                                                                     och)) {
+                                continue;
+                            }
+                            hit_cap = tgt;
+                            ch = och;
+                            return true;
+                        }
+                        return false;
+                    };
+                    hit = try_centre(hx, hy);
+                    if (!hit && (hx != ox || hy != oy)) {
+                        hit = try_centre(ox, oy);
                     }
-                    hit_cap = tgt;
-                    ch = och;
-                    hit = true;
-                    break;
                 }
                 hit_iv = pick;
             }
@@ -2139,6 +2338,7 @@ void FightController::advance_child(std::size_t i) {
                 // `apply_hit` can spawn/remove children (`children_` may
                 // REALLOCATE), so `c` (a reference into the vector) is
                 // captured as a pointer for the Delete check below.
+                const sf2::scene::ChildModel* const c_before = &c;
                 const sf2::scene::MoveDef* const cmove = c.move;
                 apply_hit(atk, victim, *cmove, *hit_iv, hit_cap, ch,
                           c.clip_frame, atk_cap);
@@ -2164,13 +2364,25 @@ void FightController::advance_child(std::size_t i) {
                     remove_child(i);
                     return;
                 }
-                // `apply_hit`/the dispatch may have moved the vector: the
-                // per-frame tail below (`clip_frame`/`clip_name`) is left to
-                // the next `update_children` call for this one frame.
+                // [FIX F4 child HIT freeze] JS `Te.ia` advances the
+                // attacker clip regardless of hit connection. The old
+                // early return skipped the advance tail below on EVERY
+                // hit tick, pinning `clip_frame` and re-applying damage
+                // per tick while connected (ButcherEarthquakeStart
+                // right wall: 34 HITs at cf2). Fall through to the tail
+                // when the slot still holds this child at the same
+                // address (`apply_hit`/dispatch may have spawned
+                // children and reallocated `children_`, invalidating
+                // `c` — then the next tick's tail runs instead).
+                if (i < children_.size() && &children_[i] == c_before &&
+                    children_[i].active && children_[i].clip != nullptr) {
+                    goto child_tail;
+                }
                 return;
             }
         }
     }
+child_tail:
     // [safety] Arena-exit bound lives after the mid-clip IntervalEnd pick
     // below (see there): checking it before the clip-frame advance removed
     // right-wall assistants at cf18, one tick before their cf19 pick.
@@ -2182,7 +2394,7 @@ void FightController::advance_child(std::size_t i) {
         return;
     }
     c.sub_tick = 0;
-    if (static_cast<std::size_t>(c.clip_frame) + 1 < n) {
+    if (c.clip_frame < c_last) {  // F2: EndFrame-capped clip end
         ++c.clip_frame;
         // [FIX child IntervalEnd transition] JS fires IntervalEnd picks
         // MID-CLIP when an interval ends (Gc type-13 pass): the assistant
@@ -2198,6 +2410,7 @@ void FightController::advance_child(std::size_t i) {
                 cctx.stage = static_cast<sf2::scene::round_stage>(phase_);
                 cctx.keys_gm = false;
                 cctx.roll01 = [this]() { return draw01(); };
+                fill_child_pick_ctx(cctx, c);  // [FIX F4] posed geometry
                 {
                     const std::vector<std::string>& pp =
                         c.is_player ? perk_names_me_ : perk_names_enemy_;
@@ -2237,9 +2450,16 @@ void FightController::advance_child(std::size_t i) {
         // interval ends on the boundary frame (assistants at cf19) must get
         // its transition before the safety removal (JS has no such bound;
         // authored chains retire via their own Delete actions).
-        if (c.x < wall_min_ - 400.0f || c.x > wall_max_ + 400.0f) {
+        // [FIX F3 safety metric] test the POSED root (`wx`), not the
+        // integration anchor `c.x`: assistants seat at ShiftX=-470, so
+        // their anchor crosses wall-400 while the drawn body is still
+        // in-arena (Naginata killed at anchor -326 with wx=29, before
+        // its authored IntervalEnd->Leave — magic_catalog_sweep F3).
+        const float safety_x =
+            c.fighter.positions().empty() ? c.x : c.fighter.world_x();
+        if (safety_x < wall_min_ - 400.0f || safety_x > wall_max_ + 400.0f) {
             std::fprintf(stdout, "[child] F%d #%zu child '%s' left the arena (x=%.0f) -> removed\n",
-                         frame_, i, c.name.c_str(), static_cast<double>(c.x));
+                         frame_, i, c.name.c_str(), static_cast<double>(safety_x));
             std::fflush(stdout);
             remove_child(i);
             return;
@@ -2292,6 +2512,7 @@ void FightController::advance_child(std::size_t i) {
         cctx.stage = static_cast<sf2::scene::round_stage>(phase_);
         cctx.keys_gm = false;
         cctx.roll01 = [this]() { return draw01(); };
+        fill_child_pick_ctx(cctx, c);  // [FIX F4] posed geometry
         // [FIX child clip-end Parent perks] Same JS parent resolution as
         // the Birth pick above (successor conditions may carry Parent terms).
         {
@@ -2335,7 +2556,7 @@ void FightController::advance_child(std::size_t i) {
                 for (const sf2::scene::Interval& iv : mov->intervals) {
                     const int finish =
                         iv.end_default ? static_cast<int>(n) + 2 : iv.end;
-                    if (finish >= static_cast<int>(n) - 1 &&
+                    if (finish >= c_last &&  // F2: clip ends at EndFrame
                         m->interval_end_matches(iv.name, iv.type)) {
                         iv_ok = true;
                         break;
@@ -11262,13 +11483,17 @@ void FightController::update(float dt) {
         tw.progress += tw.step;
         if (tw.progress >= 1.0f) tw.active = false;
     }
-    // [fx] The particle pool + the hit judder/hit-stop tick (presentation
-    // only — runs even after the battle ends so the KO burst finishes and
-    // the camera kick settles back to 0; neither touches the simulation).
-    // JS `ql.Fnb` + `ql.d3a` run in the camera's `Ea()` (L364/L363).
+    // [fx] The particle pool + magic containers are PRESENTATION ticks that
+    // run AFTER the sim dispatch — JS scene pass `d.aa(a)` then
+    // `d.node.Cx(a)` (readable.js:3866) — so a flash/magic spawned by this
+    // tick's hit steps its first frame before the render (normal hits show
+    // `_3` first, never `_1`; fx_render_audit B2). The lambda is invoked
+    // exactly once per update() on every path (the battle-over and KO-hold
+    // early returns included), never twice on the main path.
+    const auto tick_fx_presentation = [&]() {
     fx_.update();
-    // Magic/effect containers (JS `tl.WL` L837 -> `Gq.WL`/`Hq.WL`; the
-    // timescale `1/v.on()` = 1.0 here). Presentation only. The two owner
+    // Magic/effect containers (JS `tl.WL` L837 -> `Gq.WL`/`Hq.WL`).
+    // Presentation only. The two owner
     // anchors feed the follow update (`bv.update` L834) for `follow` effects.
     // JS `bv.update` (@424997): a follow effect re-derives its anchor from the
     // owner's POSED bone (`effect.position.nt(model.Fc)`), so the resolver
@@ -11307,12 +11532,17 @@ void FightController::update(float dt) {
         }
         fx_anchors.push_back({c.x, c.y, c.mirror, &c.fighter, part_world});
     }
-    magic_fx_.update(1.0f / game_speed_, fx_anchors.data(),
+    // JS `cv.WL` steps `Bm * (1/v.on())`; the port contract is
+    // `timescale = v.on()` and `game_speed_` IS `v.on()` (set_slowmo). The
+    // old `1/game_speed_` inverted slow-mo: magic ran 49x JS speed during
+    // the finishing blow (fx_render_audit B3).
+    magic_fx_.update(game_speed_, fx_anchors.data(),
                      static_cast<int>(fx_anchors.size()));
+    dump_proj_frame();  // `SF2_TRACE_PROJ`: post-update projectile/effect trace
+    };
     // Child models (JS `wd.vd` - the `<CreatePlayer>` spawns): advance their
     // clips + fire their own `AnimationEnd` actions. Presentation only.
     update_children();
-    dump_proj_frame();  // `SF2_TRACE_PROJ`: post-update projectile/effect trace
     camera_.tick_hit_effect();
     // JS `ql.f3a()` (L367) — the intro-lens ease (part of the camera update
     // chain `ql.dZa`->`tyb`->`dZa`->`c3a`->`d3a`->`f3a`, L369).
@@ -11325,13 +11555,17 @@ void FightController::update(float dt) {
     apply_ability_events();
     // JS `fu.update` -> `ig.aa(L.K.sk.Bm)` (L951754): advance the `yx` fills.
     step_ability_pad(dt);
-    if (battle_over_) return;
+    if (battle_over_) {
+        tick_fx_presentation();
+        return;
+    }
 
     // The KO freeze (see `ko_hold_frames_`): a lethal hit freezes the fight
     // for 30 frames - the oracle's 31-sample hold (hit frame + 30) during
     // which BOTH clip playheads and the camera do not advance, then the
     // queued `PhysicalFall` reaction starts on the first frame after it.
     if (ko_hold_frames_ > 0) {
+        tick_fx_presentation();
         --ko_hold_frames_;
         return;
     }
@@ -12016,6 +12250,11 @@ void FightController::update(float dt) {
             break;
         }
     }
+
+    // Presentation fx/magic tick after the sim dispatch (see the lambda at
+    // the top of update): sparks/flash/magic advance with the poses this
+    // tick produced, exactly like the JS `Cx` pass after `aa`.
+    tick_fx_presentation();
 
     // JS `ca.ia` tail `this.q_a()` + the outer driver `a=this.xX;
     // a!=null&&a.Qh(this)` (L196...): the finishing-blow slow-mo `q_a` +

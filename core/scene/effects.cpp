@@ -178,16 +178,53 @@ void EffectSystem::update() {
     pool_age_ += 1.0f;
 
     const float dt = 1.0f / 60.0f;  // one fixed 60 Hz tick
-    // JS `Hyb` one-shot completion (`gJa(..., function(){g.lo.R(!1)})`): step
-    // the flash frames; deactivate when the run is exhausted.
+    // JS `Vj.wK` (readable.js:52248-52276): the run cursor `CA` advances by
+    // `dt*NL` (`NL = 1/(c*60)`, `uub(1/c/60)`) and the frame is boundary-
+    // selected against the cumulative `Nr[i] = i/60`: the current frame
+    // survives while `Nr[Jw] <= CA <= Nr[Jw+1]`; otherwise the first
+    // `Nr[e] >= CA` wins (exact hit -> `e`, else `e-1`). At `CA >= QL`
+    // (`N/60`) the one-shot deactivates BEFORE the draw (`Lt` hides `lo`).
+    // The old `while (accum >= ft) ++frame` showed every frame (crit) and
+    // `_1` first on normal hits; JS normal shows `_3,_5,...` (14 renders),
+    // crit shows odd frames doubled (28 renders) — fx_render_audit B2.
     if (flash_.active) {
-        flash_.accum += dt;
         flash_.age += 1.0f;
-        const float ft = flash_.frame_time_sec > 0.0f ? flash_.frame_time_sec : dt;
-        while (flash_.active && flash_.accum >= ft) {
-            flash_.accum -= ft;
-            ++flash_.frame;
-            if (flash_.frame >= flash_.frame_count) flash_.active = false;
+        const double c = flash_.frame_time_sec > 0.0f
+                             ? static_cast<double>(flash_.frame_time_sec)
+                             : (1.0 / 60.0);
+        const double nl = 1.0 / (c * 60.0);  // JS `uub(1/c/60)` -> `NL`
+        flash_.accum += (1.0 / 60.0) * nl;    // JS `Nf.update`: `CA += dt*NL`
+        const int n = flash_.frame_count;
+        const double b = static_cast<double>(n) / 60.0;  // `QL`
+        if (flash_.accum >= b) {
+            flash_.active = false;  // `Zt==0 && a>=b`: hide before draw
+        } else {
+            const int jw = flash_.frame;
+            const double n_jw = static_cast<double>(jw) / 60.0;
+            const double n_next =
+                (jw + 1 >= n) ? b : static_cast<double>(jw + 1) / 60.0;
+            // The spawn `c` reaches us as a float (`1/120f`), so `CA` can
+            // land a few 1e-9 below the exact `Nr[e]` boundary where the
+            // JS double `CA` lands on/above it — the `wK` equality test
+            // would then pick `e-1` (`_2,_4,...`) instead of the JS
+            // sequence (`_3,_5,...`). Snap within 1e-7 anim-seconds
+            // (the `Nr` step is 1.6e-2) to the JS-selected frame.
+            constexpr double kBoundaryEps = 1e-7;
+            int d;
+            if (flash_.accum >= n_jw - kBoundaryEps &&
+                flash_.accum <= n_next + kBoundaryEps) {
+                d = jw;  // boundary keep (`a <= Nr[Jw+1]` keeps `Jw`)
+            } else {
+                int e = 0;
+                while (e < n && static_cast<double>(e) / 60.0 < flash_.accum) ++e;
+                if (e >= n) d = n - 1;
+                else if (std::fabs(static_cast<double>(e) / 60.0 -
+                                   flash_.accum) <= kBoundaryEps) d = e;
+                else d = e - 1;
+            }
+            if (d < 0) d = 0;
+            if (d > n - 1) d = n - 1;
+            flash_.frame = d;
         }
     }
 

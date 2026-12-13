@@ -2,33 +2,33 @@
 
 <!-- STATUS:START -->
 
-![gates](https://img.shields.io/badge/gates-160%20%C2%B7%20131%20%C2%B70-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![lang](https://img.shields.io/badge/C%2B%2B-20-00599C) ![api](https://img.shields.io/badge/OpenGL-3.3-5586A4)
+![gates](https://img.shields.io/badge/gates-180%20%C2%B7%20150%20%C2%B70-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![lang](https://img.shields.io/badge/C%2B%2B-20-00599C) ![api](https://img.shields.io/badge/OpenGL-3.3-5586A4)
 
-### Readiness: 100%
+### Readiness: 35% verified
 
 ![progress](https://hwindinkg.github.io/reSF2/progress.svg)
 
-100 of 100 checklist items; every gap below is documented in BUGS.md.
+Of 145871 measured lines: **35% verified** (gate-proven vs the original), 60% ported but unverified, 5% missing (7604 lines). Checklist: 98 of 108 items; every gap below is documented in BUGS.md. The treemap tiles are per-file (area = lines of code, colour = verified / ported / missing).
 
-Gates with a baseline: **160** (131 at 0 divergences, 29 known non-zero) · reference: the shipped `sf2.readable.js`
+Gates with a baseline: **180** (150 at 0 divergences, 30 known non-zero) · reference: the shipped `sf2.readable.js`
 
-| System | | Readiness | Checks | Gaps |
-|---|---|---|---|---|
-| **Assets & archives** | 🟩 | 100% | 5/5 | - |
-| **Rendering** | 🟩 | 100% | 4/4 | - |
-| **Animation & physics** | 🟩 | 100% | 30/30 | - |
-| **Combat** | 🟩 | 100% | 6/6 | - |
-| **AI** | 🟩 | 100% | 8/8 | - |
-| **UI & screens** | 🟩 | 100% | 22/22 | - |
-| **Quests & progress** | 🟩 | 100% | 4/4 | - |
-| **Audio** | 🟩 | 100% | 3/3 | - |
-| **Save & input** | 🟩 | 100% | 3/3 | - |
-| **Localization** | 🟩 | 100% | 1/1 | - |
-| **Harness & verification** | 🟩 | 100% | 4/4 | - |
-| **Player reports (2026-11-29)** | 🟩 | 100% | 10/10 | - |
-| **overall** | 🟩 | 100% | 100/100 | - |
+| System | | Verified | Ported | Missing | Gaps |
+|---|---|---:|---:|---:|---|
+| **Assets & archives** | 🟥 | 41% | 45% | 15% | 3 child clip stems are absent from BOTH shipped archives (`ranged_potion_throw_weapon`, `magic_empty`, `simple_idle_anim`: RootPotion/Blackness hands… (details: BUGS.md) |
+| **Rendering** | 🟥 | 0% | 70% | 30% | pixel gates for 31+ of 45 stage locations are ABSENT (pose-only diffs); `new_year_dojo`/`ruins_village_small`/`waterfall_small` are referenced by sta… (details: BUGS.md) |
+| **Animation & physics** | 🟥 | 27% | 73% | 0% | pose baselines are NONZERO on every scenario (cloth/chain bones over tolerance: pose 444-736, posevel 97-368) - divergence bounded and gated, but NOT…; post-6s divergence FOUND (window experiment): every campaign gate only covers the first ~6 s of a fight (native `--headless 700` = 368 state frames w…; RNG cadence (root cause found, not a local fix): the port does not run the AI through the `Gc` bus at all - SF2_TRACE_GC on boss-lynx shows matched=0… (details: BUGS.md) |
+| **Combat** | 🟨 | 92% | 8% | 0% | - |
+| **AI** | 🟥 | 0% | 100% | 0% | - |
+| **UI & screens** | 🟥 | 0% | 100% | 0% | tour gates assert NAVIGATION only - no gated pixel diff for most screens (cache diffs: shop tabs 9-17%, dojo/map ~17% CLOSE, pause/results pairings i…; za-nav Settings-open case unresolved: `--za-nav-verify` fails 0/5 under fixed-coordinate taps (Settings never opens; other rows are probe-coordinate… (details: BUGS.md) |
+| **Quests & progress** | 🟥 | 0% | 65% | 35% | 12 CDN-fetched quest files are absent offline (`dynamic_discounts`, `promotions`, `offers_quests`, `premium_packs`, `china_quests`, `switch_quests`,…; Zone 2-7 story chains (~306 quests), the sensei arc, offers/packs and eclipse chains have NO gate or probe - only the tutorial chain is gated (BUGS.m…; the assets-only raid chain (32 quests) and `update_1_2_0_0` (149 quests) are not in the port's extracted tree at all (BUGS.md screens sweep) (details: BUGS.md) |
+| **Audio** | 🟥 | 0% | 100% | 0% | - |
+| **Save & input** | 🟥 | 36% | 64% | 0% | - |
+| **Localization** | 🟥 | 0% | 50% | 50% | - |
+| **Harness & verification** | 🟥 | 68% | 32% | 0% | - |
+| **Player reports (2026-11-29)** | 🟩 | 100% (checklist) | - | - | - |
+| **overall** | 🟥 | **35%** | 60% | 5% | - |
 
-The `overall` row is every checklist item at once (100 of 100); a system row counts only that system's own items, so the rows are NOT averaged into the overall.
+Percentages are LOC-weighted over the per-file classification (FILES in `harness/readme_status.py`): `verified` = gate-proven baseline 0 vs the original, `ported` = implemented and JS-audited without a dedicated numeric gate, `missing` = known gap (BUGS.md). The overall row is the whole tree at once, not an average of rows.
 
 ### Oracle divergences by scenario
 
@@ -49,9 +49,9 @@ The `overall` row is every checklist item at once (100 of 100); a system row cou
 
 | Module | Lines | Files |
 |---|---:|---:|
-| `core/app` | 55153 | 18 |
-| `core/scene` | 48697 | 35 |
-| `app/game` | 16573 | 1 |
+| `core/app` | 55315 | 18 |
+| `core/scene` | 49003 | 35 |
+| `app/game` | 16691 | 1 |
 | `core/data` | 2168 | 20 |
 | `core/audio` | 1363 | 4 |
 | `app/ai_golden` | 961 | 1 |
@@ -66,5 +66,5 @@ The `overall` row is every checklist item at once (100 of 100); a system row cou
 | `app/anim_model_probe` | 335 | 1 |
 | `app/move_probe` | 296 | 1 |
 | `app/asset_explorer` | 263 | 1 |
-| **total** | **130570** | |
+| **total** | **131156** | |
 <!-- STATUS:END -->

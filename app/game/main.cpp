@@ -3147,6 +3147,21 @@ static int run_ranged_probe(App& app) {
                     return sf2::app::child_model_for_probe(fa, catalog, act,
                                                            is_player, names);
                 });
+            // JS `ylb` catalog resolution for NAMED child items (F1),
+            // mirroring the FightScreen wiring in screens.cpp.
+            ctl.set_child_item_provider(
+                [&catalog](const std::string& name,
+                           sf2::scene::OwnedItem& out) {
+                    for (const sf2::app::CatalogItem& ci : catalog) {
+                        if (ci.name == name) {
+                            out.name = ci.name;
+                            out.type = ci.type;
+                            out.subtype = ci.subtype;
+                            return true;
+                        }
+                    }
+                    return false;
+                });
             ctl.release_intro();
             int guard = 0;
             while (guard < 20000 && ctl.phase() != 2) {
@@ -6159,7 +6174,12 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         }
         bool completed = false;
         int frames = 0;
-        for (; frames < 900; ++frames) {
+        // [probe bound] `run_one_frame` is fixed-step: at uncapped fps most
+        // iterations run ZERO sim steps, so 900 iterations ≈ 1 s wall ≈
+        // 60 steps — the 0.5 s fade + 60-step preview never finished and
+        // the chain looked frozen (measured: update_impl entered <300
+        // times in the whole probe). 6000 iterations ≈ 7 s ≈ 420 steps.
+        for (; frames < 6000; ++frames) {
             app.run_one_frame();
             auto* es = dynamic_cast<sf2::app::EquipmentScreen*>(app.screens().top());
             if (es != nullptr && es->block_preview_completed()) {
@@ -7819,6 +7839,65 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         }
         check(accepted && money2 < money1, "the confirm plate charges the price");
         check(owned, "the confirm plate grants the item");
+        // [D1+D3] the RUBY confirm charges the BONUS balance (`Pa.EYa`/
+        // `Pa.zYa`), never gold; Perk_Reset additionally clears the
+        // learned perks (`co.Tja`). Crystal-only row: Perk_Reset (35).
+        {
+            sf2::app::CatalogItem reset;
+            bool found_reset = false;
+            for (const sf2::app::CatalogItem& ci :
+                 sf2::app::load_full_catalog(app)) {
+                if (ci.name == "Perk_Reset") {
+                    reset = ci;
+                    found_reset = true;
+                    break;
+                }
+            }
+            check(found_reset, "catalog has Perk_Reset (crystal-only)");
+            std::int64_t bonus0 = 0, money_r0 = 0;
+            try {
+                sf2::app::WarriorSave w = app.save().load();
+                w.bonus = 1000;
+                w.perks.push_back({"PERK_DOUBLE_SWEEP", 1, 0, {}});
+                w.perk_history.push_back({"PERK_DOUBLE_SWEEP", 1});
+                app.save().save(w);
+                const sf2::app::WarriorSave w2 = app.save().load();
+                bonus0 = w2.bonus;
+                money_r0 = w2.money;
+            } catch (const std::exception&) {
+            }
+            const bool opened_r =
+                found_reset && shop != nullptr &&
+                shop->open_buy_confirm(app, reset, /*ruby=*/true);
+            std::int64_t bonus_mid = -1;
+            try {
+                bonus_mid = app.save().load().bonus;
+            } catch (const std::exception&) {
+            }
+            check(opened_r && shop->buy_confirm_open() &&
+                      bonus_mid == bonus0,
+                  "ruby plate opens dlgBuy; bonus unchanged while up");
+            const bool accepted_r =
+                shop != nullptr && shop->buy_confirm_accept(app);
+            std::int64_t bonus2 = -1, money_r2 = -1;
+            bool reset_owned = false, perks_cleared = false;
+            try {
+                const sf2::app::WarriorSave w = app.save().load();
+                bonus2 = w.bonus;
+                money_r2 = w.money;
+                perks_cleared = w.perks.empty() && w.perk_history.empty();
+                for (const auto& oi : w.items) {
+                    if (oi.name == "Perk_Reset") reset_owned = true;
+                }
+            } catch (const std::exception&) {
+            }
+            // `Pa.zYa` charges the RAW `od` (35), gold untouched (D1/D3).
+            check(accepted_r && bonus2 == bonus0 - reset.bonus_price &&
+                      money_r2 == money_r0,
+                  "ruby confirm charges bonusPrice, gold untouched");
+            check(reset_owned, "Perk_Reset granted on ruby confirm");
+            check(perks_cleared, "PerkReset clears perks+history (Tja)");
+        }
         std::fprintf(stdout, "[buyprobe] RESULT %d/%d -> %s\n", checks - fails, checks,
                      fails == 0 ? "PASS" : "FAIL");
         std::fflush(stdout);
@@ -14719,12 +14798,48 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         const sf2::scene::TacticDef* tactic = nullptr;
         const auto tit = fa.tactic_defs.find("Standard");
         if (tit != fa.tactic_defs.end()) tactic = &tit->second;
+        // [probe] `SF2_D3_PERKS=a,b`: grant learned perks (the child
+        // Parent/Me-perk locks read the spawner's live set).
+        sf2::scene::PerkSetup d3perks;
+        if (const char* pk = std::getenv("SF2_D3_PERKS")) {
+            std::string rest = pk;
+            std::size_t pos = 0;
+            while (pos < rest.size()) {
+                const std::size_t comma = rest.find(',', pos);
+                std::string one = rest.substr(
+                    pos, comma == std::string::npos ? std::string::npos
+                                                    : comma - pos);
+                if (!one.empty()) {
+                    d3perks.learned.push_back(one);
+                    sf2::scene::ItemPerkRef ref;
+                    ref.name = one;
+                    d3perks.learned_refs.push_back(ref);
+                }
+                if (comma == std::string::npos) break;
+                pos = comma + 1;
+            }
+        }
         ctl.init_locks(battle, fa.merged, fa.moves, fa.clips, fa.select_tactics("Fists", battle.enemy_weapon_subtype),
                        tactic, "Player", "Enemy", battle.player_spawn_x,
                        battle.player_spawn_y, battle.enemy_spawn_x,
                        battle.enemy_spawn_y, battle.max_hp, battle.max_hp,
-                       roll01, owned, sf2::scene::PerkSetup(), nullptr,
+                       roll01, owned, d3perks, nullptr,
                        player_model);
+        // JS `ylb` catalog resolution for NAMED child items (F1), as in
+        // the FightScreen/ranged-probe wiring.
+        ctl.set_child_item_provider(
+            [&app](const std::string& name, sf2::scene::OwnedItem& out) {
+                for (const sf2::app::CatalogItem& ci :
+                     sf2::app::load_full_catalog(app)) {
+                    if (ci.name == name) {
+                        out.name = ci.name;
+                        out.type = ci.type;
+                        out.subtype = ci.subtype;
+                        return true;
+                    }
+                }
+                return false;
+            });
         std::fprintf(stdout, "[d3probe] forced move=%s\n", d3_probe_move.c_str());
         std::fflush(stdout);
         // The move's tactics gate the Distance (FansSuperSlash: 300..800), so
@@ -14745,7 +14860,10 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                          pguard);
             std::fflush(stdout);
         }
-        ctl.debug_place_fighters(690.0f, 1190.0f);
+        // Park at the probe distance so the move's own Distance tactics
+        // hold at force time (GateKeeperPowerField Max=350 needs <350;
+        // the old hardcoded 500-wide park refused it).
+        ctl.debug_place_fighters(690.0f, 690.0f + d3_probe_dist);
         if (!ctl.debug_force_player_move(d3_probe_move)) {
             std::fprintf(stderr, "[d3probe] move '%s' did not start\n",
                          d3_probe_move.c_str());

@@ -70,8 +70,9 @@ struct hit_flash {
     std::string frame_prefix;     // JS `d` run key, e.g. "hit_blade"
     int frame_count = 0;          // run length (29 for hit_blade/critical)
     int frame = 0;                // cursor; name = prefix + "_" + (frame+1)
-    float frame_time_sec = 1.0f;  // JS `uub(1/c/60)` — seconds per frame
-    float accum = 0.0f;           // frame-time accumulator
+    float frame_time_sec = 1.0f;  // JS `uub(1/c/60)` — seconds per frame (`c`)
+    double accum = 0.0;           // JS `Vj.CA` — animation-time cursor (double:
+                                  // the `wK` boundary compares are exact in f64)
     float age = 0.0f;             // ticks lived
 };
 

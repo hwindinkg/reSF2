@@ -3103,6 +3103,19 @@ public:
         child_model_provider_ = std::move(f);
     }
 
+    // JS `wd.ylb` (readable.js:16205-16213): a NAMED `<Item>` resolves to
+    // its list.xml catalog row (`p.items.$b(name).clone()`, then `Geb`
+    // applies the authored attrs) — the child's SubType comes from the
+    // CATALOG, not the name. Unresolved names (MAGIC_PROJECTILE,
+    // ABILITY_SPORE — absent from the shipped catalog in both the
+    // extracted tree and the JS dat) add NO item, exactly like the JS.
+    // The app owns the catalog; unset -> the legacy subtype=name mapping.
+    using ChildItemProvider = std::function<bool(
+        const std::string& /*name*/, sf2::scene::OwnedItem& /*out*/)>;
+    void set_child_item_provider(ChildItemProvider f) {
+        child_item_provider_ = std::move(f);
+    }
+
     // Probe (env `SF2_CHILD_PROBE`): the shipped fights reach 0
     // `<CreatePlayer>` rows (the action-kind census), so this drives one
     // synthetic create -> play -> render -> delete cycle through the EXACT
@@ -3167,6 +3180,12 @@ private:
     // `AnimationEnd` actions (the shipped child clips self-delete).
     void update_children();
     void advance_child(std::size_t i);
+    // [FIX F4 child pick geometry] fills a child successor-pick context
+    // (Birth/IntervalEnd/AnimationEnd/EveryFrame) with the child's posed
+    // geometry: Me = the child model, Enemy = the opposing fighter,
+    // walls + a `ref_pos` over both posed skeletons (JS `ee.nt`).
+    void fill_child_pick_ctx(sf2::scene::FightContext& ctx,
+                             const ChildModel& c) const;
     // One child-clip `<Actions>` batch (JS `wd.BNa` L523 on the `ih`): the
     // child's own pose/side drive the actions, so the prepared
     // `dispatch_move_actions` call gets a synthetic `ih` view plus the real
@@ -3180,6 +3199,9 @@ private:
     // The app-supplied per-`<CreatePlayer>` model resolver (see the public
     // `set_child_model_provider`). Unset -> the spawner's merged `model_`.
     ChildModelProvider child_model_provider_;
+    // The app-supplied catalog resolver for NAMED child items (see
+    // `set_child_item_provider`). Unset -> legacy subtype=name mapping.
+    ChildItemProvider child_item_provider_;
 
 private:
     // `ra.yz`/`Su.nw`: lock-filter `*global_triggers_` against `conds`.

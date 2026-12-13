@@ -1000,8 +1000,15 @@ void parse_locks_node(pugi::xml_node locks, std::vector<Lock>& out) {
         if (tag == "Perk") {
             if (pugi::xml_attribute n = other.attribute("Name")) l.perk = n.value();
             l.not_ = data::xml_attr_bool(other, "Not", false);
+            // JS `tb.init` (readable.js:24126-24127): an ABSENT `Player`
+            // defaults to "Me" — the old port left 0, which the lock
+            // evaluation resolves to a null perk list (fail-closed), so
+            // no-Player perk locks (Blackness/LightingChain child moves)
+            // never entered any move list (boss_abilities_sweep F2).
             if (pugi::xml_attribute p = other.attribute("Player"))
                 l.player = player_from_attr(p.value());
+            else
+                l.player = 1;  // "Me"
             out.push_back(std::move(l));
             continue;
         }

@@ -12246,10 +12246,9 @@ void DojoScreen::render_impl(App& app) {
                     const std::string dframe =
                         dojo_fight_->fx().hit_flash_frame();
                     if (!dframe.empty()) {
-                        constexpr float kPi = 3.14159265358979323846f;
-                        const float alpha =
-                            0.5f + 0.5f * std::sin(kPi / arrow_flashing_frames() *
-                                                   df.age);
+                        // JS `Hyb` alpha is 1.0 (no `wa()`); the flashing
+                        // sine belongs to the arrow marker only (B1).
+                        const float alpha = 1.0f;
                         const float fdx = hub_cam.world_to_screen_x(
                             df.x - arena_half, 1.0f);
                         const float fdy =
@@ -16502,6 +16501,21 @@ FightScreen::FightScreen(ScreenManager& mgr, const std::string& battle_name,
                 return child_model_for(app_ptr->fight_assets(), child_catalog,
                                        act, is_player, names);
             });
+        // JS `ylb` catalog resolution for NAMED child items (F1): the
+        // child's SubType comes from list.xml, not the item name.
+        fight_->set_child_item_provider(
+            [child_catalog](const std::string& name,
+                            sf2::scene::OwnedItem& out) {
+                for (const CatalogItem& ci : child_catalog) {
+                    if (ci.name == name) {
+                        out.name = ci.name;
+                        out.type = ci.type;
+                        out.subtype = ci.subtype;
+                        return true;
+                    }
+                }
+                return false;
+            });
     }
     const std::string& enemy_name = app().pending_battle().enemy_name;
     // Root `<Triggers>` (JS `ra.Dm`): hand the global set to the controller
@@ -19513,20 +19527,17 @@ void FightScreen::render_impl(App& app) {
     // location layer. Both overlays live in container space (the same `tl`
     // offset the fighters/sparks use) and are drawn here, on top.
     {
-        constexpr float kPi = 3.14159265358979323846f;
-        // JS `ge.gba` = params `ArrowFlashingFrames` (L1278), default 120.
-        const float kArrowFlashingFrames = arrow_flashing_frames();
-
         // JS `Hyb` (L825): the one-shot `fight/fx` (asset 1306) hit overlay
         // `this.lo` (`Ut.s1a` L831-832). `C(a.x)`/`D(a.y)` place it at the hit
         // point; `la(e*.7)` is the stored `scale`; `Wg(isNaN(a)?0:-a)` is
-        // `angle_deg`; the sine `kyb` alpha = .5+.5*sin(pi/gba*frame).
+        // `angle_deg`. JS never writes the flash alpha (`Hyb` has no `wa()`
+        // call -> alpha 1.0); the `.5+.5*sin(pi/gba*$O)` `kyb` formula is
+        // ONLY for the player arrow marker below (fx_render_audit B1).
         const sf2::scene::hit_flash& flash = fight_->fx().hit_flash_state();
         if (flash.active && load_fx_atlas(app)) {
             const std::string frame = fight_->fx().hit_flash_frame();
             if (!frame.empty()) {
-                const float alpha =
-                    0.5f + 0.5f * std::sin(kPi / kArrowFlashingFrames * flash.age);
+                const float alpha = 1.0f;  // JS `Hyb`: no `wa()` on `lo` (B1)
                 const float sx = camera.world_to_screen_x(flash.x - arena_half, 1.0f);
                 const float sy = camera.world_to_screen_y(flash.y + cont_y);
                 // The `hit_blade`/`critical` fx frames all carry sourceSize
@@ -19570,7 +19581,11 @@ void FightScreen::render_impl(App& app) {
     // `mj(height*3)`, alpha `Lka(a/255)`. Drawn on top of the location.
     {
         const auto& ov = fight_->overlay();
-        if (ov.active && ov.alpha > 0.001f) {
+        // JS has ONE `uo` quad: `bu.Qh` and the stage Darkness rule both
+        // write it via `Lka`, last writer wins (fx_render_audit B4). The
+        // ramp phase (`aa >= 0`) is the bu quad drawn here; the stage pass
+        // below is suppressed while ramping.
+        if (ov.active && ov.aa >= 0 && ov.alpha > 0.001f) {
             const float dim[] = {0, 0, kViewW, 0, kViewW, kViewH,
                                  0, 0, kViewW, kViewH, 0, kViewH};
             ren.draw_triangles(dim, 6, 0.0f, 0.0f, 0.0f, ov.alpha);
@@ -19693,7 +19708,20 @@ void FightScreen::render_impl(App& app) {
     // the `Rf` fighter/effects container, not `Cu`). It sits under the arrow
     // marker (a later `go.node` child) and under the HUD (`Ar`/`Sf`). Place it
     // after the scene draw (both branches) and before the HUD.
-    assets.fight_location.set_darkness_alpha(fight_->darkness_alpha());
+    {
+        // Single-quad semantics (B4): while the `bu` SetDarkness ramp runs
+        // its quad above is the composite; after it finishes (`aa < 0`) the
+        // JS stage rule overwrites `uo` each frame, and with no stage rule
+        // writing (`darkness_alpha == 0`) `uo` keeps bu's final alpha.
+        const auto& ovd = fight_->overlay();
+        float eff_dark = fight_->darkness_alpha();
+        if (ovd.active && ovd.aa >= 0) {
+            eff_dark = 0.0f;
+        } else if (ovd.active && eff_dark <= 0.0f) {
+            eff_dark = ovd.alpha * 255.0f;
+        }
+        assets.fight_location.set_darkness_alpha(eff_dark);
+    }
     assets.fight_location.render_darkness(ren);
 
     // JS: once the RESULTS screen (`kk`) is on top, the fight HUD is GONE - the
@@ -21057,6 +21085,12 @@ struct AchievementCounterDef {
     bool battle_not = false;                // the `<Battle Not>` inverter
     int value = 0;                          // `Value` (the Style/ComboCount/... threshold)
     float value_f = 0.0f;                   // `Value` as a number (HealthRemained 0.1)
+    // `MinDifficulty`/`MaxDifficulty` (JS `Jt.Leb`/`Ceb` L9493-9496): the
+    // DifficultyWin band, tested STRICTLY by `LZa` against `v.Gz(Da)`.
+    float min_diff = 0.0f;
+    float max_diff = 0.0f;
+    bool has_min_diff = false;
+    bool has_max_diff = false;
 };
 
 // Parse internal_settings.xml `<AchievementCounter><Counter>` (JS `iY.parse`).
@@ -21088,6 +21122,14 @@ static std::vector<AchievementCounterDef> load_achievement_counter_defs() {
         d.eclipse = c.attribute("EclipseMode").value();
         d.value = sf2::data::xml_attr_int(c, "Value", 0);
         d.value_f = static_cast<float>(c.attribute("Value").as_double(0.0));
+        if (pugi::xml_attribute mn = c.attribute("MinDifficulty")) {
+            d.has_min_diff = true;
+            d.min_diff = static_cast<float>(mn.as_double(0.0));
+        }
+        if (pugi::xml_attribute mx = c.attribute("MaxDifficulty")) {
+            d.has_max_diff = true;
+            d.max_diff = static_cast<float>(mx.as_double(0.0));
+        }
         for (pugi::xml_node bt : c.children("Battle")) {
             const std::string t = bt.attribute("Type").value();
             if (!t.empty()) {
@@ -21134,9 +21176,12 @@ static const std::vector<AchievementCounterDef>& achievement_counter_defs() {
 //   BossWin/BodyguardsWin/BossNoLose/TournamentsBeaten/ChallangesBeaten ->
 //   the `KZa` fight-end ladder (L17219), reachable from a mode fight.
 // Bounds (no invention): `EclipseMode="1"` rows need the fight's eclipse
-// state, which PendingBattle does not carry -> skipped; `DifficultyWin`
-// (`Vqb`, `Da`'s difficulty ratio), `DailyBeaten`, `NoLose`, `Enchantments`
-// (forge) and `Quest` are not fight-generated -> skipped.
+// state, which PendingBattle does not carry -> skipped; `DailyBeaten`,
+// `NoLose`, `Enchantments` (forge) and `Quest` are not fight-generated ->
+// skipped. `DifficultyWin` (`Vqb` <- `KZa` win) IS fight-generated: its
+// band (`LZa`, strict) tests the battle rating ratio `v.Gz(Da)` — the
+// same value `fe.init` receives (readable.js:11664) and the Map's `Wc`
+// bar resolves via `map_battle_rating_cached`.
 // Whether the counter DEF's condition (`Ti(Iu)`, JS `Jt.Ti` L12845 ->
 // `eh.isEqual` L12748) passes for this fight. The shipped rows use ONLY the
 // single `<Battle Type Not>` child (`eh.ajb`); the AND/OR multi-child form is
@@ -21167,7 +21212,7 @@ static std::map<std::string, int> fight_result_counter_deltas(
     bool lost_round = false, const std::string& fight_type = std::string(),
     int survival_wave = 0, const std::vector<int>& combo_triggers = {},
     bool ladder_final = false, int rounds_to_win = 0,
-    bool fight_over = true) {
+    bool fight_over = true, float difficulty_ratio = -1.0f) {
     std::map<std::string, int> deltas;
     for (const AchievementCounterDef& d : achievement_counter_defs()) {
         // `EclipseMode="1"` counters need the fight's eclipse state, which the
@@ -21227,6 +21272,15 @@ static std::map<std::string, int> fight_result_counter_deltas(
                     // `KZa` L17237: `FightChallenge && index == last` -> `Iqb`.
                     if (ladder_final && fight_type == "FightChallenge")
                         deltas[d.name] += 1;
+                } else if (t == "DifficultyWin") {
+                    // `Vqb` <- `KZa` (win only): `LZa` strict band
+                    // (`MinDifficulty < ratio < MaxDifficulty`, either
+                    // bound optional) against `v.Gz(Da)` (readable.js:11534).
+                    if (difficulty_ratio >= 0.0f &&
+                        (!d.has_min_diff || difficulty_ratio > d.min_diff) &&
+                        (!d.has_max_diff || difficulty_ratio < d.max_diff)) {
+                        deltas[d.name] += 1;
+                    }
                 }
             } else if (fight_over && t == "Losses") {
                 deltas[d.name] += 1;  // `zrb`
@@ -21722,13 +21776,35 @@ bool apply_fight_reward(App& app) {
         // level (the level-up loop above ran, so `b+a>=c` holds). Any other
         // level-up must NOT touch the `MaximumLevel` counter.
         const bool reached_max_level = leveled_up && w.level == max_level;
+        // JS `fe.init(..., v.Gz(this.Da))` (readable.js:11664): the battle
+        // rating ratio behind the DifficultyWin band. The port resolves
+        // the same Gz value for the Map's `Wc` bar
+        // (`map_battle_rating_cached`); a non-triple id keeps it unknown.
+        float difficulty_ratio = -1.0f;
+        {
+            const std::size_t rp1 = cids.find('|');
+            const std::size_t rp2 =
+                rp1 == std::string::npos ? rp1 : cids.find('|', rp1 + 1);
+            if (rp2 != std::string::npos) {
+                const std::string zone = cids.substr(0, rp1);
+                const std::string battle = cids.substr(rp1 + 1, rp2 - rp1 - 1);
+                try {
+                    int fi = std::stoi(cids.substr(rp2 + 1)) - 1;
+                    if (fi < 0) fi = 0;
+                    difficulty_ratio =
+                        map_battle_rating_cached(app, battle, zone, fi);
+                } catch (const std::exception&) {
+                }
+            }
+        }
         const std::map<std::string, int> deltas =
             fight_result_counter_deltas(
                 cids, player_won, reached_max_level, pb.player_shocked,
                 pb.prize_style_level, pb.achievement_rounds,
                 pb.achievement_lost_round, pb.achievement_fight_type,
                 pb.achievement_survival_wave, pb.achievement_brb,
-                pb.achievement_ladder_final, pb.achievement_rounds_to_win);
+                pb.achievement_ladder_final, pb.achievement_rounds_to_win,
+                /*fight_over=*/true, difficulty_ratio);
         std::vector<PendingBattle::AchievementToastRow>& toasts =
             pb.achievement_toasts;
         // NO `clear()`: the in-fight unlocks (`tick_infight_achievements`)
@@ -23824,6 +23900,14 @@ int ShopScreen::probe_scroll_select(App& app, int tab, int row) {
     return sel_;
 }
 
+// Forward declarations: the upgrade purchase plates are defined below
+// (after the buy-confirm dialog that now routes to them, D2).
+ItemUpgradeState shop_upgrade_state(const CatalogItem& it, int tier,
+                                    int player_level,
+                                    const std::vector<UpgradeTemplate>& templates);
+bool purchase_upgrade_gold(App& app, const CatalogItem& it, int tier);
+bool purchase_upgrade_gem(App& app, const CatalogItem& it, int tier);
+
 // `Ne.ZYa` L2251 (`Pa.iwa(this.Ch) && p.o.xa.$o(this.Ch,!0), this.Sr()`) =
 // the shop's BUY + EQUIP at the `M8` GoldButton, gated by `Pa.iwa` L1228
 // (`p.o.Tb >= a.jp()`; else `v.Bv(a,2)` = the "not enough" notice). The timed
@@ -23831,7 +23915,8 @@ int ShopScreen::probe_scroll_select(App& app, int tab, int row) {
 // is skipped for a not-yet-delivered order.
 // JS `Xc.$hb` L39348-39356 + `ph` L81749-81872: the price-plate press opens
 // the type-350 confirmation dialog instead of charging.
-bool ShopScreen::open_buy_confirm(App& app, const CatalogItem& bit, bool ruby) {
+bool ShopScreen::open_buy_confirm(App& app, const CatalogItem& bit, bool ruby,
+                                 bool upgrade, int upgrade_tier) {
     WarriorSave bw;
     try {
         bw = app.save().load();
@@ -23847,8 +23932,24 @@ bool ShopScreen::open_buy_confirm(App& app, const CatalogItem& bit, bool ruby) {
     // JS `transaction` L93372: `if (c > d) { v.Bv(this.Aa, f); } else {
     // Xc.$hb(...) }` — the FUNDS are validated BEFORE the dialog opens; a
     // shortfall shows the "not enough" notice and never opens it.
-    const std::int64_t price =
-        ruby ? shop_effective_bonus(app, bit) : shop_effective_price(app, bit);
+    // JS `transaction` (L93372) receives the DISPLAYED price: `jp()`/`nn()`
+    // of the item (buy) or of its next tier clone `Qi` (upgrade, `Ehb`
+    // cases 8/9 -> `bka(1, jp()/nn(), ...)`). The charge inside
+    // `DYa`/`FYa` stays the RAW `mi`/`od` — the dialog text and the
+    // pre-dialog funds gate use the discounted value (D2).
+    std::int64_t price;
+    if (upgrade) {
+        const ItemUpgradeState ust = shop_upgrade_state(
+            bit, upgrade_tier, bw.level, load_upgrade_templates(app));
+        CatalogItem nd = bit;
+        nd.price = ust.next.price;
+        nd.bonus_price = ust.next.bonus_price;
+        price = ruby ? shop_effective_bonus(app, nd)
+                     : shop_effective_price(app, nd);
+    } else {
+        price = ruby ? shop_effective_bonus(app, bit)
+                     : shop_effective_price(app, bit);
+    }
     const std::int64_t have = ruby ? bw.bonus : bw.money;
     if (have < price) {
         std::fprintf(stdout,
@@ -23873,6 +23974,9 @@ bool ShopScreen::open_buy_confirm(App& app, const CatalogItem& bit, bool ruby) {
         return false;
     }
     buy_item_ = bit;
+    buy_ruby_ = ruby;  // [FIX D1] remember the dialog's currency
+    buy_upgrade_ = upgrade;
+    buy_upgrade_tier_ = upgrade_tier;
     buy_dlg_ = std::make_shared<EngineDialog>();
     // JS `Xc.$hb` L~39345 -> `Wb.openDialog(350, new kv(...))` -> `ph`: the
     // dedicated confirm layout (no avatar, one big text node, both `Bb`s
@@ -23952,7 +24056,19 @@ bool ShopScreen::buy_confirm_accept(App& app) {
         return true;
     }
     if (buy_item_.name.empty()) return false;
-    return purchase_price_plate(app, buy_item_);
+    // [FIX D1] JS `transaction` -> `$hb` confirm -> `Pa.EYa` (ruby) /
+    // `Pa.iwa` (gold) by the plate that opened it. The accept path used
+    // to always call the gold plate: crystal-only rows were granted
+    // free and dual rows charged gold instead of rubies.
+    const bool ruby = buy_ruby_;
+    buy_ruby_ = false;
+    if (buy_upgrade_) {  // [FIX D2] `Pa.DYa`/`Pa.FYa` (raw mi/od charge)
+        buy_upgrade_ = false;
+        return ruby ? purchase_upgrade_gem(app, buy_item_, buy_upgrade_tier_)
+                    : purchase_upgrade_gold(app, buy_item_, buy_upgrade_tier_);
+    }
+    return ruby ? purchase_gem_price_plate(app, buy_item_)
+                : purchase_price_plate(app, buy_item_);
 }
 
 bool ShopScreen::buy_confirm_plates(App& app, float& ok_x, float& ok_y, float& cancel_x,
@@ -24109,7 +24225,12 @@ bool ShopScreen::purchase_gem_price_plate(App& app, const CatalogItem& bit) {
     } catch (const std::exception&) {
         return false;
     }
-    const int price = shop_effective_bonus(app, bit);
+    // JS `Pa.zYa` (consumables, case 19) charges the RAW `od`, unlike
+    // `Pa.EYa`'s discounted `nn()` — the transaction gate/display still
+    // use `nn()`, the charge inside is raw (econ_sweep D3).
+    const int price = bit.type == "Consumable"
+                          ? bit.bonus_price
+                          : shop_effective_bonus(app, bit);
     if (price <= 0) return false;  // `kL` L2254 never activates a 0-price plate
     // JS `Oa` detail update (L1156807): the `pVa` RubyButton is one of the
     // `Cd` plates gated by `Sxb()`/`Zdb()`; apply the SAME level/availability
@@ -24168,6 +24289,18 @@ bool ShopScreen::purchase_gem_price_plate(App& app, const CatalogItem& bit) {
     shop_apply_slot(bw, bit.type, bit.name, load_full_catalog(app));
     oi.equipped = true;
     bw.items.push_back(oi);
+    // [FIX D3 Perk_Reset] JS `Pa.zYa` subtype switch (`I.b7` =
+    // "PerkReset") -> `co.Tja()` (readable.js:9247): drop the <Perks>,
+    // <PerkHistory> and <OpenTricks> save records (the learned sets).
+    if (bit.subtype == "PerkReset") {
+        bw.perks.clear();
+        bw.perk_history.clear();
+        bw.clear_open_tricks();
+        std::fprintf(stdout,
+                     "[shop] Pa.zYa PerkReset -> Tja: perks/history/tricks "
+                     "cleared\n");
+        std::fflush(stdout);
+    }
     app.save().save(bw);
     seen_ = bw;
     // `Pa.gI` -> `$o` -> `Ca.cM` (L134620): rebuild the player `Pi` body.
@@ -25457,6 +25590,7 @@ void ShopScreen::update_impl(float dt) {
         int p_gems = 0;
         int up_tier = 0;
         bool up_ok = false;
+        bool consumable_repeat = false;  // owned consumable: case-19 plate
         if (pmaking) {
             p_gems = pit.delivery_gems;  // `Od`
         } else if (powned) {
@@ -25465,8 +25599,22 @@ void ShopScreen::update_impl(float dt) {
                 shop_upgrade_state(pit, up_tier, seen_.level, load_upgrade_templates(app()));
             up_ok = ust.has_rows && !ust.maxed && show_upgrades_;
             if (up_ok) {
-                p_gold = ust.next.price;        // `Qi.jp()`
-                p_gems = ust.next.bonus_price;  // `Qi.nn()`
+                // [FIX D2] the plates DISPLAY `Qi.jp()`/`Qi.nn()` — the
+                // DISCOUNTED next-tier prices (the raw `mi`/`od` is only
+                // charged inside `DYa`/`FYa`).
+                CatalogItem nd = pit;
+                nd.price = ust.next.price;
+                nd.bonus_price = ust.next.bonus_price;
+                p_gold = shop_effective_price(app(), nd);
+                p_gems = shop_effective_bonus(app(), nd);
+            } else if (pit.type == "Consumable" &&
+                       pit.subtype != "RaidCurrency") {
+                // [FIX D3] JS `Ne.Wub` case 19: the ConsumableButton plate
+                // (`Pa.zYa`, PerkReset -> `Tja`) shows for any non-raid
+                // consumable subtype, OWNED or not — re-pressing buys and
+                // uses again. The owned branch made it inert (no plate).
+                consumable_repeat = true;
+                p_gems = shop_effective_bonus(app(), pit);  // display `nn()`
             }
         } else {
             p_gold = shop_effective_price(app(), pit);
@@ -25499,16 +25647,16 @@ void ShopScreen::update_impl(float dt) {
                     }
                 }
             } else if (powned) {
-                // `Ne.Ehb` cases 8/9 L2250 -> `Pa.DYa`/`Pa.FYa` L1228-1229.
+                // `Ne.Ehb` cases 8/9 L2250 -> `bka(1, jp()/nn(), bZa/cZa)` ->
+                // `transaction` -> `$hb` CONFIRM dialog -> `Pa.DYa`/`Pa.FYa`.
+                // [FIX D2] the press used to charge immediately with no
+                // confirmation (and no not-enough notice).
                 if (up_ok) {
-                    const bool ok = hit_gem ? purchase_upgrade_gem(app(), pit, up_tier)
-                                            : purchase_upgrade_gold(app(), pit, up_tier);
-                    if (ok) {
-                        try {
-                            seen_ = app().save().load();
-                        } catch (const std::exception&) {
-                        }
-                    }
+                    open_buy_confirm(app(), pit, hit_gem, /*upgrade=*/true,
+                                     up_tier);
+                } else if (consumable_repeat) {
+                    // `Ehb` case 19 -> `bka(nn)` -> `Pa.zYa` (D3).
+                    open_buy_confirm(app(), pit, /*ruby=*/true);
                 }
             } else {
                 // JS `Xc.$hb` L39348-39356 (from `Ne.ZYa`/`Eh` -> `transaction`):
