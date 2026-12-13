@@ -12514,13 +12514,15 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             std::fflush(stdout);
             // Advance REAL app frames so the boot overlay is gone (the shop was
             // ticked directly above, so `boot_splash_frames_` was not counting
-            // down) and the capture shows the shop after the return. 420 frames
+            // down) and the capture shows the shop after the return. 900 frames
             // also cover the WHOLE destination `Pi` StartStance draw
             // (`knives_stance` = 34 frames x 3 subframes) and its transition to
             // `knives_stance_idle`, which is the "thrown backwards at the end of
             // the Start animation" measurement (`SF2_PI_SLIDE=1` prints the
-            // drawn pivot per tick).
-            for (int i = 0; i < 420; ++i) {
+            // drawn pivot per tick), plus at least one idle LOOP restart
+            // (knives idle ~147f x3 ≈ 441 ticks — 420 could miss it by a
+            // frame depending on dt accumulation; shop-preview-loop gate).
+            for (int i = 0; i < 900; ++i) {
                 glfwPollEvents();
                 app.run_one_frame();
             }
@@ -15075,6 +15077,9 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             int phase1 = 0;
             bool saw1 = false;
             std::string p_move, e_move;
+            float bb_x0 = 0.0f, bb_y0 = 0.0f, bb_x1 = 0.0f, bb_y1 = 0.0f;
+            float root_x = 0.0f;
+            bool hud_frozen = false;
             int guard = 0;
             while (guard < 9000 && at_fight() && !fs->battle_over()) {
                 glfwPollEvents();
@@ -15084,6 +15089,14 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                 if (ph == 1) {
                     if (!saw1) saw1 = true;
                     ++phase1;
+                    // Wave-entry held pose (first phase-1 frame, before the
+                    // intro pick lands): the bind-pattern bbox the gate
+                    // compares across waves.
+                    if (phase1 == 1) {
+                        hud_frozen = fs->probe_hud_frozen();
+                        fs->probe_player_bbox(bb_x0, bb_y0, bb_x1, bb_y1);
+                        root_x = fs->player_world_x();
+                    }
                     // The stage-start pick lands on the second phase-1 frame
                     // (`intro_pick_armed_`); sample after it.
                     if (phase1 == 4) {
@@ -15098,10 +15111,15 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             std::fprintf(stdout,
                          "[survwave] wave=%d enemy='%s' plate_round=%d live=%d "
                          "phase1_frames=%d player_move='%s' enemy_move='%s' "
-                         "phase=%d f=%d\n",
+                         "phase=%d f=%d hud_frozen=%d root_x=%.2f "
+                         "bbox=(%.1f,%.1f,%.1f,%.1f)\n",
                          wave + 1, fs->enemy_wave_name().c_str(), plate,
                          live ? 1 : 0, phase1, p_move.c_str(), e_move.c_str(),
-                         fs->probe_phase(), fs->fight_frame());
+                         fs->probe_phase(), fs->fight_frame(),
+                         hud_frozen ? 1 : 0, static_cast<double>(root_x),
+                         static_cast<double>(bb_x0),
+                         static_cast<double>(bb_y0), static_cast<double>(bb_x1),
+                         static_cast<double>(bb_y1));
             std::fflush(stdout);
             // [probe, authorised] one HUD capture per wave: the enemy HP bar
             // must be FULL at every wave (the reported defect was "хп

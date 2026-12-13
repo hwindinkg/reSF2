@@ -954,6 +954,11 @@ public:
     // the `--doublesweep-verify` damage check reads the enemy's before/after.
     float player_hp() const;
     float enemy_hp() const;
+    // [probe] HUD bar freeze latch (survival-waves gate: released per wave).
+    bool probe_hud_frozen() const;
+    // [probe] Player drawn-pose bbox (survival-waves gate: wave-entry pose
+    // must match the wave-1 bind pattern, not the persisted end pose).
+    void probe_player_bbox(float& x0, float& y0, float& x1, float& y1) const;
     // [probe] The live fight phase id (1=start_stance, 2=fight; -1 = none).
     int probe_phase() const;
     // [probe, authorised] `--wave-probe`: the fight's battle-over flag (JS

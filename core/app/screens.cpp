@@ -17328,6 +17328,29 @@ float FightScreen::player_hp() const {
 float FightScreen::enemy_hp() const {
     return fight_ != nullptr ? fight_->enemy().hp : 0.0f;
 }
+bool FightScreen::probe_hud_frozen() const {
+    return fight_ != nullptr && fight_->hud_bars_frozen();
+}
+void FightScreen::probe_player_bbox(float& x0, float& y0, float& x1,
+                                    float& y1) const {
+    x0 = y0 = 0.0f;
+    x1 = y1 = 0.0f;
+    if (fight_ == nullptr) return;
+    const std::vector<float>& pp = fight_->player().fighter.positions();
+    bool first = true;
+    for (std::size_t i = 0; i + 1 < pp.size(); i += 2) {
+        if (first) {
+            x0 = x1 = pp[i];
+            y0 = y1 = pp[i + 1];
+            first = false;
+        } else {
+            x0 = std::min(x0, pp[i]);
+            x1 = std::max(x1, pp[i]);
+            y0 = std::min(y0, pp[i + 1]);
+            y1 = std::max(y1, pp[i + 1]);
+        }
+    }
+}
 int FightScreen::probe_phase() const {
     return fight_ != nullptr ? static_cast<int>(fight_->phase()) : -1;
 }

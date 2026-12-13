@@ -5240,6 +5240,13 @@ void Fighter::start_preview_clip(const MoveDef& move, const sf2::data::anim_clip
         subframe_ = 0;
         ++playhead_;
     }
+    // [FIX shop loop jerk] The fq0 pose sampled above must never be DRAWN
+    // on a state RE-ENTRY (reseat=true: JS Pi.Ex+aa run ia() twice before
+    // the draw, visible pose is fq1). On an idle LOOP restart (reseat=false)
+    // JS Gka re-selects in place and draws fq0 next tick — consuming fq1
+    // there makes one big step out of the authored two-step loop blend
+    // (measured [pv] Weapon-Node3_1 20.7 fq0-step -> 83.2 single fq1 jump).
+    if (was_preview && reseat) sample_current();
     // [probe, authorised] SF2_PV_PROBE: the visible bone delta across the
     // preview loop restart (last drawn pose -> restarted frame-0 pose).
     if (!pv_last.empty() && pos_.size() == pv_last.size()) {
