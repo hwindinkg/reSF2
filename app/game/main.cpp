@@ -16659,8 +16659,23 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         // injected). Used for the pixel-diff vs the oracle.
         {
             PendingBattle& pb = app.pending_battle();
-            pb.battle_name = "Training";
-            pb.location = "dojo";
+            // Honour an explicit `--battle/--zone/--fight-ordinal/--location`
+            // (used by the LOCATION pixel gate: the oracle screenshot
+            // `oracle_fight_stance.png` is the BOSS_LYNX fight in `moon`), so
+            // the port can capture the SAME scene; default stays Training.
+            if (!fight_battle.empty()) {
+                pb.battle_name = fight_battle;
+                pb.zone = fight_zone.empty() ? std::string("ZONE_1") : fight_zone;
+                pb.location = fight_location.empty() ? std::string("arena")
+                                                     : fight_location;
+                if (fight_ordinal > 0) {
+                    pb.fight_triple = pb.zone + "|" + pb.battle_name + "|" +
+                                      std::to_string(fight_ordinal);
+                }
+            } else {
+                pb.battle_name = "Training";
+                pb.location = "dojo";
+            }
             pb.has_result = false;
             pb.reward_money = 0;
             pb.reward_exp = 0;
