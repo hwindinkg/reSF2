@@ -2847,9 +2847,16 @@ bool Fighter::start_move_impl(const MoveDef& move, FightContext& ctx, bool ai,
     // `Te.Gka` L23485: `Tx = model.model.HD()`, `rpa.initialize((Ua.XJ+1)*Tx)`).
     // `Tx` = the SlowModel `KT` scale (the finishing-blow slow-mo = `v.on()`
     // = `1/anim_rate_`). MidFrames=2, no slow-mo -> 3.
-    sub_ = std::max(1, (move.mid_frames + 1) *
-                           std::max(1, static_cast<int>(std::lround(
-                                           anim_tx_))));
+    // JS `Gka` is never called for a Physics (ragdoll) move: the animator is
+    // stopped (`stop()` sets `mo = INT_MAX`, `fq` retained), so the last built
+    // span UM survives into the pose dump's `subn` (oracle: 3, or 21 under
+    // slow-mo). Measured sub:ai-attack 123 / sub:boss-huntress 12 were exactly
+    // this retained span vs the port's rebuilt 1.
+    if (!move.physics) {
+        sub_ = std::max(1, (move.mid_frames + 1) *
+                               std::max(1, static_cast<int>(std::lround(
+                                               anim_tx_))));
+    }
     subframe_ = 0;
     sub_frac_ = 0.0f;  // [FIX slow-mo] JS-exact start sample (frac 0)
 
@@ -4394,7 +4401,8 @@ void Fighter::advance(float dt, int slot) {
         // JS `Gka` re-initializes `rpa` when the span is (re)built — i.e. at
         // a span boundary (`mo == 0`) — so a mid-span `Tx` change keeps the
         // running span (and the JS does the same).
-        if (subframe_ == 0 || sub_ <= 0) sub_ = span;
+        if ((subframe_ == 0 || sub_ <= 0) && !current_move_->physics)
+            sub_ = span;
     }
     scale_acc_ = 0.0f;   // no fractional accumulator (JS `mo` is an integer)
     sub_frac_ = 0.0f;    // no fractional re-pose
