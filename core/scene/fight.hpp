@@ -2739,6 +2739,12 @@ private:
     float banner_time_ = 0.0f;     // JS `Cr.Sc` — hold remaining, SECONDS
     bool banner_armed_ = false;    // JS `Cr.wU` — the countdown is running
     float banner_arm_delay_ = 0.f; // JS `wh.delay(...,500)` — the 500 ms arm
+    // [MEASURED challenge transition] the JS `wh.delay` (setInterval 500ms)
+    // fires relative to its registration point in the frame: plates raised
+    // during the scene pass (intro Z2 via vhb) decrement on the arm-expiry
+    // tick, plates raised during the fight pass (transition Z2 via Onb)
+    // decrement from the NEXT tick. Set per raise (see round_start).
+    bool banner_arm_no_fallthrough_ = false;
     banner_action banner_action_ = banner_action::none;  // the `vhb` dispatch
     int banner_start_ = 0;         // frame_ when the banner was raised
     int banner_round_ = 0;        // the ROUND N number shown on the banner
@@ -2891,7 +2897,7 @@ private:
     // round-plate chain `ca.tx` -> `Cr.wca` (L2023) -> `ONa` (L2026) ->
     // `vhb` (L410) case 1. Increments the round counter, applies the
     // round resets and raises the round-break banner (`Cr.tca` L2023).
-    void round_start();
+    void round_start(bool arm_no_fallthrough = false);
     // --- the banner machine (JS class `Cr` L2022-2027) --------------------
     // JS `Cr.fu` (L2026): raise a banner and start its `Sc` countdown.
     void banner_show(banner_kind kind, float seconds, banner_action action,

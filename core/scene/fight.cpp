@@ -4741,7 +4741,7 @@ void FightController::round_init() {
 // The JS increments the round, re-syncs everything, raises the ROUND N
 // break plate (`this.ha.tca(this.round.round,!1)`) whose expiry calls
 // `FNa()` (phase 1, L409). No host click exists anywhere in this path.
-void FightController::round_start() {
+void FightController::round_start(bool arm_no_fallthrough) {
     // Snapshot the pre-round HP (JS Pm/vo) — the recovery is applied in
     // between_rounds_recover() when the previous round ends.
     round_.number++;   // JS `this.round.round++` (L409)
@@ -4849,6 +4849,7 @@ void FightController::round_start() {
     banner_time_ = kJsBannerRoundBreakSeconds;      // JS `fu(1.666)`
     banner_armed_ = false;                          // `tca` clears `wU` ...
     banner_arm_delay_ = kJsBannerArmDelaySeconds;   // ... for 500 ms
+    banner_arm_no_fallthrough_ = arm_no_fallthrough;
     banner_action_ = banner_action::begin_round;    // vhb case 2 -> `FNa`
     banner_start_ = frame_;
     banner_round_ = round_.number == 0 ? 1 : round_.number;
@@ -11245,6 +11246,15 @@ void FightController::banner_tick(float dt) {
         if (banner_arm_delay_ > 0.0f) return;
         banner_arm_delay_ = 0.0f;
         banner_armed_ = true;   // the `wh.delay(...,500)` callback fired
+        if (banner_arm_no_fallthrough_) {
+            // Plates raised during the fight pass (transition Z2 via Onb:
+            // measured phase 1 at ora1289 vs the fall-through 1158) start
+            // counting down on the NEXT frame; intro plates (raised during
+            // the scene pass via vhb) decrement on the expiry tick, which
+            // arena-root/dialog-verify assert in absolute frames.
+            banner_arm_no_fallthrough_ = false;
+            return;
+        }
     }
     if (!banner_armed_) return;
     banner_time_ -= dt;
@@ -12370,7 +12380,8 @@ void FightController::update(float dt) {
                     spawn_next_enemy_wave();  // JS `mfb` wave swap
                     wave_swapped = true;
                 }
-                round_start();  // JS `Z2()` (L408) -> the ROUND plate
+                round_start(true);  // JS `Z2()` (L408) -> the ROUND plate
+                // (arm_no_fallthrough: raised in the fight pass, see banner_tick)
                 // [FIX freeze during the between-opponents scroll] JS `mfb`
                 // (`Rk++`/`Zb=pf[Rk]`) runs under the hidden view (`Ta.XF(!1)`
                 // -> `Jfb` sets `ca.X1 = false`), then `tx()` -> `ha.wca` plays
