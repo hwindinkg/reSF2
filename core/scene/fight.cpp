@@ -12332,6 +12332,11 @@ void FightController::update(float dt) {
             // round-transition branch runs `Ta.XF(!1); ZK(); NA(); Z2()`.
             if ((end_stance_pending_ || battle_end_pending_) &&
                 transition_gate) {
+                // Round winner captured BEFORE NA clears the flags (the
+                // stance-Ua mirror below keys off it).
+                FightFighter* round_winner =
+                    enemy_.is_winner ? &enemy_
+                    : (player_.is_winner ? &player_ : nullptr);
                 // JS `h4a` L11805 (`eu==3 && both clips ended`) -> `JJ` ->
                 // `Ewb` L12324: the round outcome is decided HERE, so the
                 // "player lost a round" latch (`ca.lW=!1`) flips at this gate,
@@ -12394,6 +12399,27 @@ void FightController::update(float dt) {
                 }
                 round_start(true);  // JS `Z2()` (L408) -> the ROUND plate
                 // (arm_no_fallthrough: raised in the fight pass, see banner_tick)
+                // [MEASURED JS ZK stance switch] inside ZK the winner's
+                // animator Skbs to its stance-idle move before reset (rrb
+                // recomputes xj from the stance intervals; da.reset then
+                // nulls Ua but xj persists through the hidden plate), while
+                // the loser's xj is the empty vn-recompute set. Mirror both
+                // sets here (dump-visible only until phase-1 stance starts;
+                // prev_intervals synced so no spurious interval edges fire).
+                for (FightFighter* f : {&player_, &enemy_}) {
+                    if (f == round_winner) {
+                        if (const sf2::scene::MoveDef* idle =
+                                f->fighter.stance_move({"StartIdleStance"},
+                                                       f->is_player)) {
+                            f->fighter.seed_intervals_for_move(*idle);
+                            f->prev_intervals =
+                                f->fighter.active_intervals();
+                        }
+                    } else {
+                        f->fighter.clear_active_intervals();
+                        f->prev_intervals.clear();
+                    }
+                }
                 // [FIX freeze during the between-opponents scroll] JS `mfb`
                 // (`Rk++`/`Zb=pf[Rk]`) runs under the hidden view (`Ta.XF(!1)`
                 // -> `Jfb` sets `ca.X1 = false`), then `tx()` -> `ha.wca` plays

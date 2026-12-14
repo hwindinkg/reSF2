@@ -697,6 +697,15 @@ public:
     // sets `pva = Lj`, so its raw finish is always `Lj+2` — unclamped the
     // interval stays live two frames past the move's end frame.
     int interval_last(const Interval& iv) const;
+    // [MEASURED JS `Te.Skb` at the round transition] recompute the active
+    // interval set for a move that is NOT started (the winner's stance idle
+    // Skb inside ZK: rrb keys xj from the stance intervals at mf=qx, retained
+    // through the hidden ROUND-plate frames after da.reset nulls Ua).
+    void seed_intervals_for_move(const MoveDef& m);
+    void clear_active_intervals() {
+        active_intervals_.clear();
+        active_interval_list_.clear();
+    }
     // JS `Te.rw` (L560): the per-clip mirror flag. `Te.xqb` (L553) swaps
     // every AttackingParts edge name ending `_1`/`_2` while it is set.
     bool mirror_swap() const { return mirror_swap_; }

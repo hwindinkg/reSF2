@@ -866,6 +866,37 @@ int Fighter::buffered_hold_count() const {
 
 // JS `jc.c7a` (L691): an interval is active when
 //   max(start, qx) <= frame <= min(finish, Lj).
+void Fighter::seed_intervals_for_move(const MoveDef& m) {
+    const int saved_end = move_end_frame_;
+    if (clip_lookup_) {
+        std::string clip_name = m.file_name;
+        const std::string suffix = ".bytes";
+        if (clip_name.size() > suffix.size() &&
+            clip_name.compare(clip_name.size() - suffix.size(), suffix.size(), suffix) == 0) {
+            clip_name = clip_name.substr(0, clip_name.size() - suffix.size());
+        }
+        if (const sf2::data::anim_clip* clip = clip_lookup_(clip_name)) {
+            move_end_frame_ = m.end_frame != 0
+                                  ? m.end_frame
+                                  : static_cast<int>(clip->frames.size());
+        }
+    }
+    const int mf = std::max(0, m.first_frame);
+    const int ff0 = std::max(0, m.first_frame);
+    active_intervals_.clear();
+    active_interval_list_.clear();
+    for (const Interval& iv : m.intervals) {
+        const int s = std::max(iv.start, ff0);
+        if (s <= mf && mf <= interval_last(iv)) {
+            const std::string key =
+                iv.name.empty() ? "type" + std::to_string(iv.type) : iv.name;
+            active_intervals_.insert(key);
+            active_interval_list_.emplace_back(key, iv.type);
+        }
+    }
+    move_end_frame_ = saved_end;
+}
+
 int Fighter::interval_last(const Interval& iv) const {
     // JS `fe.init` (L773-774): `finish = End!=null ? End : pva+2`, and
     // `OWa` (L694) sets `pva = this.Lj` when the intervals are added to the
