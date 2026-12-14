@@ -2353,6 +2353,10 @@ public:
     bool finish_blow_active() const {
         return finish_blow_pending_ || slowmo_on_ || finish_frozen_ != nullptr;
     }
+    // JS `ql.DL` hit-stop (`U1/N3`): the same gh(0) that freezes the callouts
+    // (`Gr.Ew(true)` -> `Hqa`). Measured challenge: shock callout span is
+    // 151 oracle ticks vs the port's 120 - exactly the 30-tick PauseTime.
+    bool hit_stop_active() const { return camera_.hit_stop_active(); }
     // [probe] the three latch flags, for the `SF2_TRACE_CALLOUT` line.
     void finish_blow_flags(bool& pending, bool& slowmo, bool& frozen) const {
         pending = finish_blow_pending_;

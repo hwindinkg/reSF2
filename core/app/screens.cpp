@@ -18203,7 +18203,9 @@ void FightScreen::tick_callouts() {
     // JS `Gr.azb` L85505-85534: while `Hqa` (the finishing-blow cinematic) is
     // set, `l_a` (L85499 `if (a.HEa) return true; return !this.Hqa;`) skips the
     // slide AND the count for every element except the type-4 hot-ground plate.
-    const bool freeze = fight_ != nullptr && fight_->finish_blow_active();
+    const bool freeze = fight_ != nullptr &&
+                        (fight_->finish_blow_active() ||
+                         fight_->hit_stop_active());
     // [probe] `SF2_TRACE_CALLOUT=1`: the freeze latch + the live plates every
     // 30 sim frames (the finishing-blow window measurement).
     if (std::getenv("SF2_TRACE_CALLOUT") != nullptr && (callout_sim_frame_ % 30) == 0 &&
