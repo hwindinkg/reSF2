@@ -5040,7 +5040,12 @@ void FightController::enter_start_stance() {
             // vs the authored macros, `seb`, `CKa` — then the bind-hold
             // advances. Round 2+ keeps the persisted state (JS `reset`+`oL`
             // rigid-translates it, cloth dynamics continue).
-            if (f.ia_ticks_count() == 0) {
+            // [MEASURED JS `wd.reset` L15179 -> `Dl.reset` L17914: every node
+            // `reset()` + `dGa()` runs at EVERY round boundary (ZK), so the
+            // solver is re-seeded to bind each round, not persisted. Round-2
+            // stance roots measured outward (846.8/1091.2) vs oracle inward
+            // (890.4/1045.9 = fight-1 values) with the persisted solver.]
+            {
                 f.reseed_bind_solver();
                 f.jE_relax();
                 f.seb_all_once();
