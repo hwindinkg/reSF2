@@ -26,7 +26,7 @@
 </g>
 <g><title>dds.cpp: ported, 240 lines</title>
 <rect x="881.7" y="666.5" width="28.3" height="25.5" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="895.9" y="682.2" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">dds.cpp</text>
+<text x="895.9" y="682.3" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">dds.cpp</text>
 </g>
 <g><title>font.cpp: ported, 269 lines</title>
 <rect x="881.7" y="635.7" width="28.3" height="28.8" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -72,7 +72,7 @@
 <rect x="935.1" y="641.5" width="11.4" height="18.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>zstd_stream.hpp: verified, 22 lines</title>
-<rect x="972.1" y="677.8" width="6.2" height="7.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="972.0" y="677.8" width="6.2" height="7.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>item_catalog.cpp:parse_limit_block: verified, 29 lines</title>
 <rect x="959.9" y="685.7" width="10.2" height="6.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -91,7 +91,7 @@
 <text x="926.9" y="612.1" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">item_cat</text>
 </g>
 <g><title>item_catalog.cpp:shop_items: verified, 16 lines</title>
-<rect x="972.1" y="687.2" width="6.2" height="4.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="972.0" y="687.2" width="6.2" height="4.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>item_catalog.cpp:parse_upgrade_list: verified, 32 lines</title>
 <rect x="959.9" y="667.8" width="10.2" height="7.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -115,7 +115,7 @@
 <rect x="986.6" y="684.8" width="1.0" height="7.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>item_catalog.cpp:table_checksum: verified, 28 lines</title>
-<rect x="972.1" y="667.8" width="7.7" height="8.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="972.0" y="667.8" width="7.7" height="8.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>item_catalog.cpp:run_shop_tables_probe: verified, 115 lines</title>
 <rect x="912.0" y="644.5" width="21.1" height="15.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -139,20 +139,20 @@
 </g>
 </g>
 <g><title>Rendering: verified 0% (0 lines), ported 70%, missing 30%</title>
-<rect x="879.2" y="396.9" width="155.3" height="142.8" rx="6" fill="#161b22" stroke="#823130" stroke-width="1.5"/>
-<text x="885.7" y="408.9" fill="#e6edf3" font-size="11" font-weight="600">Rendering</text>
-<text x="1028.0" y="408.9" fill="#8b949e" font-size="10" text-anchor="end">V 0% · P 70% · M 30%</text>
+<rect x="879.2" y="397.0" width="155.3" height="142.8" rx="6" fill="#161b22" stroke="#823130" stroke-width="1.5"/>
+<text x="885.7" y="409.0" fill="#e6edf3" font-size="11" font-weight="600">Rendering</text>
+<text x="1028.0" y="409.0" fill="#8b949e" font-size="10" text-anchor="end">V 0% · P 70% · M 30%</text>
 <g><title>gl.cpp: ported, 147 lines</title>
-<rect x="942.4" y="476.9" width="18.2" height="23.4" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="942.4" y="477.0" width="18.2" height="23.4" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>gl.hpp: ported, 59 lines</title>
 <rect x="978.3" y="524.3" width="11.7" height="13.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>gl_types.hpp: ported, 81 lines</title>
-<rect x="978.3" y="476.9" width="17.8" height="12.3" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="978.3" y="477.0" width="17.8" height="12.3" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>sprite_batch.cpp: ported, 316 lines</title>
-<rect x="998.7" y="415.4" width="33.3" height="29.3" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="998.7" y="415.5" width="33.3" height="29.3" rx="3" fill="#503f1b" stroke="#83631e"/>
 <text x="1015.4" y="433.1" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">sprite_b</text>
 </g>
 <g><title>sprite_batch.hpp: ported, 111 lines</title>
@@ -165,9 +165,9 @@
 <rect x="1012.9" y="502.9" width="8.6" height="6.3" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>renderer.cpp: ported, 504 lines</title>
-<rect x="942.4" y="415.4" width="54.3" height="29.3" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="946.4" y="427.4" fill="#e6edf3" font-size="9.5">renderer.cpp</text>
-<text x="946.4" y="437.4" fill="#d29922" font-size="8.5">504</text>
+<rect x="942.4" y="415.5" width="54.3" height="29.3" rx="3" fill="#503f1b" stroke="#83631e"/>
+<text x="946.4" y="427.5" fill="#e6edf3" font-size="9.5">renderer.cpp</text>
+<text x="946.4" y="437.5" fill="#d29922" font-size="8.5">504</text>
 </g>
 <g><title>renderer.hpp: ported, 261 lines</title>
 <rect x="974.2" y="446.7" width="28.1" height="28.2" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -177,13 +177,13 @@
 <rect x="1016.6" y="525.4" width="3.5" height="4.9" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>sprite.hpp: ported, 95 lines</title>
-<rect x="962.6" y="498.5" width="13.7" height="19.2" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="962.6" y="498.6" width="13.7" height="19.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>location_scene.cpp:read_file_bytes: ported, 14 lines</title>
-<rect x="1009.0" y="532.8" width="5.6" height="4.4" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="1009.0" y="532.9" width="5.6" height="4.4" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>location_scene.cpp:parse_color: ported, 12 lines</title>
-<rect x="1016.6" y="518.1" width="3.8" height="5.2" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="1016.6" y="518.2" width="3.8" height="5.2" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>location_scene.cpp:parse_argb: ported, 17 lines</title>
 <rect x="1009.0" y="511.2" width="6.5" height="5.0" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -195,16 +195,16 @@
 <rect x="1001.5" y="511.2" width="5.6" height="7.7" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>location_scene.cpp:parse_range_attr: ported, 16 lines</title>
-<rect x="1009.0" y="518.1" width="5.6" height="5.3" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="1009.0" y="518.2" width="5.6" height="5.3" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>location_scene.cpp:parse_emitter_attr: ported, 12 lines</title>
-<rect x="1022.4" y="518.1" width="3.8" height="5.2" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="1022.4" y="518.2" width="3.8" height="5.2" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>location_scene.cpp:parse_particle: ported, 41 lines</title>
-<rect x="1021.7" y="491.2" width="10.3" height="9.7" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="1021.7" y="491.3" width="10.3" height="9.7" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>location_scene.cpp:parse_effect_modifier: ported, 56 lines</title>
-<rect x="992.1" y="491.2" width="14.8" height="9.7" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="992.1" y="491.3" width="14.8" height="9.7" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>location_scene.cpp:apply_sequence_frame: ported, 16 lines</title>
 <rect x="1009.0" y="525.5" width="5.6" height="5.3" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -219,28 +219,28 @@
 <rect x="1030.2" y="531.9" width="1.8" height="5.4" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>location_scene.cpp:seq_ia: ported, 11 lines</title>
-<rect x="1016.6" y="532.3" width="3.5" height="4.9" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="1016.6" y="532.4" width="3.5" height="4.9" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>location_scene.cpp:seq_rdb: ported, 17 lines</title>
 <rect x="1017.5" y="511.2" width="6.5" height="5.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>location_scene.cpp:anim_vOa: ported, 12 lines</title>
-<rect x="1028.2" y="518.1" width="3.8" height="5.2" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="1028.2" y="518.2" width="3.8" height="5.2" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>location_scene.cpp:seq_uma: ported, 29 lines</title>
 <rect x="992.1" y="528.5" width="7.4" height="8.8" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>location_scene.cpp:update_effect: ported, 66 lines</title>
-<rect x="978.3" y="491.2" width="11.7" height="14.8" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="978.3" y="491.3" width="11.7" height="14.8" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>location_scene.cpp:parse_transparency: ported, 27 lines</title>
 <rect x="1001.5" y="502.9" width="9.4" height="6.3" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>location_scene.cpp:string: ported, 97 lines</title>
-<rect x="962.6" y="476.9" width="13.7" height="19.6" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="962.6" y="477.0" width="13.7" height="19.6" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>location_scene.cpp:string: ported, 78 lines</title>
-<rect x="998.1" y="476.9" width="17.0" height="12.3" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="998.1" y="477.0" width="17.0" height="12.3" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>location_scene.cpp:string: ported, 64 lines</title>
 <rect x="978.3" y="508.0" width="11.7" height="14.3" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -256,7 +256,7 @@
 <rect x="1023.4" y="502.9" width="8.6" height="6.3" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>location_scene.cpp:update: ported, 69 lines</title>
-<rect x="1017.1" y="476.9" width="14.9" height="12.3" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="1017.1" y="477.0" width="14.9" height="12.3" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>location_scene.cpp:rand_range_: ported, 11 lines</title>
 <rect x="1022.2" y="525.4" width="3.9" height="4.5" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -265,13 +265,13 @@
 <rect x="992.1" y="502.9" width="7.4" height="11.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>location_scene.cpp:step_particle_: ported, 43 lines</title>
-<rect x="1008.8" y="491.2" width="10.9" height="9.7" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="1008.8" y="491.3" width="10.9" height="9.7" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>location_scene.cpp:particle_draws: ported, 11 lines</title>
 <rect x="1028.1" y="525.4" width="3.9" height="4.5" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>location_scene.cpp:make_particle_draw_: ported, 21 lines</title>
-<rect x="1001.5" y="520.8" width="5.6" height="7.7" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="1001.5" y="520.9" width="5.6" height="7.7" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>location_scene.cpp:render_layers: ported, 19 lines</title>
 <rect x="1001.5" y="530.5" width="5.6" height="6.8" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -284,26 +284,26 @@
 <text x="957.3" y="463.8" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">location</text>
 </g>
 <g><title>location_scene.hpp: ported, 548 lines</title>
-<rect x="881.7" y="507.7" width="58.7" height="29.5" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="885.7" y="519.7" fill="#e6edf3" font-size="9.5">location_scene.hpp</text>
-<text x="885.7" y="529.7" fill="#d29922" font-size="8.5">548</text>
+<rect x="881.7" y="507.8" width="58.7" height="29.5" rx="3" fill="#503f1b" stroke="#83631e"/>
+<text x="885.7" y="519.8" fill="#e6edf3" font-size="9.5">location_scene.hpp</text>
+<text x="885.7" y="529.8" fill="#d29922" font-size="8.5">548</text>
 </g>
 <g><title>31+ locations pixel-unverified; 3 res dirs missing: missing, 1604 lines</title>
-<rect x="881.7" y="415.4" width="58.7" height="90.3" rx="3" fill="#5d2728" stroke="#9a3735"/>
-<text x="885.7" y="427.4" fill="#e6edf3" font-size="9.5">31+ locations pixel…</text>
-<text x="885.7" y="437.4" fill="#f85149" font-size="8.5">1604</text>
+<rect x="881.7" y="415.5" width="58.7" height="90.3" rx="3" fill="#5d2728" stroke="#9a3735"/>
+<text x="885.7" y="427.5" fill="#e6edf3" font-size="9.5">31+ locations pixel…</text>
+<text x="885.7" y="437.5" fill="#f85149" font-size="8.5">1604</text>
 </g>
 </g>
 <g><title>Animation &amp; physics: verified 97% (16089 lines), ported 3%, missing 0%</title>
-<rect x="815.1" y="77.5" width="219.4" height="316.4" rx="6" fill="#161b22" stroke="#266534" stroke-width="1.5"/>
+<rect x="815.1" y="77.5" width="219.4" height="316.5" rx="6" fill="#161b22" stroke="#266534" stroke-width="1.5"/>
 <text x="821.6" y="89.5" fill="#e6edf3" font-size="11" font-weight="600">Animation &amp; physics</text>
 <text x="1028.0" y="89.5" fill="#8b949e" font-size="10" text-anchor="end">V 97% · P 3% · M 0%</text>
 <g><title>fighter.cpp:edge_fix_on: verified, 27 lines</title>
 <rect x="1004.7" y="327.7" width="7.8" height="8.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:set_model: verified, 142 lines</title>
-<rect x="901.5" y="309.6" width="21.1" height="21.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="912.0" y="323.5" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fighter.</text>
+<rect x="901.5" y="309.6" width="21.0" height="21.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="912.0" y="323.6" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fighter.</text>
 </g>
 <g><title>fighter.cpp:build_move_list: verified, 25 lines</title>
 <rect x="969.9" y="338.4" width="8.3" height="7.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -313,7 +313,7 @@
 </g>
 <g><title>fighter.cpp:build_move_list_locks: verified, 174 lines</title>
 <rect x="958.0" y="257.7" width="24.5" height="23.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="970.2" y="272.4" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fighter.</text>
+<text x="970.3" y="272.4" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fighter.</text>
 </g>
 <g><title>fighter.cpp:stance_move: verified, 41 lines</title>
 <rect x="983.6" y="315.3" width="10.8" height="10.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -322,39 +322,39 @@
 <rect x="1021.8" y="315.3" width="10.2" height="10.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:stage_start_move: verified, 15 lines</title>
-<rect x="1004.2" y="348.0" width="5.4" height="5.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="1004.3" y="348.0" width="5.4" height="5.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:shop_stage_move: verified, 77 lines</title>
-<rect x="924.5" y="341.2" width="14.9" height="15.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="924.5" y="341.3" width="14.9" height="15.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:age_keys: verified, 24 lines</title>
-<rect x="969.9" y="357.2" width="8.3" height="7.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="969.9" y="357.3" width="8.3" height="7.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:input: verified, 44 lines</title>
 <rect x="997.6" y="301.4" width="10.2" height="11.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:interval_last: verified, 11 lines</title>
-<rect x="1003.3" y="363.3" width="5.1" height="4.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="1003.3" y="363.4" width="5.1" height="4.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:intervals_at: verified, 14 lines</title>
 <rect x="988.9" y="371.5" width="5.4" height="5.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:interval_type: verified, 9 lines</title>
-<rect x="1010.3" y="388.0" width="4.5" height="3.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="1010.3" y="388.1" width="4.5" height="3.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:set_visible: verified, 9 lines</title>
-<rect x="1016.8" y="370.0" width="3.7" height="4.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="1016.8" y="370.1" width="3.7" height="4.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:shift_world_x: verified, 27 lines</title>
 <rect x="1014.5" y="327.7" width="7.8" height="8.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:ragdoll_start: verified, 553 lines</title>
-<rect x="817.6" y="323.6" width="53.4" height="36.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="844.2" y="345.0" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fighter.</text>
+<rect x="817.6" y="323.7" width="53.4" height="36.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="844.3" y="345.0" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fighter.</text>
 </g>
 <g><title>fighter.cpp:ragdoll_stop: verified, 120 lines</title>
-<rect x="901.5" y="333.5" width="21.1" height="18.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="912.0" y="345.5" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fighter.</text>
+<rect x="901.5" y="333.5" width="21.0" height="18.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="912.0" y="345.6" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fighter.</text>
 </g>
 <g><title>fighter.cpp:jE_relax: verified, 160 lines</title>
 <rect x="1009.6" y="257.7" width="22.4" height="23.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -367,14 +367,14 @@
 <rect x="1009.3" y="315.3" width="10.5" height="10.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:reseed_bind_solver: verified, 61 lines</title>
-<rect x="941.4" y="350.8" width="13.8" height="12.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="941.5" y="350.9" width="13.8" height="12.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:seb_translation: verified, 39 lines</title>
 <rect x="957.3" y="327.7" width="10.7" height="9.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:seb_all_once: verified, 110 lines</title>
 <rect x="924.5" y="283.1" width="21.2" height="16.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="935.2" y="294.2" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fighter.</text>
+<text x="935.2" y="294.3" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fighter.</text>
 </g>
 <g><title>fighter.cpp:seb_drawn_once: verified, 42 lines</title>
 <rect x="957.3" y="315.3" width="11.2" height="10.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -386,67 +386,67 @@
 <rect x="972.0" y="301.4" width="10.8" height="11.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:apply_pending_impulses: verified, 36 lines</title>
-<rect x="957.3" y="350.9" width="10.7" height="9.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="957.3" y="351.0" width="10.7" height="9.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:weapon_fling: verified, 24 lines</title>
-<rect x="969.9" y="366.3" width="8.3" height="7.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="969.9" y="366.3" width="8.3" height="7.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:capsule_bbox: verified, 32 lines</title>
 <rect x="981.9" y="327.7" width="9.6" height="8.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:emit_yp: verified, 9 lines</title>
-<rect x="1022.5" y="370.0" width="3.7" height="4.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="1022.5" y="370.1" width="3.7" height="4.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:emit_lha: verified, 9 lines</title>
-<rect x="1028.3" y="370.0" width="3.7" height="4.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="1028.3" y="370.1" width="3.7" height="4.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:ability_cooldown_reset: verified, 13 lines</title>
-<rect x="996.3" y="379.0" width="5.0" height="5.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="996.3" y="379.1" width="5.0" height="5.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:ability_cooldown_start: verified, 12 lines</title>
 <rect x="1003.3" y="355.8" width="4.1" height="5.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:tick_ability_cooldowns: verified, 34 lines</title>
-<rect x="957.3" y="372.9" width="10.7" height="8.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="957.3" y="373.0" width="10.7" height="8.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:ability_cooldown_running: verified, 10 lines</title>
-<rect x="1016.7" y="363.3" width="3.8" height="4.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="1016.7" y="363.4" width="3.8" height="4.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:strike_midpoint_smooth: verified, 11 lines</title>
-<rect x="1003.3" y="369.3" width="5.1" height="4.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="1003.3" y="369.4" width="5.1" height="4.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:clear_intervals: verified, 24 lines</title>
-<rect x="969.9" y="375.3" width="8.3" height="7.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="969.9" y="375.4" width="8.3" height="7.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:move_conditions_pass: verified, 41 lines</title>
 <rect x="996.4" y="315.3" width="10.8" height="10.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:react_conditions_pass: verified, 10 lines</title>
-<rect x="1022.5" y="363.3" width="3.8" height="4.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="1022.5" y="363.4" width="3.8" height="4.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:start_move_impl: verified, 1156 lines</title>
 <rect x="817.6" y="187.5" width="53.4" height="78.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="844.2" y="229.9" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fighter.</text>
+<text x="844.3" y="229.9" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fighter.</text>
 </g>
 <g><title>fighter.cpp:try_select_move: verified, 165 lines</title>
 <rect x="984.5" y="257.7" width="23.1" height="23.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 <text x="996.1" y="272.4" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fighter.</text>
 </g>
 <g><title>fighter.cpp:float: verified, 118 lines</title>
-<rect x="901.5" y="373.6" width="21.1" height="17.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="912.0" y="385.5" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fighter.</text>
+<rect x="901.5" y="373.6" width="21.0" height="17.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="912.0" y="385.6" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fighter.</text>
 </g>
 <g><title>fighter.cpp:try_every_frame_move: verified, 76 lines</title>
 <rect x="924.5" y="358.9" width="14.9" height="15.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:queue_reaction: verified, 33 lines</title>
-<rect x="957.3" y="383.3" width="10.7" height="8.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="957.3" y="383.4" width="10.7" height="8.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:process_reaction_queues: verified, 82 lines</title>
 <rect x="924.5" y="322.5" width="14.9" height="16.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:advance: verified, 56 lines</title>
-<rect x="941.4" y="379.7" width="13.8" height="11.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="941.5" y="379.8" width="13.8" height="11.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:advance_step: verified, 366 lines</title>
 <rect x="961.3" y="187.5" width="37.2" height="34.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -463,28 +463,28 @@
 </g>
 <g><title>fighter.cpp:sample_bind_pose: verified, 108 lines</title>
 <rect x="947.8" y="283.1" width="20.8" height="16.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="958.2" y="294.2" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fighter.</text>
+<text x="958.2" y="294.3" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fighter.</text>
 </g>
 <g><title>fighter.cpp:clear_move: verified, 63 lines</title>
-<rect x="941.4" y="335.4" width="13.8" height="13.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="941.5" y="335.4" width="13.8" height="13.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:reseat_preview_anchor: ported, 23 lines</title>
 <rect x="989.9" y="338.4" width="7.3" height="7.6" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>fighter.cpp:start_preview_clip: ported, 198 lines</title>
-<rect x="872.9" y="313.8" width="26.5" height="24.9" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="886.2" y="329.2" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">fighter.</text>
+<rect x="873.0" y="313.8" width="26.5" height="24.9" rx="3" fill="#503f1b" stroke="#83631e"/>
+<text x="886.2" y="329.3" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">fighter.</text>
 </g>
 <g><title>fighter.cpp:compute_align: verified, 300 lines</title>
-<rect x="872.9" y="223.6" width="32.1" height="32.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="889.0" y="242.6" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fighter.</text>
+<rect x="873.0" y="223.6" width="32.1" height="32.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="889.0" y="242.7" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fighter.</text>
 </g>
 <g><title>fighter.cpp:wall_repulsion_step: verified, 98 lines</title>
 <rect x="993.4" y="283.1" width="18.7" height="16.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:build_prepend: verified, 190 lines</title>
 <rect x="901.5" y="257.7" width="26.9" height="23.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="914.9" y="272.4" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fighter.</text>
+<text x="915.0" y="272.4" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fighter.</text>
 </g>
 <g><title>fighter.cpp:prepare_child_clip: verified, 21 lines</title>
 <rect x="1017.4" y="338.4" width="6.5" height="7.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -493,7 +493,7 @@
 <rect x="1015.6" y="355.8" width="4.1" height="5.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:ensure_solver_caches: verified, 73 lines</title>
-<rect x="941.4" y="301.4" width="13.8" height="15.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="941.5" y="301.4" width="13.8" height="15.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:sample: verified, 2652 lines</title>
 <rect x="817.6" y="96.0" width="110.2" height="89.5" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -501,14 +501,14 @@
 <text x="821.6" y="118.0" fill="#3fb950" font-size="8.5">2652</text>
 </g>
 <g><title>fighter.cpp:build_vertices: verified, 202 lines</title>
-<rect x="872.9" y="286.4" width="26.5" height="25.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="873.0" y="286.4" width="26.5" height="25.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 <text x="886.2" y="302.1" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fighter.</text>
 </g>
 <g><title>fighter.cpp:triangle_bbox: verified, 24 lines</title>
-<rect x="969.9" y="384.4" width="8.3" height="7.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="969.9" y="384.4" width="8.3" height="7.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:decay: verified, 13 lines</title>
-<rect x="996.3" y="386.2" width="5.0" height="5.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="996.3" y="386.3" width="5.0" height="5.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:d0: verified, 12 lines</title>
 <rect x="1021.7" y="355.8" width="4.1" height="5.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -520,8 +520,8 @@
 <rect x="993.5" y="327.7" width="9.2" height="8.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fighter.cpp:(file scope): verified, 791 lines</title>
-<rect x="817.6" y="268.3" width="53.4" height="53.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="844.2" y="298.0" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fighter.</text>
+<rect x="817.6" y="268.4" width="53.4" height="53.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="844.3" y="298.0" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fighter.</text>
 </g>
 <g><title>fighter.hpp: verified, 2463 lines</title>
 <rect x="929.8" y="96.0" width="102.2" height="89.5" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -530,17 +530,17 @@
 </g>
 <g><title>physics.cpp: verified, 445 lines</title>
 <rect x="817.6" y="362.3" width="53.4" height="29.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="844.2" y="379.9" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">physics.</text>
+<text x="844.3" y="379.9" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">physics.</text>
 </g>
 <g><title>physics.hpp: verified, 294 lines</title>
-<rect x="940.8" y="223.6" width="31.4" height="32.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="956.6" y="242.6" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">physics.</text>
+<rect x="940.9" y="223.6" width="31.4" height="32.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="956.6" y="242.7" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">physics.</text>
 </g>
 <g><title>move_def.cpp:split_pipe: verified, 14 lines</title>
 <rect x="988.9" y="386.1" width="5.4" height="5.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>move_def.cpp:key_type_id: verified, 17 lines</title>
-<rect x="980.2" y="356.4" width="6.7" height="5.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="980.2" y="356.5" width="6.7" height="5.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>move_def.cpp:sub_multiset: verified, 16 lines</title>
 <rect x="980.2" y="379.2" width="6.7" height="5.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -556,7 +556,7 @@
 </g>
 <g><title>move_def.cpp:parse_interval: verified, 108 lines</title>
 <rect x="970.6" y="283.1" width="20.8" height="16.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="981.0" y="294.2" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">move_def</text>
+<text x="981.0" y="294.3" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">move_def</text>
 </g>
 <g><title>move_def.cpp:player_from_attr: verified, 11 lines</title>
 <rect x="1003.3" y="375.4" width="5.1" height="4.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -565,8 +565,8 @@
 <rect x="1024.2" y="327.7" width="7.8" height="8.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>move_def.cpp:parse_action: verified, 212 lines</title>
-<rect x="872.9" y="257.7" width="26.5" height="26.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="886.2" y="274.0" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">move_def</text>
+<rect x="873.0" y="257.7" width="26.5" height="26.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="886.2" y="274.1" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">move_def</text>
 </g>
 <g><title>move_def.cpp:merge_actions: verified, 14 lines</title>
 <rect x="996.3" y="355.8" width="5.0" height="5.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -576,7 +576,7 @@
 </g>
 <g><title>move_def.cpp:parse_cond_node: verified, 247 lines</title>
 <rect x="1005.9" y="223.6" width="26.1" height="32.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="1019.0" y="242.6" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">move_def</text>
+<text x="1019.0" y="242.7" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">move_def</text>
 </g>
 <g><title>move_def.cpp:collect_templates: verified, 24 lines</title>
 <rect x="980.2" y="338.4" width="7.7" height="7.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -591,15 +591,15 @@
 <rect x="1014.1" y="283.1" width="17.9" height="16.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>move_def.cpp:parse_moves: verified, 439 lines</title>
-<rect x="872.9" y="187.5" width="45.1" height="34.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="873.0" y="187.5" width="45.1" height="34.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 <text x="895.5" y="207.6" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">move_def</text>
 </g>
 <g><title>move_def.cpp:cond_to_string: verified, 22 lines</title>
 <rect x="1008.5" y="338.4" width="6.9" height="7.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>move_def.cpp:(file scope): verified, 158 lines</title>
-<rect x="901.5" y="283.1" width="21.1" height="24.5" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="912.0" y="298.3" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">move_def</text>
+<rect x="901.5" y="283.1" width="21.0" height="24.5" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="912.0" y="298.4" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">move_def</text>
 </g>
 <g><title>move_def.hpp:cond_op: verified, 8 lines</title>
 <rect x="1023.0" y="387.8" width="3.5" height="3.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -631,10 +631,10 @@
 </g>
 <g><title>move_def.hpp:MoveDef: verified, 297 lines</title>
 <rect x="907.1" y="223.6" width="31.8" height="32.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="922.9" y="242.6" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">move_def</text>
+<text x="923.0" y="242.7" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">move_def</text>
 </g>
 <g><title>move_def.hpp:(file scope): verified, 198 lines</title>
-<rect x="872.9" y="340.7" width="26.5" height="24.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="873.0" y="340.7" width="26.5" height="24.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 <text x="886.2" y="356.1" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">move_def</text>
 </g>
 <g><title>conditions.cpp:interval_active: verified, 17 lines</title>
@@ -644,7 +644,7 @@
 <rect x="1003.3" y="387.4" width="5.1" height="4.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>conditions.cpp:has_perk: verified, 10 lines</title>
-<rect x="1028.2" y="363.3" width="3.8" height="4.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="1028.2" y="363.4" width="3.8" height="4.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>conditions.cpp:has_animation: verified, 15 lines</title>
 <rect x="1019.1" y="348.0" width="5.4" height="5.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -656,7 +656,7 @@
 <rect x="984.8" y="301.4" width="10.8" height="11.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>conditions.cpp:eval_keys: verified, 119 lines</title>
-<rect x="901.5" y="353.6" width="21.1" height="18.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="901.5" y="353.7" width="21.0" height="18.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 <text x="912.0" y="365.6" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">conditio</text>
 </g>
 <g><title>conditions.cpp:ref_xy: verified, 20 lines</title>
@@ -666,16 +666,16 @@
 <rect x="924.5" y="301.4" width="14.9" height="19.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>conditions.cpp:eval_item_like: verified, 10 lines</title>
-<rect x="1010.3" y="370.0" width="4.5" height="4.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="1010.3" y="370.1" width="4.5" height="4.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>conditions.cpp:eval_round_stage: verified, 10 lines</title>
-<rect x="1010.3" y="376.0" width="4.5" height="4.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="1010.3" y="376.1" width="4.5" height="4.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>conditions.cpp:eval_round_result: verified, 14 lines</title>
 <rect x="996.3" y="363.5" width="5.0" height="5.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>conditions.cpp:eval_bullets: verified, 11 lines</title>
-<rect x="1010.3" y="363.3" width="4.3" height="4.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="1010.3" y="363.4" width="4.3" height="4.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>conditions.cpp:eval_mod_exists: verified, 14 lines</title>
 <rect x="996.3" y="371.3" width="5.0" height="5.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -684,7 +684,7 @@
 <rect x="980.2" y="371.6" width="6.7" height="5.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>conditions.cpp:eval_random: verified, 10 lines</title>
-<rect x="1010.3" y="382.0" width="4.5" height="4.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="1010.3" y="382.1" width="4.5" height="4.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>conditions.cpp:eval_screen: verified, 15 lines</title>
 <rect x="1026.6" y="348.0" width="5.4" height="5.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -720,77 +720,77 @@
 </g>
 <g><title>model.cpp: ported, 278 lines</title>
 <rect x="974.3" y="223.6" width="29.6" height="32.0" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="989.1" y="242.6" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">model.cp</text>
+<text x="989.1" y="242.7" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">model.cp</text>
 </g>
 <g><title>model.hpp: ported, 191 lines</title>
-<rect x="872.9" y="367.5" width="26.5" height="23.9" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="873.0" y="367.6" width="26.5" height="23.9" rx="3" fill="#503f1b" stroke="#83631e"/>
 <text x="886.2" y="382.5" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">model.hp</text>
 </g>
 <g><title>node.hpp: ported, 66 lines</title>
-<rect x="941.4" y="319.3" width="13.8" height="14.2" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="941.5" y="319.3" width="13.8" height="14.2" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>shared_rng.hpp: verified, 36 lines</title>
-<rect x="957.3" y="361.9" width="10.7" height="9.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="957.3" y="362.0" width="10.7" height="9.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>achievement_session.hpp: verified, 57 lines</title>
-<rect x="941.4" y="365.8" width="13.8" height="12.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="941.5" y="365.8" width="13.8" height="12.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 </g>
-<g><title>Combat: verified 92% (21981 lines), ported 8%, missing 0%</title>
-<rect x="495.1" y="77.5" width="317.0" height="316.4" rx="6" fill="#161b22" stroke="#70551c" stroke-width="1.5"/>
+<g><title>Combat: verified 92% (21990 lines), ported 8%, missing 0%</title>
+<rect x="495.1" y="77.5" width="317.0" height="316.5" rx="6" fill="#161b22" stroke="#70551c" stroke-width="1.5"/>
 <text x="501.6" y="89.5" fill="#e6edf3" font-size="11" font-weight="600">Combat</text>
 <text x="805.6" y="89.5" fill="#8b949e" font-size="10" text-anchor="end">V 92% · P 8% · M 0%</text>
 <g><title>fight.cpp:round_probe_on: verified, 8 lines</title>
-<rect x="794.0" y="370.3" width="3.9" height="3.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="794.0" y="370.4" width="3.9" height="3.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:apply_zoom_effect: verified, 12 lines</title>
-<rect x="784.5" y="344.1" width="4.8" height="4.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="784.5" y="344.2" width="4.8" height="4.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:tick_zoom_effect: verified, 17 lines</title>
-<rect x="739.3" y="345.6" width="6.3" height="6.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="739.4" y="345.6" width="6.3" height="6.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:apply_hit_effect: verified, 13 lines</title>
-<rect x="754.8" y="386.8" width="5.7" height="4.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="754.9" y="386.9" width="5.7" height="4.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:tick_hit_effect: verified, 36 lines</title>
 <rect x="706.5" y="382.0" width="10.3" height="9.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:GLuint: verified, 16 lines</title>
-<rect x="747.6" y="328.7" width="6.1" height="5.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="747.7" y="328.8" width="6.1" height="5.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:layout: verified, 20 lines</title>
 <rect x="730.4" y="367.2" width="6.9" height="6.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:render: verified, 11 lines</title>
-<rect x="762.5" y="386.9" width="4.5" height="4.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="762.6" y="386.9" width="4.5" height="4.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:merged_perk_names: verified, 9 lines</title>
-<rect x="781.7" y="370.7" width="4.2" height="3.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="781.8" y="370.7" width="4.2" height="3.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:float: verified, 17 lines</title>
-<rect x="739.3" y="353.6" width="6.3" height="6.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="739.4" y="353.6" width="6.3" height="6.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:void: verified, 273 lines</title>
-<rect x="572.9" y="183.4" width="31.9" height="29.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="588.9" y="201.1" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.cp</text>
+<rect x="573.0" y="183.4" width="31.9" height="29.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="588.9" y="201.2" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.cp</text>
 </g>
 <g><title>fight.cpp:button_slot: verified, 9 lines</title>
-<rect x="781.7" y="376.4" width="4.2" height="3.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="781.8" y="376.4" width="4.2" height="3.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:dispatch_move_actions: verified, 419 lines</title>
-<rect x="572.9" y="148.8" width="45.2" height="32.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="595.5" y="168.1" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.cp</text>
+<rect x="573.0" y="148.8" width="45.2" height="32.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="595.6" y="168.1" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.cp</text>
 </g>
 <g><title>fight.cpp:spawn_child: verified, 261 lines</title>
-<rect x="572.9" y="245.7" width="31.9" height="28.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="588.9" y="262.7" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.cp</text>
+<rect x="573.0" y="245.7" width="31.9" height="28.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="588.9" y="262.8" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.cp</text>
 </g>
 <g><title>fight.cpp:play_child_clip: verified, 131 lines</title>
-<rect x="633.0" y="348.1" width="20.0" height="21.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="643.0" y="361.7" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.cp</text>
+<rect x="633.1" y="348.1" width="20.0" height="21.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="643.1" y="361.7" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.cp</text>
 </g>
 <g><title>fight.cpp:find_child: verified, 10 lines</title>
-<rect x="794.2" y="351.1" width="3.8" height="4.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="794.3" y="351.1" width="3.8" height="4.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:play_child_animation: verified, 88 lines</title>
 <rect x="755.8" y="241.3" width="17.0" height="16.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -799,10 +799,10 @@
 <rect x="718.8" y="323.1" width="9.6" height="8.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:remove_child: verified, 14 lines</title>
-<rect x="754.8" y="336.4" width="5.1" height="5.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="754.9" y="336.5" width="5.1" height="5.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:update_children: verified, 61 lines</title>
-<rect x="723.4" y="259.3" width="13.0" height="13.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="723.5" y="259.4" width="13.0" height="13.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:dispatch_child_actions: verified, 29 lines</title>
 <rect x="718.8" y="373.9" width="9.6" height="7.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -812,26 +812,26 @@
 </g>
 <g><title>fight.cpp:advance_child: verified, 682 lines</title>
 <rect x="647.3" y="96.0" width="48.5" height="50.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="671.5" y="124.4" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.cp</text>
+<text x="671.6" y="124.4" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.cp</text>
 </g>
 <g><title>fight.cpp:probe_child_cycle: verified, 125 lines</title>
-<rect x="633.0" y="371.3" width="20.0" height="20.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="643.0" y="384.4" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.cp</text>
+<rect x="633.1" y="371.3" width="20.0" height="20.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="643.1" y="384.4" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.cp</text>
 </g>
 <g><title>fight.cpp:global_kind_dispatched: verified, 16 lines</title>
-<rect x="755.7" y="328.7" width="6.1" height="5.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="755.8" y="328.8" width="6.1" height="5.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:register_global_triggers: verified, 67 lines</title>
-<rect x="675.4" y="348.5" width="15.0" height="13.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="675.5" y="348.5" width="15.0" height="13.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:dispatch_global_triggers: verified, 111 lines</title>
-<rect x="655.0" y="311.1" width="18.3" height="19.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="655.1" y="311.1" width="18.3" height="19.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:i6a_attr: verified, 8 lines</title>
-<rect x="799.8" y="370.3" width="3.9" height="3.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="799.9" y="370.4" width="3.9" height="3.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:reseed_shared_math_random: verified, 8 lines</title>
-<rect x="805.7" y="370.3" width="3.9" height="3.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="805.7" y="370.4" width="3.9" height="3.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:shared_math_random01: verified, 22 lines</title>
 <rect x="802.1" y="311.3" width="7.4" height="7.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -841,25 +841,25 @@
 <text x="795.0" y="168.1" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.cp</text>
 </g>
 <g><title>fight.cpp:set_bounds: verified, 12 lines</title>
-<rect x="791.3" y="344.1" width="4.8" height="4.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="791.3" y="344.2" width="4.8" height="4.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:set_ringout_rule: verified, 15 lines</title>
-<rect x="796.3" y="328.7" width="5.6" height="5.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="796.4" y="328.8" width="5.6" height="5.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:rule_winner_is_player: verified, 20 lines</title>
-<rect x="730.4" y="375.9" width="6.9" height="6.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="730.4" y="376.0" width="6.9" height="6.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:rules_ringout_detect: verified, 32 lines</title>
-<rect x="718.8" y="312.3" width="9.6" height="8.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="718.8" y="312.4" width="9.6" height="8.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:rules_hot_zones_out: verified, 23 lines</title>
 <rect x="772.5" y="311.3" width="7.9" height="7.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:rules_lose_fall: verified, 48 lines</title>
-<rect x="734.5" y="275.2" width="11.2" height="12.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="734.6" y="275.2" width="11.2" height="12.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:rules_fire: verified, 64 lines</title>
-<rect x="675.4" y="378.8" width="15.0" height="12.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="675.5" y="378.8" width="15.0" height="12.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:rules_frame: verified, 219 lines</title>
 <rect x="783.6" y="183.4" width="26.0" height="28.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -869,81 +869,81 @@
 <rect x="800.0" y="351.1" width="3.8" height="4.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:rebuild_rule_report: verified, 14 lines</title>
-<rect x="761.9" y="336.4" width="5.1" height="5.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="762.0" y="336.5" width="5.1" height="5.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:rules_begin_round: verified, 204 lines</title>
-<rect x="606.8" y="275.7" width="24.2" height="28.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="618.9" y="293.0" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.cp</text>
+<rect x="606.9" y="275.8" width="24.2" height="28.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="619.0" y="293.0" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.cp</text>
 </g>
 <g><title>fight.cpp:rules_end_round: verified, 10 lines</title>
 <rect x="805.8" y="351.1" width="3.8" height="4.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:rules_apply_round_effects: verified, 188 lines</title>
-<rect x="633.0" y="214.0" width="24.9" height="25.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="633.1" y="214.0" width="24.9" height="25.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 <text x="645.5" y="229.6" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.cp</text>
 </g>
 <g><title>fight.cpp:rules_kz: verified, 18 lines</title>
-<rect x="739.3" y="328.7" width="6.3" height="6.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="739.4" y="328.8" width="6.3" height="6.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:rules_on_hit: verified, 90 lines</title>
-<rect x="736.3" y="241.3" width="17.5" height="16.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="736.4" y="241.3" width="17.4" height="16.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:apply_mode_setup: verified, 192 lines</title>
-<rect x="606.8" y="364.8" width="24.2" height="26.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="618.9" y="381.1" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.cp</text>
+<rect x="606.9" y="364.8" width="24.2" height="26.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="619.0" y="381.1" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.cp</text>
 </g>
 <g><title>fight.cpp:spawn_next_enemy_wave: verified, 85 lines</title>
-<rect x="774.8" y="241.3" width="16.4" height="16.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="774.9" y="241.3" width="16.4" height="16.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:set_phase: verified, 14 lines</title>
-<rect x="769.0" y="336.4" width="5.1" height="5.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="769.1" y="336.5" width="5.1" height="5.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:round_init: verified, 10 lines</title>
-<rect x="775.1" y="357.8" width="4.6" height="3.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="775.2" y="357.9" width="4.6" height="3.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:round_start: verified, 116 lines</title>
-<rect x="655.0" y="288.9" width="18.3" height="20.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="655.1" y="288.9" width="18.3" height="20.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:enter_start_stance: verified, 314 lines</title>
 <rect x="745.1" y="148.8" width="33.4" height="32.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 <text x="761.8" y="168.1" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.cp</text>
 </g>
 <g><title>fight.cpp:enter_fight: verified, 68 lines</title>
-<rect x="675.4" y="332.9" width="15.0" height="13.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="675.5" y="332.9" width="15.0" height="13.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:enter_fight_none: verified, 60 lines</title>
-<rect x="753.5" y="259.3" width="12.8" height="13.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="753.5" y="259.4" width="12.8" height="13.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:enter_end_stance: verified, 44 lines</title>
-<rect x="706.5" y="303.3" width="10.3" height="12.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="706.5" y="303.4" width="10.3" height="12.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:check_round_end: verified, 80 lines</title>
-<rect x="675.4" y="297.2" width="15.0" height="16.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="675.5" y="297.2" width="15.0" height="16.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:achievement_cur_round: verified, 12 lines</title>
-<rect x="798.0" y="344.1" width="4.8" height="4.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="798.1" y="344.2" width="4.8" height="4.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:apply_round_result: verified, 200 lines</title>
-<rect x="606.8" y="306.2" width="24.2" height="27.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="618.9" y="323.1" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.cp</text>
+<rect x="606.9" y="306.2" width="24.2" height="27.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="619.0" y="323.1" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.cp</text>
 </g>
 <g><title>fight.cpp:begin_next_mode_fight: verified, 76 lines</title>
-<rect x="675.4" y="315.5" width="15.0" height="15.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="675.5" y="315.5" width="15.0" height="15.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:arm_battle_end: verified, 9 lines</title>
-<rect x="781.7" y="382.1" width="4.2" height="3.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="781.8" y="382.1" width="4.2" height="3.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:end_battle: verified, 47 lines</title>
-<rect x="760.9" y="275.2" width="10.9" height="12.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="761.0" y="275.2" width="10.9" height="12.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:between_rounds_recover: verified, 26 lines</title>
 <rect x="751.4" y="301.2" width="8.1" height="8.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:set_slowmo: verified, 17 lines</title>
-<rect x="739.3" y="361.6" width="6.3" height="6.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="739.4" y="361.6" width="6.3" height="6.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:tick_finish_slowmo: verified, 102 lines</title>
-<rect x="655.0" y="373.9" width="18.3" height="17.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="655.1" y="373.9" width="18.3" height="17.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:predict_interval_damage: verified, 20 lines</title>
 <rect x="730.4" y="384.7" width="6.9" height="6.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -955,28 +955,28 @@
 <rect x="706.5" y="317.3" width="10.3" height="11.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:setup_bus: verified, 236 lines</title>
-<rect x="637.1" y="183.4" width="28.1" height="28.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="637.2" y="183.4" width="28.1" height="28.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 <text x="651.2" y="200.7" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.cp</text>
 </g>
 <g><title>fight.cpp:oba_phase: verified, 9 lines</title>
-<rect x="781.7" y="387.7" width="4.2" height="3.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="781.8" y="387.8" width="4.2" height="3.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:cond_ctx: verified, 35 lines</title>
-<rect x="754.4" y="289.4" width="9.6" height="9.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="754.5" y="289.4" width="9.6" height="9.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:debug_shield: verified, 11 lines</title>
 <rect x="769.1" y="351.1" width="4.1" height="5.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:debug_mod_invisibility: verified, 11 lines</title>
-<rect x="769.1" y="358.1" width="4.1" height="5.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="769.1" y="358.2" width="4.1" height="5.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:exec_action: verified, 550 lines</title>
 <rect x="738.7" y="96.0" width="38.7" height="50.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="758.0" y="124.4" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.cp</text>
+<text x="758.1" y="124.4" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.cp</text>
 </g>
 <g><title>fight.cpp:run_bus_hit: verified, 132 lines</title>
-<rect x="633.0" y="324.7" width="20.0" height="21.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="643.0" y="338.4" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.cp</text>
+<rect x="633.1" y="324.7" width="20.0" height="21.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="643.1" y="338.4" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.cp</text>
 </g>
 <g><title>fight.cpp:fire_bus_slot: verified, 11 lines</title>
 <rect x="769.1" y="365.2" width="4.1" height="5.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -988,71 +988,71 @@
 <rect x="794.0" y="375.7" width="3.9" height="3.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:la_normalize: verified, 14 lines</title>
-<rect x="776.1" y="336.4" width="5.1" height="5.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="776.1" y="336.5" width="5.1" height="5.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:fire_slot8: verified, 10 lines</title>
-<rect x="775.1" y="363.8" width="4.6" height="3.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="775.2" y="363.8" width="4.6" height="3.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:apply_ability_events: verified, 36 lines</title>
 <rect x="730.7" y="289.4" width="9.9" height="9.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:ability_qL: verified, 20 lines</title>
-<rect x="739.3" y="320.4" width="7.3" height="6.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="739.4" y="320.4" width="7.3" height="6.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:step_ability_pad: verified, 12 lines</title>
-<rect x="804.8" y="344.1" width="4.8" height="4.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="804.8" y="344.2" width="4.8" height="4.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:tick_mods: verified, 30 lines</title>
-<rect x="718.8" y="333.5" width="9.6" height="8.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="718.8" y="333.6" width="9.6" height="8.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:tick_bus_side: verified, 172 lines</title>
-<rect x="738.1" y="214.0" width="22.6" height="25.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="749.4" y="229.6" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.cp</text>
+<rect x="738.2" y="214.0" width="22.6" height="25.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="749.5" y="229.6" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.cp</text>
 </g>
 <g><title>fight.cpp:fill_ctx_geometry: verified, 93 lines</title>
-<rect x="696.1" y="241.3" width="18.1" height="16.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="696.2" y="241.3" width="18.1" height="16.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:fill_ctx_cond_state: verified, 59 lines</title>
-<rect x="783.0" y="259.3" width="12.5" height="13.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="783.0" y="259.4" width="12.5" height="13.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:player_input: verified, 83 lines</title>
-<rect x="675.4" y="259.3" width="15.0" height="17.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="675.5" y="259.4" width="15.0" height="17.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:mirrored_edge_name: verified, 8 lines</title>
-<rect x="799.8" y="375.7" width="3.9" height="3.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="799.9" y="375.7" width="3.9" height="3.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:seg_seg_dist: verified, 18 lines</title>
-<rect x="739.3" y="337.2" width="6.3" height="6.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="739.4" y="337.2" width="6.3" height="6.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:hit_test: verified, 268 lines</title>
-<rect x="572.9" y="214.9" width="31.9" height="28.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="573.0" y="214.9" width="31.9" height="28.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 <text x="588.9" y="232.3" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.cp</text>
 </g>
 <g><title>fight.cpp:debug_force_player_move: verified, 30 lines</title>
-<rect x="718.8" y="343.6" width="9.6" height="8.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="718.8" y="343.7" width="9.6" height="8.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:debug_d3_probe: verified, 85 lines</title>
 <rect x="793.2" y="241.3" width="16.4" height="16.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:hza_pick: verified, 30 lines</title>
-<rect x="718.8" y="353.7" width="9.6" height="8.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="718.8" y="353.8" width="9.6" height="8.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:apply_hit: verified, 1049 lines</title>
-<rect x="497.6" y="339.1" width="73.3" height="52.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="501.6" y="351.1" fill="#e6edf3" font-size="9.5">fight.cpp:apply_hit</text>
-<text x="501.6" y="361.1" fill="#3fb950" font-size="8.5">1049</text>
+<rect x="497.6" y="339.2" width="73.4" height="52.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="501.6" y="351.2" fill="#e6edf3" font-size="9.5">fight.cpp:apply_hit</text>
+<text x="501.6" y="361.2" fill="#3fb950" font-size="8.5">1049</text>
 </g>
 <g><title>fight.cpp:prize: verified, 61 lines</title>
-<rect x="738.5" y="259.3" width="13.0" height="13.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="738.5" y="259.4" width="13.0" height="13.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:trace_fight_cloth: verified, 33 lines</title>
 <rect x="800.7" y="289.4" width="8.9" height="9.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:try_boss_ability: verified, 82 lines</title>
-<rect x="675.4" y="278.4" width="15.0" height="16.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="675.5" y="278.4" width="15.0" height="16.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:update_fighter: verified, 1762 lines</title>
-<rect x="497.6" y="96.0" width="73.3" height="89.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="497.6" y="96.0" width="73.4" height="89.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 <text x="501.6" y="108.0" fill="#e6edf3" font-size="9.5">fight.cpp:update_fi…</text>
 <text x="501.6" y="118.0" fill="#3fb950" font-size="8.5">1762</text>
 </g>
@@ -1063,51 +1063,51 @@
 <rect x="751.9" y="311.3" width="8.3" height="7.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:intro_stance_end_tick: verified, 62 lines</title>
-<rect x="708.2" y="259.3" width="13.3" height="13.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="708.2" y="259.4" width="13.3" height="13.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:banner_expire: verified, 46 lines</title>
 <rect x="773.9" y="275.2" width="10.7" height="12.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:com_align_pass: verified, 57 lines</title>
-<rect x="797.5" y="259.3" width="12.0" height="13.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="797.6" y="259.4" width="12.0" height="13.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
-<g><title>fight.cpp:update: verified, 1359 lines</title>
-<rect x="497.6" y="268.6" width="73.3" height="68.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="501.6" y="280.6" fill="#e6edf3" font-size="9.5">fight.cpp:update</text>
-<text x="501.6" y="290.6" fill="#3fb950" font-size="8.5">1359</text>
+<g><title>fight.cpp:update: verified, 1368 lines</title>
+<rect x="497.6" y="268.4" width="73.4" height="68.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="501.6" y="280.4" fill="#e6edf3" font-size="9.5">fight.cpp:update</text>
+<text x="501.6" y="290.4" fill="#3fb950" font-size="8.5">1368</text>
 </g>
 <g><title>fight.cpp:~FightController: verified, 10 lines</title>
-<rect x="775.1" y="369.7" width="4.6" height="3.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="775.2" y="369.7" width="4.6" height="3.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:dump_pose_frame: verified, 124 lines</title>
-<rect x="655.0" y="241.3" width="18.3" height="21.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="655.1" y="241.3" width="18.3" height="21.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:dump_state_frame: verified, 207 lines</title>
-<rect x="606.8" y="214.0" width="24.2" height="28.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="618.9" y="231.4" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.cp</text>
+<rect x="606.9" y="214.0" width="24.2" height="28.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="619.0" y="231.4" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.cp</text>
 </g>
 <g><title>fight.cpp:dump_proj_frame: verified, 33 lines</title>
 <rect x="718.8" y="301.2" width="9.6" height="9.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:set_audio_dump: verified, 10 lines</title>
-<rect x="775.1" y="375.6" width="4.6" height="3.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="775.2" y="375.7" width="4.6" height="3.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:dump_audio_frame: verified, 54 lines</title>
-<rect x="692.4" y="290.5" width="12.0" height="13.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="692.5" y="290.5" width="12.0" height="13.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.cpp:(file scope): verified, 1005 lines</title>
-<rect x="572.9" y="96.0" width="72.4" height="50.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="576.9" y="108.0" fill="#e6edf3" font-size="9.5">fight.cpp:(file sco…</text>
-<text x="576.9" y="118.0" fill="#3fb950" font-size="8.5">1005</text>
+<rect x="573.0" y="96.0" width="72.4" height="50.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="577.0" y="108.0" fill="#e6edf3" font-size="9.5">fight.cpp:(file sco…</text>
+<text x="577.0" y="118.0" fill="#3fb950" font-size="8.5">1005</text>
 </g>
 <g><title>fight.hpp:FightRuleKind: verified, 14 lines</title>
-<rect x="783.2" y="336.4" width="5.1" height="5.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="783.2" y="336.5" width="5.1" height="5.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.hpp:fight_rule_kind: verified, 51 lines</title>
-<rect x="692.4" y="379.2" width="12.0" height="12.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="692.5" y="379.3" width="12.0" height="12.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.hpp:FightRule: verified, 181 lines</title>
-<rect x="686.4" y="214.0" width="23.9" height="25.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="686.5" y="214.0" width="23.9" height="25.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 <text x="698.4" y="229.6" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.hp</text>
 </g>
 <g><title>fight.hpp:fight_rule_is_combat: verified, 35 lines</title>
@@ -1117,116 +1117,116 @@
 <rect x="805.7" y="375.7" width="3.9" height="3.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.hpp:fight_rule_float: verified, 10 lines</title>
-<rect x="775.1" y="381.6" width="4.6" height="3.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="775.2" y="381.6" width="4.6" height="3.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.hpp:fight_rule_int: verified, 10 lines</title>
-<rect x="775.1" y="387.5" width="4.6" height="3.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="775.2" y="387.5" width="4.6" height="3.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.hpp:parse_fight_rule: verified, 259 lines</title>
-<rect x="572.9" y="275.8" width="31.9" height="27.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="573.0" y="275.8" width="31.9" height="27.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 <text x="588.9" y="292.7" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.hp</text>
 </g>
 <g><title>fight.hpp:fight_rules_split: verified, 12 lines</title>
-<rect x="762.5" y="351.1" width="4.5" height="5.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="762.6" y="351.1" width="4.5" height="5.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.hpp:fight_rule_gate: verified, 14 lines</title>
-<rect x="790.3" y="336.4" width="5.1" height="5.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="790.3" y="336.5" width="5.1" height="5.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.hpp:battle_type_for_kind: verified, 30 lines</title>
 <rect x="718.8" y="363.8" width="9.6" height="8.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.hpp:BattleParams: verified, 157 lines</title>
-<rect x="633.0" y="241.3" width="20.0" height="25.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="643.0" y="257.2" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.hp</text>
+<rect x="633.1" y="241.3" width="20.0" height="25.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="643.1" y="257.2" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.hp</text>
 </g>
 <g><title>fight.hpp:apply_stage_ringout_rule: verified, 35 lines</title>
-<rect x="777.5" y="289.4" width="9.6" height="9.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="777.6" y="289.4" width="9.6" height="9.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.hpp:RoundState: verified, 16 lines</title>
-<rect x="763.9" y="328.7" width="6.1" height="5.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="763.9" y="328.8" width="6.1" height="5.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.hpp:banner_kind: verified, 12 lines</title>
-<rect x="762.5" y="358.2" width="4.5" height="5.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="762.6" y="358.3" width="4.5" height="5.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.hpp:banner_action: verified, 9 lines</title>
-<rect x="793.8" y="364.4" width="3.9" height="3.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="793.9" y="364.4" width="3.9" height="3.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.hpp:round_result: verified, 13 lines</title>
-<rect x="762.5" y="344.1" width="5.3" height="4.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="762.6" y="344.2" width="5.3" height="4.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.hpp:style_credit: verified, 19 lines</title>
-<rect x="776.1" y="320.4" width="6.9" height="6.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="776.2" y="320.4" width="6.9" height="6.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.hpp:style_vma: verified, 16 lines</title>
-<rect x="772.0" y="328.7" width="6.1" height="5.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="772.0" y="328.8" width="6.1" height="5.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.hpp:style_table_from_params: verified, 14 lines</title>
-<rect x="797.4" y="336.4" width="5.1" height="5.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="797.4" y="336.5" width="5.1" height="5.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.hpp:FightFighter: verified, 172 lines</title>
-<rect x="762.7" y="214.0" width="22.6" height="25.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="774.0" y="229.6" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.hp</text>
+<rect x="762.8" y="214.0" width="22.6" height="25.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="774.1" y="229.6" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.hp</text>
 </g>
 <g><title>fight.hpp:RoundOutcome: verified, 10 lines</title>
-<rect x="781.7" y="357.8" width="4.0" height="4.5" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="781.8" y="357.9" width="4.0" height="4.5" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.hpp:FightLogLine: verified, 8 lines</title>
 <rect x="794.0" y="381.0" width="3.0" height="4.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.hpp:FightCamera: verified, 109 lines</title>
-<rect x="655.0" y="332.4" width="18.3" height="18.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="655.1" y="332.4" width="18.3" height="18.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.hpp:FightHud: verified, 64 lines</title>
-<rect x="692.4" y="259.3" width="13.8" height="13.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="692.5" y="259.4" width="13.7" height="13.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.hpp:style_prize_key: verified, 10 lines</title>
-<rect x="787.7" y="357.8" width="4.0" height="4.5" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="787.7" y="357.9" width="4.0" height="4.5" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.hpp:fh_lxa: verified, 14 lines</title>
-<rect x="804.5" y="336.4" width="5.1" height="5.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="804.5" y="336.5" width="5.1" height="5.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.hpp:PerkSetup: verified, 21 lines</title>
 <rect x="730.4" y="339.6" width="6.9" height="7.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.hpp:ChildModel: verified, 54 lines</title>
-<rect x="692.4" y="305.5" width="12.0" height="13.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="692.5" y="305.5" width="12.0" height="13.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>fight.hpp:FightController: verified, 1568 lines</title>
-<rect x="497.6" y="187.3" width="73.3" height="79.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="501.6" y="199.3" fill="#e6edf3" font-size="9.5">fight.hpp:FightCont…</text>
-<text x="501.6" y="209.3" fill="#3fb950" font-size="8.5">1568</text>
+<rect x="497.6" y="187.2" width="73.4" height="79.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="501.6" y="199.2" fill="#e6edf3" font-size="9.5">fight.hpp:FightCont…</text>
+<text x="501.6" y="209.2" fill="#3fb950" font-size="8.5">1568</text>
 </g>
 <g><title>fight.hpp:(file scope): verified, 384 lines</title>
 <rect x="665.8" y="148.8" width="41.3" height="32.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 <text x="686.4" y="168.1" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight.hp</text>
 </g>
 <g><title>damage.cpp:max_priority_deltas: verified, 10 lines</title>
-<rect x="793.7" y="357.8" width="4.0" height="4.5" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="793.7" y="357.9" width="4.0" height="4.5" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>damage.cpp:balance_multiplier: verified, 51 lines</title>
 <rect x="706.5" y="275.2" width="12.0" height="12.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>damage.cpp:compute_damage: verified, 48 lines</title>
-<rect x="747.7" y="275.2" width="11.2" height="12.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="747.8" y="275.2" width="11.2" height="12.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>damage.cpp:apply_damage: verified, 14 lines</title>
-<rect x="754.8" y="344.1" width="5.7" height="5.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="754.9" y="344.2" width="5.7" height="5.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>damage.cpp:crit_chance: verified, 9 lines</title>
-<rect x="799.7" y="364.4" width="3.9" height="3.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="799.8" y="364.4" width="3.9" height="3.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>damage.cpp:parse_shock: verified, 36 lines</title>
-<rect x="742.5" y="289.4" width="9.9" height="9.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="742.6" y="289.4" width="9.9" height="9.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>damage.cpp:parse_rewards_prize: verified, 20 lines</title>
-<rect x="748.6" y="320.4" width="7.3" height="6.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="748.7" y="320.4" width="7.3" height="6.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>damage.cpp:parse_rating_attrs: verified, 10 lines</title>
-<rect x="799.6" y="357.8" width="4.0" height="4.5" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="799.7" y="357.9" width="4.0" height="4.5" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>damage.cpp:load_fight_params_from_settings: verified, 405 lines</title>
-<rect x="620.1" y="148.8" width="43.6" height="32.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="641.9" y="168.1" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">damage.c</text>
+<rect x="620.2" y="148.8" width="43.6" height="32.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="642.0" y="168.1" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">damage.c</text>
 </g>
 <g><title>damage.cpp:select_hit_effect: verified, 11 lines</title>
 <rect x="769.1" y="372.3" width="4.1" height="5.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -1241,23 +1241,23 @@
 <rect x="730.4" y="320.4" width="6.9" height="7.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>damage.cpp:rating_nsb: verified, 14 lines</title>
-<rect x="754.8" y="351.3" width="5.7" height="5.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="754.9" y="351.3" width="5.7" height="5.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>damage.cpp:SetExpr: verified, 207 lines</title>
-<rect x="606.8" y="244.9" width="24.2" height="28.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="618.9" y="262.3" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">damage.c</text>
+<rect x="606.9" y="244.9" width="24.2" height="28.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="619.0" y="262.3" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">damage.c</text>
 </g>
 <g><title>damage.cpp:eval_set_value: verified, 15 lines</title>
-<rect x="803.9" y="328.7" width="5.6" height="5.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="804.0" y="328.8" width="5.6" height="5.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>damage.cpp:warrior_rating: verified, 96 lines</title>
-<rect x="675.4" y="241.3" width="18.7" height="16.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="675.5" y="241.3" width="18.7" height="16.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>damage.cpp:apply_side_attrs: verified, 8 lines</title>
 <rect x="794.0" y="387.2" width="3.0" height="4.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>damage.cpp:rating_ratio: verified, 93 lines</title>
-<rect x="716.2" y="241.3" width="18.1" height="16.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="716.3" y="241.3" width="18.1" height="16.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>damage.cpp:rating_side_attrs: verified, 22 lines</title>
 <rect x="730.4" y="330.0" width="6.9" height="7.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -1272,40 +1272,40 @@
 <rect x="706.5" y="344.0" width="10.3" height="11.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>damage.cpp:parse_perk_def: verified, 14 lines</title>
-<rect x="754.8" y="358.4" width="5.7" height="5.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="754.9" y="358.4" width="5.7" height="5.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>damage.cpp:rating_perk_probe: verified, 157 lines</title>
-<rect x="633.0" y="269.1" width="20.0" height="25.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="643.0" y="285.0" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">damage.c</text>
+<rect x="633.1" y="269.1" width="20.0" height="25.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="643.1" y="285.0" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">damage.c</text>
 </g>
 <g><title>damage.cpp:load_aspect_scale_from_forge: verified, 25 lines</title>
-<rect x="801.8" y="301.2" width="7.7" height="8.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="801.9" y="301.2" width="7.7" height="8.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>damage.cpp:(file scope): verified, 237 lines</title>
-<rect x="606.8" y="183.4" width="28.3" height="28.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="606.9" y="183.4" width="28.3" height="28.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 <text x="621.0" y="200.7" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">damage.c</text>
 </g>
 <g><title>damage.hpp:FighterParams: verified, 52 lines</title>
-<rect x="692.4" y="350.3" width="12.0" height="12.5" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="692.5" y="350.3" width="12.0" height="12.5" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>damage.hpp:HitEffect: verified, 9 lines</title>
-<rect x="805.6" y="364.4" width="3.9" height="3.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="805.7" y="364.4" width="3.9" height="3.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>damage.hpp:RatingDamageRow: verified, 11 lines</title>
-<rect x="775.1" y="351.1" width="4.4" height="4.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="775.2" y="351.1" width="4.4" height="4.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>damage.hpp:FightParams: verified, 258 lines</title>
-<rect x="572.9" y="305.6" width="31.9" height="27.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="588.9" y="322.4" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">damage.h</text>
+<rect x="573.0" y="305.6" width="31.9" height="27.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="588.9" y="322.5" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">damage.h</text>
 </g>
 <g><title>damage.hpp:SetValueRuntime: verified, 13 lines</title>
-<rect x="769.8" y="344.1" width="5.3" height="4.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="769.9" y="344.2" width="5.3" height="4.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>damage.hpp:IntervalDamage: verified, 19 lines</title>
 <rect x="785.0" y="320.4" width="6.9" height="6.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>damage.hpp:HitRecord: verified, 19 lines</title>
-<rect x="793.8" y="320.4" width="6.9" height="6.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="793.9" y="320.4" width="6.9" height="6.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>damage.hpp:la_normalize: verified, 8 lines</title>
 <rect x="799.0" y="381.0" width="3.0" height="4.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -1314,48 +1314,48 @@
 <rect x="781.5" y="351.1" width="4.4" height="4.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>damage.hpp:r8a_decide: verified, 15 lines</title>
-<rect x="747.6" y="336.4" width="5.2" height="6.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="747.7" y="336.5" width="5.2" height="6.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>damage.hpp:defaults: verified, 9 lines</title>
-<rect x="787.9" y="370.3" width="4.1" height="3.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="787.9" y="370.4" width="4.1" height="3.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>damage.hpp:SetValueCtx: verified, 27 lines</title>
 <rect x="730.4" y="301.2" width="8.5" height="8.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>damage.hpp:RatingSideRule: verified, 15 lines</title>
-<rect x="747.6" y="344.6" width="5.2" height="6.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="747.7" y="344.6" width="5.2" height="6.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>damage.hpp:(file scope): verified, 435 lines</title>
 <rect x="779.4" y="96.0" width="30.2" height="50.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 <text x="794.5" y="124.4" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">damage.h</text>
 </g>
 <g><title>effects.cpp: verified, 247 lines</title>
-<rect x="572.9" y="365.0" width="31.9" height="26.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="573.0" y="365.0" width="31.9" height="26.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 <text x="588.9" y="381.2" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">effects.</text>
 </g>
 <g><title>effects.hpp: verified, 185 lines</title>
-<rect x="659.9" y="214.0" width="24.5" height="25.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="660.0" y="214.0" width="24.5" height="25.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 <text x="672.2" y="229.6" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">effects.</text>
 </g>
 <g><title>magic_effects.cpp: verified, 553 lines</title>
-<rect x="697.7" y="96.0" width="38.9" height="50.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="717.2" y="124.4" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">magic_ef</text>
+<rect x="697.8" y="96.0" width="38.9" height="50.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="717.3" y="124.4" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">magic_ef</text>
 </g>
 <g><title>magic_effects.hpp: verified, 320 lines</title>
-<rect x="709.0" y="148.8" width="34.1" height="32.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="726.0" y="168.1" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">magic_ef</text>
+<rect x="709.1" y="148.8" width="34.0" height="32.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="726.1" y="168.1" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">magic_ef</text>
 </g>
 <g><title>trigger.hpp:event_type_by_name: ported, 20 lines</title>
-<rect x="757.9" y="320.4" width="7.3" height="6.4" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="758.0" y="320.4" width="7.3" height="6.4" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>trigger.hpp:style_name_by_level: ported, 10 lines</title>
-<rect x="805.6" y="357.8" width="4.0" height="4.5" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="805.6" y="357.9" width="4.0" height="4.5" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>trigger.hpp:TrigEvent: ported, 14 lines</title>
-<rect x="754.8" y="365.5" width="5.7" height="5.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="754.9" y="365.5" width="5.7" height="5.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>trigger.hpp:TrigCond: ported, 16 lines</title>
-<rect x="780.1" y="328.7" width="6.1" height="5.7" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="780.1" y="328.8" width="6.1" height="5.7" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>trigger.hpp:PerkTrigger: ported, 8 lines</title>
 <rect x="799.0" y="387.2" width="3.0" height="4.2" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -1364,87 +1364,87 @@
 <rect x="706.5" y="370.0" width="10.3" height="10.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>trigger.hpp:range_check: ported, 17 lines</title>
-<rect x="739.3" y="369.5" width="6.3" height="6.0" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="739.4" y="369.6" width="6.3" height="6.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>trigger.hpp:ExprParse: ported, 157 lines</title>
-<rect x="633.0" y="296.9" width="20.0" height="25.8" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="643.0" y="312.8" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">trigger.</text>
+<rect x="633.1" y="296.9" width="20.0" height="25.8" rx="3" fill="#503f1b" stroke="#83631e"/>
+<text x="643.1" y="312.8" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">trigger.</text>
 </g>
 <g><title>trigger.hpp:eval_operand: ported, 8 lines</title>
-<rect x="804.0" y="381.0" width="5.5" height="2.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="804.1" y="381.0" width="5.5" height="2.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>trigger.hpp:eval_compare: ported, 15 lines</title>
-<rect x="747.6" y="352.7" width="5.2" height="6.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="747.7" y="352.8" width="5.2" height="6.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>trigger.hpp:eval_cond: ported, 229 lines</title>
-<rect x="696.7" y="183.4" width="27.2" height="28.6" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="696.8" y="183.4" width="27.2" height="28.6" rx="3" fill="#503f1b" stroke="#83631e"/>
 <text x="710.4" y="200.7" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">trigger.</text>
 </g>
 <g><title>trigger.hpp:match_hit_event: ported, 25 lines</title>
 <rect x="730.4" y="311.3" width="8.7" height="7.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>trigger.hpp:match_event: ported, 65 lines</title>
-<rect x="675.4" y="363.9" width="15.0" height="12.9" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="675.5" y="363.9" width="15.0" height="12.9" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>trigger.hpp:ModState: ported, 17 lines</title>
-<rect x="739.3" y="377.5" width="6.3" height="6.0" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="739.4" y="377.5" width="6.3" height="6.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>trigger.hpp:BusSide: ported, 8 lines</title>
-<rect x="804.0" y="385.1" width="5.5" height="2.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="804.1" y="385.2" width="5.5" height="2.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>trigger.hpp:TrigBus: ported, 193 lines</title>
-<rect x="606.8" y="336.0" width="24.2" height="26.8" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="618.9" y="352.4" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">trigger.</text>
+<rect x="606.9" y="336.0" width="24.2" height="26.8" rx="3" fill="#503f1b" stroke="#83631e"/>
+<text x="619.0" y="352.4" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">trigger.</text>
 </g>
 <g><title>trigger.hpp:ModTickCtx: ported, 14 lines</title>
-<rect x="754.8" y="372.6" width="5.7" height="5.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="754.9" y="372.6" width="5.7" height="5.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>trigger.hpp:void: ported, 35 lines</title>
 <rect x="789.1" y="289.4" width="9.6" height="9.8" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>trigger.hpp:tick_side_mods: ported, 15 lines</title>
-<rect x="747.6" y="360.9" width="5.2" height="6.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="747.7" y="360.9" width="5.2" height="6.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>trigger.hpp:subst_var: ported, 15 lines</title>
-<rect x="747.6" y="369.0" width="5.2" height="6.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="747.7" y="369.0" width="5.2" height="6.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>trigger.hpp:load_num_attr: ported, 15 lines</title>
-<rect x="747.6" y="377.1" width="5.2" height="6.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="747.7" y="377.2" width="5.2" height="6.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>trigger.hpp:load_trig_event: ported, 41 lines</title>
 <rect x="706.5" y="357.0" width="10.3" height="11.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>trigger.hpp:load_trig_cond: ported, 42 lines</title>
-<rect x="706.5" y="330.6" width="10.3" height="11.3" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="706.5" y="330.7" width="10.3" height="11.3" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>trigger.hpp:load_perk_action: ported, 25 lines</title>
-<rect x="741.1" y="311.3" width="8.7" height="7.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="741.2" y="311.3" width="8.7" height="7.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>trigger.hpp:load_trigger: ported, 27 lines</title>
 <rect x="740.9" y="301.2" width="8.5" height="8.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>trigger.hpp:parse_perks_xml: ported, 107 lines</title>
-<rect x="655.0" y="353.3" width="18.3" height="18.5" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="655.1" y="353.4" width="18.3" height="18.5" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>trigger.hpp:void: ported, 53 lines</title>
-<rect x="692.4" y="335.6" width="12.0" height="12.7" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="692.5" y="335.6" width="12.0" height="12.7" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>trigger.hpp:perk_trigger_probe: ported, 54 lines</title>
-<rect x="692.4" y="320.5" width="12.0" height="13.0" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="692.5" y="320.6" width="12.0" height="13.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>trigger.hpp:(file scope): ported, 258 lines</title>
-<rect x="572.9" y="335.3" width="31.9" height="27.7" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="588.9" y="352.1" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">trigger.</text>
+<rect x="573.0" y="335.3" width="31.9" height="27.7" rx="3" fill="#503f1b" stroke="#83631e"/>
+<text x="588.9" y="352.2" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">trigger.</text>
 </g>
 <g><title>perks.hpp: ported, 222 lines</title>
-<rect x="755.2" y="183.4" width="26.4" height="28.6" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="768.4" y="200.7" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">perks.hp</text>
+<rect x="755.3" y="183.4" width="26.3" height="28.6" rx="3" fill="#503f1b" stroke="#83631e"/>
+<text x="768.5" y="200.7" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">perks.hp</text>
 </g>
 <g><title>modes.hpp:StageWarrior: verified, 23 lines</title>
-<rect x="782.3" y="311.3" width="7.9" height="7.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="782.4" y="311.3" width="7.9" height="7.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>modes.hpp:StageRule: verified, 46 lines</title>
-<rect x="786.5" y="275.2" width="10.7" height="12.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="786.6" y="275.2" width="10.7" height="12.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>modes.hpp:StageFight: verified, 24 lines</title>
 <rect x="762.2" y="311.3" width="8.3" height="7.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -1456,7 +1456,7 @@
 <rect x="730.4" y="348.8" width="6.9" height="7.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>modes.hpp:ResolvedWarrior: verified, 8 lines</title>
-<rect x="804.0" y="389.3" width="5.5" height="2.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="804.1" y="389.3" width="5.5" height="2.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>modes.hpp:ModeFight: verified, 9 lines</title>
 <rect x="787.9" y="381.9" width="4.1" height="3.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -1465,81 +1465,81 @@
 <rect x="787.9" y="387.7" width="4.1" height="3.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>modes.hpp:xml_i64: verified, 10 lines</title>
-<rect x="781.7" y="364.4" width="4.2" height="4.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="781.8" y="364.4" width="4.2" height="4.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>modes.hpp:xml_num: verified, 11 lines</title>
 <rect x="787.9" y="351.1" width="4.4" height="4.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>modes.hpp:collect_align: verified, 14 lines</title>
-<rect x="754.8" y="379.7" width="5.7" height="5.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="754.9" y="379.7" width="5.7" height="5.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>modes.hpp:default_align: verified, 13 lines</title>
-<rect x="777.2" y="344.1" width="5.3" height="4.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="777.2" y="344.2" width="5.3" height="4.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>modes.hpp:stage_warrior_align: verified, 12 lines</title>
-<rect x="762.5" y="365.4" width="4.5" height="5.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="762.6" y="365.4" width="4.5" height="5.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>modes.hpp:parse_warrior: verified, 55 lines</title>
-<rect x="692.4" y="275.2" width="12.0" height="13.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="692.5" y="275.2" width="12.0" height="13.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>modes.hpp:parse_rule_children: verified, 26 lines</title>
 <rect x="761.5" y="301.2" width="8.1" height="8.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>modes.hpp:append_rule_element: verified, 52 lines</title>
-<rect x="692.4" y="364.8" width="12.0" height="12.5" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="692.5" y="364.8" width="12.0" height="12.5" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>modes.hpp:parse_stages: verified, 124 lines</title>
-<rect x="655.0" y="265.1" width="18.3" height="21.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="655.1" y="265.1" width="18.3" height="21.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>modes.hpp:template_items: verified, 26 lines</title>
-<rect x="771.5" y="301.2" width="8.1" height="8.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="771.6" y="301.2" width="8.1" height="8.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>modes.hpp:append_perks_unique: verified, 15 lines</title>
-<rect x="747.6" y="385.3" width="5.2" height="6.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="747.7" y="385.3" width="5.2" height="6.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>modes.hpp:template_perks: verified, 17 lines</title>
-<rect x="739.3" y="385.5" width="6.3" height="6.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="739.4" y="385.5" width="6.3" height="6.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>modes.hpp:template_first_name: verified, 12 lines</title>
-<rect x="762.5" y="372.6" width="4.5" height="5.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="762.6" y="372.6" width="4.5" height="5.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>modes.hpp:template_avatar: verified, 12 lines</title>
-<rect x="762.5" y="379.7" width="4.5" height="5.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="762.6" y="379.7" width="4.5" height="5.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>modes.hpp:double: verified, 180 lines</title>
-<rect x="712.3" y="214.0" width="23.8" height="25.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="724.2" y="229.6" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">modes.hp</text>
+<rect x="712.4" y="214.0" width="23.8" height="25.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="724.3" y="229.6" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">modes.hp</text>
 </g>
 <g><title>modes.hpp:double: verified, 26 lines</title>
-<rect x="781.6" y="301.2" width="8.1" height="8.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="781.7" y="301.2" width="8.1" height="8.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>modes.hpp:double: verified, 19 lines</title>
 <rect x="802.7" y="320.4" width="6.9" height="6.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>modes.hpp:resolve_tournament_fight: verified, 60 lines</title>
-<rect x="768.2" y="259.3" width="12.8" height="13.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="768.3" y="259.4" width="12.8" height="13.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>modes.hpp:reward_for: verified, 26 lines</title>
-<rect x="791.7" y="301.2" width="8.1" height="8.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="791.8" y="301.2" width="8.1" height="8.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>modes.hpp:advance_series: verified, 16 lines</title>
-<rect x="788.2" y="328.7" width="6.1" height="5.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="788.3" y="328.8" width="6.1" height="5.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>modes.hpp:ModeEnemy: verified, 23 lines</title>
-<rect x="792.2" y="311.3" width="7.9" height="7.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="792.3" y="311.3" width="7.9" height="7.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>modes.hpp:ModeSetup: verified, 21 lines</title>
 <rect x="730.4" y="358.0" width="6.9" height="7.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>modes.hpp:mode_setup_from_fight: verified, 51 lines</title>
-<rect x="720.5" y="275.2" width="12.0" height="12.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="720.6" y="275.2" width="12.0" height="12.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>modes.hpp:(file scope): verified, 229 lines</title>
 <rect x="726.0" y="183.4" width="27.2" height="28.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="739.6" y="200.7" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">modes.hp</text>
+<text x="739.7" y="200.7" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">modes.hp</text>
 </g>
 <g><title>fight_camera_sya.hpp: verified, 231 lines</title>
-<rect x="667.2" y="183.4" width="27.5" height="28.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="667.3" y="183.4" width="27.5" height="28.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 <text x="681.0" y="200.7" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">fight_ca</text>
 </g>
 <g><title>combat_decide.hpp: ported, 169 lines</title>
@@ -1555,16 +1555,16 @@
 <rect x="801.7" y="678.3" width="14.3" height="13.7" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>ai.cpp:parse_sb_blob: ported, 99 lines</title>
-<rect x="823.8" y="607.4" width="16.7" height="16.5" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="823.8" y="607.5" width="16.7" height="16.5" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>ai.cpp:tactics_parse_file: ported, 84 lines</title>
-<rect x="859.9" y="607.4" width="13.9" height="16.5" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="859.9" y="607.5" width="13.9" height="16.5" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>ai.cpp:split_tags: ported, 18 lines</title>
 <rect x="839.4" y="680.1" width="7.0" height="5.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>ai.cpp:resolve_template: ported, 30 lines</title>
-<rect x="848.8" y="637.7" width="7.3" height="9.3" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="848.8" y="637.8" width="7.3" height="9.3" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>ai.cpp:parse_curve: ported, 35 lines</title>
 <rect x="818.0" y="673.0" width="9.3" height="8.8" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -1585,27 +1585,27 @@
 <rect x="857.8" y="657.6" width="7.0" height="5.8" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>ai.cpp:parse_tactic_settings: ported, 165 lines</title>
-<rect x="779.6" y="607.4" width="20.1" height="24.0" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="779.6" y="607.5" width="20.2" height="24.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 <text x="789.7" y="622.5" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">ai.cpp:p</text>
 </g>
 <g><title>ai.cpp:weight_curve_eval: ported, 47 lines</title>
-<rect x="849.4" y="625.9" width="11.9" height="9.8" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="849.4" y="626.0" width="11.9" height="9.8" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>ai.cpp:(file scope): ported, 126 lines</title>
-<rect x="779.6" y="654.7" width="20.1" height="17.9" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="779.6" y="654.8" width="20.2" height="17.9" rx="3" fill="#503f1b" stroke="#83631e"/>
 <text x="789.7" y="666.7" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">ai.cpp:(</text>
 </g>
 <g><title>ai.hpp:boot_seed: ported, 8 lines</title>
 <rect x="861.5" y="680.3" width="4.1" height="2.6" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>ai.hpp:DaPrng: ported, 48 lines</title>
-<rect x="835.2" y="625.9" width="12.2" height="9.8" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="835.2" y="626.0" width="12.2" height="9.8" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>ai.hpp:TacticsFile: ported, 10 lines</title>
 <rect x="854.7" y="683.7" width="4.8" height="3.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>ai.hpp:WeightCurve: ported, 28 lines</title>
-<rect x="867.1" y="637.7" width="6.7" height="9.3" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="867.1" y="637.8" width="6.7" height="9.3" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>ai.hpp:AiFeatureState: ported, 22 lines</title>
 <rect x="848.8" y="649.0" width="7.0" height="6.6" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -1621,7 +1621,7 @@
 <text x="766.2" y="656.0" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">ai.hpp:A</text>
 </g>
 <g><title>ai.hpp:AiController: ported, 482 lines</title>
-<rect x="710.5" y="621.3" width="42.3" height="36.0" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="710.5" y="621.3" width="42.3" height="35.9" rx="3" fill="#503f1b" stroke="#83631e"/>
 <text x="731.7" y="642.3" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">ai.hpp:A</text>
 </g>
 <g><title>ai.hpp:(file scope): ported, 253 lines</title>
@@ -1644,26 +1644,26 @@
 <rect x="866.6" y="673.4" width="2.6" height="4.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>ai_controller.cpp:extended_end: verified, 9 lines</title>
-<rect x="871.2" y="673.4" width="2.6" height="4.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="871.1" y="673.4" width="2.6" height="4.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>ai_controller.cpp:ocb: verified, 8 lines</title>
 <rect x="867.6" y="680.3" width="2.1" height="4.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>ai_controller.cpp:init: verified, 123 lines</title>
-<rect x="779.6" y="674.6" width="20.1" height="17.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="779.6" y="674.6" width="20.2" height="17.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 <text x="789.7" y="686.3" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">ai_contr</text>
 </g>
 <g><title>ai_controller.cpp:oxb: verified, 12 lines</title>
-<rect x="848.4" y="680.6" width="4.3" height="4.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="848.4" y="680.7" width="4.3" height="4.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>ai_controller.cpp:mq: verified, 29 lines</title>
-<rect x="858.1" y="637.7" width="7.0" height="9.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="858.1" y="637.8" width="7.0" height="9.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>ai_controller.cpp:dqb: verified, 38 lines</title>
 <rect x="818.0" y="649.8" width="9.3" height="9.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>ai_controller.cpp:hcb: verified, 42 lines</title>
-<rect x="863.3" y="625.9" width="10.4" height="9.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="863.3" y="626.0" width="10.4" height="9.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>ai_controller.cpp:anim_names_in_tag: verified, 22 lines</title>
 <rect x="857.8" y="649.0" width="7.0" height="6.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -1672,7 +1672,7 @@
 <rect x="829.3" y="677.4" width="8.1" height="6.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>ai_controller.cpp:v1: verified, 225 lines</title>
-<rect x="754.9" y="607.4" width="22.7" height="29.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="754.9" y="607.5" width="22.7" height="29.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 <text x="766.2" y="625.3" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">ai_contr</text>
 </g>
 <g><title>ai_controller.cpp:resolve_candidate_ordered: verified, 13 lines</title>
@@ -1709,20 +1709,20 @@
 <rect x="871.7" y="687.1" width="2.1" height="4.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>ai_controller.cpp:find_record: verified, 32 lines</title>
-<rect x="829.3" y="637.7" width="7.9" height="9.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="829.3" y="637.8" width="7.9" height="9.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>ai_controller.cpp:yaa: verified, 84 lines</title>
-<rect x="801.7" y="625.9" width="14.3" height="16.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="801.7" y="626.0" width="14.3" height="16.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>ai_controller.cpp:xaa: verified, 92 lines</title>
-<rect x="842.5" y="607.4" width="15.4" height="16.5" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="842.5" y="607.5" width="15.4" height="16.5" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>ai_controller.cpp:gea: verified, 230 lines</title>
 <rect x="852.7" y="572.6" width="21.0" height="32.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 <text x="863.2" y="592.0" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">ai_contr</text>
 </g>
 <g><title>ai_controller.cpp:bqb: verified, 31 lines</title>
-<rect x="839.2" y="637.7" width="7.6" height="9.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="839.2" y="637.8" width="7.6" height="9.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>ai_controller.cpp:nwa: verified, 28 lines</title>
 <rect x="829.3" y="658.7" width="8.1" height="7.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -1731,10 +1731,10 @@
 <rect x="855.8" y="665.4" width="5.4" height="6.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>ai_controller.cpp:eval_slots: verified, 39 lines</title>
-<rect x="818.0" y="637.7" width="9.3" height="10.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="818.0" y="637.8" width="9.3" height="10.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>ai_controller.cpp:quick_slots: verified, 58 lines</title>
-<rect x="818.0" y="625.9" width="15.2" height="9.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="818.0" y="626.0" width="15.2" height="9.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>ai_controller.cpp:evade_ib: verified, 84 lines</title>
 <rect x="801.7" y="644.0" width="14.3" height="16.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -1750,11 +1750,11 @@
 <text x="774.7" y="592.0" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">ai_contr</text>
 </g>
 <g><title>ai_controller.cpp:gc_attack: verified, 117 lines</title>
-<rect x="801.7" y="607.4" width="20.1" height="16.5" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="801.7" y="607.5" width="20.1" height="16.5" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 <text x="811.8" y="618.7" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">ai_contr</text>
 </g>
 <g><title>ai_controller.cpp:qja: verified, 22 lines</title>
-<rect x="866.8" y="649.0" width="7.0" height="6.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="866.7" y="649.0" width="7.0" height="6.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>ai_controller.cpp:in_randomizing_group: verified, 10 lines</title>
 <rect x="861.5" y="673.4" width="3.1" height="4.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -1777,7 +1777,7 @@
 <rect x="863.2" y="665.4" width="4.5" height="6.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>ai_controller.cpp:update_random: verified, 135 lines</title>
-<rect x="779.6" y="633.5" width="20.1" height="19.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="779.6" y="633.5" width="20.2" height="19.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 <text x="789.7" y="646.1" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">ai_contr</text>
 </g>
 <g><title>ai_controller.cpp:pkb_from: verified, 179 lines</title>
@@ -1836,7 +1836,7 @@
 <rect x="292.0" y="290.0" width="15.4" height="14.8" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:na_percent: ported, 23 lines</title>
-<rect x="463.3" y="310.8" width="7.4" height="7.6" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="463.2" y="310.8" width="7.4" height="7.6" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:rich_strip_images: ported, 31 lines</title>
 <rect x="362.3" y="356.0" width="9.7" height="8.5" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -1860,7 +1860,7 @@
 <rect x="479.3" y="366.4" width="4.1" height="4.4" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:dialog_anim_at: ported, 13 lines</title>
-<rect x="418.5" y="412.1" width="5.6" height="4.7" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="418.5" y="412.0" width="5.6" height="4.7" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:draw_engine_dialog: ported, 14 lines</title>
 <rect x="418.5" y="376.9" width="5.6" height="5.2" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -1921,7 +1921,7 @@
 <rect x="411.0" y="379.1" width="5.5" height="5.9" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:draw_atlas_icon_rot: ported, 50 lines</title>
-<rect x="339.0" y="251.6" width="12.2" height="12.0" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="339.0" y="251.6" width="12.1" height="12.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:draw_atlas_icon_w: ported, 42 lines</title>
 <rect x="337.6" y="343.4" width="11.0" height="10.7" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -1936,7 +1936,7 @@
 <rect x="404.1" y="310.8" width="7.9" height="7.6" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:draw_sliced_plate: ported, 57 lines</title>
-<rect x="309.4" y="330.6" width="13.2" height="12.8" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="309.4" y="330.5" width="13.2" height="12.8" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:draw_bb_plate: ported, 17 lines</title>
 <rect x="402.4" y="387.5" width="6.6" height="5.8" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -1966,8 +1966,8 @@
 <rect x="324.6" y="265.6" width="11.0" height="12.6" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:draw_ib_hint: ported, 577 lines</title>
-<rect x="286.8" y="96.0" width="41.6" height="50.3" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="307.6" y="124.1" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screens.</text>
+<rect x="286.7" y="96.0" width="41.6" height="50.3" rx="3" fill="#503f1b" stroke="#83631e"/>
+<text x="307.5" y="124.1" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screens.</text>
 </g>
 <g><title>screens.cpp:resolve_item_image: ported, 60 lines</title>
 <rect x="309.4" y="268.5" width="13.2" height="13.6" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -2003,13 +2003,13 @@
 <rect x="477.5" y="352.9" width="5.0" height="4.8" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:za_nav_hit: ported, 12 lines</title>
-<rect x="484.6" y="352.9" width="5.0" height="4.8" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="484.5" y="352.9" width="5.0" height="4.8" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:za_nav_activate: ported, 63 lines</title>
 <rect x="410.9" y="221.3" width="14.3" height="13.3" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:za_nav_settle: ported, 10 lines</title>
-<rect x="440.0" y="372.9" width="4.0" height="4.6" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="440.0" y="372.8" width="4.0" height="4.6" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:za_nav_expand_run: ported, 13 lines</title>
 <rect x="433.4" y="345.8" width="5.3" height="5.1" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -2052,7 +2052,7 @@
 <rect x="402.4" y="395.3" width="6.6" height="5.8" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:draw_za_chrome: ported, 528 lines</title>
-<rect x="372.5" y="96.0" width="37.9" height="50.3" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="372.4" y="96.0" width="37.9" height="50.3" rx="3" fill="#503f1b" stroke="#83631e"/>
 <text x="391.4" y="124.1" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screens.</text>
 </g>
 <g><title>screens.cpp:load_callouts_atlas: ported, 49 lines</title>
@@ -2093,13 +2093,13 @@
 <rect x="309.4" y="389.7" width="13.2" height="12.5" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:draw_magic_effects: ported, 47 lines</title>
-<rect x="324.6" y="294.5" width="11.0" height="12.3" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="324.6" y="294.4" width="11.0" height="12.3" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:draw_scene_letterbox: ported, 29 lines</title>
 <rect x="418.2" y="290.1" width="8.7" height="8.7" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:MapMetrics: ported, 19 lines</title>
-<rect x="393.7" y="401.6" width="6.7" height="6.6" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="393.7" y="401.5" width="6.7" height="6.6" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:map_metrics: ported, 39 lines</title>
 <rect x="402.8" y="265.6" width="10.7" height="10.1" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -2109,10 +2109,10 @@
 </g>
 <g><title>screens.cpp:load_zone_map: ported, 153 lines</title>
 <rect x="223.3" y="369.5" width="22.5" height="22.6" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="234.6" y="383.8" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screens.</text>
+<text x="234.5" y="383.8" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screens.</text>
 </g>
 <g><title>screens.cpp:pending_fight_ordinal: ported, 13 lines</title>
-<rect x="440.7" y="345.8" width="5.3" height="5.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="440.6" y="345.8" width="5.3" height="5.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:battle_music: ported, 61 lines</title>
 <rect x="309.4" y="252.7" width="13.2" height="13.8" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -2121,7 +2121,7 @@
 <rect x="374.0" y="350.1" width="8.1" height="7.8" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:battle_fight_location: ported, 39 lines</title>
-<rect x="415.6" y="265.6" width="10.7" height="10.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="415.5" y="265.6" width="10.7" height="10.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:battle_rewards: ported, 104 lines</title>
 <rect x="271.3" y="304.7" width="18.7" height="17.9" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -2148,7 +2148,7 @@
 <rect x="292.0" y="202.3" width="17.8" height="17.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:BattleWarriorInfo: ported, 50 lines</title>
-<rect x="353.2" y="251.6" width="12.2" height="12.0" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="353.2" y="251.6" width="12.1" height="12.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:to_align_deltas: ported, 14 lines</title>
 <rect x="418.5" y="384.1" width="5.6" height="5.2" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -2173,7 +2173,7 @@
 <rect x="428.9" y="290.1" width="8.7" height="8.7" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:child_model_for: ported, 30 lines</title>
-<rect x="396.5" y="290.1" width="9.1" height="8.7" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="396.4" y="290.1" width="9.1" height="8.7" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:resolve_enemy_loadout: ported, 46 lines</title>
 <rect x="324.6" y="308.7" width="11.0" height="12.0" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -2210,7 +2210,7 @@
 <rect x="377.6" y="221.3" width="14.8" height="13.3" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:find_peaceful_idle_clip_name: ported, 62 lines</title>
-<rect x="475.6" y="221.3" width="14.0" height="13.3" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="475.5" y="221.3" width="14.0" height="13.3" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:draw_dojo_figure: ported, 86 lines</title>
 <rect x="369.8" y="202.3" width="15.9" height="17.0" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -2222,22 +2222,22 @@
 <rect x="423.8" y="310.8" width="7.9" height="7.6" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:draw_destination_model: ported, 94 lines</title>
-<rect x="331.6" y="202.3" width="17.6" height="17.0" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="331.5" y="202.3" width="17.6" height="17.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:preview_slide_trace: ported, 62 lines</title>
 <rect x="309.4" y="236.6" width="13.2" height="14.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:advance_destination_model: ported, 154 lines</title>
 <rect x="223.3" y="344.7" width="22.5" height="22.8" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="234.6" y="359.1" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screens.</text>
+<text x="234.5" y="359.1" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screens.</text>
 </g>
 <g><title>screens.cpp:draw_pi_fighter: ported, 144 lines</title>
-<rect x="247.8" y="255.0" width="21.5" height="22.2" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="247.8" y="254.9" width="21.5" height="22.2" rx="3" fill="#503f1b" stroke="#83631e"/>
 <text x="258.6" y="269.0" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screens.</text>
 </g>
 <g><title>screens.cpp:build_dojo_fight: ported, 162 lines</title>
 <rect x="223.3" y="292.6" width="22.5" height="24.1" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="234.6" y="307.6" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screens.</text>
+<text x="234.5" y="307.6" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screens.</text>
 </g>
 <g><title>screens.cpp:on_key: ported, 42 lines</title>
 <rect x="337.6" y="356.1" width="11.0" height="10.7" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -2268,13 +2268,13 @@
 <rect x="393.7" y="410.2" width="6.7" height="6.6" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:OdLayout: ported, 20 lines</title>
-<rect x="465.4" y="320.4" width="6.7" height="7.0" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="465.3" y="320.4" width="6.7" height="7.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:od_layout: ported, 34 lines</title>
 <rect x="350.6" y="373.3" width="9.6" height="9.5" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:dialog_brace_substitute: ported, 17 lines</title>
-<rect x="402.4" y="403.2" width="6.6" height="5.8" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="402.4" y="403.1" width="6.6" height="5.8" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:dialog_color_tag: ported, 16 lines</title>
 <rect x="443.8" y="337.9" width="6.0" height="5.9" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -2289,7 +2289,7 @@
 <rect x="399.0" y="277.7" width="9.8" height="10.4" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:dialog_row_text: ported, 36 lines</title>
-<rect x="445.8" y="277.7" width="9.5" height="10.4" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="445.7" y="277.7" width="9.5" height="10.4" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:dialog_content_md: ported, 46 lines</title>
 <rect x="324.6" y="322.7" width="11.0" height="12.0" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -2334,19 +2334,19 @@
 <rect x="423.3" y="202.3" width="15.5" height="17.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:quest_dialog_button_hit_index: ported, 11 lines</title>
-<rect x="472.4" y="359.6" width="4.4" height="4.8" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="472.3" y="359.6" width="4.4" height="4.8" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:dialog_plate_center_impl: ported, 20 lines</title>
 <rect x="482.8" y="320.4" width="6.7" height="7.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:draw_od_stripes: ported, 9 lines</title>
-<rect x="458.5" y="384.9" width="3.5" height="4.4" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="458.4" y="384.9" width="3.5" height="4.4" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:draw_dialog_buttons: ported, 15 lines</title>
-<rect x="411.0" y="410.9" width="5.5" height="5.9" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="411.0" y="410.8" width="5.5" height="5.9" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:draw_dialog_extras: ported, 19 lines</title>
-<rect x="402.4" y="329.5" width="6.9" height="6.4" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="402.4" y="329.4" width="6.9" height="6.4" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:draw_od280_dialog: ported, 31 lines</title>
 <rect x="362.3" y="376.9" width="9.7" height="8.5" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -2356,13 +2356,13 @@
 <text x="282.2" y="193.3" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screens.</text>
 </g>
 <g><title>screens.cpp:draw_ve340_dialog: ported, 14 lines</title>
-<rect x="418.5" y="391.4" width="5.6" height="5.2" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="418.5" y="391.3" width="5.6" height="5.2" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:draw_confirm_dialog: ported, 16 lines</title>
 <rect x="459.7" y="337.9" width="6.0" height="5.9" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:draw_vn370_dialog: ported, 20 lines</title>
-<rect x="393.7" y="329.5" width="6.7" height="7.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="393.7" y="329.4" width="6.7" height="7.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:draw_closing_dialog: ported, 57 lines</title>
 <rect x="309.4" y="345.3" width="13.2" height="12.8" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -2385,7 +2385,7 @@
 <rect x="387.7" y="202.3" width="15.9" height="17.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:node_center: ported, 11 lines</title>
-<rect x="478.8" y="359.6" width="4.4" height="4.8" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="478.7" y="359.6" width="4.4" height="4.8" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:apply_map_focus: ported, 27 lines</title>
 <rect x="429.0" y="300.8" width="8.7" height="8.0" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -2410,7 +2410,7 @@
 </g>
 <g><title>screens.cpp:start_battle_at: ported, 172 lines</title>
 <rect x="223.3" y="237.2" width="22.5" height="25.7" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="234.6" y="253.0" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screens.</text>
+<text x="234.5" y="253.0" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screens.</text>
 </g>
 <g><title>screens.cpp:probe_start_battle: ported, 10 lines</title>
 <rect x="440.0" y="392.5" width="4.0" height="4.6" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -2431,7 +2431,7 @@
 <rect x="440.0" y="405.7" width="4.0" height="4.6" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:ur_red_zones: ported, 11 lines</title>
-<rect x="485.2" y="359.6" width="4.4" height="4.8" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="485.1" y="359.6" width="4.4" height="4.8" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:ur_blink_tick: ported, 31 lines</title>
 <rect x="362.3" y="387.4" width="9.7" height="8.5" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -2463,10 +2463,10 @@
 </g>
 <g><title>screens.cpp:map_battle_rating: ported, 172 lines</title>
 <rect x="223.3" y="264.9" width="22.5" height="25.7" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="234.6" y="280.7" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screens.</text>
+<text x="234.5" y="280.7" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screens.</text>
 </g>
 <g><title>screens.cpp:map_battle_rating_cached: ported, 19 lines</title>
-<rect x="411.3" y="329.5" width="6.9" height="6.4" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="411.3" y="329.4" width="6.9" height="6.4" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:map_reward_badge_cached: ported, 139 lines</title>
 <rect x="247.8" y="303.3" width="21.5" height="21.4" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -2507,10 +2507,10 @@
 <text x="350.4" y="124.1" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screens.</text>
 </g>
 <g><title>screens.cpp:draw_boss_roster: ported, 43 lines</title>
-<rect x="337.6" y="317.7" width="11.0" height="11.0" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="337.6" y="317.6" width="11.0" height="11.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:render_impl: ported, 280 lines</title>
-<rect x="268.4" y="148.3" width="32.7" height="29.9" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="268.3" y="148.3" width="32.7" height="29.9" rx="3" fill="#503f1b" stroke="#83631e"/>
 <text x="284.7" y="166.2" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screens.</text>
 </g>
 <g><title>screens.cpp:reward_exp_: ported, 825 lines</title>
@@ -2520,19 +2520,19 @@
 </g>
 <g><title>screens.cpp:resolve_mode_setup: ported, 174 lines</title>
 <rect x="223.3" y="209.2" width="22.5" height="26.0" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="234.6" y="225.2" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screens.</text>
+<text x="234.5" y="225.2" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screens.</text>
 </g>
 <g><title>screens.cpp:key_type_for_glfw: ported, 9 lines</title>
 <rect x="475.0" y="384.9" width="3.5" height="4.4" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:desktop_alias_for_glfw: ported, 10 lines</title>
-<rect x="446.0" y="372.9" width="4.5" height="4.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="446.0" y="372.8" width="4.5" height="4.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:js_code_for_glfw: ported, 63 lines</title>
 <rect x="427.2" y="221.3" width="14.3" height="13.3" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:debug_action_for_code: ported, 28 lines</title>
-<rect x="481.3" y="290.1" width="8.3" height="8.7" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="481.2" y="290.1" width="8.3" height="8.7" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:set_paused: ported, 18 lines</title>
 <rect x="402.4" y="337.9" width="6.6" height="6.3" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -2553,16 +2553,16 @@
 <rect x="471.0" y="300.8" width="8.3" height="8.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:route_gamepad_input: ported, 9 lines</title>
-<rect x="486.1" y="384.9" width="3.5" height="4.4" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="486.0" y="384.9" width="3.5" height="4.4" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:probe_player_bbox: ported, 20 lines</title>
 <rect x="393.7" y="356.7" width="6.7" height="7.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:move_list_digest: ported, 10 lines</title>
-<rect x="452.5" y="372.9" width="4.5" height="4.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="452.5" y="372.8" width="4.5" height="4.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:enemy_move_list_digest: ported, 10 lines</title>
-<rect x="459.0" y="372.9" width="4.5" height="4.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="459.0" y="372.8" width="4.5" height="4.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:player_decision: ported, 32 lines</title>
 <rect x="362.3" y="334.3" width="9.7" height="8.8" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -2571,7 +2571,7 @@
 <rect x="433.3" y="366.4" width="4.6" height="4.5" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:next_button_center: ported, 10 lines</title>
-<rect x="465.5" y="372.9" width="4.5" height="4.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="465.5" y="372.8" width="4.5" height="4.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:debug_snapshot: ported, 189 lines</title>
 <rect x="468.2" y="148.3" width="21.4" height="29.9" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -2628,13 +2628,13 @@
 <rect x="324.6" y="364.7" width="11.0" height="12.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:counter_battle_gate_ok: ported, 10 lines</title>
-<rect x="472.0" y="372.9" width="4.5" height="4.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="472.0" y="372.8" width="4.5" height="4.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:unlock_achievements_infight: ported, 54 lines</title>
-<rect x="381.8" y="236.6" width="12.2" height="13.0" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="381.7" y="236.6" width="12.2" height="13.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:tick_infight_achievements: ported, 35 lines</title>
-<rect x="350.6" y="325.8" width="9.6" height="9.9" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="350.6" y="325.7" width="9.6" height="9.9" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:flush_achievement_counters: ported, 66 lines</title>
 <rect x="343.5" y="221.3" width="15.1" height="13.3" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -2648,7 +2648,7 @@
 </g>
 <g><title>screens.cpp:update_impl: ported, 180 lines</title>
 <rect x="223.3" y="180.2" width="22.5" height="27.0" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="234.6" y="196.7" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screens.</text>
+<text x="234.5" y="196.7" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screens.</text>
 </g>
 <g><title>screens.cpp:draw_kk_gradient: ported, 28 lines</title>
 <rect x="374.0" y="300.8" width="9.1" height="8.0" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -2657,7 +2657,7 @@
 <rect x="402.9" y="320.4" width="7.2" height="7.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:results_spaced_text: ported, 10 lines</title>
-<rect x="478.6" y="372.9" width="4.5" height="4.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="478.5" y="372.8" width="4.5" height="4.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:render_impl: ported, 364 lines</title>
 <rect x="223.3" y="148.3" width="43.1" height="29.9" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -2667,31 +2667,31 @@
 <rect x="455.2" y="345.8" width="5.3" height="5.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:ShopLayout: ported, 18 lines</title>
-<rect x="402.4" y="346.2" width="6.6" height="6.3" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="402.4" y="346.1" width="6.6" height="6.3" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:shop_layout: ported, 41 lines</title>
-<rect x="337.6" y="394.0" width="11.0" height="10.4" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="337.6" y="393.9" width="11.0" height="10.4" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:shop_tab_new_count: ported, 13 lines</title>
 <rect x="462.5" y="345.8" width="5.3" height="5.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:shop_try_rect: ported, 10 lines</title>
-<rect x="485.1" y="372.9" width="4.5" height="4.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="485.0" y="372.8" width="4.5" height="4.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:shop_price_rect: ported, 19 lines</title>
-<rect x="420.3" y="329.5" width="6.9" height="6.4" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="420.2" y="329.4" width="6.9" height="6.4" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:draw_shop_scroll: ported, 41 lines</title>
 <rect x="337.6" y="406.4" width="11.0" height="10.4" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:shop_read_res_xml: ported, 12 lines</title>
-<rect x="426.1" y="379.4" width="5.2" height="4.6" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="426.1" y="379.3" width="5.2" height="4.6" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:shop_overrides: ported, 19 lines</title>
-<rect x="429.2" y="329.5" width="6.9" height="6.4" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="429.1" y="329.4" width="6.9" height="6.4" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:shop_perk_frame: ported, 8 lines</title>
-<rect x="470.9" y="397.4" width="3.2" height="4.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="470.8" y="397.4" width="3.2" height="4.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:shop_perk_images: ported, 38 lines</title>
 <rect x="374.8" y="277.7" width="10.1" height="10.4" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -2709,24 +2709,24 @@
 <rect x="350.6" y="337.6" width="9.6" height="9.9" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:cancel_preview: ported, 9 lines</title>
-<rect x="458.5" y="391.3" width="4.5" height="3.5" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="458.4" y="391.3" width="4.5" height="3.5" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:arm_preview: ported, 162 lines</title>
 <rect x="223.3" y="318.6" width="22.5" height="24.1" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="234.6" y="333.7" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screens.</text>
+<text x="234.5" y="333.7" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screens.</text>
 </g>
 <g><title>screens.cpp:shop_fx_part: ported, 13 lines</title>
-<rect x="469.8" y="345.8" width="5.3" height="5.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="469.7" y="345.8" width="5.3" height="5.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:shop_fx_spawn: ported, 24 lines</title>
-<rect x="443.6" y="310.8" width="7.9" height="7.6" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="443.5" y="310.8" width="7.9" height="7.6" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:preview_action_conditions: ported, 12 lines</title>
 <rect x="426.1" y="385.9" width="5.2" height="4.6" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:preview_fx_tick: ported, 239 lines</title>
 <rect x="365.2" y="148.3" width="27.6" height="29.9" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="379.0" y="166.2" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screens.</text>
+<text x="378.9" y="166.2" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screens.</text>
 </g>
 <g><title>screens.cpp:preview_fx_draw: ported, 11 lines</title>
 <rect x="433.3" y="379.5" width="4.6" height="4.5" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -2744,7 +2744,7 @@
 <rect x="360.5" y="221.3" width="15.1" height="13.3" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:probe_press_try: ported, 19 lines</title>
-<rect x="438.1" y="329.5" width="6.9" height="6.4" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="438.1" y="329.4" width="6.9" height="6.4" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:probe_preview_frame_after: ported, 10 lines</title>
 <rect x="446.0" y="385.6" width="3.9" height="4.6" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -2768,7 +2768,7 @@
 <rect x="271.3" y="324.6" width="18.7" height="17.7" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:open_not_enough_dialog: ported, 28 lines</title>
-<rect x="385.1" y="300.8" width="9.1" height="8.0" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="385.0" y="300.8" width="9.1" height="8.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:buy_confirm_accept: ported, 22 lines</title>
 <rect x="384.0" y="374.7" width="7.7" height="7.0" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -2778,25 +2778,25 @@
 </g>
 <g><title>screens.cpp:purchase_price_plate: ported, 126 lines</title>
 <rect x="387.3" y="180.2" width="20.5" height="20.2" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="397.6" y="193.3" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screens.</text>
+<text x="397.5" y="193.3" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screens.</text>
 </g>
 <g><title>screens.cpp:purchase_gem_price_plate: ported, 99 lines</title>
 <rect x="271.3" y="344.3" width="18.7" height="16.9" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:load_upgrade_templates: ported, 19 lines</title>
-<rect x="447.0" y="329.5" width="6.9" height="6.4" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="447.0" y="329.4" width="6.9" height="6.4" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:shop_show_upgrades: ported, 10 lines</title>
 <rect x="446.0" y="392.2" width="3.9" height="4.6" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:shop_apply_upgrade_instant: ported, 9 lines</title>
-<rect x="458.5" y="396.8" width="4.5" height="3.5" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="458.4" y="396.8" width="4.5" height="3.5" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:shop_apply_upgrade_timed: ported, 10 lines</title>
-<rect x="446.0" y="398.9" width="3.9" height="4.6" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="446.0" y="398.8" width="3.9" height="4.6" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:purchase_upgrade_gold: ported, 39 lines</title>
-<rect x="466.5" y="265.6" width="10.7" height="10.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="466.4" y="265.6" width="10.7" height="10.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:purchase_upgrade_gem: ported, 33 lines</title>
 <rect x="362.3" y="301.2" width="9.7" height="9.1" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -2805,7 +2805,7 @@
 <rect x="309.4" y="315.2" width="13.2" height="13.3" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:shop_tab_visible: ported, 11 lines</title>
-<rect x="433.3" y="386.1" width="4.6" height="4.5" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="433.3" y="386.0" width="4.6" height="4.5" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:ShopTabLayout: ported, 8 lines</title>
 <rect x="486.4" y="397.4" width="3.2" height="4.1" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -2826,10 +2826,10 @@
 <rect x="402.4" y="362.7" width="6.6" height="6.3" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:shop_owned_live: ported, 8 lines</title>
-<rect x="470.9" y="403.5" width="4.2" height="3.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="470.8" y="403.5" width="4.2" height="3.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:shop_action_label: ported, 8 lines</title>
-<rect x="470.9" y="408.6" width="4.2" height="3.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="470.8" y="408.6" width="4.2" height="3.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:shop_apply_slot: ported, 24 lines</title>
 <rect x="453.4" y="310.8" width="7.9" height="7.6" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -2861,7 +2861,7 @@
 <rect x="426.1" y="399.1" width="5.2" height="4.6" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:profile_tab_layout: ported, 19 lines</title>
-<rect x="455.9" y="329.5" width="6.9" height="6.4" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="455.9" y="329.4" width="6.9" height="6.4" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:profile_layout: ported, 25 lines</title>
 <rect x="374.0" y="409.0" width="8.1" height="7.8" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -2873,7 +2873,7 @@
 <rect x="433.3" y="392.6" width="4.6" height="4.5" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:profile_improve_rect: ported, 16 lines</title>
-<rect x="475.7" y="337.9" width="6.0" height="5.9" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="475.6" y="337.9" width="6.0" height="5.9" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:profile_achiev_row_rect: ported, 10 lines</title>
 <rect x="446.0" y="405.5" width="3.9" height="4.6" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -2913,14 +2913,14 @@
 <rect x="362.3" y="408.3" width="9.7" height="8.5" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:Screen: ported, 153 lines</title>
-<rect x="223.3" y="394.2" width="22.5" height="22.6" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="234.6" y="408.5" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screens.</text>
+<rect x="223.3" y="394.1" width="22.5" height="22.6" rx="3" fill="#503f1b" stroke="#83631e"/>
+<text x="234.5" y="408.5" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screens.</text>
 </g>
 <g><title>screens.cpp:seal_row_center: ported, 11 lines</title>
 <rect x="433.3" y="405.7" width="4.6" height="4.5" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:achiev_row_center: ported, 9 lines</title>
-<rect x="458.5" y="402.3" width="4.5" height="3.5" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="458.4" y="402.3" width="4.5" height="3.5" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:perk_buy: ported, 37 lines</title>
 <rect x="422.5" y="277.7" width="9.8" height="10.4" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -2932,7 +2932,7 @@
 <rect x="292.0" y="221.3" width="15.4" height="15.5" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:show_plate_rect: ported, 8 lines</title>
-<rect x="470.9" y="413.7" width="4.2" height="3.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="470.8" y="413.7" width="4.2" height="3.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:start_show: ported, 22 lines</title>
 <rect x="384.0" y="383.7" width="7.7" height="7.0" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -2983,7 +2983,7 @@
 <rect x="384.0" y="310.8" width="8.3" height="7.6" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:credits_show: ported, 9 lines</title>
-<rect x="458.5" y="407.8" width="4.5" height="3.5" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="458.4" y="407.8" width="4.5" height="3.5" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:credits_consume: ported, 35 lines</title>
 <rect x="350.6" y="361.4" width="9.6" height="9.9" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -3014,10 +3014,10 @@
 <rect x="458.5" y="378.9" width="4.6" height="4.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:dev_add_gems: ported, 10 lines</title>
-<rect x="465.2" y="378.9" width="4.6" height="4.0" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="465.1" y="378.9" width="4.6" height="4.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:dev_add_level: ported, 10 lines</title>
-<rect x="471.8" y="378.9" width="4.6" height="4.0" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="471.7" y="378.9" width="4.6" height="4.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:dev_fill_energy: ported, 11 lines</title>
 <rect x="453.5" y="366.4" width="4.8" height="4.4" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -3026,10 +3026,10 @@
 <rect x="384.0" y="392.7" width="7.7" height="7.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:dev_unlock_battles: ported, 32 lines</title>
-<rect x="362.3" y="345.2" width="9.7" height="8.8" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="362.3" y="345.1" width="9.7" height="8.8" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:dev_lock_battles: ported, 10 lines</title>
-<rect x="478.4" y="378.9" width="4.6" height="4.0" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="478.3" y="378.9" width="4.6" height="4.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:dev_immortal_player: ported, 8 lines</title>
 <rect x="486.7" y="403.5" width="2.8" height="4.5" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -3050,16 +3050,16 @@
 <rect x="450.5" y="251.6" width="11.9" height="12.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:dev_clear_shop_gates: ported, 19 lines</title>
-<rect x="464.8" y="329.5" width="6.9" height="6.4" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="464.8" y="329.4" width="6.9" height="6.4" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:dev_unlock_shop: ported, 15 lines</title>
 <rect x="418.5" y="369.1" width="5.6" height="5.8" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:dev_panel_consume: ported, 19 lines</title>
-<rect x="473.7" y="329.5" width="6.9" height="6.4" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="473.7" y="329.4" width="6.9" height="6.4" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:dev_panel_draw: ported, 36 lines</title>
-<rect x="468.7" y="277.7" width="9.5" height="10.4" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="468.6" y="277.7" width="9.5" height="10.4" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:make_screen: ported, 36 lines</title>
 <rect x="480.1" y="277.7" width="9.5" height="10.4" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -3077,25 +3077,25 @@
 <rect x="411.0" y="354.3" width="5.5" height="6.5" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:open_at: ported, 21 lines</title>
-<rect x="412.1" y="320.4" width="7.2" height="7.0" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="412.0" y="320.4" width="7.2" height="7.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:shop_open_at: ported, 19 lines</title>
-<rect x="482.7" y="329.5" width="6.9" height="6.4" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="482.6" y="329.4" width="6.9" height="6.4" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:refresh_items: ported, 34 lines</title>
 <rect x="350.6" y="384.8" width="9.6" height="9.5" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:select_tab: ported, 45 lines</title>
-<rect x="324.6" y="378.7" width="11.0" height="11.7" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="324.6" y="378.6" width="11.0" height="11.7" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:profile_enter_zha: ported, 41 lines</title>
 <rect x="350.6" y="265.6" width="11.4" height="10.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:dlg_case: ported, 9 lines</title>
-<rect x="458.5" y="413.3" width="4.5" height="3.5" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="458.4" y="413.3" width="4.5" height="3.5" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:marker_action: ported, 10 lines</title>
-<rect x="485.0" y="378.9" width="4.6" height="4.0" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="484.9" y="378.9" width="4.6" height="4.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.cpp:probe_dialog: ported, 8 lines</title>
 <rect x="484.3" y="410.1" width="5.2" height="2.4" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -3149,7 +3149,7 @@
 <text x="32.0" y="118.0" fill="#d29922" font-size="8.5">4931</text>
 </g>
 <g><title>screens.hpp:PadInputState: ported, 10 lines</title>
-<rect x="451.9" y="391.0" width="4.5" height="4.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="451.9" y="390.9" width="4.5" height="4.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.hpp:DojoScreen: ported, 97 lines</title>
 <rect x="271.3" y="381.9" width="18.7" height="16.5" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -3166,7 +3166,7 @@
 </g>
 <g><title>screens.hpp:MapScreen: ported, 241 lines</title>
 <rect x="335.3" y="148.3" width="27.8" height="29.9" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="349.3" y="166.2" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screens.</text>
+<text x="349.2" y="166.2" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screens.</text>
 </g>
 <g><title>screens.hpp:FightDebugSnapshot: ported, 68 lines</title>
 <rect x="292.0" y="403.3" width="15.4" height="13.5" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -3176,7 +3176,7 @@
 <text x="203.0" y="175.7" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screens.</text>
 </g>
 <g><title>screens.hpp:ResultsScreen: ported, 56 lines</title>
-<rect x="309.4" y="404.3" width="13.2" height="12.5" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="309.4" y="404.2" width="13.2" height="12.5" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>screens.hpp:ShopScreen: ported, 413 lines</title>
 <rect x="184.7" y="338.9" width="36.6" height="40.3" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -3198,25 +3198,25 @@
 <text x="203.0" y="402.0" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screen_m</text>
 </g>
 <g><title>screen_manager.hpp: ported, 207 lines</title>
-<rect x="394.8" y="148.3" width="23.6" height="29.9" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="394.7" y="148.3" width="23.6" height="29.9" rx="3" fill="#503f1b" stroke="#83631e"/>
 <text x="406.6" y="166.2" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screen_m</text>
 </g>
 <g><title>act_player.hpp: ported, 195 lines</title>
 <rect x="420.4" y="148.3" width="22.1" height="29.9" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="431.5" y="166.2" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">act_play</text>
+<text x="431.4" y="166.2" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">act_play</text>
 </g>
 <g><title>quest_panel.hpp: ported, 191 lines</title>
 <rect x="444.5" y="148.3" width="21.6" height="29.9" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="455.4" y="166.2" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">quest_pa</text>
+<text x="455.3" y="166.2" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">quest_pa</text>
 </g>
 <g><title>debug_overlay.hpp: ported, 55 lines</title>
 <rect x="324.6" y="236.6" width="12.5" height="13.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 </g>
 <g><title>Quests &amp; progress: verified 0% (0 lines), ported 65%, missing 35%</title>
-<rect x="495.1" y="396.9" width="209.9" height="297.6" rx="6" fill="#161b22" stroke="#823130" stroke-width="1.5"/>
-<text x="501.6" y="408.9" fill="#e6edf3" font-size="11" font-weight="600">Quests &amp; progress</text>
-<text x="698.5" y="408.9" fill="#8b949e" font-size="10" text-anchor="end">V 0% · P 65% · M 35%</text>
+<rect x="495.1" y="397.0" width="210.0" height="297.5" rx="6" fill="#161b22" stroke="#823130" stroke-width="1.5"/>
+<text x="501.6" y="409.0" fill="#e6edf3" font-size="11" font-weight="600">Quests &amp; progress</text>
+<text x="698.5" y="409.0" fill="#8b949e" font-size="10" text-anchor="end">V 0% · P 65% · M 35%</text>
 <g><title>quest_engine.cpp:collect_fight_rule: ported, 34 lines</title>
 <rect x="627.4" y="649.8" width="9.9" height="9.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
@@ -3278,11 +3278,11 @@
 <rect x="649.5" y="646.0" width="7.0" height="6.6" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>quest_engine.cpp:parse_quest_node: ported, 48 lines</title>
-<rect x="613.6" y="641.2" width="11.9" height="11.3" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="613.6" y="641.3" width="11.9" height="11.3" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>quest_engine.cpp:ensure_loaded: ported, 146 lines</title>
 <rect x="656.1" y="576.3" width="22.4" height="21.0" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="667.4" y="589.8" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">quest_en</text>
+<text x="667.3" y="589.8" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">quest_en</text>
 </g>
 <g><title>quest_engine.cpp:catalog_find: ported, 15 lines</title>
 <rect x="658.5" y="662.7" width="5.4" height="5.8" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -3297,7 +3297,7 @@
 <rect x="694.6" y="626.8" width="7.9" height="8.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>quest_engine.cpp:note_unanswerable: ported, 8 lines</title>
-<rect x="697.9" y="675.5" width="4.7" height="2.6" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="697.8" y="675.5" width="4.7" height="2.6" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>quest_engine.cpp:query_match_bracket: ported, 10 lines</title>
 <rect x="673.4" y="688.1" width="4.6" height="3.9" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -3306,7 +3306,7 @@
 <rect x="649.5" y="679.4" width="7.0" height="5.3" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>quest_engine.cpp:query_num_to_string: ported, 9 lines</title>
-<rect x="698.9" y="669.4" width="3.7" height="4.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="698.8" y="669.4" width="3.7" height="4.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>quest_engine.cpp:formula_has_arith: ported, 37 lines</title>
 <rect x="693.3" y="614.0" width="9.2" height="10.7" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -3339,7 +3339,7 @@
 <rect x="639.3" y="626.8" width="10.6" height="8.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>quest_engine.cpp:offer_change_state: ported, 13 lines</title>
-<rect x="685.5" y="654.3" width="4.4" height="5.9" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="685.4" y="654.3" width="4.4" height="5.9" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>quest_engine.cpp:offer_timer_expired: ported, 12 lines</title>
 <rect x="686.3" y="662.2" width="4.4" height="5.2" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -3355,7 +3355,7 @@
 <text x="521.8" y="661.0" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">quest_en</text>
 </g>
 <g><title>quest_engine.cpp:story_steps: ported, 16 lines</title>
-<rect x="689.7" y="646.0" width="5.4" height="6.3" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="689.6" y="646.0" width="5.4" height="6.3" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>quest_engine.cpp:quest_var: ported, 19 lines</title>
 <rect x="649.5" y="663.2" width="7.0" height="6.1" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -3365,18 +3365,18 @@
 </g>
 <g><title>quest_engine.cpp:resolve_token: ported, 349 lines</title>
 <rect x="594.5" y="544.0" width="39.5" height="30.3" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="614.3" y="562.1" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">quest_en</text>
+<text x="614.3" y="562.2" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">quest_en</text>
 </g>
 <g><title>quest_engine.cpp:eval_expr_num: ported, 47 lines</title>
 <rect x="613.6" y="681.0" width="11.9" height="11.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>quest_engine.cpp:eval_cond: ported, 108 lines</title>
-<rect x="594.5" y="599.3" width="17.0" height="19.9" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="594.5" y="599.3" width="17.0" height="19.8" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>quest_engine.cpp:run_actions: ported, 2247 lines</title>
-<rect x="637.2" y="415.4" width="65.3" height="126.5" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="641.2" y="427.4" fill="#e6edf3" font-size="9.5">quest_engine.cpp:ru…</text>
-<text x="641.2" y="437.4" fill="#d29922" font-size="8.5">2247</text>
+<rect x="637.2" y="415.5" width="65.3" height="126.5" rx="3" fill="#503f1b" stroke="#83631e"/>
+<text x="641.2" y="427.5" fill="#e6edf3" font-size="9.5">quest_engine.cpp:ru…</text>
+<text x="641.2" y="437.5" fill="#d29922" font-size="8.5">2247</text>
 </g>
 <g><title>quest_engine.cpp:apply_effects: ported, 438 lines</title>
 <rect x="548.0" y="657.7" width="44.5" height="34.3" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -3401,7 +3401,7 @@
 <rect x="680.0" y="681.7" width="3.6" height="4.2" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>quest_engine.cpp:complete_guided: ported, 8 lines</title>
-<rect x="697.9" y="680.1" width="4.7" height="2.6" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="697.8" y="680.1" width="4.7" height="2.6" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>quest_engine.cpp:resume_run: ported, 34 lines</title>
 <rect x="627.4" y="671.9" width="9.9" height="9.0" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -3416,7 +3416,7 @@
 <rect x="649.5" y="654.6" width="7.0" height="6.6" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>quest_engine.cpp:on_lesson_anim: ported, 54 lines</title>
-<rect x="676.6" y="599.3" width="12.1" height="12.7" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="676.5" y="599.3" width="12.1" height="12.7" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>quest_engine.cpp:do_navigate: ported, 30 lines</title>
 <rect x="651.9" y="626.8" width="9.4" height="8.1" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -3444,11 +3444,11 @@
 <rect x="641.0" y="614.0" width="11.6" height="10.7" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>quest_engine.cpp:clear_quest_queue_all: ported, 13 lines</title>
-<rect x="698.2" y="654.3" width="4.4" height="5.9" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="698.1" y="654.3" width="4.4" height="5.9" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>quest_engine.cpp:fire_inner: ported, 269 lines</title>
 <rect x="672.5" y="544.0" width="30.0" height="30.3" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="687.5" y="562.1" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">quest_en</text>
+<text x="687.5" y="562.2" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">quest_en</text>
 </g>
 <g><title>quest_engine.cpp:note_fight: ported, 10 lines</title>
 <rect x="686.3" y="669.4" width="4.3" height="4.1" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -3463,7 +3463,7 @@
 <rect x="673.4" y="675.8" width="4.6" height="4.4" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>quest_engine.cpp:resume_dialog_chain: ported, 10 lines</title>
-<rect x="692.6" y="669.4" width="4.3" height="4.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="692.5" y="669.4" width="4.3" height="4.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>quest_engine.cpp:resume_notification_chain: ported, 15 lines</title>
 <rect x="658.5" y="686.2" width="5.4" height="5.8" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -3472,7 +3472,7 @@
 <rect x="639.3" y="666.2" width="8.2" height="7.4" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>quest_engine.cpp:pop_notifications_resuming: ported, 22 lines</title>
-<rect x="677.7" y="636.9" width="7.2" height="7.2" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="677.6" y="636.9" width="7.2" height="7.2" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>quest_engine.cpp:dismiss_dialog: ported, 19 lines</title>
 <rect x="649.5" y="671.3" width="7.0" height="6.1" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -3511,7 +3511,7 @@
 <rect x="594.5" y="678.0" width="17.0" height="14.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>quest_engine.cpp:fire: ported, 49 lines</title>
-<rect x="613.6" y="627.6" width="11.9" height="11.6" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="613.6" y="627.7" width="11.9" height="11.6" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>quest_engine.cpp:drain_deferred_fight: ported, 34 lines</title>
 <rect x="627.4" y="683.0" width="9.9" height="9.0" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -3536,7 +3536,7 @@
 <rect x="658.5" y="654.3" width="5.4" height="6.4" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>quest_engine.hpp:QuestAction: ported, 8 lines</title>
-<rect x="697.9" y="684.7" width="4.7" height="2.6" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="697.8" y="684.7" width="4.7" height="2.6" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>quest_engine.hpp:QuestDef: ported, 27 lines</title>
 <rect x="684.3" y="626.8" width="8.3" height="8.1" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -3553,13 +3553,13 @@
 </g>
 <g><title>quest_engine.hpp:QuestSideEffects: ported, 306 lines</title>
 <rect x="636.1" y="544.0" width="34.4" height="30.3" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="653.3" y="562.1" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">quest_en</text>
+<text x="653.3" y="562.2" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">quest_en</text>
 </g>
 <g><title>quest_engine.hpp:EngineItemOffer: ported, 26 lines</title>
 <rect x="639.3" y="656.4" width="8.2" height="7.8" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>quest_engine.hpp:EngineOfferState: ported, 8 lines</title>
-<rect x="697.9" y="689.4" width="4.7" height="2.6" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="697.8" y="689.4" width="4.7" height="2.6" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>quest_engine.hpp:QuestEngine: ported, 1049 lines</title>
 <rect x="497.6" y="544.0" width="48.5" height="78.0" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -3569,16 +3569,16 @@
 <rect x="663.3" y="626.8" width="8.7" height="8.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>quest_engine.hpp:(file scope): ported, 172 lines</title>
-<rect x="627.4" y="576.3" width="26.8" height="21.0" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="627.3" y="576.3" width="26.8" height="21.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 <text x="640.7" y="589.8" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">quest_en</text>
 </g>
 <g><title>12 CDN quest files absent (offline): missing, 4662 lines</title>
-<rect x="497.6" y="415.4" width="137.6" height="126.5" rx="3" fill="#5d2728" stroke="#9a3735"/>
-<text x="501.6" y="427.4" fill="#e6edf3" font-size="9.5">12 CDN quest files …</text>
-<text x="501.6" y="437.4" fill="#f85149" font-size="8.5">4662</text>
+<rect x="497.6" y="415.5" width="137.6" height="126.5" rx="3" fill="#5d2728" stroke="#9a3735"/>
+<text x="501.6" y="427.5" fill="#e6edf3" font-size="9.5">12 CDN quest files …</text>
+<text x="501.6" y="437.5" fill="#f85149" font-size="8.5">4662</text>
 </g>
 <g><title>raid tree not loaded: missing, 617 lines</title>
-<rect x="548.0" y="606.6" width="44.5" height="49.1" rx="3" fill="#5d2728" stroke="#9a3735"/>
+<rect x="548.0" y="606.7" width="44.5" height="49.1" rx="3" fill="#5d2728" stroke="#9a3735"/>
 <text x="570.3" y="634.2" fill="#f85149" font-size="8" font-weight="700" text-anchor="middle">raid tre</text>
 </g>
 </g>
@@ -3655,9 +3655,9 @@
 </g>
 </g>
 <g><title>Save &amp; input: verified 36% (2287 lines), ported 64%, missing 0%</title>
-<rect x="708.0" y="396.9" width="168.2" height="154.1" rx="6" fill="#161b22" stroke="#823130" stroke-width="1.5"/>
-<text x="714.5" y="408.9" fill="#e6edf3" font-size="11" font-weight="600">Save &amp; input</text>
-<text x="869.7" y="408.9" fill="#8b949e" font-size="10" text-anchor="end">V 36% · P 64% · M 0%</text>
+<rect x="708.0" y="397.0" width="168.2" height="154.1" rx="6" fill="#161b22" stroke="#823130" stroke-width="1.5"/>
+<text x="714.5" y="409.0" fill="#e6edf3" font-size="11" font-weight="600">Save &amp; input</text>
+<text x="869.7" y="409.0" fill="#8b949e" font-size="10" text-anchor="end">V 36% · P 64% · M 0%</text>
 <g><title>save_system.cpp:input_bind_get: verified, 18 lines</title>
 <rect x="836.0" y="542.2" width="5.6" height="6.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
@@ -3665,14 +3665,14 @@
 <rect x="825.8" y="506.5" width="8.2" height="9.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>save_system.cpp:read_file_text: verified, 14 lines</title>
-<rect x="843.6" y="544.2" width="5.8" height="4.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="843.6" y="544.3" width="5.8" height="4.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>save_system.cpp:write_file_text: verified, 11 lines</title>
 <rect x="858.0" y="537.6" width="4.0" height="4.5" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>save_system.cpp:parse_save_text: verified, 452 lines</title>
-<rect x="809.6" y="415.4" width="33.9" height="42.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="826.6" y="439.7" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">save_sys</text>
+<rect x="809.6" y="415.5" width="33.9" height="42.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="826.6" y="439.8" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">save_sys</text>
 </g>
 <g><title>save_system.cpp:load: verified, 72 lines</title>
 <rect x="800.3" y="483.2" width="12.5" height="15.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -3681,7 +3681,7 @@
 <rect x="843.6" y="514.6" width="6.0" height="5.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>save_system.cpp:data_version: verified, 13 lines</title>
-<rect x="864.0" y="522.5" width="3.8" height="5.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="864.0" y="522.6" width="3.8" height="5.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>save_system.cpp:save_language: verified, 11 lines</title>
 <rect x="858.0" y="544.1" width="4.0" height="4.5" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -3701,12 +3701,12 @@
 <rect x="831.5" y="460.1" width="15.7" height="21.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>save_system.hpp: verified, 846 lines</title>
-<rect x="710.5" y="415.4" width="55.0" height="50.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="714.5" y="427.4" fill="#e6edf3" font-size="9.5">save_system.hpp</text>
-<text x="714.5" y="437.4" fill="#3fb950" font-size="8.5">846</text>
+<rect x="710.5" y="415.5" width="55.0" height="50.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="714.5" y="427.5" fill="#e6edf3" font-size="9.5">save_system.hpp</text>
+<text x="714.5" y="437.5" fill="#3fb950" font-size="8.5">846</text>
 </g>
 <g><title>app.cpp:read_file_bytes: ported, 14 lines</title>
-<rect x="851.5" y="522.5" width="4.3" height="5.9" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="851.4" y="522.6" width="4.3" height="5.9" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>app.cpp:move_pack_availability: ported, 37 lines</title>
 <rect x="814.9" y="538.6" width="8.9" height="10.0" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -3718,16 +3718,16 @@
 <rect x="851.6" y="514.6" width="6.0" height="5.9" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>app.cpp:resolve_language: ported, 13 lines</title>
-<rect x="869.9" y="522.5" width="3.8" height="5.9" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="869.9" y="522.6" width="3.8" height="5.9" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>app.cpp:valid_language_token: ported, 8 lines</title>
-<rect x="868.2" y="543.0" width="5.5" height="1.8" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="868.2" y="543.1" width="5.5" height="1.8" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>app.cpp:platform_language: ported, 32 lines</title>
 <rect x="825.8" y="517.6" width="8.2" height="9.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>app.cpp:loading_word: ported, 12 lines</title>
-<rect x="851.5" y="537.5" width="4.5" height="4.5" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="851.4" y="537.5" width="4.5" height="4.5" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>app.cpp:load_ui_atlas_bundle_impl: ported, 31 lines</title>
 <rect x="825.8" y="539.8" width="8.2" height="8.8" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -3739,20 +3739,20 @@
 <rect x="863.1" y="460.1" width="10.6" height="21.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>app.cpp:load_menu_font_: ported, 43 lines</title>
-<rect x="814.9" y="511.0" width="8.9" height="11.9" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="814.9" y="511.1" width="8.9" height="11.9" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>app.cpp:load_settings_fonts_: ported, 56 lines</title>
 <rect x="860.8" y="483.2" width="13.0" height="11.3" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>app.cpp:resolve_boot_language: ported, 12 lines</title>
-<rect x="851.5" y="544.0" width="4.5" height="4.5" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="851.4" y="544.1" width="4.5" height="4.5" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>app.cpp:reload_language: ported, 45 lines</title>
-<rect x="814.9" y="496.4" width="8.9" height="12.6" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="814.9" y="496.5" width="8.9" height="12.6" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>app.cpp:init: ported, 529 lines</title>
-<rect x="767.6" y="415.4" width="40.1" height="42.6" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="787.6" y="439.7" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">app.cpp:</text>
+<rect x="767.5" y="415.5" width="40.1" height="42.6" rx="3" fill="#503f1b" stroke="#83631e"/>
+<text x="787.6" y="439.8" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">app.cpp:</text>
 </g>
 <g><title>app.cpp:boot: ported, 57 lines</title>
 <rect x="830.6" y="483.2" width="13.2" height="11.3" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -3767,23 +3767,23 @@
 <rect x="859.7" y="514.6" width="6.0" height="5.9" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>app.cpp:poll_input: ported, 207 lines</title>
-<rect x="767.6" y="528.2" width="30.8" height="20.4" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="767.5" y="528.2" width="30.8" height="20.4" rx="3" fill="#503f1b" stroke="#83631e"/>
 <text x="782.9" y="541.4" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">app.cpp:</text>
 </g>
 <g><title>app.cpp:update_fixed: ported, 70 lines</title>
 <rect x="800.3" y="518.1" width="12.5" height="15.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>app.cpp:PerfRing: ported, 14 lines</title>
-<rect x="857.7" y="522.5" width="4.3" height="5.9" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="857.7" y="522.6" width="4.3" height="5.9" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>app.cpp:PerfState: ported, 23 lines</title>
 <rect x="846.5" y="506.5" width="8.0" height="6.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>app.cpp:perf_gpu_begin: ported, 35 lines</title>
-<rect x="851.7" y="496.4" width="10.4" height="8.0" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="851.7" y="496.5" width="10.4" height="8.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>app.cpp:perf_cpu_sample: ported, 36 lines</title>
-<rect x="838.9" y="496.4" width="10.7" height="8.0" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="838.9" y="496.5" width="10.7" height="8.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>app.cpp:perf_recompute: ported, 16 lines</title>
 <rect x="843.6" y="530.2" width="5.8" height="5.2" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -3798,7 +3798,7 @@
 <rect x="863.9" y="530.4" width="3.9" height="5.2" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>app.cpp:draw_boot_splash: ported, 265 lines</title>
-<rect x="767.6" y="499.5" width="30.8" height="26.7" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="767.5" y="499.6" width="30.8" height="26.7" rx="3" fill="#503f1b" stroke="#83631e"/>
 <text x="782.9" y="515.9" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">app.cpp:</text>
 </g>
 <g><title>app.cpp:draw_ef_backdrop: ported, 91 lines</title>
@@ -3809,10 +3809,10 @@
 <text x="814.9" y="473.6" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">app.cpp:</text>
 </g>
 <g><title>app.cpp:run: ported, 13 lines</title>
-<rect x="851.5" y="530.4" width="4.5" height="5.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="851.4" y="530.4" width="4.5" height="5.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>app.cpp:shutdown: ported, 17 lines</title>
-<rect x="843.6" y="522.5" width="5.8" height="5.7" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="843.6" y="522.6" width="5.8" height="5.7" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>app.cpp:capture_png: ported, 9 lines</title>
 <rect x="864.0" y="537.6" width="3.9" height="3.4" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -3824,16 +3824,16 @@
 <rect x="869.9" y="537.6" width="3.9" height="3.4" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>app.cpp:get_atlas_frame: ported, 9 lines</title>
-<rect x="864.0" y="543.0" width="2.2" height="5.5" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="864.0" y="543.1" width="2.2" height="5.5" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>app.cpp:draw_atlas_frame: ported, 33 lines</title>
-<rect x="864.1" y="496.4" width="9.7" height="8.0" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="864.0" y="496.5" width="9.7" height="8.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>app.cpp:draw_atlas_rect: ported, 37 lines</title>
-<rect x="825.8" y="496.4" width="11.1" height="8.0" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="825.8" y="496.5" width="11.1" height="8.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>app.cpp:draw_text_with_font: ported, 71 lines</title>
-<rect x="800.3" y="500.7" width="12.5" height="15.3" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="800.3" y="500.8" width="12.5" height="15.3" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>app.cpp:get: ported, 18 lines</title>
 <rect x="867.7" y="514.6" width="6.0" height="5.9" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -3854,17 +3854,17 @@
 <rect x="868.2" y="546.8" width="5.5" height="1.8" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>app.cpp:draw_debug_overlay: ported, 380 lines</title>
-<rect x="845.5" y="415.4" width="28.2" height="42.6" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="859.6" y="439.7" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">app.cpp:</text>
+<rect x="845.5" y="415.5" width="28.2" height="42.6" rx="3" fill="#503f1b" stroke="#83631e"/>
+<text x="859.6" y="439.8" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">app.cpp:</text>
 </g>
 <g><title>app.cpp:(file scope): ported, 365 lines</title>
-<rect x="767.6" y="460.1" width="30.8" height="37.5" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="767.5" y="460.1" width="30.8" height="37.5" rx="3" fill="#503f1b" stroke="#83631e"/>
 <text x="782.9" y="481.8" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">app.cpp:</text>
 </g>
 <g><title>app.hpp: ported, 685 lines</title>
-<rect x="710.5" y="468.0" width="55.0" height="40.6" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="714.5" y="480.0" fill="#e6edf3" font-size="9.5">app.hpp</text>
-<text x="714.5" y="490.0" fill="#d29922" font-size="8.5">685</text>
+<rect x="710.5" y="468.1" width="55.0" height="40.6" rx="3" fill="#503f1b" stroke="#83631e"/>
+<text x="714.5" y="480.1" fill="#e6edf3" font-size="9.5">app.hpp</text>
+<text x="714.5" y="490.1" fill="#d29922" font-size="8.5">685</text>
 </g>
 <g><title>dev_flags.hpp: ported, 63 lines</title>
 <rect x="800.3" y="535.2" width="12.5" height="13.4" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -3890,7 +3890,7 @@
 <rect x="448.0" y="652.5" width="9.6" height="12.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>main.cpp:LoopStep: verified, 19 lines</title>
-<rect x="477.2" y="652.5" width="5.4" height="8.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="477.1" y="652.5" width="5.4" height="8.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>main.cpp:HeadlessLoopDriver: verified, 228 lines</title>
 <rect x="349.7" y="634.2" width="26.9" height="28.7" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -3904,7 +3904,7 @@
 </g>
 <g><title>main.cpp:TourDriver: verified, 331 lines</title>
 <rect x="349.7" y="528.4" width="35.7" height="32.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="367.6" y="547.5" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">main.cpp</text>
+<text x="367.6" y="547.4" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">main.cpp</text>
 </g>
 <g><title>main.cpp:VerifyProbe: verified, 15 lines</title>
 <rect x="476.4" y="662.5" width="5.8" height="5.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -3944,17 +3944,17 @@
 <rect x="419.6" y="678.9" width="12.1" height="13.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>main.cpp:run_shop_tab_badge_probe: verified, 50 lines</title>
-<rect x="433.8" y="654.0" width="12.3" height="11.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="433.7" y="654.0" width="12.3" height="11.6" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>main.cpp:run_map_launch_probe: verified, 79 lines</title>
 <rect x="419.6" y="609.7" width="17.1" height="14.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>main.cpp:run_roster_probe: verified, 49 lines</title>
-<rect x="433.8" y="667.6" width="12.3" height="11.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="433.7" y="667.6" width="12.3" height="11.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>main.cpp:run_endgame_probe: verified, 308 lines</title>
 <rect x="422.8" y="528.4" width="33.1" height="32.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="439.3" y="547.5" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">main.cpp</text>
+<text x="439.3" y="547.4" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">main.cpp</text>
 </g>
 <g><title>main.cpp:run_ranged_probe: verified, 270 lines</title>
 <rect x="349.7" y="562.5" width="26.9" height="34.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -3974,7 +3974,7 @@
 <text x="331.7" y="677.1" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">gates.py</text>
 </g>
 <g><title>gates.py:group: verified, 48 lines</title>
-<rect x="433.8" y="680.9" width="12.3" height="11.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="433.7" y="680.9" width="12.3" height="11.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>gates.py:AnchorMissing: verified, 66 lines</title>
 <rect x="419.6" y="625.8" width="12.1" height="16.2" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -3989,7 +3989,7 @@
 <rect x="448.0" y="680.6" width="9.6" height="11.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>gates.py:(file scope): verified, 3020 lines</title>
-<rect x="235.2" y="440.8" width="78.4" height="143.9" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="235.2" y="440.8" width="78.4" height="143.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 <text x="239.2" y="452.8" fill="#e6edf3" font-size="9.5">gates.py:(file scop…</text>
 <text x="239.2" y="462.8" fill="#3fb950" font-size="8.5">3020</text>
 </g>
@@ -4012,14 +4012,14 @@
 <rect x="468.0" y="676.9" width="6.2" height="4.2" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>main.cpp:render_frame: ported, 46 lines</title>
-<rect x="462.8" y="640.1" width="12.4" height="10.4" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="462.7" y="640.1" width="12.4" height="10.4" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>main.cpp:hit_test: ported, 24 lines</title>
 <rect x="459.6" y="652.5" width="7.3" height="8.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>main.cpp:main: ported, 432 lines</title>
 <rect x="448.1" y="489.8" width="41.4" height="36.6" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="468.9" y="511.1" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">main.cpp</text>
+<text x="468.8" y="511.1" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">main.cpp</text>
 </g>
 <g><title>main.cpp:(file scope): ported, 106 lines</title>
 <rect x="400.1" y="589.1" width="17.9" height="18.6" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -4028,7 +4028,7 @@
 <rect x="484.3" y="689.7" width="5.3" height="2.3" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>main.cpp:lin_curve: ported, 18 lines</title>
-<rect x="484.6" y="652.5" width="5.0" height="8.0" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="484.5" y="652.5" width="5.0" height="8.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>main.cpp:small_feat: ported, 16 lines</title>
 <rect x="468.0" y="662.5" width="6.4" height="5.4" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -4039,7 +4039,7 @@
 <text x="239.2" y="674.2" fill="#d29922" font-size="8.5">865</text>
 </g>
 <g><title>main.cpp:(file scope): ported, 54 lines</title>
-<rect x="433.8" y="625.8" width="12.6" height="12.4" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="433.7" y="625.8" width="12.6" height="12.4" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>main.cpp: ported, 335 lines</title>
 <rect x="315.6" y="618.1" width="32.1" height="36.1" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -4090,26 +4090,26 @@
 <rect x="459.6" y="686.1" width="6.4" height="5.9" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>main.cpp:render_frame: ported, 93 lines</title>
-<rect x="456.8" y="589.1" width="15.5" height="18.6" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="456.7" y="589.1" width="15.5" height="18.6" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>main.cpp:main: ported, 453 lines</title>
 <rect x="455.7" y="440.8" width="33.9" height="47.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 <text x="472.6" y="467.3" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">main.cpp</text>
 </g>
 <g><title>main.cpp:(file scope): ported, 92 lines</title>
-<rect x="474.3" y="589.1" width="15.3" height="18.6" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="474.2" y="589.1" width="15.3" height="18.6" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>main.cpp: ported, 498 lines</title>
 <rect x="416.2" y="440.8" width="37.4" height="47.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 <text x="435.0" y="467.3" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">main.cpp</text>
 </g>
 <g><title>main.cpp: ported, 583 lines</title>
-<rect x="370.1" y="440.8" width="44.2" height="47.0" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="370.0" y="440.8" width="44.2" height="47.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 <text x="392.1" y="467.3" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">main.cpp</text>
 </g>
 <g><title>main.cpp: ported, 296 lines</title>
-<rect x="457.9" y="528.4" width="31.7" height="32.1" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="473.7" y="547.5" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">main.cpp</text>
+<rect x="457.8" y="528.4" width="31.7" height="32.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<text x="473.7" y="547.4" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">main.cpp</text>
 </g>
 <g><title>main.cpp: ported, 435 lines</title>
 <rect x="404.4" y="489.8" width="41.7" height="36.6" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -4119,18 +4119,18 @@
 <rect x="315.6" y="528.4" width="32.1" height="43.3" rx="3" fill="#503f1b" stroke="#83631e"/>
 <text x="331.7" y="553.1" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">main.cpp</text>
 </g>
-<g><title>readme_status.py: ported, 1358 lines</title>
-<rect x="235.2" y="586.6" width="78.4" height="63.6" rx="3" fill="#503f1b" stroke="#83631e"/>
+<g><title>readme_status.py: ported, 1360 lines</title>
+<rect x="235.2" y="586.6" width="78.4" height="63.7" rx="3" fill="#503f1b" stroke="#83631e"/>
 <text x="239.2" y="598.6" fill="#e6edf3" font-size="9.5">readme_status.py</text>
-<text x="239.2" y="608.6" fill="#d29922" font-size="8.5">1358</text>
+<text x="239.2" y="608.6" fill="#d29922" font-size="8.5">1360</text>
 </g>
 <g><title>readme_charts.py: ported, 390 lines</title>
 <rect x="315.6" y="573.7" width="32.1" height="42.4" rx="3" fill="#503f1b" stroke="#83631e"/>
 <text x="331.7" y="597.9" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">readme_c</text>
 </g>
 <g><title>restore_data.py: ported, 310 lines</title>
-<rect x="387.5" y="528.4" width="33.3" height="32.1" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="404.1" y="547.5" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">restore_</text>
+<rect x="387.4" y="528.4" width="33.3" height="32.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<text x="404.1" y="547.4" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">restore_</text>
 </g>
 <g><title>push.py: ported, 85 lines</title>
 <rect x="400.1" y="644.1" width="17.5" height="14.9" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -4143,7 +4143,7 @@
 <rect x="438.7" y="609.7" width="16.6" height="14.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>bar_size.py: ported, 51 lines</title>
-<rect x="433.8" y="640.1" width="12.3" height="11.9" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="433.7" y="640.1" width="12.3" height="11.9" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>clip_jump.py: ported, 64 lines</title>
 <rect x="419.6" y="643.9" width="12.1" height="15.6" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -4179,7 +4179,7 @@
 <rect x="462.9" y="625.8" width="12.6" height="12.4" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>throw_gap.py: ported, 46 lines</title>
-<rect x="477.2" y="640.1" width="12.4" height="10.4" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="477.1" y="640.1" width="12.4" height="10.4" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>ui_bar_report.py: ported, 83 lines</title>
 <rect x="400.1" y="677.5" width="17.5" height="14.5" rx="3" fill="#503f1b" stroke="#83631e"/>

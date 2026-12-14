@@ -11779,7 +11779,16 @@ void FightController::update(float dt) {
                     // boss-butcher (`other_sf=1`, no rebuild on the toggle
                     // tick) regresses pose by 13 frames if gravity moves
                     // early - there the JS applies it after that model's tick.
-                    if (other.fighter.subframe() == 0)
+                    // [MEASURED `?wtr=1` POST ordering] the JS tick order on
+                    // the toggle frame is setup-dependent: FightChallenge
+                    // ticks pb first (pb Gka old -> fIa -> ePa pb, yb -> yb
+                    // Gka NEW same frame), so the other's gravity reads the
+                    // new HD even mid-span (challenge toggle1 sf=1: without
+                    // early gravity the loser y drifts 0.0026 by nat876).
+                    // Boss battles tick yb first (epa yb->pb, no yb rebuild on
+                    // the toggle tick) and keep the sf==0 rule.
+                    if (other.fighter.subframe() == 0 ||
+                        battle_.type == "FightChallenge")
                         other.fighter.set_kt_slow_hd(0.0f);
                 }
             }
