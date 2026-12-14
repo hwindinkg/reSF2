@@ -56,7 +56,7 @@
 <rect x="966.0" y="680.3" width="8.2" height="11.7" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>xml_archive.cpp: verified, 104 lines</title>
-<rect x="956.8" y="631.4" width="14.6" height="19.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="956.9" y="631.4" width="14.6" height="19.8" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 </g>
 <g><title>xml_archive.hpp: verified, 31 lines</title>
 <rect x="976.1" y="680.3" width="11.5" height="6.0" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
@@ -294,27 +294,27 @@
 <text x="32.0" y="89.5" fill="#e6edf3" font-size="11" font-weight="600">UI &amp; screens</text>
 <text x="484.6" y="89.5" fill="#8b949e" font-size="10" text-anchor="end">V 0% · P 100% · M 0%</text>
 <g><title>screens.cpp: ported, 34326 lines</title>
-<rect x="28.0" y="96.0" width="417.2" height="322.7" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="28.0" y="96.0" width="417.3" height="322.7" rx="3" fill="#503f1b" stroke="#83631e"/>
 <text x="32.0" y="108.0" fill="#e6edf3" font-size="9.5">screens.cpp</text>
 <text x="32.0" y="118.0" fill="#d29922" font-size="8.5">34326</text>
 </g>
 <g><title>screens.hpp: ported, 2535 lines</title>
-<rect x="447.2" y="96.0" width="41.4" height="229.8" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="447.3" y="96.0" width="41.4" height="229.8" rx="3" fill="#503f1b" stroke="#83631e"/>
 <text x="467.9" y="213.9" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screens.</text>
 </g>
 <g><title>screen_manager.cpp: ported, 367 lines</title>
-<rect x="447.2" y="327.8" width="41.4" height="31.6" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="447.3" y="327.8" width="41.4" height="31.6" rx="3" fill="#503f1b" stroke="#83631e"/>
 <text x="467.9" y="346.6" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screen_m</text>
 </g>
 <g><title>screen_manager.hpp: ported, 207 lines</title>
-<rect x="447.2" y="361.4" width="20.3" height="34.8" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="447.3" y="361.4" width="20.3" height="34.8" rx="3" fill="#503f1b" stroke="#83631e"/>
 <text x="457.4" y="381.8" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">screen_m</text>
 </g>
 <g><title>act_player.hpp: ported, 195 lines</title>
 <rect x="469.6" y="361.4" width="19.0" height="34.8" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>quest_panel.hpp: ported, 191 lines</title>
-<rect x="447.2" y="398.2" width="31.7" height="20.5" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="447.3" y="398.2" width="31.7" height="20.5" rx="3" fill="#503f1b" stroke="#83631e"/>
 <text x="463.1" y="411.4" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">quest_pa</text>
 </g>
 <g><title>debug_overlay.hpp: ported, 55 lines</title>
@@ -369,12 +369,12 @@
 <text x="713.9" y="408.4" fill="#e6edf3" font-size="11" font-weight="600">Save &amp; input</text>
 <text x="869.5" y="408.4" fill="#8b949e" font-size="10" text-anchor="end">V 36% · P 64% · M 0%</text>
 <g><title>save_system.cpp: verified, 1441 lines</title>
-<rect x="795.6" y="414.9" width="77.8" height="62.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
-<text x="799.6" y="426.9" fill="#e6edf3" font-size="9.5">save_system.cpp</text>
-<text x="799.6" y="436.9" fill="#3fb950" font-size="8.5">1441</text>
+<rect x="795.7" y="414.9" width="77.8" height="62.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<text x="799.7" y="426.9" fill="#e6edf3" font-size="9.5">save_system.cpp</text>
+<text x="799.7" y="436.9" fill="#3fb950" font-size="8.5">1441</text>
 </g>
 <g><title>save_system.hpp: verified, 846 lines</title>
-<rect x="795.6" y="479.2" width="40.4" height="69.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<rect x="795.7" y="479.2" width="40.4" height="69.1" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 <text x="815.8" y="516.8" fill="#3fb950" font-size="8" font-weight="700" text-anchor="middle">save_sys</text>
 </g>
 <g><title>app.cpp: ported, 3260 lines</title>
@@ -399,7 +399,7 @@
 <rect x="1014.8" y="675.6" width="17.2" height="16.4" rx="3" fill="#5d2728" stroke="#9a3735"/>
 </g>
 </g>
-<g><title>Harness &amp; verification: verified 68% (20260 lines), ported 32%, missing 0%</title>
+<g><title>Harness &amp; verification: verified 68% (20266 lines), ported 32%, missing 0%</title>
 <rect x="25.5" y="424.2" width="465.6" height="270.3" rx="6" fill="#161b22" stroke="#823130" stroke-width="1.5"/>
 <text x="32.0" y="436.2" fill="#e6edf3" font-size="11" font-weight="600">Harness &amp; verification</text>
 <text x="484.6" y="436.2" fill="#8b949e" font-size="10" text-anchor="end">V 68% · P 32% · M 0%</text>
@@ -408,46 +408,46 @@
 <text x="32.0" y="454.7" fill="#e6edf3" font-size="9.5">main.cpp</text>
 <text x="32.0" y="464.7" fill="#3fb950" font-size="8.5">16799</text>
 </g>
-<g><title>gates.py: verified, 3461 lines</title>
-<rect x="288.2" y="442.7" width="152.3" height="85.3" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
+<g><title>gates.py: verified, 3467 lines</title>
+<rect x="288.2" y="442.7" width="152.4" height="85.4" rx="3" fill="#1e4a2a" stroke="#2b7639"/>
 <text x="292.2" y="454.7" fill="#e6edf3" font-size="9.5">gates.py</text>
-<text x="292.2" y="464.7" fill="#3fb950" font-size="8.5">3461</text>
+<text x="292.2" y="464.7" fill="#3fb950" font-size="8.5">3467</text>
 </g>
 <g><title>main.cpp: ported, 689 lines</title>
-<rect x="288.2" y="646.0" width="53.9" height="46.0" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="288.2" y="646.1" width="54.0" height="45.9" rx="3" fill="#503f1b" stroke="#83631e"/>
 <text x="315.2" y="672.0" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">main.cpp</text>
 </g>
 <g><title>main.cpp: ported, 961 lines</title>
-<rect x="288.2" y="530.0" width="53.9" height="64.9" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="288.2" y="530.1" width="54.0" height="64.9" rx="3" fill="#503f1b" stroke="#83631e"/>
 <text x="315.2" y="565.5" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">main.cpp</text>
 </g>
 <g><title>main.cpp: ported, 335 lines</title>
-<rect x="425.6" y="576.8" width="31.8" height="36.6" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="441.5" y="598.1" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">main.cpp</text>
+<rect x="425.6" y="576.9" width="31.8" height="36.6" rx="3" fill="#503f1b" stroke="#83631e"/>
+<text x="441.5" y="598.2" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">main.cpp</text>
 </g>
 <g><title>main.cpp: ported, 263 lines</title>
 <rect x="386.4" y="657.0" width="25.7" height="35.0" rx="3" fill="#503f1b" stroke="#83631e"/>
 <text x="399.3" y="677.5" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">main.cpp</text>
 </g>
 <g><title>main.cpp: ported, 706 lines</title>
-<rect x="288.2" y="596.9" width="53.9" height="47.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="288.2" y="596.9" width="54.0" height="47.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 <text x="315.2" y="623.5" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">main.cpp</text>
 </g>
 <g><title>main.cpp: ported, 679 lines</title>
-<rect x="344.2" y="530.0" width="54.5" height="44.8" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="348.2" y="542.0" fill="#e6edf3" font-size="9.5">main.cpp</text>
-<text x="348.2" y="552.0" fill="#d29922" font-size="8.5">679</text>
+<rect x="344.2" y="530.1" width="54.5" height="44.8" rx="3" fill="#503f1b" stroke="#83631e"/>
+<text x="348.2" y="542.1" fill="#e6edf3" font-size="9.5">main.cpp</text>
+<text x="348.2" y="552.1" fill="#d29922" font-size="8.5">679</text>
 </g>
 <g><title>main.cpp: ported, 498 lines</title>
-<rect x="449.2" y="530.0" width="39.4" height="44.8" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="468.9" y="555.4" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">main.cpp</text>
+<rect x="449.2" y="530.1" width="39.4" height="44.8" rx="3" fill="#503f1b" stroke="#83631e"/>
+<text x="468.9" y="555.5" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">main.cpp</text>
 </g>
 <g><title>main.cpp: ported, 583 lines</title>
-<rect x="400.7" y="530.0" width="46.5" height="44.8" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="423.9" y="555.4" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">main.cpp</text>
+<rect x="400.7" y="530.1" width="46.5" height="44.8" rx="3" fill="#503f1b" stroke="#83631e"/>
+<text x="423.9" y="555.5" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">main.cpp</text>
 </g>
 <g><title>main.cpp: ported, 296 lines</title>
-<rect x="386.4" y="615.4" width="25.7" height="39.6" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="386.4" y="615.5" width="25.7" height="39.6" rx="3" fill="#503f1b" stroke="#83631e"/>
 <text x="399.3" y="638.2" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">main.cpp</text>
 </g>
 <g><title>main.cpp: ported, 435 lines</title>
@@ -459,22 +459,22 @@
 <text x="364.3" y="677.7" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">main.cpp</text>
 </g>
 <g><title>readme_status.py: ported, 1078 lines</title>
-<rect x="442.5" y="442.7" width="46.1" height="85.3" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="465.6" y="488.3" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">readme_s</text>
+<rect x="442.6" y="442.7" width="46.0" height="85.4" rx="3" fill="#503f1b" stroke="#83631e"/>
+<text x="465.6" y="488.4" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">readme_s</text>
 </g>
 <g><title>readme_charts.py: ported, 388 lines</title>
-<rect x="386.4" y="576.8" width="37.1" height="36.6" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="405.0" y="598.1" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">readme_c</text>
+<rect x="386.4" y="576.9" width="37.1" height="36.6" rx="3" fill="#503f1b" stroke="#83631e"/>
+<text x="405.0" y="598.2" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">readme_c</text>
 </g>
 <g><title>restore_data.py: ported, 310 lines</title>
-<rect x="459.3" y="576.8" width="29.3" height="36.6" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="474.0" y="598.1" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">restore_</text>
+<rect x="459.4" y="576.9" width="29.3" height="36.6" rx="3" fill="#503f1b" stroke="#83631e"/>
+<text x="474.0" y="598.2" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">restore_</text>
 </g>
 <g><title>push.py: ported, 85 lines</title>
-<rect x="435.9" y="678.6" width="19.6" height="13.4" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="435.9" y="678.7" width="19.6" height="13.3" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>ai_diff.py: ported, 152 lines</title>
-<rect x="468.8" y="615.4" width="19.8" height="25.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="468.8" y="615.5" width="19.9" height="25.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>bar_elements.py: ported, 77 lines</title>
 <rect x="474.7" y="642.5" width="13.9" height="16.8" rx="3" fill="#503f1b" stroke="#83631e"/>
@@ -495,18 +495,18 @@
 <rect x="435.9" y="663.1" width="19.6" height="13.5" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>measure_player_log.py: ported, 439 lines</title>
-<rect x="344.2" y="576.8" width="40.3" height="38.4" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="364.3" y="599.0" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">measure_</text>
+<rect x="344.2" y="576.9" width="40.3" height="38.4" rx="3" fill="#503f1b" stroke="#83631e"/>
+<text x="364.3" y="599.1" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">measure_</text>
 </g>
 <g><title>mr_diff.py: ported, 146 lines</title>
 <rect x="414.1" y="642.5" width="19.8" height="24.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 </g>
 <g><title>proj_oracle.py: ported, 163 lines</title>
-<rect x="445.3" y="615.4" width="21.4" height="25.1" rx="3" fill="#503f1b" stroke="#83631e"/>
-<text x="456.0" y="631.0" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">proj_ora</text>
+<rect x="445.3" y="615.5" width="21.4" height="25.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<text x="456.1" y="631.0" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">proj_ora</text>
 </g>
 <g><title>proj_tests.py: ported, 217 lines</title>
-<rect x="414.1" y="615.4" width="29.2" height="25.1" rx="3" fill="#503f1b" stroke="#83631e"/>
+<rect x="414.1" y="615.5" width="29.2" height="25.1" rx="3" fill="#503f1b" stroke="#83631e"/>
 <text x="428.7" y="631.0" fill="#d29922" font-size="8" font-weight="700" text-anchor="middle">proj_tes</text>
 </g>
 <g><title>rod_dialog.py: ported, 114 lines</title>
