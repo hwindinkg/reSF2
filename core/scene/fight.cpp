@@ -12304,6 +12304,13 @@ void FightController::update(float dt) {
             // JS `Onb` (L411) `h9` -> `Ewb` (`h9=!0`) -> the NEXT frame's
             // `if(a) this.bea(wo.nB)` (L413) or the `else` round transition.
             const bool transition_gate = stance_ended && stance_ended_prev_;
+            // JS `Onb` (L411): `JJ && !xJ -> Ewb()` runs on the GATE frame
+            // itself (`Ewb` flips `lW` when the player lost the round), and
+            // the transition follows on the NEXT frame via `h9`. Flip `lW`
+            // here, on the first gate frame, from the round's `is_winner`
+            // flags (`winner_` is only armed for the battle-final round).
+            if (stance_ended && !stance_ended_prev_ && enemy_.is_winner)
+                achievement_lost_round_ = true;  // JS `this.lW=!1` (Ewb)
             if ((end_stance_pending_ || battle_end_pending_) &&
                 transition_gate &&
                 std::getenv("SF2_TRACE_STANCE") != nullptr) {
