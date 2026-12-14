@@ -7406,8 +7406,9 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             glfwPollEvents();
             app.run_one_frame();
         }
-        std::fprintf(stdout, "[payprobe] tab=%d open=%d\n",
-                     shop != nullptr ? shop->tab() : -1, opened ? 1 : 0);
+        std::fprintf(stdout, "[payprobe] tab=%d open=%d -> %s\n",
+                     shop != nullptr ? shop->tab() : -1, opened ? 1 : 0,
+                     opened ? "PASS" : "FAIL");
         std::fflush(stdout);
         if (const char* shot = std::getenv("SF2_DRAG_SHOT")) {
             app.capture_png(shot);
@@ -7993,8 +7994,9 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         const bool sel = prof != nullptr && move != nullptr
                              ? prof->select_move_by_name(move)
                              : false;
-        std::fprintf(stdout, "[kudmg] tab(1)=%d move='%s' selected=%d\n",
-                     ok ? 1 : 0, move != nullptr ? move : "-", sel ? 1 : 0);
+        std::fprintf(stdout, "[kudmg] tab(1)=%d move='%s' selected=%d -> %s\n",
+                     ok ? 1 : 0, move != nullptr ? move : "-", sel ? 1 : 0,
+                     (ok && sel) ? "PASS" : "FAIL");
         std::fflush(stdout);
         for (int i = 0; i < 20; ++i) {
             glfwPollEvents();
@@ -8005,7 +8007,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             std::fprintf(stdout, "[kudmg] shot %s\n", shot);
         }
         std::fflush(stdout);
-        return 0;
+        return (ok && sel) ? 0 : 1;
     } else if (achiev_probe) {
         // --- `--achiev-probe`: the Achievements info panel -------------------
         glfwHideWindow(app.renderer().window());
@@ -8087,7 +8089,8 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         }
         auto* prof = static_cast<sf2::app::EquipmentScreen*>(app.screens().top());
         const bool ok = prof != nullptr && prof->select_tab(3, std::string());
-        std::fprintf(stdout, "[sealprobe] select_tab(3) = %d\n", ok ? 1 : 0);
+        std::fprintf(stdout, "[sealprobe] select_tab(3) = %d -> %s\n",
+                     ok ? 1 : 0, ok ? "PASS" : "FAIL");
         for (int i = 0; i < 30; ++i) {
             glfwPollEvents();
             app.run_one_frame();
@@ -8110,7 +8113,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         }
         std::fprintf(stdout, "[sealprobe] done\n");
         std::fflush(stdout);
-        return 0;
+        return ok ? 0 : 1;
     } else if (credits_probe) {
         // --- `--credits-probe`: `xh.aa` auto-close ---------------------------
         glfwHideWindow(app.renderer().window());
@@ -12521,7 +12524,32 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                 pivot_seat = piv;
                 return piv;
             };
+            // Phase-lock the idle sample: the TryOn seat metric compares the
+            // idle pivot before/after the preview, and the idle clip LOOPS -
+            // at two arbitrary phases the bob alone moved the pivot by up to
+            // 13.7 units, which made this probe load-flaky (the gate bound is
+            // 5.0). Advance real frames until the idle playhead wraps, then
+            // sample immediately (bounded: ~600 frames covers several loops).
+            const auto wait_idle_wrap = [&]() {
+                int prev = shop->probe_idle_playhead();
+                for (int i = 0; i < 600; ++i) {
+                    glfwPollEvents();
+                    app.run_one_frame();
+                    const int now = shop->probe_idle_playhead();
+                    if (now == 0) return true;
+                    if (prev >= 0 && now >= 0 && now < prev) return true;
+                    prev = now;
+                }
+                return false;
+            };
+            if (!wait_idle_wrap()) {
+                std::fprintf(stdout,
+                             "[tryon] WARN idle playhead wrap not reached\n");
+                std::fflush(stdout);
+            }
             const float c_before = pose("before");
+            const std::string idle_clip_before = shop->probe_idle_clip();
+            const std::string screen_before = shop->probe_backdrop_screen();
             // [probe] the IDLE fighter's leg nodes before the TryOn arms.
             auto idle_log = [&](const char* tag, int step) {
                 float kx = 0, ky = 0, ax = 0, ay = 0, px = 0, py = 0, hx = 0, hy = 0;
@@ -12618,21 +12646,42 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             std::fflush(stdout);
             // The idle/destination model takes over when the preview ends; log
             // its x so the SNAP (if any) is visible in the numbers.
+            // [probe] the seat window marker: the fresh-fighter rebuild when
+            // the TryOn ends emits its own `[pv] restart` line (JS-inherent
+            // snap: new `wd` at bind), which the gate excludes.
+            std::fprintf(stdout, "[pv] seat-window-begin\n");
+            std::fflush(stdout);
             for (int i = 0; i < 4; ++i) {
                 glfwPollEvents();
                 app.run_one_frame();
                 idle_log("after", i);
             }
-            std::fprintf(stdout, "[tryon] after-idle (4 frames) done\n");
+            // Same clip phase as the "before" sample (see wait_idle_wrap
+            // above): the idle bob must not leak into `jump_idle`.
+            if (!wait_idle_wrap()) {
+                std::fprintf(stdout,
+                             "[tryon] WARN idle playhead wrap (after) not reached\n");
+                std::fflush(stdout);
+            }
+            std::fprintf(stdout, "[pv] seat-window-end\n");
+            std::fprintf(stdout, "[tryon] after-idle done\n");
             std::fflush(stdout);
             const float c_after = pose("after-idle");
+            const std::string idle_clip_after = shop->probe_idle_clip();
+            const std::string screen_after = shop->probe_backdrop_screen();
             std::fprintf(stdout,
                          "[tryon] SEAT: before=%.2f last=%.2f after=%.2f  "
-                         "jump_last=%.2f jump_idle=%.2f\n",
+                         "jump_last=%.2f jump_idle=%.2f preview_alive=%d "
+                         "idle_ready=%d iclip_before='%s' iclip_after='%s' "
+                         "screen_before='%s' screen_after='%s'\n",
                          static_cast<double>(c_before), static_cast<double>(c_last),
                          static_cast<double>(c_after),
                          static_cast<double>(c_last - c_before),
-                         static_cast<double>(c_after - c_before));
+                         static_cast<double>(c_after - c_before),
+                         shop->preview_active() ? 1 : 0,
+                         shop->probe_idle_ready() ? 1 : 0,
+                         idle_clip_before.c_str(), idle_clip_after.c_str(),
+                         screen_before.c_str(), screen_after.c_str());
             std::fflush(stdout);
             // Advance REAL app frames so the boot overlay is gone (the shop was
             // ticked directly above, so `boot_splash_frames_` was not counting

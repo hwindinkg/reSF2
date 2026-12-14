@@ -5261,9 +5261,16 @@ void Fighter::start_preview_clip(const MoveDef& move, const sf2::data::anim_clip
                 mi = i / 2;
             }
         }
-        std::fprintf(stdout, "[pv] restart delta max=%.3f bone=%s root_x=%.3f root_y=%.3f\n",
+        // `rebuild=1` marks a state RE-ENTRY (JS `Oa.aa`/`Pi.Ex`: a fresh
+        // `wd`/`Dl` at bind, `reseat`). The crossed delta then spans two
+        // different fighter instances (the TryOn-end fresh-fighter snap,
+        // authored and JS-inherent), not an idle LOOP restart within one
+        // body — the shop-preview gates exclude exactly those lines.
+        std::fprintf(stdout,
+                     "[pv] restart delta max=%.3f bone=%s root_x=%.3f "
+                     "root_y=%.3f rebuild=%d\n",
                      md, mi < model_.bones.size() ? model_.bones[mi].name.c_str() : "?",
-                     world_x_, world_y_);
+                     world_x_, world_y_, reseat ? 1 : 0);
         std::fflush(stdout);
     }
 }

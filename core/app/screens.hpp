@@ -1466,6 +1466,28 @@ public:
     // hand-back measurement).
     bool probe_idle_bone_pos(const std::string& name, float& x, float& y) const;
     bool probe_idle_ready() const { return backdrop_fighter_ != nullptr; }
+    // [probe] the idle backdrop fighter's playhead (`Te.Xh`). The TryOn seat
+    // probe samples the idle pose at a FIXED clip phase: `jump_idle` used to
+    // compare two arbitrary loop phases, which made the metric load-flaky
+    // (measured -7.8..+13.7 against a 5.0 bound) - the idle bob itself moved
+    // the pivot between the samples.
+    int probe_idle_playhead() const {
+        return backdrop_fighter_ != nullptr ? backdrop_fighter_->playhead() : -1;
+    }
+    // [probe] the idle backdrop's current clip name. The TryOn seat metric
+    // only means "same body, same clip": a Magic/Ranged try-on swaps the
+    // idle destination to a weapon-less model, so the pivot delta between
+    // the two samples is an authored tab-model change, not a snap.
+    std::string probe_idle_clip() const {
+        if (backdrop_fighter_ == nullptr) return std::string();
+        const sf2::scene::MoveDef* mv = backdrop_fighter_->current_move();
+        return mv != nullptr ? mv->name : std::string();
+    }
+    // [probe] the shop screen whose destination idle the backdrop draws
+    // (`backdrop_screen_`). A non-weapon TryOn returns to ITS OWN screen
+    // (JS `Oa.aa` `Ex(null,6)` with `this.Za.ut()`), so a screen change
+    // means the idle model was legally swapped - the seat delta is authored.
+    std::string probe_backdrop_screen() const { return backdrop_screen_; }
     // [probe] the one-shot shop-body hide (JS `Oa.sab` L2301 -> `fU`) + the
     // `f5` tab-switch cancel (`this.Ad.LX==7 && this.yS()`).
     bool probe_body_hidden() const { return body_hidden_; }
