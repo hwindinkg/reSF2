@@ -5154,6 +5154,7 @@ void FightController::enter_start_stance() {
     start_buffer_filled_ = false;  // fresh round, empty round-start buffer
     round_wait_ = false;   // the break plate expired -> the round is running
     end_stance_pending_ = false;  // phase 3 gate consumed (fresh round)
+    stance_ended_prev_ = false;
     // JS `FNa` (L409): `this.Ta.XF(!0); this.xF(1)`. The JS re-shows the
     // scene at the START of `FNa` because its round-reset reposition (`Z2`)
     // already ran while hidden; the port performs that reposition HERE (the
@@ -12277,7 +12278,9 @@ void FightController::update(float dt) {
             }
             // JS `Onb` (L411) `h9` -> `Ewb` (`h9=!0`) -> the NEXT frame's
             // `if(a) this.bea(wo.nB)` (L413) or the `else` round transition.
-            if ((end_stance_pending_ || battle_end_pending_) && stance_ended &&
+            const bool transition_gate = stance_ended && stance_ended_prev_;
+            if ((end_stance_pending_ || battle_end_pending_) &&
+                transition_gate &&
                 std::getenv("SF2_TRACE_STANCE") != nullptr) {
                 auto desc = [](const FightFighter& f) {
                     const sf2::scene::MoveDef* m = f.fighter.current_move();
@@ -12295,7 +12298,8 @@ void FightController::update(float dt) {
             // BOTH wait for the end-stance animation to finish (`kg` L387 ->
             // `h4a` -> `JJ` -> `Ewb`). `bea` does NOT hide the view; only the
             // round-transition branch runs `Ta.XF(!1); ZK(); NA(); Z2()`.
-            if ((end_stance_pending_ || battle_end_pending_) && stance_ended) {
+            if ((end_stance_pending_ || battle_end_pending_) &&
+                transition_gate) {
                 // JS `h4a` L11805 (`eu==3 && both clips ended`) -> `JJ` ->
                 // `Ewb` L12324: the round outcome is decided HERE, so the
                 // "player lost a round" latch (`ca.lW=!1`) flips at this gate,
@@ -12373,6 +12377,7 @@ void FightController::update(float dt) {
                 if (wave_swapped) intro_hold_ = true;
                 std::fflush(stdout);
             }
+            stance_ended_prev_ = stance_ended;
             break;
         }
     }

@@ -2708,6 +2708,11 @@ private:
     // BEFORE the round hides the arena and advances. While true, phase 3
     // advances the fighters' clips and watches for the clip end.
     bool end_stance_pending_ = false;
+    // [MEASURED challenge transition] JS `h4a` sets `JJ`/`h9` on the gate
+    // frame and the transition runs on the NEXT frame's `Onb` (round++ at
+    // ora1159 vs the port's same-frame nat1028). The gate below therefore
+    // requires `stance_ended` on two consecutive frames.
+    bool stance_ended_prev_ = false;
     // [FIX results-plate timing] JS `ca.Pf` (L15718) raises the KO/PERFECT/
     // GREAT/TIMESUP/RINGOUT plate on the FIRST EndStance `AnimationStart`
     // after `eu` becomes 3 (`i4a` L16719 -> `xF(3)` L15810), i.e. ONE frame
