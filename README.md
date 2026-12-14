@@ -8,7 +8,7 @@
 
 ![progress](https://hwindinkg.github.io/reSF2/progress.svg)
 
-Of 146433 measured lines: **35% verified** (gate-proven vs the original), 60% ported but unverified, 5% missing (7604 lines). Checklist: 103 of 112 items; every gap below is documented in BUGS.md. The treemap tiles are per-file (area = lines of code, colour = verified / ported / missing).
+Of 146452 measured lines: **35% verified** (gate-proven vs the original), 60% ported but unverified, 5% missing (7604 lines). Checklist: 103 of 112 items; every gap below is documented in BUGS.md. The treemap tiles are per-file (area = lines of code, colour = verified / ported / missing).
 
 Gates with a baseline: **187** (159 at 0 divergences, 28 known non-zero) · reference: the shipped `sf2.readable.js`
 
