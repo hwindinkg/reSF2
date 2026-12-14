@@ -5321,6 +5321,10 @@ void FightController::enter_end_stance() {
     // EndStance move (`Loss_fall`/`Win_Fists`) once the current clip ends.
     player_.end_stance_selected = false;
     enemy_.end_stance_selected = false;
+    player_.end_move_pending = nullptr;
+    enemy_.end_move_pending = nullptr;
+    player_.end_move_due_frame = -1;
+    enemy_.end_move_due_frame = -1;
     // JS `$_a` (L427) -> `onb()`/`pnb` (L828) -> `du.Iwb` (L898): the
     // ringout arrows are removed at the round-end cleanup and every active
     // rule is stopped. `rules_end_round` clears the marker + rule set.
@@ -12137,6 +12141,20 @@ void FightController::update(float dt) {
                 // attack/idle paths phase-gated) lets a KO'd loser play its
                 // knockdown chain (`PhysicalFall` -> `PhysicalGroundHit` ->
                 // `PhysicalLying`) instead of standing on its last attack clip.
+                // [MEASURED] staged EndStance start (see FightFighter): due
+                // two frames after the pick, before this frame's advance so
+                // the first sampled tick already reads af=1 like the oracle.
+                if (f->end_move_pending != nullptr &&
+                    frame_ >= f->end_move_due_frame &&
+                    f->fighter.ai_start_move(*f->end_move_pending,
+                                             f->end_move_ctx)) {
+                    std::fprintf(stdout, "[stance] F%d %s EndStance move=%s\n",
+                                 frame_, f->name.c_str(),
+                                 f->end_move_pending->name.c_str());
+                    std::fflush(stdout);
+                    f->end_move_pending = nullptr;
+                    f->end_move_due_frame = -1;
+                }
                 update_fighter(*f, foe, dt);
                 // JS `xF(3)` (L15810) -> `Bg.Ih(1, d.Vb)` (L15827): the stage
                 // transition QUEUES a type-1 (`RoundStageStart`) event per
@@ -12184,11 +12202,12 @@ void FightController::update(float dt) {
                     // gate above sets (`Al.frameCount`).
                     esctx.physics_frame = f->fighter.ragdoll_frame_count();
                     const sf2::scene::MoveDef* es = f->fighter.end_stance_move(esctx);
-                    if (es != nullptr && f->fighter.ai_start_move(*es, esctx)) {
+                    if (es != nullptr) {
+                        // Stage it (see FightFighter): the JS Tu-queue delay.
+                        f->end_move_pending = es;
+                        f->end_move_ctx = esctx;
+                        f->end_move_due_frame = frame_ + 2;
                         f->end_stance_selected = true;
-                        std::fprintf(stdout, "[stance] F%d %s EndStance move=%s\n",
-                                     frame_, f->name.c_str(), es->name.c_str());
-                        std::fflush(stdout);
                     } else if (std::getenv("SF2_TRACE_STANCE") != nullptr) {
                         std::string an;
                         for (const std::string& n : esctx.anims_me) {

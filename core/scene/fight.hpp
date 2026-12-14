@@ -1252,6 +1252,14 @@ struct FightFighter {
     // when the pick has been attempted, so a completed EndStance clip is not
     // re-started forever. Reset in `enter_end_stance`.
     bool end_stance_selected = false;
+  // [MEASURED challenge round end] JS applies the EndStance pick through the
+  // Tu queue: Uninterrupt drops at ora1006, Win_Fists first dumps at ora1008
+  // (af=1, started before that frame's ia). The port picked and started in
+  // the same frame as the drop (nat876 vs oracle-equivalent 878). Stage the
+  // picked move and start it two frames later, before the fighter's advance.
+  const sf2::scene::MoveDef* end_move_pending = nullptr;
+  sf2::scene::FightContext end_move_ctx;
+  int end_move_due_frame = -1;
     std::set<std::string> prev_intervals;  // last tick's intervals (12/13 edge)
     // JS `Gc.GB` -> next-frame `Tu` (L672): the type-13 `EStopIntervalEvent`
     // queue. `tick_bus_side` records each interval that just ended here; the
