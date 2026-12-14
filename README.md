@@ -16,7 +16,7 @@ Gates with a baseline: **187** (159 at 0 divergences, 28 known non-zero) · refe
 |---|---|---:|---:|---:|---|
 | **Assets & archives** | 🟥 | 41% | 45% | 15% | 3 child clip stems are absent from BOTH shipped archives (`ranged_potion_throw_weapon`, `magic_empty`, `simple_idle_anim`: RootPotion/Blackness hands… (details: BUGS.md) |
 | **Rendering** | 🟥 | 0% | 70% | 30% | pixel gates for 31+ of 45 stage locations are ABSENT (pose-only diffs); `new_year_dojo`/`ruins_village_small`/`waterfall_small` are referenced by sta… (details: BUGS.md) |
-| **Animation & physics** | 🟥 | 27% | 73% | 0% | pose baselines are NONZERO on every scenario (cloth/chain bones over tolerance: pose 444-736, posevel 97-368) - divergence bounded and gated, but NOT…; post-6s divergence FOUND (window experiment): every campaign gate only covers the first ~6 s of a fight (native `--headless 700` = 368 state frames w…; Gc-pump RNG multiplicity: MEASURED AT PARITY on the standard window. (details: BUGS.md) |
+| **Animation & physics** | 🟥 | 27% | 73% | 0% | pose/posevel are now ZERO on every scenario (measured 2026-12-14: pose and posevel gates report 0 over-tolerance frames for ai-attack, boss-lynx/wasp…; post-6s divergence FOUND (window experiment): every campaign gate only covers the first ~6 s of a fight (native `--headless 700` = 368 state frames w…; Gc-pump RNG multiplicity: MEASURED AT PARITY on the standard window. (details: BUGS.md) |
 | **Combat** | 🟨 | 92% | 8% | 0% | - |
 | **AI** | 🟥 | 0% | 100% | 0% | - |
 | **UI & screens** | 🟥 | 0% | 100% | 0% | tour gates assert NAVIGATION only - no gated pixel diff for most screens (cache diffs: shop tabs 9-17%, dojo/map ~17% CLOSE, pause/results pairings i… (details: BUGS.md) |
