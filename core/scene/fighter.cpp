@@ -4403,6 +4403,7 @@ void Fighter::advance(float dt, int slot) {
 }
 
 void Fighter::advance_step(int slot) {
+
     // JS `Te.ia` L22797: `this.M2++` runs on EVERY `da.ia()` tick, before the
     // `this.Pe` branch. `da.ia()` itself is gated on `parameters.QD` (L499),
     // so a NotAnimation fighter (QD false) never ticks `M2`.
@@ -4620,6 +4621,21 @@ void Fighter::advance_step(int slot) {
     int end_play = clip_len - ff;
     if (current_move_ != nullptr && current_move_->end_frame > ff) {
         end_play = current_move_->end_frame - ff + 1;
+    }
+    // [probe, authorised] `SF2_TRACE_CLIPEND=1`: the last few ticks of any clip
+    // (playhead/end_play/xh), to compare the clip-end tick against the JS
+    // `Xh+2 >= J$a()` boundary and the AnimationEnd frame the oracle draws on.
+    static int clipend_prints = 0;
+    if (std::getenv("SF2_TRACE_CLIPEND") != nullptr && clipend_prints < 80 &&
+        current_move_ != nullptr && end_play - playhead_ <= 1) {
+        ++clipend_prints;
+        std::fprintf(stdout,
+                     "[clipend] move=%s playhead=%d end_play=%d clip_len=%d "
+                     "ff=%d xh=%d mf=%d ended=%d\n",
+                     current_move_ != nullptr ? current_move_->name.c_str() : "-",
+                     playhead_, end_play, clip_len, ff, xh, move_frame_,
+                     move_ended_ ? 1 : 0);
+        std::fflush(stdout);
     }
     if (playhead_ >= end_play) {
         // The clip has fully played (the last play buffer range's subframes).
