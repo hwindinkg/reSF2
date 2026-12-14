@@ -7938,7 +7938,22 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         return ok ? 0 : 1;
     } else if (perk_probe) {
         // --- `--perk-probe`: the perk panel's key icons ----------------------
+        // The perk tree only shows OWNED perks (JS `Ht` rows come from the
+        // save), so a fresh profile has no rows to select. `SF2_PERK` names
+        // the perk and `SF2_PERK_LEVEL` (default 1) its tier; the harness
+        // snapshots/restores the save around a probe run (SaveGuard).
         glfwHideWindow(app.renderer().window());
+        if (const char* pk = std::getenv("SF2_PERK")) {
+            try {
+                sf2::app::WarriorSave w = app.save().load();
+                const int lvl = std::getenv("SF2_PERK_LEVEL")
+                                    ? std::atoi(std::getenv("SF2_PERK_LEVEL"))
+                                    : 1;
+                w.learn_perk(pk, lvl > 0 ? lvl : 1, 0);
+                app.save().save(w);
+            } catch (const std::exception&) {
+            }
+        }
         app.screens().push(make_screen(app.screens(), kScreenDojo));
         app.set_headless_frames(1);
         for (int i = 0; i < 4; ++i) {
@@ -7955,8 +7970,9 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         const bool sel = prof != nullptr && perk != nullptr
                              ? prof->select_perk_by_name(perk)
                              : false;
-        std::fprintf(stdout, "[perkprobe] perk='%s' selected=%d\n",
-                     perk != nullptr ? perk : "-", sel ? 1 : 0);
+        std::fprintf(stdout, "[perkprobe] perk='%s' selected=%d -> %s\n",
+                     perk != nullptr ? perk : "-", sel ? 1 : 0,
+                     sel ? "PASS" : "FAIL");
         std::fflush(stdout);
         for (int i = 0; i < 20; ++i) {
             glfwPollEvents();
@@ -7967,7 +7983,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             std::fprintf(stdout, "[perkprobe] shot %s\n", shot);
         }
         std::fflush(stdout);
-        return 0;
+        return sel ? 0 : 1;
     } else if (moves_damage_probe) {
         // --- `--moves-damage-probe`: `$r.Ku` damage breakdown ----------------
         glfwHideWindow(app.renderer().window());
