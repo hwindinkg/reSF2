@@ -11722,6 +11722,61 @@ void FightController::update(float dt) {
                 --round_.time_xu;
                 round_.time_nf = round_.time_xu / 60;
             }
+            // [MEASURED `?wtr=1` same-run] JS `ca.ia` order on the toggle
+            // frame: the DROPper's animator ticks first (its `Gka` still reads
+            // the old HD), emits the interval end, `ePa` lands on BOTH models,
+            // then the other model's animator ticks (its `Gka` already reads
+            // the new HD - challenge yb Tx=1 at f=916 while pb Tx=7). The port
+            // ticks player-then-enemy, so the non-dropper would rebuild its
+            // span with the OLD HD on the toggle frame (its `af` then stalls
+            // a whole slow span: measured challenge nat786 vs oracle 916).
+            // Detect the drop at the frame start - the dropper wrapped its
+            // clip frame last tick (`subframe_ == 0`), so this tick's sample
+            // is the first with `mf = last+1 > interval_last` - and apply the
+            // release to the non-dropper NOW; the dropper gets it pre-sample
+            // from its own interval-end hook during its advance (and
+            // `set_slowmo(false)` there merely re-applies the same values).
+            if (slowmo_on_) {
+                FightFighter* dropper = nullptr;
+                for (FightFighter* ff : {&player_, &enemy_}) {
+                    const sf2::scene::MoveDef* mv =
+                        ff->fighter.current_move();
+                    if (mv == nullptr || ff->fighter.subframe() != 0)
+                        continue;
+                    const int mf = ff->fighter.move_frame();
+                    for (const sf2::scene::Interval& iv : mv->intervals) {
+                        if (iv.type != 4) continue;
+                        const int st =
+                            std::max(iv.start, mv->first_frame);
+                        if (st > mf || mf != ff->fighter.interval_last(iv))
+                            continue;
+                        const std::string key =
+                            iv.name.empty()
+                                ? "type" + std::to_string(iv.type)
+                                : iv.name;
+                        if (ff->fighter.active_intervals().count(key) > 0) {
+                            dropper = ff;
+                            break;
+                        }
+                    }
+                    if (dropper != nullptr) break;
+                }
+                if (dropper != nullptr) {
+                    FightFighter& other =
+                        (dropper == &player_) ? enemy_ : player_;
+                    other.fighter.set_anim_rate(1.0f);
+                    other.fighter.set_anim_tx(1.0f);
+                    // [MEASURED] the gravity HD early only when the other
+                    // model REBUILDS its span this tick (`subframe_ == 0`):
+                    // challenge toggle 2 (`other_sf=0`, its `Gka` reads the
+                    // new Tx) is exact only with the early gravity too, while
+                    // boss-butcher (`other_sf=1`, no rebuild on the toggle
+                    // tick) regresses pose by 13 frames if gravity moves
+                    // early - there the JS applies it after that model's tick.
+                    if (other.fighter.subframe() == 0)
+                        other.fighter.set_kt_slow_hd(0.0f);
+                }
+            }
             // Both fighters act (JS `ca.Hnb` -> each `wd.ia`).
             bus_.clear_frame_events();
             update_fighter(player_, enemy_, dt);

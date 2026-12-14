@@ -488,7 +488,18 @@ public:
         model_hd_ = kt_perk_hd_ > 0.0f ? kt_perk_hd_
                                          : (kt_slow_hd_ > 0.0f ? kt_slow_hd_
                                                                : 1.0f);
+        anim_tx_ = model_hd_;   // JS `ePa`/`Gka`: `Tx = HD()` on every KT write
     }
+    // [MEASURED `?wtr=1`] the animator Tx (`ePa`/`Gka`) and the gravity HD
+    // (`HD()` in `Al.O9a`) are the same JS value, but the slow-mo RELEASE
+    // reaches the two fighters' animators on different ticks (dropper first,
+    // JS `ca.Hnb` Ra loop): the non-dropper's span rebuild on the toggle tick
+    // already uses the new Tx while its gravity must keep the old HD for that
+    // tick in boss-butcher (pose 13 over tolerance when both moved early) yet
+    // the new Tx in challenge (window exact only with the early span). So the
+    // release's early stage writes ONLY this field; `refresh_model_hd` (the
+    // dropper's interval-end hook -> `set_slowmo(false)`) re-syncs it.
+    void set_anim_tx(float t) { anim_tx_ = t; }
     float time_scale() const { return time_scale_; }
     // [probe, authorised] `SF2_TIMESCALE_PROBE=1`: the fractional subframe
     // accumulator (`scale_acc_`) and the lifetime count of `set_time_scale`
@@ -2208,6 +2219,7 @@ private:
     bool prev_anchor_px_valid_ = false;
     float time_scale_ = 1.0f;  // anim timescale (SlowModel KT channel — single; hU noted)
     float model_hd_ = 1.0f;    // JS `KT`->`NMa` model scale (`HD()`, `Al.O9a`)
+    float anim_tx_ = 1.0f;     // JS animator `Tx` (`ePa`/`Gka`); see set_anim_tx
     float kt_perk_hd_ = 0.0f;  // SlowModel perk channel value (0 = inactive)
     float kt_slow_hd_ = 0.0f;  // finishing-blow YT channel value (0 = inactive)
     float scale_acc_ = 0.0f;   // timescale fractional accumulator
