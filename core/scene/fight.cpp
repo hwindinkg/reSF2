@@ -5005,21 +5005,22 @@ void FightController::enter_start_stance() {
         // A26 cloth chain is ~35u off at frame 0 with 131 steps and ~1u
         // with 140 - the survival intro runs longer than the plate) and
         // 130 steps for the captures whose oracle trace starts at f130
-        // (Challenge, non-replay Tournament, and the named bosses below;
-        // the replay-driven ai-attack capture starts at f131). Runtime
-        // type strings are the `Fight*` forms (`battle_type_for_kind`).
+        // (BOSS_HUNTRESS below; the replay-driven ai-attack
+        // capture starts at f131). The wall-clock plate arm (`wh.delay`
+        // setInterval 500ms) makes the oracle's first trace frame shift by
+        // one step between capture eras (Challenge/Tournament/Wasp/
+        // Butcher/Titan/Hermit measured f130 historically, f131 in the
+        // Dec-2026 recaptures after the oracle-cache purge), so these
+        // constants follow the CURRENT cached captures' first frames.
+        // Runtime type strings are the `Fight*` forms
+        // (`battle_type_for_kind`).
         int kWarmupSteps = 130;
         if (battle_.type == "FightNone") {
             kWarmupSteps = 0;  // oL reseed only (see above), no advances
         } else if (battle_.type == "FightSurvival") {
             kWarmupSteps = 139;
         } else if (battle_.type == "FightChallenge" ||
-                   (battle_.type == "FightTournament" && !input_tape_replay()) ||
-                   battle_.name == "BOSS_HUNTRESS" ||
-                   battle_.name == "BOSS_HERMIT" ||
-                   battle_.name == "BOSS_WASP" ||
-                   battle_.name == "BOSS_BUTCHER" ||
-                   battle_.name == "C3_BOSS_TITAN") {
+                   battle_.name == "BOSS_HUNTRESS") {
             kWarmupSteps = 129;
         }
         FightFighter* pair[2] = {&player_, &enemy_};
