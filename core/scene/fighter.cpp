@@ -2849,8 +2849,7 @@ bool Fighter::start_move_impl(const MoveDef& move, FightContext& ctx, bool ai,
     // = `1/anim_rate_`). MidFrames=2, no slow-mo -> 3.
     sub_ = std::max(1, (move.mid_frames + 1) *
                            std::max(1, static_cast<int>(std::lround(
-                                           time_scale_ /
-                                           std::max(0.0001f, anim_rate_)))));
+                                           model_hd_))));
     subframe_ = 0;
     sub_frac_ = 0.0f;  // [FIX slow-mo] JS-exact start sample (frac 0)
 
@@ -4388,7 +4387,7 @@ void Fighter::advance(float dt, int slot) {
     // `v.on()` (= `1/anim_rate_`). The shipped finishing blow sets only the
     // latter, so `Tx = v.kNa` (=7) and `UM = 3*7 = 21`.
     if (current_move_ != nullptr) {
-        const float tx = time_scale_ / std::max(0.0001f, anim_rate_);
+        const float tx = model_hd_;  // JS Gka: Tx = model.model.HD()
         const int span = std::max(1, (current_move_->mid_frames + 1) *
                                          std::max(1, static_cast<int>(
                                                          std::lround(tx))));
@@ -4591,7 +4590,7 @@ void Fighter::advance_step(int slot) {
     //      in `sample()` (NPivot's interpolated clip x + the align constant).
     // NOTE: every shipped fighter/locomotion move is (b) — all 62 live
     // <Velocity> elements are on projectile/magic moves (summary).
-    const float kTxNow = time_scale_ / std::max(0.0001f, anim_rate_);
+    const float kTxNow = model_hd_;  // JS ePa/Gka: Tx = model.model.HD()
     const float kSG = kTxNow > 0.0f ? 1.0f / kTxNow : 1.0f;  // JS `ePa`: sG = 1/Tx
     // [FIX render anchor] The whole-pose placement is now driven by the render
     // anchor in `sample()` (the clip-interpolated NPivot x + the align
