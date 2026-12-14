@@ -5032,8 +5032,12 @@ void Fighter::clear_move() {
     move_ended_ = false;
     vn_pending_ = false;  // JS `Te.reset` L22886 `this.vN = false`
     move_end_frame_ = 0;
-    active_intervals_.clear();
-    active_interval_list_.clear();
+    // [MEASURED challenge transition] JS `Te.reset` does NOT clear `xj`: the
+    // retained interval set (reduced by the bind-path `vn_pending` recompute
+    // on the clip-end tick) dumps through the round transition (ora1159 pb
+    // iv=[['',5],['Throwable']] block=1) until the stance recomputes it. The
+    // sampled path rebuilds the set every tick when a clip plays, and the
+    // physics-move start clears explicitly, so retaining here is safe.
     subframe_ = 0;
     playhead_ = 0;
     prepend_.clear();
