@@ -5051,6 +5051,20 @@ void FightController::enter_start_stance() {
                 f.seb_all_once();
                 f.f4_all();
             }
+            // [FIX round-2 cloth seed — JS `ZK` resets at the PLATE START]
+            // The JS `wd.L4` (reset+oL) runs inside `ZK` at the round
+            // transition, THEN the solver ticks bind-hold through the whole
+            // hidden ROUND plate (~130 `Nd.ia` steps) before phase 1. The
+            // port ticks its fighters through the plate too, but on the OLD
+            // round's persisted state, and only reseeds HERE (plate end):
+            // measured round-2 cloth held pose = raw bind+jE (BODY-Node16
+            // 17.5u off oracle, Node19/20 ~20u), a phase error that persists
+            // through round 2 and shifts the KO ragdoll entry (the
+            // GroundHit COM graze). Re-snapshot the step counter at the
+            // reseed (the JS reset point) so the top-up below replays the
+            // full plate evolution from the bind seed, exactly like round 1
+            // (whose snapshot-to-enter delta is 0, so it is unchanged).
+            round_start_ia_ticks_[s] = f.ia_ticks_count();
             int need = kWarmupSteps -
                        (f.ia_ticks_count() - round_start_ia_ticks_[s]);
             if (need < 0) need = 0;
