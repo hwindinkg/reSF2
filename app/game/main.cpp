@@ -16702,9 +16702,30 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         }
         std::filesystem::create_directories("reference/extracted/scene");
         const std::string path = "reference/extracted/scene/diff_native.png";
+        // [loc capture stability] Capture 5 frames 12 ticks apart; the
+        // parser takes the per-patch MINIMUM across them. A single guard
+        // frame under load could land mid-animation (fighter/particle in a
+        // patch) and spike a patch past bound 150 while solo captures
+        // measured 2-86 deterministically (measured moon 117.3, fuji 129.5
+        // in combined runs). The extra frames cost ~nothing (deterministic
+        // stepping, no re-boot).
         app.capture_png(path);
         std::fprintf(stdout, "[game] captured %s (fight frame ~%d, guard %d)\n", path.c_str(),
                      fight_frames, guard);
+        for (int extra = 0; extra < 4; ++extra) {
+            for (int q = 0; q < 12; ++q) {
+                glfwPollEvents();
+                app.run_one_frame();
+                ++guard;
+                ++fight_frames;
+            }
+            const std::string epath =
+                "reference/extracted/scene/diff_native_" +
+                std::to_string(extra + 2) + ".png";
+            app.capture_png(epath);
+            std::fprintf(stdout, "[game] captured %s (fight frame ~%d, guard %d)\n", epath.c_str(),
+                         fight_frames, guard);
+        }
         if (app.screens().top() != nullptr &&
             app.screens().current_id() == kScreenFight) {
             static_cast<sf2::app::FightScreen*>(app.screens().top())->verify_fight();
