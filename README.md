@@ -2,15 +2,15 @@
 
 <!-- STATUS:START -->
 
-![gates](https://img.shields.io/badge/gates-192%20%C2%B7%20164%20%C2%B70-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![lang](https://img.shields.io/badge/C%2B%2B-20-00599C) ![api](https://img.shields.io/badge/OpenGL-3.3-5586A4)
+![gates](https://img.shields.io/badge/gates-193%20%C2%B7%20165%20%C2%B70-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![lang](https://img.shields.io/badge/C%2B%2B-20-00599C) ![api](https://img.shields.io/badge/OpenGL-3.3-5586A4)
 
 ### Readiness: 45% verified
 
 ![progress](https://hwindinkg.github.io/reSF2/progress.svg)
 
-Of 146998 measured lines: **45% verified** (gate-proven vs the original), 50% ported but unverified, 5% missing (7604 lines). Checklist: 103 of 112 items; every gap below is documented in BUGS.md. The treemap tiles are per-file (area = lines of code, colour = verified / ported / missing).
+Of 147011 measured lines: **45% verified** (gate-proven vs the original), 50% ported but unverified, 5% missing (7604 lines). Checklist: 103 of 112 items; every gap below is documented in BUGS.md. The treemap tiles are per-file (area = lines of code, colour = verified / ported / missing).
 
-Gates with a baseline: **192** (164 at 0 divergences, 28 known non-zero) · reference: the shipped `sf2.readable.js`
+Gates with a baseline: **193** (165 at 0 divergences, 28 known non-zero) · reference: the shipped `sf2.readable.js`
 
 | System | | Verified | Ported | Missing | Gaps |
 |---|---|---:|---:|---:|---|
