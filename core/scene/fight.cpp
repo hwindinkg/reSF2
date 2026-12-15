@@ -10473,7 +10473,14 @@ void FightController::update_fighter(FightFighter& me, FightFighter& foe, float 
     }
     // [Gc pump] a manual fighter enters only for the pump pass below
     // (its `ai_pump` controller); the decision derefs guard on `me.ai`.
-    if ((me.ai != nullptr || me.ai_pump != nullptr) && !ai_off) {
+    // [hit-stop] JS `DL` latches `U1` -> camera event 0 -> `ca.Jfb` sets
+    // `X1=false`, and `ca.ia` skips the whole `Hnb` pass (no `wd.ia`, no
+    // `Anb` decision draws) for the PauseTime ticks. The port froze the
+    // playheads but kept running the AI decision batches (measured +70
+    // `Da.pg` draws per KO freeze on challenge, shifting the hit-sound
+    // variant draw at nat1763). Mirror the X1 skip for the AI block.
+    if ((me.ai != nullptr || me.ai_pump != nullptr) && !ai_off &&
+        !hit_stop_active()) {
         sf2::scene::AiFightState st;
         st.phase_fight = (phase_ == fight_phase::fight);
         st.current_move = me.fighter.current_move();

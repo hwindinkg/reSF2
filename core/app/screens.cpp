@@ -18669,7 +18669,14 @@ void FightScreen::update_impl(float dt) {
         // lockstep with the oracle (particle spawns draw from it).
         const float loc_dt =
             fight_ != nullptr ? dt / fight_->game_speed() : dt;
-        app().fight_assets().fight_location.update(loc_dt);
+        // [hit-stop scene pause] JS `DL` event 0 -> `ca.Jfb` also pauses the
+        // scene subtree (`ha.Ew(!0)`): location layers do not step (no
+        // particle spawns, no `Math.random` draws) for the PauseTime ticks
+        // while `X1=false`. Measured: the port kept spawning ambient
+        // particles through the KO freeze — 14 shared-stream draws every
+        // 6 ticks (+70 per KO on challenge), shifting later variant draws.
+        if (fight_ == nullptr || !fight_->hit_stop_active())
+            app().fight_assets().fight_location.update(loc_dt);
     }
     if (!auto_attack_wired_) {
         auto_attack_wired_ = true;

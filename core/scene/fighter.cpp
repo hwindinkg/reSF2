@@ -4497,6 +4497,21 @@ void Fighter::advance_step(int slot) {
         // (the dojo bag) never ticks `Xh`.
         if (!not_animation_ && ragdoll_active() && current_clip_ == nullptr) {
             ++playhead_;
+            // JS `Nnb` -> `vp()` -> `Lwa()`: frame actions of the physics
+            // move fire at `ip() == fG` (the ragdoll frame count =
+            // `playhead_` here) — e.g. PhysicalGroundHit's
+            // `<Sound snd_bodyfall1 Frame="1"/>`, measured missing from the
+            // port's audio on both challenge GroundHit ticks (the no-clip
+            // branch returned before the main path's action collection).
+            if (current_move_ != nullptr &&
+                playhead_ != last_action_frame_) {
+                last_action_frame_ = playhead_;
+                for (const MoveAction& act : current_move_->actions) {
+                    if (act.frame_trigger && act.frame == playhead_) {
+                        frame_actions_.push_back(&act);
+                    }
+                }
+            }
         }
         // JS `ia` (L499): `this.parameters.QD && (this.da.ia(), ...)` gates
         // ONLY the clip advance (`da.ia`); `this.Nd.ia()` (the ragdoll

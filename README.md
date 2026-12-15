@@ -8,7 +8,7 @@
 
 ![progress](https://hwindinkg.github.io/reSF2/progress.svg)
 
-Of 146969 measured lines: **45% verified** (gate-proven vs the original), 50% ported but unverified, 5% missing (7604 lines). Checklist: 103 of 112 items; every gap below is documented in BUGS.md. The treemap tiles are per-file (area = lines of code, colour = verified / ported / missing).
+Of 146998 measured lines: **45% verified** (gate-proven vs the original), 50% ported but unverified, 5% missing (7604 lines). Checklist: 103 of 112 items; every gap below is documented in BUGS.md. The treemap tiles are per-file (area = lines of code, colour = verified / ported / missing).
 
 Gates with a baseline: **192** (164 at 0 divergences, 28 known non-zero) · reference: the shipped `sf2.readable.js`
 
@@ -49,8 +49,8 @@ Percentages are LOC-weighted over the per-file classification (FILES in `harness
 
 | Module | Lines | Files |
 |---|---:|---:|
-| `core/app` | 55345 | 18 |
-| `core/scene` | 49455 | 35 |
+| `core/app` | 55352 | 18 |
+| `core/scene` | 49477 | 35 |
 | `app/game` | 16814 | 1 |
 | `core/data` | 2168 | 20 |
 | `core/audio` | 1363 | 4 |
@@ -66,5 +66,5 @@ Percentages are LOC-weighted over the per-file classification (FILES in `harness
 | `app/anim_model_probe` | 335 | 1 |
 | `app/move_probe` | 296 | 1 |
 | `app/asset_explorer` | 263 | 1 |
-| **total** | **131761** | |
+| **total** | **131790** | |
 <!-- STATUS:END -->
