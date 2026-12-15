@@ -1260,6 +1260,12 @@ struct FightFighter {
   const sf2::scene::MoveDef* end_move_pending = nullptr;
   sf2::scene::FightContext end_move_ctx;
   int end_move_due_frame = -1;
+  // [battle-final clip-end latch] `move_end_count()` captured when the
+  // EndStance pick is made; the picked move's own clip end increments it.
+  // The battle-final gate (JS `JJ` latched at the AnimationEnd event, before
+  // the reseat) keys on this so the already-reseated winner still counts as
+  // ended for `end_battle` timing.
+  int end_move_end_count_at_pick = -1;
     std::set<std::string> prev_intervals;  // last tick's intervals (12/13 edge)
     // JS `Gc.GB` -> next-frame `Tu` (L672): the type-13 `EStopIntervalEvent`
     // queue. `tick_bus_side` records each interval that just ended here; the

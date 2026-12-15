@@ -10317,7 +10317,15 @@ void FightController::update_fighter(FightFighter& me, FightFighter& foe, float 
             // 1, so the port fell back to the `Template` auto-play instead.
             // Only the EndStance phase is excluded (its own `end_stance_move`
             // re-selection owns that stage).
-            if (phase_ != fight_phase::end_stance) {
+            // [battle-final exception] At the BATTLE end (not a round end) the
+            // JS still reseats the winner to its stance idle when the Win clip
+            // ends (`Gc.ia`/`Bg.ia` AnimationEnd drain runs in eu==3; measured
+            // oracle ora2102 = FistsStartStanceIdle-Right af1 right after
+            // Win_Fists af50), while the port's vn tick reported the ended
+            // Win at af53/iv[] and the fight exited. The round-end transition
+            // gate keys on `!playing()`, so the pass stays excluded there;
+            // battle-final only (measured A/B: window total + kick-ko gate).
+            if (phase_ != fight_phase::end_stance || battle_end_pending_) {
                 sf2::scene::FightContext ectx;
                 ectx.roll01 = [this]() { return draw01(); };
                 ectx.stage = static_cast<sf2::scene::round_stage>(phase_);
@@ -12244,6 +12252,8 @@ void FightController::update(float dt) {
                     const sf2::scene::MoveDef* es = f->fighter.end_stance_move(esctx);
                     if (es != nullptr) {
                         // Stage it (see FightFighter): the JS Tu-queue delay.
+                        f->end_move_end_count_at_pick =
+                            f->fighter.move_end_count();
                         f->end_move_pending = es;
                         f->end_move_ctx = esctx;
                         f->end_move_due_frame = frame_ + 2;
@@ -12279,6 +12289,18 @@ void FightController::update(float dt) {
                 // done when its knockdown chain stops playing.
                 if (!f->fighter.playing() &&
                     (f->end_stance_selected || !f->is_winner)) {
+                    stance_ended = true;
+                } else if (battle_end_pending_ && f->is_winner &&
+                           f->end_stance_selected &&
+                           f->end_move_end_count_at_pick >= 0 &&
+                           f->fighter.move_end_count() >
+                               f->end_move_end_count_at_pick) {
+                    // [battle-final JJ latch] JS `kg` latches `JJ` at the
+                    // Win clip's AnimationEnd event (both `OCa()`), BEFORE
+                    // the AnimationEnd reseat starts the stance idle — so
+                    // the battle end (`bea`) fires on the gate frame even
+                    // though the winner is playing again. Mirror it for the
+                    // battle-final gate only (round-end gate unchanged).
                     stance_ended = true;
                 }
             }

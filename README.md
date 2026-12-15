@@ -2,15 +2,15 @@
 
 <!-- STATUS:START -->
 
-![gates](https://img.shields.io/badge/gates-187%20%C2%B7%20161%20%C2%B70-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![lang](https://img.shields.io/badge/C%2B%2B-20-00599C) ![api](https://img.shields.io/badge/OpenGL-3.3-5586A4)
+![gates](https://img.shields.io/badge/gates-192%20%C2%B7%20164%20%C2%B70-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![lang](https://img.shields.io/badge/C%2B%2B-20-00599C) ![api](https://img.shields.io/badge/OpenGL-3.3-5586A4)
 
 ### Readiness: 45% verified
 
 ![progress](https://hwindinkg.github.io/reSF2/progress.svg)
 
-Of 146922 measured lines: **45% verified** (gate-proven vs the original), 50% ported but unverified, 5% missing (7604 lines). Checklist: 103 of 112 items; every gap below is documented in BUGS.md. The treemap tiles are per-file (area = lines of code, colour = verified / ported / missing).
+Of 146969 measured lines: **45% verified** (gate-proven vs the original), 50% ported but unverified, 5% missing (7604 lines). Checklist: 103 of 112 items; every gap below is documented in BUGS.md. The treemap tiles are per-file (area = lines of code, colour = verified / ported / missing).
 
-Gates with a baseline: **187** (161 at 0 divergences, 26 known non-zero) · reference: the shipped `sf2.readable.js`
+Gates with a baseline: **192** (164 at 0 divergences, 28 known non-zero) · reference: the shipped `sf2.readable.js`
 
 | System | | Verified | Ported | Missing | Gaps |
 |---|---|---:|---:|---:|---|
@@ -50,7 +50,7 @@ Percentages are LOC-weighted over the per-file classification (FILES in `harness
 | Module | Lines | Files |
 |---|---:|---:|
 | `core/app` | 55345 | 18 |
-| `core/scene` | 49427 | 35 |
+| `core/scene` | 49455 | 35 |
 | `app/game` | 16814 | 1 |
 | `core/data` | 2168 | 20 |
 | `core/audio` | 1363 | 4 |
@@ -66,5 +66,5 @@ Percentages are LOC-weighted over the per-file classification (FILES in `harness
 | `app/anim_model_probe` | 335 | 1 |
 | `app/move_probe` | 296 | 1 |
 | `app/asset_explorer` | 263 | 1 |
-| **total** | **131733** | |
+| **total** | **131761** | |
 <!-- STATUS:END -->
