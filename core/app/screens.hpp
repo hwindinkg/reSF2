@@ -1188,6 +1188,12 @@ private:
     // `kVsTotal`/`kVsFadeT`/`kVsNameT` in screens.cpp.
     float vs_t_ = 0.0f;              // seconds since the fight screen opened
     bool vs_active_ = true;
+    // [loc emitter phase] Ambient particle batches must land on the JS
+    // `Qi.ia` phase (anchored at fight mount): the port's FightScreen ticks
+    // the location 4 frames before the JS mount point (measured: particle
+    // batch at nat1757 port vs nat1761 oracle, shifting the nat1763
+    // hit-sound variant draw by one batch). Skip the first 4 updates.
+    int loc_delay_left_ = 0;
     std::string vs_player_name_;
     std::string vs_enemy_name_;
     std::string vs_player_image_;    // users/images stem (JS `Hf`)

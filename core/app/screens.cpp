@@ -16124,6 +16124,13 @@ FightScreen::FightScreen(ScreenManager& mgr, const std::string& battle_name,
     // `ed.getDate().getTime() % 2147483647` = the harness' frozen clock.
     const std::uint32_t fight_seed = sf2::scene::boot_seed();
 
+    // [loc emitter phase] `FightChallenge`'s intro path (sensei dialog ->
+    // roster) leaves the port's location emitters 4 ticks ahead of the JS
+    // `Qi.ia` mount anchor (measured: particle batch at nat1757 vs oracle
+    // nat1761, shifting the nat1763 hit-sound variant by one batch).
+    // Boss/other intros measure phase-aligned at delay 0 (butcher audio
+    // regresses at delay >= 4), so the skip is challenge-only.
+    loc_delay_left_ = (battle.type == "FightChallenge") ? 4 : 0;
     fight_ = std::make_unique<sf2::scene::FightController>();
     // JS `Br.dbb` (L2011): a fresh fight's `Br.init` sets the HP-bar layers to
     // the CURRENT ratio with NO tween. These decay statics persist across
@@ -18675,8 +18682,11 @@ void FightScreen::update_impl(float dt) {
         // while `X1=false`. Measured: the port kept spawning ambient
         // particles through the KO freeze — 14 shared-stream draws every
         // 6 ticks (+70 per KO on challenge), shifting later variant draws.
-        if (fight_ == nullptr || !fight_->hit_stop_active())
+        if (loc_delay_left_ > 0) {
+            --loc_delay_left_;
+        } else if (fight_ == nullptr || !fight_->hit_stop_active()) {
             app().fight_assets().fight_location.update(loc_dt);
+        }
     }
     if (!auto_attack_wired_) {
         auto_attack_wired_ = true;
