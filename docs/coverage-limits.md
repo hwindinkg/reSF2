@@ -39,10 +39,22 @@ All 234 baseline gates are at 0 (`docs/status.json`). The 14
   anchor (rc=1).
 - Navigation itself is separately gated by `ui-tour` (15/15 steps) and
   `fidelity-tour` (41/41 steps), both at 0.
-- Remaining limit: the native shell still uses immediate screen switches (the
-  JS transition fade/loader frame timeline — states 0/1/2/5/6 and the loader
-  screen — is not replayed frame by frame), and the oracle boot-navigation
-  prefix is reported rather than replayed by direct-boot scenarios.
+- The JS transition frame timeline is ported in `ScreenManager::advance_transition`:
+  `EnterSingle` (0:2 -> 0:3), `PushNoLoader` (`[old5,new0] -> [old6,new1] ->
+  [old6,new2] -> [new3]`), and `PushLoader` (`[old5,loader(-1):3] -> [new0] ->
+  [new2] -> [new3]`), with the loader screen entry id -1 as in the oracle trace.
+  `ui-boot-nav` (`--boot-nav-probe --dump-ui`) compares the full 15-transition
+  boot/navigation trace (`[]` -> Preloader 0:2/0:3 -> Dojo TKa -> Map loader ->
+  Fight loader) against `reference/traces/ui/oracle_boot_nav.jsonl`: matched
+  15/15, depth=0, state=0, native-only=0, oracle-only=0.
+- Remaining limit: the state timeline sequence/active flags match the oracle
+  15/15, but per-state tick durations are not equated (the oracle timing
+  includes async loading wall-time; native advances one manager update per
+  phase). Default `App::boot` still collapses the synchronous asset load into
+  an immediate Dojo push; `--boot-nav-probe` drives the staged
+  Preloader/Dojo/Map/Fight timeline through the same ScreenManager transition
+  engine, and direct-boot diff scenarios report the oracle boot prefix rather
+  than replaying it.
 
 Dialog-rod residuals were closed on 2026-12-16: the port now builds the rod with
 the exact JS `Zh` composite (full 101x114 `roll_end` caps, `roll_center`

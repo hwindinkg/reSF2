@@ -83,11 +83,20 @@ static bool screen_stack_probe(App& app) {
     };
     auto depth = [&]() { return app.screens().stack().size(); };
     auto top_id = [&]() { return static_cast<int>(app.screens().current_id()); };
+    auto settle = [&]() {
+        int guard = 0;
+        while (app.screens().transitioning() && guard < 20) {
+            glfwPollEvents();
+            app.run_one_frame();
+            ++guard;
+        }
+    };
 
     check("boot: Dojo is the only visible stack entry",
           depth() == 1 && top_id() == kScreenDojo && ids() == "3");
 
     app.screens().push(make_screen(app.screens(), kScreenMap));
+    settle();
     check("Dojo->Map: visible stack is [Map] depth 1 (covered Dojo shifted out)",
           depth() == 1 && top_id() == kScreenMap && ids() == "5");
     app.screens().pop();
@@ -95,6 +104,7 @@ static bool screen_stack_probe(App& app) {
           depth() == 1 && top_id() == kScreenDojo && ids() == "3");
 
     app.screens().push(make_screen(app.screens(), kScreenShop));
+    settle();
     check("Dojo->Shop: visible stack is [Shop] depth 1",
           depth() == 1 && top_id() == kScreenShop && ids() == "4");
     app.screens().pop();
@@ -108,7 +118,9 @@ static bool screen_stack_probe(App& app) {
         pb.has_result = false;
     }
     app.screens().push(make_screen(app.screens(), kScreenMap));
+    settle();
     app.screens().push(make_screen(app.screens(), kScreenFight));
+    settle();
     check("Map->Fight: visible stack is [Fight] depth 1",
           depth() == 1 && top_id() == kScreenFight && ids() == "6");
     app.screens().push(make_screen(app.screens(), kScreenResults));
@@ -125,7 +137,9 @@ static bool screen_stack_probe(App& app) {
           depth() == 1 && top_id() == kScreenDojo && ids() == "3");
 
     app.screens().push(make_screen(app.screens(), kScreenShop));
+    settle();
     app.screens().push(make_screen(app.screens(), kScreenProfile));
+    settle();
     check("Shop->Profile stacked scene: visible stack is [Profile] depth 1",
           depth() == 1 && top_id() == kScreenProfile && ids() == "7");
     app.screens().pop();
@@ -139,6 +153,41 @@ static bool screen_stack_probe(App& app) {
     std::fprintf(stdout, "[stackprobe] RESULT %s\n", failed == 0 ? "PASS" : "FAIL");
     std::fflush(stdout);
     return failed == 0;
+}
+
+// `--boot-nav-probe`: staged boot + navigation UI trace matching the JS boot
+// timeline: [] -> Preloader(0:2/3) -> Dojo (TKa [old5,new0]->[old6,new1]->
+// [old6,new2]->[new3]) -> Map (loader path [old5,-1:3]->[5:0]->[5:2]->[5:3])
+// -> Fight (same loader path). Compares against the oracle boot-nav trace.
+class BootPreloaderScreen : public Screen {
+public:
+    explicit BootPreloaderScreen(ScreenManager& mgr) : Screen(mgr, "Preloader") {}
+    ScreenId id() const override { return kScreenPreloader; }
+};
+
+static bool boot_nav_probe_run(App& app) {
+    app.set_headless_frames(1);
+    app.screens().reset_for_boot_sequence();
+    app.screens().dump_ui_state();  // initial [] stack line (JS tick 1)
+    app.screens().push(std::make_unique<BootPreloaderScreen>(app.screens()));
+    for (int i = 0; i < 2; ++i) { glfwPollEvents(); app.run_one_frame(); }
+    app.screens().push(make_screen(app.screens(), kScreenDojo), "Loader");
+    for (int i = 0; i < 5; ++i) { glfwPollEvents(); app.run_one_frame(); }
+    app.screens().push(make_screen(app.screens(), kScreenMap));
+    for (int i = 0; i < 5; ++i) { glfwPollEvents(); app.run_one_frame(); }
+    {
+        PendingBattle& pb = app.pending_battle();
+        pb.battle_name = "BOSS_LYNX";
+        pb.zone = "ZONE_1";
+        pb.location = "moon";
+        pb.has_result = false;
+    }
+    app.screens().push(make_screen(app.screens(), kScreenFight));
+    for (int i = 0; i < 5; ++i) { glfwPollEvents(); app.run_one_frame(); }
+    std::fprintf(stdout, "[bootnav] trace written; top=%d\n",
+                 static_cast<int>(app.screens().current_id()));
+    std::fflush(stdout);
+    return true;
 }
 
 // The shop's BUY is a two-step flow in the JS: the price plate opens the
@@ -2255,7 +2304,7 @@ static int run_invis_probe(App& app) {
         pb.reward_exp = 0;
         pb.owned = loadout_owned("Fists");
     }
-    app.screens().push(make_screen(app.screens(), kScreenFight));
+    app.screens().push_immediate(make_screen(app.screens(), kScreenFight));
     app.set_headless_frames(1);
     auto* fs = static_cast<sf2::app::FightScreen*>(app.screens().top());
     if (fs == nullptr) {
@@ -2327,7 +2376,7 @@ static int run_shield_probe(App& app) {
         pb.reward_exp = 0;
         pb.owned = loadout_owned("Fists");
     }
-    app.screens().push(make_screen(app.screens(), kScreenFight));
+    app.screens().push_immediate(make_screen(app.screens(), kScreenFight));
     app.set_headless_frames(1);
     auto* fs = static_cast<sf2::app::FightScreen*>(app.screens().top());
     if (fs == nullptr) {
@@ -2418,7 +2467,7 @@ static int run_survival_hit_probe(App& app) {
         pb.reward_exp = 0;
         pb.owned = loadout_owned("Fists");
     }
-    app.screens().push(make_screen(app.screens(), kScreenFight));
+    app.screens().push_immediate(make_screen(app.screens(), kScreenFight));
     app.set_headless_frames(1);
     auto* fs = static_cast<sf2::app::FightScreen*>(app.screens().top());
     if (fs == nullptr) {
@@ -2516,7 +2565,7 @@ static int run_evade_probe(App& app) {
         pb.reward_exp = 0;
         pb.owned = loadout_owned("Fists");
     }
-    app.screens().push(make_screen(app.screens(), kScreenFight));
+    app.screens().push_immediate(make_screen(app.screens(), kScreenFight));
     app.set_headless_frames(1);
     auto* fs = static_cast<sf2::app::FightScreen*>(app.screens().top());
     if (fs == nullptr) {
@@ -2574,7 +2623,7 @@ static int run_nav_badge_probe(App& app) {
         } catch (const std::exception&) {
         }
     }
-    app.screens().push(make_screen(app.screens(), kScreenDojo));
+    app.screens().push_immediate(make_screen(app.screens(), kScreenDojo));
     app.set_headless_frames(1);
     for (int i = 0; i < 6; ++i) {
         glfwPollEvents();
@@ -2631,7 +2680,7 @@ static int run_shop_tab_badge_probe(App& app) {
         app.save().save(w);
     } catch (const std::exception&) {
     }
-    app.screens().push(make_screen(app.screens(), kScreenShop));
+    app.screens().push_immediate(make_screen(app.screens(), kScreenShop));
     app.set_headless_frames(1);
     for (int i = 0; i < 8; ++i) {
         glfwPollEvents();
@@ -2690,7 +2739,7 @@ static int run_map_launch_probe(App& app) {
                      rec != nullptr ? rec->wins : -1);
         std::fflush(stdout);
     }
-    app.screens().push(make_screen(app.screens(), kScreenMap));
+    app.screens().push_immediate(make_screen(app.screens(), kScreenMap));
     app.set_headless_frames(1);
     int frames = 6;
     if (const char* e = std::getenv("SF2_ML_FRAMES")) frames = std::atoi(e);
@@ -2735,7 +2784,7 @@ static int run_roster_probe(App& app) {
     // Freeze the `jk` roster on the map screen at the requested state and print
     // where the SELECTED entry lands (it must be the canvas centre 640).
     glfwHideWindow(app.renderer().window());
-    app.screens().push(make_screen(app.screens(), kScreenMap));
+    app.screens().push_immediate(make_screen(app.screens(), kScreenMap));
     app.set_headless_frames(1);
     int st = 3;
     if (const char* e = std::getenv("SF2_ROSTER_STATE")) st = std::atoi(e);
@@ -2847,7 +2896,7 @@ static int run_endgame_probe(App& app) {
                  app.quest_engine().quest_count(), before_files,
                  app.quest_engine().file_count());
     std::fflush(stdout);
-    app.screens().push(make_screen(app.screens(), kScreenMap));
+    app.screens().push_immediate(make_screen(app.screens(), kScreenMap));
     step(10);
     check(app.screens().current_id() == kScreenMap, "map is the live screen");
     // The ending boss win. JS `ha.add` (L522089) suppresses the auto-run while
@@ -2953,7 +3002,7 @@ static int run_endgame_probe(App& app) {
     } catch (const std::exception&) {
     }
     if (app.screens().current_id() != kScreenMap) {
-        app.screens().push(make_screen(app.screens(), kScreenMap));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenMap));
         step(10);
     }
     {
@@ -3405,6 +3454,7 @@ int main(int argc, char** argv) {
     bool magic_charge_probe_mode = false;  // --magic-charge-probe
 bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     bool screen_stack_probe_mode = false;  // --screen-stack-probe
+    bool boot_nav_probe_mode = false;  // --boot-nav-probe
     bool enchant_stat_probe_mode = false;  // --enchant-stat-probe
     bool perk_set_probe_mode = false;  // --perk-set-probe
     // --save-fields-probe: JS-exact save field round-trip (Fight ID +
@@ -3804,6 +3854,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         {"--kick-ko", &kick_ko_probe},
         {"--auto-attack", &auto_attack},
         {"--screen-stack-probe", &screen_stack_probe_mode},
+        {"--boot-nav-probe", &boot_nav_probe_mode},
     };
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
@@ -5581,10 +5632,16 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     }
     if (dump_ui) {
         // [trace, UI harness] Arm the screen manager's stack trace (one
-        // `{"t":"ui"}` line per stack change) -> reference/traces/native_ui.jsonl.
+        // `{"t":"ui"}` line per stack change) -> reference/traces/native_ui.jsonl
+        // (boot-nav probe writes its dedicated trace path).
+        const char* ui_path = boot_nav_probe_mode
+                                  ? "reference/traces/native_ui_bootnav.jsonl"
+                                  : "reference/traces/native_ui.jsonl";
         std::filesystem::create_directories("reference/traces");
-        app.screens().enable_ui_dump("reference/traces/native_ui.jsonl");
-        std::fprintf(stdout, "[dump] ui trace armed -> reference/traces/native_ui.jsonl\n");
+        std::error_code ec_rm;
+        std::filesystem::remove(ui_path, ec_rm);
+        app.screens().enable_ui_dump(ui_path);
+        std::fprintf(stdout, "[dump] ui trace armed -> %s\n", ui_path);
         std::fflush(stdout);
     }
     std::fprintf(stdout, "[game] booted: window %dx%d, save '%s'\n", app.view_w(), app.view_h(),
@@ -5636,7 +5693,13 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         return sf2::app::map_difficulty_probe(app) ? 0 : 1;
     }
     if (screen_stack_probe_mode) {
+        app.set_headless_frames(1);
         const bool ok = screen_stack_probe(app);
+        app.shutdown();
+        return ok ? 0 : 1;
+    }
+    if (boot_nav_probe_mode) {
+        const bool ok = boot_nav_probe_run(app);
         app.shutdown();
         return ok ? 0 : 1;
     }
@@ -5811,7 +5874,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         app.set_headless_frames(1);
         // Boot the map (stack: Dojo beneath, Map on top), mirroring the
         // Dojo->Map nav edge the player takes.
-        app.screens().push(sf2::app::make_screen(app.screens(), kScreenMap));
+        app.screens().push_immediate(sf2::app::make_screen(app.screens(), kScreenMap));
         std::fprintf(stdout, "[walk] booted map, %d iterations (start wins=%d)\n",
                      driver.iterations, tour_walk_start);
         std::fflush(stdout);
@@ -5995,7 +6058,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         glfwHideWindow(app.renderer().window());
         app.set_auto_attack(false);
         app.set_headless_frames(1);
-        app.screens().push(sf2::app::make_screen(app.screens(), sf2::app::kScreenProfile));
+        app.screens().push_immediate(sf2::app::make_screen(app.screens(), sf2::app::kScreenProfile));
         app.run_one_frame();
         auto* av = dynamic_cast<sf2::app::EquipmentScreen*>(app.screens().top());
         if (av == nullptr) {
@@ -6111,7 +6174,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         app.set_headless_frames(0);
         // The armed plate lives on the Moves tab (`Fo.S` `rF(1,..)` selects it).
         sf2::app::set_profile_tab_for_test(1);
-        app.screens().push(sf2::app::make_screen(app.screens(), sf2::app::kScreenProfile));
+        app.screens().push_immediate(sf2::app::make_screen(app.screens(), sf2::app::kScreenProfile));
         for (int i = 0; i < 6; ++i) app.run_one_frame();
         sf2::app::QuestEngine& q = app.quest_engine();
         // Quiesce the SHIPPED chain: the driver baseline may leave the ambient
@@ -6221,7 +6284,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             std::fflush(stdout);
         };
         dump("seed");
-        app.screens().push(sf2::app::make_screen(app.screens(), sf2::app::kScreenShop));
+        app.screens().push_immediate(sf2::app::make_screen(app.screens(), sf2::app::kScreenShop));
         for (int i = 0; i < 30; ++i) app.run_one_frame();
         dump("shop");
         for (int k = 0; k < 12 && q.has_modal(); ++k) {
@@ -6229,7 +6292,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             app.run_one_frame();
         }
         dump("shop_drained");
-        app.screens().push(sf2::app::make_screen(app.screens(), sf2::app::kScreenProfile));
+        app.screens().push_immediate(sf2::app::make_screen(app.screens(), sf2::app::kScreenProfile));
         // [player report "the hit plays by itself / there is no VIEW button"]
         // Settle the Profile WITHOUT pressing anything: the parked lesson must
         // only ARM the `$r` VIEW plate. Report the plate rect + the arm state,
@@ -6320,7 +6383,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         dump("boot");
         // The REAL edge: push Profile through the screen manager (fires the
         // `ChangeTab` the shipped `StoryTutorialLearnPerk` observes).
-        app.screens().push(sf2::app::make_screen(app.screens(), sf2::app::kScreenProfile));
+        app.screens().push_immediate(sf2::app::make_screen(app.screens(), sf2::app::kScreenProfile));
         for (int i = 0; i < 60; ++i) app.run_one_frame();
         dump("profile");
         // The `Co.Qg` learn press (`perk_buy` -> `resume_learn_perk`).
@@ -7481,7 +7544,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     } else if (shop_payment_probe) {
         // --- `--shop-payment-probe`: the Ne.Op payment plate ---------------
         glfwHideWindow(app.renderer().window());
-        app.screens().push(make_screen(app.screens(), kScreenShop));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenShop));
         app.set_headless_frames(1);
         for (int i = 0; i < 6; ++i) {
             glfwPollEvents();
@@ -7508,7 +7571,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         glfwHideWindow(app.renderer().window());
         // `Pn.S` L1064: a 25 % live offer on a plain Weapon row.
         app.quest_engine().apply_discount(app, "WEAPON_KNIVES", 25, true, 600);
-        app.screens().push(make_screen(app.screens(), kScreenShop));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenShop));
         app.set_headless_frames(1);
         for (int i = 0; i < 6; ++i) {
             glfwPollEvents();
@@ -7548,7 +7611,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             std::fflush(stdout);
         } catch (const std::exception&) {
         }
-        app.screens().push(make_screen(app.screens(), kScreenDojo));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenDojo));
         app.set_headless_frames(1);
         for (int i = 0; i < 8; ++i) {
             glfwPollEvents();
@@ -7587,7 +7650,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             app.save().save(w);
         } catch (const std::exception&) {
         }
-        app.screens().push(make_screen(app.screens(), kScreenDojo));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenDojo));
         app.set_headless_frames(1);
         for (int i = 0; i < 8; ++i) {
             glfwPollEvents();
@@ -7624,7 +7687,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             app.save().save(w);
         } catch (const std::exception&) {
         }
-        app.screens().push(make_screen(app.screens(), kScreenShop));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenShop));
         app.set_headless_frames(1);
         for (int i = 0; i < 6; ++i) {
             glfwPollEvents();
@@ -7663,7 +7726,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     } else if (shop_delivery_probe) {
         // --- `--shop-delivery-probe`: the `Tl` countdown format --------------
         glfwHideWindow(app.renderer().window());
-        app.screens().push(make_screen(app.screens(), kScreenShop));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenShop));
         app.set_headless_frames(1);
         for (int i = 0; i < 6; ++i) {
             glfwPollEvents();
@@ -7805,7 +7868,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             app.save().save(w);
         } catch (const std::exception&) {
         }
-        app.screens().push(make_screen(app.screens(), kScreenShop));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenShop));
         app.set_headless_frames(1);
         for (int i = 0; i < 6; ++i) {
             glfwPollEvents();
@@ -7837,7 +7900,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             app.save().save(w);
         } catch (const std::exception&) {
         }
-        app.screens().push(make_screen(app.screens(), kScreenDojo));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenDojo));
         app.set_headless_frames(1);
         for (int i = 0; i < 12; ++i) {
             glfwPollEvents();
@@ -7861,7 +7924,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     } else if (buy_confirm_probe) {
         // --- `--buy-confirm-probe`: the two-step BUY -------------------------
         glfwHideWindow(app.renderer().window());
-        app.screens().push(make_screen(app.screens(), kScreenShop));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenShop));
         app.set_headless_frames(1);
         for (int i = 0; i < 6; ++i) {
             glfwPollEvents();
@@ -7993,7 +8056,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     } else if (nav_probe) {
         // --- `--nav-probe`: the `za` nav press rules -------------------------
         glfwHideWindow(app.renderer().window());
-        app.screens().push(make_screen(app.screens(), kScreenDojo));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenDojo));
         app.set_headless_frames(1);
         for (int i = 0; i < 6; ++i) {
             glfwPollEvents();
@@ -8041,13 +8104,13 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             } catch (const std::exception&) {
             }
         }
-        app.screens().push(make_screen(app.screens(), kScreenDojo));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenDojo));
         app.set_headless_frames(1);
         for (int i = 0; i < 4; ++i) {
             glfwPollEvents();
             app.run_one_frame();
         }
-        app.screens().push(make_screen(app.screens(), kScreenProfile));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenProfile));
         for (int i = 0; i < 2; ++i) {
             glfwPollEvents();
             app.run_one_frame();
@@ -8074,13 +8137,13 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     } else if (moves_damage_probe) {
         // --- `--moves-damage-probe`: `$r.Ku` damage breakdown ----------------
         glfwHideWindow(app.renderer().window());
-        app.screens().push(make_screen(app.screens(), kScreenDojo));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenDojo));
         app.set_headless_frames(1);
         for (int i = 0; i < 4; ++i) {
             glfwPollEvents();
             app.run_one_frame();
         }
-        app.screens().push(make_screen(app.screens(), kScreenProfile));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenProfile));
         for (int i = 0; i < 2; ++i) {
             glfwPollEvents();
             app.run_one_frame();
@@ -8114,13 +8177,13 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     } else if (achiev_probe) {
         // --- `--achiev-probe`: the Achievements info panel -------------------
         glfwHideWindow(app.renderer().window());
-        app.screens().push(make_screen(app.screens(), kScreenDojo));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenDojo));
         app.set_headless_frames(1);
         for (int i = 0; i < 4; ++i) {
             glfwPollEvents();
             app.run_one_frame();
         }
-        app.screens().push(make_screen(app.screens(), kScreenProfile));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenProfile));
         for (int i = 0; i < 2; ++i) {
             glfwPollEvents();
             app.run_one_frame();
@@ -8179,13 +8242,13 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     } else if (seal_probe) {
         // --- `--seal-probe`: the profile Seals tab ---------------------------
         glfwHideWindow(app.renderer().window());
-        app.screens().push(make_screen(app.screens(), kScreenDojo));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenDojo));
         app.set_headless_frames(1);
         for (int i = 0; i < 4; ++i) {
             glfwPollEvents();
             app.run_one_frame();
         }
-        app.screens().push(make_screen(app.screens(), kScreenProfile));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenProfile));
         for (int i = 0; i < 2; ++i) {
             glfwPollEvents();
             app.run_one_frame();
@@ -8220,7 +8283,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     } else if (credits_probe) {
         // --- `--credits-probe`: `xh.aa` auto-close ---------------------------
         glfwHideWindow(app.renderer().window());
-        app.screens().push(make_screen(app.screens(), kScreenDojo));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenDojo));
         app.set_headless_frames(1);
         for (int i = 0; i < 4; ++i) {
             glfwPollEvents();
@@ -8262,13 +8325,13 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     } else if (profile_tab_probe) {
         // --- `--profile-tab-probe`: `vb.init` L91016 -----------------------
         glfwHideWindow(app.renderer().window());
-        app.screens().push(make_screen(app.screens(), kScreenDojo));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenDojo));
         app.set_headless_frames(1);
         for (int i = 0; i < 4; ++i) {
             glfwPollEvents();
             app.run_one_frame();
         }
-        app.screens().push(make_screen(app.screens(), kScreenProfile));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenProfile));
         for (int i = 0; i < 2; ++i) {
             glfwPollEvents();
             app.run_one_frame();
@@ -8282,7 +8345,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             glfwPollEvents();
             app.run_one_frame();
         }
-        app.screens().push(make_screen(app.screens(), kScreenProfile));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenProfile));
         for (int i = 0; i < 2; ++i) {
             glfwPollEvents();
             app.run_one_frame();
@@ -8300,7 +8363,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         // JS `un.rHa` case 4 (L80610-80620): ja/ko/ru -> `ea.a1=.8, ea.b1=1.2`
         // immediately, else 1/1; the RESTART only applies the LANGUAGE.
         glfwHideWindow(app.renderer().window());
-        app.screens().push(make_screen(app.screens(), kScreenDojo));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenDojo));
         app.set_headless_frames(1);
         for (int i = 0; i < 4; ++i) {
             glfwPollEvents();
@@ -8370,7 +8433,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                          .fight_description(app.pending_battle().fight_triple)
                          .c_str());
         std::fflush(stdout);
-        app.screens().push(make_screen(app.screens(), kScreenFight));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenFight));
         app.set_headless_frames(1);
         auto* fs = static_cast<sf2::app::FightScreen*>(app.screens().top());
         if (fs == nullptr) {
@@ -8551,7 +8614,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                 pb.reward_exp = 0;
                 pb.reward_applied = true;
             }
-            app.screens().push(make_screen(app.screens(), kScreenResults));
+            app.screens().push_immediate(make_screen(app.screens(), kScreenResults));
             app.set_headless_frames(1);
             for (int i = 0; i < 500; ++i) {  // settle the 4.5 s reveal
                 glfwPollEvents();
@@ -8595,7 +8658,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             pb.reward_exp = 0;
             pb.reward_applied = true;
         }
-        app.screens().push(make_screen(app.screens(), kScreenResults));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenResults));
         app.set_headless_frames(1);
         // The reveal runs 4.5 s (kRevealSettle) before the plates appear; a
         // press during it only fast-forwards (Lr.Nda), so settle first.
@@ -8657,7 +8720,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         } catch (const std::exception&) {
         }
         std::fflush(stdout);
-        app.screens().push(make_screen(app.screens(), kScreenResults));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenResults));
         app.set_headless_frames(1);
         for (int i = 0; i < 20; ++i) {
             glfwPollEvents();
@@ -8682,7 +8745,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         // `x0`, 24 held moves to `x0-288`, then release). A negative dx is a
         // LEFT drag -> `ub < 0` -> the NEXT zone (`iJ(Eq) + 1`).
         glfwHideWindow(app.renderer().window());
-        app.screens().push(make_screen(app.screens(), kScreenMap));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenMap));
         app.set_headless_frames(1);  // uncapped deterministic stepping
         for (int i = 0; i < 30; ++i) {
             glfwPollEvents();
@@ -8875,7 +8938,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         };
         // 1. Shop (screen 4): open on Weapon (tab 0), then `Tab="Armor"` (vj 2
         //    -> Cj.l6 1).
-        app.screens().push(sf2::app::make_screen(app.screens(), sf2::app::kScreenShop));
+        app.screens().push_immediate(sf2::app::make_screen(app.screens(), sf2::app::kScreenShop));
         app.run_one_frame();
         sf2::app::ShopScreen* shop =
             dynamic_cast<sf2::app::ShopScreen*>(app.screens().top());
@@ -8901,7 +8964,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         // 4. Profile (screen 7): `Tab="Moves"` (vj 11 -> To.hOa 1) then
         //    `Tab="Perks"` (vj 10 -> To.hOa 0) via `vb.rF`/`hla`.
         app.screens().pop();
-        app.screens().push(sf2::app::make_screen(app.screens(), sf2::app::kScreenProfile));
+        app.screens().push_immediate(sf2::app::make_screen(app.screens(), sf2::app::kScreenProfile));
         app.run_one_frame();
         sf2::app::EquipmentScreen* prof =
             dynamic_cast<sf2::app::EquipmentScreen*>(app.screens().top());
@@ -8929,7 +8992,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         // 5. Map `Tab="StoryMapStage"`: the JS `Ya.rF` is an EMPTY stub
         //    (L1096890), so the action executes but changes no map state.
         app.screens().pop();
-        app.screens().push(sf2::app::make_screen(app.screens(), sf2::app::kScreenMap));
+        app.screens().push_immediate(sf2::app::make_screen(app.screens(), sf2::app::kScreenMap));
         app.run_one_frame();
         const std::size_t ta1 = app.quest_engine().tab_actions();
         fire("StoryMapStage", "", "");
@@ -8975,7 +9038,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         // --- `Fo` ShowBlock: the "view a move" step. The JS selects the Moves
         //     tab (`rF(1, <first v4 move>)`) and locks (`Sb.kk(!0)`). --------
         seed_step("SHOW_BLOCK");
-        app.screens().push(sf2::app::make_screen(app.screens(), sf2::app::kScreenProfile));
+        app.screens().push_immediate(sf2::app::make_screen(app.screens(), sf2::app::kScreenProfile));
         app.run_one_frame();
         auto* prof = dynamic_cast<sf2::app::EquipmentScreen*>(app.screens().top());
         const bool fo_before_locked = q.controls_locked();
@@ -9011,7 +9074,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         app.screens().pop();
         app.run_one_frame();
         seed_step("LEARN_PERK");
-        app.screens().push(sf2::app::make_screen(app.screens(), sf2::app::kScreenProfile));
+        app.screens().push_immediate(sf2::app::make_screen(app.screens(), sf2::app::kScreenProfile));
         app.run_one_frame();
         prof = dynamic_cast<sf2::app::EquipmentScreen*>(app.screens().top());
         fire("StoryTutorialLearnPerk");
@@ -9765,7 +9828,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             const std::size_t rf_before = app.quest_engine().shop_refresh_actions();
             fire_action("UpdateShopItems", {});  // no live shop -> no-op
             const std::size_t rf_noshop = app.quest_engine().shop_refresh_actions();
-            app.screens().push(
+            app.screens().push_immediate(
                 sf2::app::make_screen(app.screens(), sf2::app::kScreenShop));
             app.run_one_frame();
             sf2::app::ShopScreen* probe_shop =
@@ -10276,7 +10339,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             const std::size_t rec0 =
                 app.quest_engine().last_probe_effects().update_shop.size();
             const std::size_t rf_noshop = app.quest_engine().shop_refresh_actions();
-            app.screens().push(
+            app.screens().push_immediate(
                 sf2::app::make_screen(app.screens(), sf2::app::kScreenShop));
             app.run_one_frame();
             fire_action("UpdateShop", {});  // live shop -> refresh + y6
@@ -10422,7 +10485,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
               "1 win -> _$Fight |2 (BRICK intro)");
         // (2) MENU: the collapsed `za` header must expand on the MAP (it did
         // not outside the Dojo: the `force_collapsed` early-return).
-        app.screens().push(make_screen(app.screens(), kScreenMap));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenMap));
         tick(10);
         check(!za_nav_expanded(kScreenMap), "map `za` starts collapsed (fresh)");
         app.inject_click(120.0, 90.0);  // the header (`dojo_menu_open` beat)
@@ -10532,7 +10595,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             pb.has_result = false;
             pb.reward_money = 0;
             pb.reward_exp = 0;
-            app.screens().push(make_screen(app.screens(), kScreenFight));
+            app.screens().push_immediate(make_screen(app.screens(), kScreenFight));
             tick(4);
             sf2::app::FightScreen* fs = nullptr;
             for (int i = 0; i < 900 && fs == nullptr; ++i) {
@@ -10701,7 +10764,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         }
         for (const ZaScreen& zs : za_screens) {
             if (app.screens().current_id() != static_cast<int>(zs.id)) {
-                app.screens().push(make_screen(app.screens(), zs.id));  // mount
+                app.screens().push_immediate(make_screen(app.screens(), zs.id));  // mount
             }
             za_tick(20);
             const bool after_mount = za_nav_expanded(zs.id);
@@ -10766,7 +10829,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             pb.reward_exp = 0;
             pb.owned = loadout_owned(loadout);
         }
-        app.screens().push(make_screen(app.screens(), kScreenFight));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenFight));
         if (dump_state_frames > 0) {
             // [trace, state harness] Arm the FightController's per-frame STATE
             // dump exactly like the `--fight` branch does, so a `--replay` run
@@ -11039,7 +11102,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         // applied to `un extends od` L1916). Push Settings over the fight,
         // inject Escape, confirm it popped.
         {
-            app.screens().push(make_screen(app.screens(), kScreenSettings));
+            app.screens().push_immediate(make_screen(app.screens(), kScreenSettings));
             const int before = app.screens().current_id();
             app.inject_key(256, true);
             const int after = app.screens().current_id();
@@ -11108,7 +11171,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                                   std::to_string(fight_ordinal);
             }
         }
-        app.screens().push(make_screen(app.screens(), kScreenFight));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenFight));
         app.set_headless_frames(1);
         auto* fs = static_cast<sf2::app::FightScreen*>(app.screens().top());
         if (fs == nullptr) {
@@ -11484,7 +11547,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             pb.reward_exp = 0;
             pb.owned = loadout_owned(loadout);
         }
-        app.screens().push(make_screen(app.screens(), kScreenFight));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenFight));
         app.set_headless_frames(1);
         auto* fs = static_cast<sf2::app::FightScreen*>(app.screens().top());
         if (fs == nullptr) {
@@ -11897,7 +11960,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             pb.reward_exp = 0;
             pb.owned.clear();
         }
-        app.screens().push(make_screen(app.screens(), kScreenFight));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenFight));
         app.set_headless_frames(1);
         auto* fs = static_cast<sf2::app::FightScreen*>(app.screens().top());
         if (fs == nullptr) {
@@ -12005,7 +12068,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                          pb.owned.size());
             std::fflush(stdout);
         }
-        app.screens().push(make_screen(app.screens(), kScreenFight));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenFight));
         if (dump_pose_frames > 0) {
             // [trace, Phase 0] Arm the FightController's per-frame pose dump
             // (reference/traces/native_pose.jsonl). Pure trace — the fight
@@ -12134,7 +12197,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                          pb.battle_name.c_str(), pb.zone.c_str(), pb.location.c_str());
             std::fflush(stdout);
         }
-        app.screens().push(make_screen(app.screens(), kScreenFight));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenFight));
         app.set_headless_frames(1);
         // Advance ~200 frames so the location layers are loaded and live.
         int dguard = 0;
@@ -12213,7 +12276,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                                   std::to_string(fight_ordinal);
             }
         }
-        app.screens().push(make_screen(app.screens(), kScreenFight));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenFight));
         app.set_headless_frames(1);  // uncapped deterministic stepping
         auto* fs = static_cast<sf2::app::FightScreen*>(app.screens().top());
         std::fprintf(stdout, "[roundlog] boot battle=%s zone=%s\n",
@@ -12434,7 +12497,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                 pb.reward_exp = 0;
                 pb.owned.clear();
             }
-            app.screens().push(make_screen(app.screens(), kScreenFight));
+            app.screens().push_immediate(make_screen(app.screens(), kScreenFight));
             app.set_headless_frames(1);
             for (int i = 0; i < 40; ++i) {
                 glfwPollEvents();
@@ -12562,7 +12625,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             // world x at arm / at the last clip frame / after the return to
             // idle. A non-zero end-vs-start delta is the reported "after the
             // weapon animation the character moves backward".
-            app.screens().push(make_screen(app.screens(), kScreenShop));
+            app.screens().push_immediate(make_screen(app.screens(), kScreenShop));
             for (int i = 0; i < 6; ++i) {
                 glfwPollEvents();
                 app.run_one_frame();
@@ -13098,7 +13161,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                 }
                 app.save().save(w);
             }
-            app.screens().push(sf2::app::make_screen(app.screens(), sf2::app::kScreenShop));
+            app.screens().push_immediate(sf2::app::make_screen(app.screens(), sf2::app::kScreenShop));
             for (int i = 0; i < 8; ++i) {
                 glfwPollEvents();
                 app.run_one_frame();
@@ -13473,7 +13536,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                 std::fprintf(stdout, "[flow] deep-stack: pushing 8 shop screens\n");
                 std::fflush(stdout);
                 for (int i = 0; i < 8; ++i) {
-                    app.screens().push(sf2::app::make_screen(app.screens(), sf2::app::kScreenShop));
+                    app.screens().push_immediate(sf2::app::make_screen(app.screens(), sf2::app::kScreenShop));
                     app.quest_engine().clear_dialogs();
                 }
                 for (int i = 0; i < 6; ++i) {
@@ -13508,7 +13571,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                                                                : spec.substr(0, colon);
             const std::string name = colon == std::string::npos ? spec
                                                                 : spec.substr(colon + 1);
-            app.screens().push(sf2::app::make_screen(app.screens(), sf2::app::kScreenShop));
+            app.screens().push_immediate(sf2::app::make_screen(app.screens(), sf2::app::kScreenShop));
             for (int i = 0; i < 8; ++i) {
                 glfwPollEvents();
                 app.run_one_frame();
@@ -13609,7 +13672,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             // column's open run. Clear it first - the player had already
             // dismissed it when he tapped the MENU header.
             app.quest_engine().clear_dialogs();
-            app.screens().push(sf2::app::make_screen(app.screens(), sf2::app::kScreenShop));
+            app.screens().push_immediate(sf2::app::make_screen(app.screens(), sf2::app::kScreenShop));
             for (int i = 0; i < 8; ++i) {
                 glfwPollEvents();
                 app.run_one_frame();
@@ -13662,7 +13725,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             // highlight can be compared before/after the quarter-size fix
             // (`SF2_OLD_HL=1` draws the old version).
             app.set_headless_frames(100000);
-            app.screens().push(make_screen(app.screens(), kScreenShop));
+            app.screens().push_immediate(make_screen(app.screens(), kScreenShop));
             app.quest_engine().set_guided_lock_for_test("ShopBuy");
             for (int i = 0; i < 90; ++i) {
                 glfwPollEvents();
@@ -13877,7 +13940,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                 std::fflush(stdout);
             } catch (const std::exception&) {
             }
-            app.screens().push(make_screen(app.screens(), kScreenProfile));
+            app.screens().push_immediate(make_screen(app.screens(), kScreenProfile));
             for (int i = 0; i < 20; ++i) {
                 glfwPollEvents();
                 app.run_one_frame();
@@ -15366,7 +15429,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                                   std::to_string(fight_ordinal);
             }
         }
-        app.screens().push(make_screen(app.screens(), kScreenFight));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenFight));
         app.set_headless_frames(1);
         auto* fs = static_cast<sf2::app::FightScreen*>(app.screens().top());
         std::fprintf(stdout,
@@ -15520,7 +15583,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             pb.fight_triple =
                 pb.zone + "|" + pb.battle_name + "|" + std::to_string(ord);
         }
-        app.screens().push(make_screen(app.screens(), kScreenFight));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenFight));
         // [probe, authorised] SF2_IMMORTAL=1: the tester dev flag
         // (dev_flags().immortal_player) so a probe can watch a long round
         // without the enemy ending it.
@@ -15624,7 +15687,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                                   std::to_string(fight_ordinal);
             }
         }
-        app.screens().push(make_screen(app.screens(), kScreenFight));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenFight));
         app.set_headless_frames(1);  // uncapped deterministic stepping
         auto* fs = static_cast<sf2::app::FightScreen*>(app.screens().top());
         std::fprintf(stdout, "[bossprobe] boot battle=%s zone=%s\n",
@@ -15906,7 +15969,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             }
         };
         const int kf0 = kick_fights();
-        app.screens().push(make_screen(app.screens(), kScreenFight));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenFight));
         app.set_headless_frames(1);
         auto* fs = static_cast<sf2::app::FightScreen*>(app.screens().top());
         if (fs == nullptr) {
@@ -16063,7 +16126,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                                   std::to_string(fight_ordinal);
             }
         }
-        app.screens().push(make_screen(app.screens(), kScreenFight));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenFight));
         app.set_headless_frames(1);
         auto* fs = static_cast<sf2::app::FightScreen*>(app.screens().top());
         if (fs == nullptr) {
@@ -16225,7 +16288,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                                   std::to_string(fight_ordinal);
             }
         }
-        app.screens().push(make_screen(app.screens(), kScreenFight));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenFight));
         app.set_headless_frames(1);
         auto* fs = static_cast<sf2::app::FightScreen*>(app.screens().top());
         if (fs == nullptr) {
@@ -16318,7 +16381,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                                   std::to_string(fight_ordinal);
             }
         }
-        app.screens().push(make_screen(app.screens(), kScreenFight));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenFight));
         app.set_headless_frames(1);
         auto* fs = static_cast<sf2::app::FightScreen*>(app.screens().top());
         if (fs == nullptr) {
@@ -16414,7 +16477,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                                   std::to_string(fight_ordinal);
             }
         }
-        app.screens().push(make_screen(app.screens(), kScreenFight));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenFight));
         app.set_headless_frames(1);
         auto* fs = static_cast<sf2::app::FightScreen*>(app.screens().top());
         if (fs == nullptr) {
@@ -16533,7 +16596,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             pb.reward_exp = 0;
             pb.owned = loadout_owned(loadout);
         }
-        app.screens().push(make_screen(app.screens(), kScreenFight));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenFight));
         app.set_headless_frames(1);
         auto* fs = static_cast<sf2::app::FightScreen*>(app.screens().top());
         if (fs == nullptr) {
@@ -16676,7 +16739,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                                   std::to_string(fight_ordinal);
             }
         }
-        app.screens().push(make_screen(app.screens(), kScreenFight));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenFight));
         app.set_headless_frames(1);
         auto* fs = static_cast<sf2::app::FightScreen*>(app.screens().top());
         std::fprintf(stdout, "[bossloss] boot battle=%s zone=%s loadout=%s\n",
@@ -16768,7 +16831,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             pb.reward_exp = 0;
             pb.owned.clear();
         }
-        app.screens().push(make_screen(app.screens(), kScreenFight));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenFight));
         app.set_headless_frames(1);  // uncapped deterministic stepping
         int guard = 0;
         bool fight_seen = false;

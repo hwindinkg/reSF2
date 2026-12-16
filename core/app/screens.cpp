@@ -31972,6 +31972,10 @@ bool run_quest_dialog_selfcheck(App& app) {
     g_dlg_passed = 0;
     g_dlg_failed = 0;
     QuestEngine& q = app.quest_engine();
+    // The self-check must not inherit a tutorial lesson / guided-control lock
+    // from the ambient save (a parallel solo gate can race the save copy).
+    q.unlock_nav();
+    q.unlock_controls();
 
     // --- D1: a Left button renders BOTH plates; Left fires the Left action.
     {
@@ -32190,7 +32194,7 @@ bool run_quest_dialog_selfcheck(App& app) {
             pb.battle_name = "Training";
             pb.location = "dojo";
         }
-        app.screens().push(make_screen(app.screens(), kScreenFight));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenFight));
         const bool on_fight = app.screens().current_id() == kScreenFight;
         const bool live = quest_modal_top(app) != nullptr;
         const bool blocks = quest_modal_consume(app);
@@ -32790,7 +32794,7 @@ bool run_quest_dialog_selfcheck(App& app) {
     // --- D13: nav #5 opens the Settings `un` dialog over the current screen. -
     {
         close_settings_dialog();
-        app.screens().push(make_screen(app.screens(), kScreenShop));
+        app.screens().push_immediate(make_screen(app.screens(), kScreenShop));
         const int before = app.screens().current_id();
         Screen* top = app.screens().top();
         const bool on_shop = before == kScreenShop && top != nullptr;
@@ -32894,7 +32898,7 @@ bool run_quest_dialog_selfcheck(App& app) {
                     pb.location = "dojo";
                 }
             }
-            app.screens().push(make_screen(app.screens(), bs.id));
+            app.screens().push_immediate(make_screen(app.screens(), bs.id));
             const bool on_screen = app.screens().current_id() == bs.id;
             const bool live = quest_modal_top(app) != nullptr;
             const bool blocks = quest_modal_consume(app);
@@ -34097,7 +34101,7 @@ bool energy_spend_probe(App& app) {
     };
 
     // The real map (its node visibility reads the save at construction).
-    app.screens().push(make_screen(app.screens(), kScreenMap));
+    app.screens().push_immediate(make_screen(app.screens(), kScreenMap));
     auto* map = static_cast<MapScreen*>(app.screens().top());
     if (map == nullptr) {
         std::fprintf(stdout, "[espend] RESULT FAIL (no map screen)\n");
@@ -34107,12 +34111,20 @@ bool energy_spend_probe(App& app) {
     const int cost = battle_power_cost("Tournament", "ZONE_1", 0);
     std::fprintf(stdout, "[espend] Tournament <Fight 1> Power cost = %d\n", cost);
     bool ok = true;
+    auto settle_transition = [&]() {
+        int guard = 0;
+        while (app.screens().transitioning() && guard < 20) {
+            app.run_one_frame();
+            ++guard;
+        }
+    };
 
     // Case 1: full energy, no unlimited -> one deduction on entry.
     seed(max, false);
     map->refresh_nodes();
     int before = app.save().load().power;
     map->probe_start_battle("Tournament");
+    settle_transition();
     int after = app.save().load().power;
     bool entered = app.screens().current_id() == kScreenFight;
     std::fprintf(stdout,
@@ -34136,6 +34148,7 @@ bool energy_spend_probe(App& app) {
     seed(0, true);
     map->refresh_nodes();
     map->probe_start_battle("Tournament");
+    settle_transition();
     bool entered3 = app.screens().current_id() == kScreenFight;
     int p3 = app.save().load().power;
     std::fprintf(stdout,

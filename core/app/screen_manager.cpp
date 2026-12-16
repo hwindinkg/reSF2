@@ -33,6 +33,15 @@ std::string quest_scene_name(ScreenId id) {
     }
 }
 
+// JS loader screen (`ad`/`Xg`): the oracle trace reports id -1 because the
+// loader wrapper has no `DQ`/`dJ` id. Native transition loader entry mirrors
+// that stack entry while the destination scene "loads".
+class TransitionLoaderScreen : public Screen {
+public:
+    explicit TransitionLoaderScreen(ScreenManager& mgr) : Screen(mgr, "") {}
+    ScreenId id() const override { return static_cast<ScreenId>(-1); }
+};
+
 // `wa.V8a` (L478476): the DESTINATION screen's tab index for the ChangeTab
 // journal. Shop(4) = the pushed payload's `Gj.T5` (the `vj.E0` tab index,
 // default 1); Map(5) = 16 (`StoryMapStage`); Profile(7) = 10 (`Perks`);
@@ -162,20 +171,61 @@ void ScreenManager::push(std::unique_ptr<Screen> screen, const std::string& nav_
     push_impl(std::move(screen), nav_from);
 }
 
-void ScreenManager::push_impl(std::unique_ptr<Screen> screen, const std::string& nav_from) {
-    // JS `mc.aa` shifts the caller out of the stack once the screen transition
-    // completes (`this.stack.shift()`), leaving the destination as the only
-    // stack entry. The native shell transitions immediately, so mirror that
-    // visible stack composition here: genuine scene pushes move the covered
-    // stack into history_; native-only overlay screens (Results/Settings, the
-    // JS child panel / dialog) stay on top of the scene they composite over.
+void ScreenManager::push_immediate(std::unique_ptr<Screen> screen) {
+    if (screen == nullptr) return;
+    const std::string nav_from =
+        stack_.empty() ? std::string() : quest_scene_name(stack_.back()->id());
+    push_impl_immediate(std::move(screen), nav_from);
+}
+
+void ScreenManager::push_immediate(std::unique_ptr<Screen> screen,
+                                   const std::string& nav_from) {
+    if (screen == nullptr) return;
+    push_impl_immediate(std::move(screen), nav_from);
+}
+
+bool ScreenManager::prepare_scene_loader(ScreenId pushed_id) {
+    // JS `mc.Taa` mounts the loader wrapper when the target scene's `Pea()` is
+    // non-empty. The native synchronous asset load models that cache:
+    //   - Dojo: preloaded at boot (`Rg.load`), clean on first mount; every
+    //     later mount reloads (`G.Qr(1355)`).
+    //   - Shop/Map/Profile: load only on first mount.
+    //   - Fight: the oracle trace mounts the loader before the Fight screen
+    //     (`[5 state5, -1 state3] -> [6 state0]`), so it loads too.
+    bool loader = false;
+    switch (pushed_id) {
+        case kScreenDojo:
+            loader = scene_data_cached_.count(kScreenDojo) == 0;
+            scene_data_cached_.erase(kScreenDojo);
+            break;
+        case kScreenShop:
+        case kScreenMap:
+        case kScreenProfile:
+            if (scene_data_cached_.count(pushed_id) == 0) {
+                scene_data_cached_.insert(pushed_id);
+                loader = true;
+            }
+            break;
+        case kScreenFight:
+            loader = true;
+            break;
+        default:
+            break;
+    }
+    if (loader) app_.begin_scene_loader();
+    return loader;
+}
+
+void ScreenManager::push_impl_immediate(std::unique_ptr<Screen> screen,
+                                        const std::string& nav_from) {
     const ScreenId pushed_id = screen->id();
     const bool overlay = pushed_id == kScreenResults || pushed_id == kScreenSettings;
     if (overlay) {
-        if (!stack_.empty()) stack_.back()->set_state(kStateLeaving);
+        if (!stack_.empty()) stack_.back()->set_state(kStateCovered);
     } else {
+        if (pushed_id != kScreenFight) prepare_scene_loader(pushed_id);
         while (!stack_.empty()) {
-            stack_.back()->set_state(kStateLeaving);
+            stack_.back()->set_state(kStateCovered);
             history_.push_back(std::move(stack_.back()));
             stack_.pop_back();
         }
@@ -185,54 +235,172 @@ void ScreenManager::push_impl(std::unique_ptr<Screen> screen, const std::string&
                  static_cast<int>(screen->id()), stack_.size() + 1);
     std::fflush(stdout);
     stack_.push_back(std::move(screen));
-    // JS `mc.Taa` (L63240) mounts the `ad` Loader (scene 2) only when the
-    // target scene's `Pea()` (L60160) is non-empty — its `Yv()` minus every id
-    // already in the asset cache `G.data.v`: `a.Pea().length>0?(c=a.lBa()...,
-    // new Xg(this,a),...):(...)`. The port preloads all assets at boot, so
-    // `scene_data_cached_` stands in for `G.data.v`:
-    //   - Dojo (3): `Rg.load` (L1967) preloads `Tf.Yv()`, so the FIRST mount is
-    //     clean; `Tf.init` (L1015725) then frees asset 1355 (`G.Qr(1355)`), so
-    //     every LATER mount has `Pea()={1355}` and loads.
-    //   - Shop(4)/Map(5)/Profile(7): their `Yv()` ids are never `G.Qr`-freed,
-    //     so they load only on the first mount.
-    //   - Fight(6)/Results(10) mount NO loader: the Fight scene enters with its
-    //     `ik` VS intro already playing (JS loads the scene BEFORE `ik`; the
-    //     port loads synchronously, so arming here would cover the intro), and
-    //     Results is a native shell panel (JS shows the `kk` panel as a child
-    //     of the Fight screen, `v.kD` L622187 — not a `Taa` scene change).
-    switch (pushed_id) {
-        case kScreenDojo:
-            if (scene_data_cached_.count(kScreenDojo) == 0) app_.begin_scene_loader();
-            scene_data_cached_.erase(kScreenDojo);  // `G.Qr(1355)` on every init
-            break;
-        case kScreenShop:
-        case kScreenMap:
-        case kScreenProfile:
-            if (scene_data_cached_.count(pushed_id) == 0) {
-                scene_data_cached_.insert(pushed_id);
-                app_.begin_scene_loader();
-            }
-            break;
-        default:
-            break;
-    }
-    // JS: the Results screen is NOT a scene change — `v.kD` (L622187) shows the
-    // `kk` results panel as a CHILD of the fight screen `i` (`i.lca` L2008
-    // `this.Ws=Qo(jk)`); no `Zd.load`/`wa.mp` runs. So pushing/poping Results
-    // must NOT fire `ChangeTab`/`SceneLoaded`. `quest_scene_name` maps Results
-    // to "Fight" (it has no JS scene id), which made the push fire a spurious
-    // `SceneLoaded` (scene=Fight). `fire("SceneLoaded")` -> `drain_deferred_fight`
-    // (quest_engine.cpp) then ran the FightEnd-deferred quests (FirstGuardBeaten
-    // -> the `ActScreen` Act_1) DURING the results, starting the act overlay
-    // before the map. JS `ha.add` (L522089) suppresses auto-run while scene==Fight
-    // and pumps the queue on the NEXT real scene load (the Map), so the act
-    // belongs to the Map, not the results handoff.
     if (pushed_id != kScreenResults) {
         quest_nav(app_, nav_from, pushed_id);
     }
 }
 
+void ScreenManager::push_impl(std::unique_ptr<Screen> screen, const std::string& nav_from) {
+    const ScreenId pushed_id = screen->id();
+    const bool overlay = pushed_id == kScreenResults || pushed_id == kScreenSettings;
+    if (transition_ != TransitionKind::None) finish_transition_now();
+    std::fprintf(stdout, "[screen] push %s (id=%d) — stack now %zu\n", screen->name().c_str(),
+                 static_cast<int>(screen->id()), stack_.size() + 1);
+    std::fflush(stdout);
+    if (overlay) {
+        if (!stack_.empty()) stack_.back()->set_state(kStateCovered);
+        screen->set_state(kStateActive);
+        stack_.push_back(std::move(screen));
+        if (pushed_id != kScreenResults) quest_nav(app_, nav_from, pushed_id);
+        dump_ui_state();
+        return;
+    }
+    const bool use_loader = prepare_scene_loader(pushed_id);
+    if (stack_.empty()) {
+        // JS `ae.spb` (kind 0): empty stack -> the screen enters alone
+        // (state2 active -> state3 active).
+        screen->set_state(kStateEntering);
+        stack_.push_back(std::move(screen));
+        transition_ = TransitionKind::EnterSingle;
+        transition_phase_ = 0;
+        if (pushed_id != kScreenResults) quest_nav(app_, nav_from, pushed_id);
+        dump_ui_state();
+        return;
+    }
+    std::unique_ptr<Screen> old = std::move(stack_.back());
+    stack_.pop_back();
+    while (!stack_.empty()) {
+        stack_.back()->set_state(kStateCovered);
+        history_.push_back(std::move(stack_.back()));
+        stack_.pop_back();
+    }
+    if (use_loader) {
+        // JS kind 1 (`ae.kpb`): [old state5 active, loader(-1) state3 active];
+        // on loader completion the old screen leaves the visible stack and
+        // the destination enters 0 -> 2 -> 3 (loader path skips state1).
+        old->set_state(kStateLeaving);
+        auto loader = std::make_unique<TransitionLoaderScreen>(*this);
+        loader->set_state(kStateActive);
+        stack_.push_back(std::move(old));
+        stack_.push_back(std::move(loader));
+        pending_screen_ = std::move(screen);
+        transition_ = TransitionKind::PushLoader;
+        transition_phase_ = 0;
+    } else {
+        // JS kind 3 (`ae.TKa`): [old5, new0] -> [old6, new1] ->
+        // [old6, new2] -> [new3].
+        old->set_state(kStateLeaving);
+        screen->set_state(kStateHidden);
+        stack_.push_back(std::move(old));
+        stack_.push_back(std::move(screen));
+        transition_ = TransitionKind::PushNoLoader;
+        transition_phase_ = 0;
+    }
+    if (pushed_id != kScreenResults) quest_nav(app_, nav_from, pushed_id);
+    dump_ui_state();
+}
+
+void ScreenManager::advance_transition() {
+    if (transition_ == TransitionKind::None) return;
+    switch (transition_) {
+        case TransitionKind::EnterSingle:
+            if (!stack_.empty()) stack_.back()->set_state(kStateActive);
+            transition_ = TransitionKind::None;
+            break;
+        case TransitionKind::PushNoLoader:
+            if (transition_phase_ == 0) {
+                if (stack_.size() >= 2) {
+                    stack_[0]->set_state(kStateCovered);
+                    stack_.back()->set_state(kStatePending);
+                }
+                transition_phase_ = 1;
+            } else if (transition_phase_ == 1) {
+                if (!stack_.empty()) stack_.back()->set_state(kStateEntering);
+                transition_phase_ = 2;
+            } else {
+                if (stack_.size() >= 2) {
+                    std::unique_ptr<Screen> old = std::move(stack_.front());
+                    old->set_state(kStateCovered);
+                    stack_.erase(stack_.begin());
+                    history_.push_back(std::move(old));
+                }
+                if (!stack_.empty()) stack_.back()->set_state(kStateActive);
+                transition_ = TransitionKind::None;
+                transition_phase_ = 0;
+            }
+            break;
+        case TransitionKind::PushLoader:
+            if (transition_phase_ == 0) {
+                if (!stack_.empty()) {
+                    std::unique_ptr<Screen> old = std::move(stack_.front());
+                    old->set_state(kStateCovered);
+                    history_.push_back(std::move(old));
+                    stack_.clear();
+                }
+                if (pending_screen_ != nullptr) {
+                    pending_screen_->set_state(kStateHidden);
+                    stack_.push_back(std::move(pending_screen_));
+                }
+                transition_phase_ = 1;
+            } else if (transition_phase_ == 1) {
+                if (!stack_.empty()) stack_.back()->set_state(kStateEntering);
+                transition_phase_ = 2;
+            } else {
+                if (!stack_.empty()) stack_.back()->set_state(kStateActive);
+                transition_ = TransitionKind::None;
+                transition_phase_ = 0;
+            }
+            break;
+        default:
+            break;
+    }
+}
+
+void ScreenManager::finish_transition_now() {
+    if (transition_ == TransitionKind::None) return;
+    if (transition_ == TransitionKind::EnterSingle) {
+        if (!stack_.empty()) stack_.back()->set_state(kStateActive);
+        transition_ = TransitionKind::None;
+        return;
+    }
+    if (transition_ == TransitionKind::PushNoLoader) {
+        if (stack_.size() >= 2) {
+            std::unique_ptr<Screen> old = std::move(stack_.front());
+            old->set_state(kStateCovered);
+            stack_.erase(stack_.begin());
+            history_.push_back(std::move(old));
+        }
+        if (!stack_.empty()) stack_.back()->set_state(kStateActive);
+        transition_ = TransitionKind::None;
+        transition_phase_ = 0;
+        return;
+    }
+    if (transition_ == TransitionKind::PushLoader) {
+        if (pending_screen_ != nullptr) {
+            while (!stack_.empty()) {
+                stack_.back()->set_state(kStateCovered);
+                history_.push_back(std::move(stack_.back()));
+                stack_.pop_back();
+            }
+            pending_screen_->set_state(kStateActive);
+            stack_.push_back(std::move(pending_screen_));
+        } else if (!stack_.empty()) {
+            stack_.back()->set_state(kStateActive);
+        }
+        transition_ = TransitionKind::None;
+        transition_phase_ = 0;
+    }
+}
+
+void ScreenManager::reset_for_boot_sequence() {
+    clear();
+    scene_data_cached_.clear();
+    scene_data_cached_.insert(kScreenDojo);
+    ui_last_sig_ = "\x01";
+}
+
 void ScreenManager::pop() {
+    if (transition_ != TransitionKind::None) finish_transition_now();
     if (stack_.empty()) {
         return;
     }
@@ -290,6 +458,9 @@ void ScreenManager::pop() {
 }
 
 void ScreenManager::clear() {
+    pending_screen_.reset();
+    transition_ = TransitionKind::None;
+    transition_phase_ = 0;
     while (!stack_.empty()) {
         stack_.back()->set_state(kStateDestroyed);
         stack_.pop_back();
@@ -298,9 +469,9 @@ void ScreenManager::clear() {
 }
 
 void ScreenManager::update(float dt) {
-    // The JS mc.aa iterates the stack; only the active (top) screen gets
-    // its update pass (`$d.active` gates `d.aa(a)` in the JS L125). The
-    // covered screens stay frozen beneath the transition.
+    advance_transition();
+    // The JS mc.aa iterates the stack; active screens get their update pass
+    // (`$d.active` gates `d.aa(a)` in the JS L125).
     for (std::size_t i = 0; i < stack_.size(); ++i) {
         if (stack_[i] != nullptr && stack_[i]->active()) {
             stack_[i]->update(dt);

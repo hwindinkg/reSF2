@@ -56,9 +56,11 @@ enum ScreenId : int {
 // Screen-state values ($d.Te, JS L121: 2/3/5 active, else inactive).
 enum ScreenState : int {
     kStateHidden = 0,
+    kStatePending = 1,
     kStateEntering = 2,
     kStateActive = 3,
     kStateLeaving = 5,
+    kStateCovered = 6,
     kStateDestroyed = 7,
 };
 
@@ -90,7 +92,10 @@ public:
     // states update; leaving/hidden screens are frozen beneath the top.
     void set_state(int state) {
         state_ = state;
-        active_ = (state == kStateEntering || state == kStateActive);
+        // JS `$d.Te` L121: active for 2/3/5 (the fading screen stays active
+        // until state 6), inactive otherwise.
+        active_ = (state == kStateEntering || state == kStateActive ||
+                   state == kStateLeaving);
     }
     int state() const { return state_; }
     bool active() const { return active_; }
@@ -140,7 +145,9 @@ public:
     }
 
     // Push a screen onto the stack (the JS `Taa`). The screen becomes the
-    // top and is activated.
+    // top; the JS transition state timeline (`ae` kind 0/1/3) is stepped by
+    // `update` (state0/1/2/3 or loader screen -1 -> 0/2/3; the covered scene
+    // is shifted into history_ on completion).
     void push(std::unique_ptr<Screen> screen);
 
     // Push with an explicit navigation source scene. The empty-stack boot
@@ -148,6 +155,16 @@ public:
     // boot `ChangeTab` carries SceneFrom="Loader" (`wa.mp` L933 -> `v.qwa`),
     // not the empty port stack's "" (None).
     void push(std::unique_ptr<Screen> screen, const std::string& nav_from);
+
+    // Immediate push without transition frames: harness/direct-boot setup
+    // only (the real UI and quest navigation use push with the JS timeline).
+    void push_immediate(std::unique_ptr<Screen> screen);
+    void push_immediate(std::unique_ptr<Screen> screen, const std::string& nav_from);
+
+    // Reset visible/history/transition state and asset-cache model for the
+    // `--boot-nav-probe` staged boot sequence (Preloader -> Dojo -> Map -> Fight).
+    void reset_for_boot_sequence();
+    bool transitioning() const { return transition_ != TransitionKind::None; }
 
     // Pop the top screen (the JS `B` on the top state). When the stack
     // becomes empty the app stays on a blank screen.
@@ -181,13 +198,25 @@ public:
     // reproduced). Writes one `{"t":"ui"}` JSONL line to `path` on every
     // stack-signature change, mirroring `trace.js` `emitUi` so
     // reference/tools/compare_ui.py can diff the two stacks.
-    void enable_ui_dump(const std::string& path) { ui_dump_path_ = path; }
+    void enable_ui_dump(const std::string& path) {
+        ui_dump_path_ = path;
+        ui_last_sig_ = "\x01";  // allow the initial empty stack line
+    }
     void dump_ui_state();
 
 private:
     // Shared push body (both overloads): activates the screen, pushes it and
     // fires the navigation edge (`quest_nav`) with the given source scene.
     void push_impl(std::unique_ptr<Screen> screen, const std::string& nav_from);
+    void push_impl_immediate(std::unique_ptr<Screen> screen, const std::string& nav_from);
+    bool prepare_scene_loader(ScreenId id);
+    void advance_transition();
+    void finish_transition_now();
+
+    enum class TransitionKind { None, EnterSingle, PushNoLoader, PushLoader };
+    TransitionKind transition_ = TransitionKind::None;
+    int transition_phase_ = 0;
+    std::unique_ptr<Screen> pending_screen_;
 
     App& app_;
     // Visible stack (`mc.K.stack`): the current scene plus any native overlay
