@@ -58,7 +58,7 @@ All 234 baseline gates are at 0 (`docs/status.json`). The 14
 
 ## Quest surfaces
 
-`quest-zones-probe` (62 checks; gate reports 63 PASS/0 FAIL including the
+`quest-zones-probe` (73 checks; gate reports 74 PASS/0 FAIL including the
 RESULT line) attaches every shipped Zone 2-7 story
 core/story file plus offers, packs, advertising, update_quests(_start),
 promotions_from_first_session, sensei_arc and intermission/story through
@@ -72,7 +72,14 @@ offer/pack/ad trigger tags (`CheckOffersStart`, `ChangeOfferState`,
 `CheckItemsFromPurchasedOffers`, `BuyOffer`, `RestoreOfferItemsPerks`,
 `DownloadPack`, `UpdatePacksData`, `ShowAd`, `ShowCredits`,
 `ChangePlayerAvatar`, `Denomination`, `BlockTouches`, `UnblockTouches`,
-`RaidIndicateRaidBtn`) through `run_action_probe`. Remaining CDN-only quest
+`RaidIndicateRaidBtn`) through `run_action_probe`. Loss/edge branches: Zone 2
+`FightEnd Loss` does not fire `Zone2Guard1Defeated`; `Zone2ChallengeUnlock`
+requires `WinCount>=1 + Locked=1 + Available=1` (positive unlocks battle +
+MapFocus + dialog, `Locked=0` negative); Zone 7 `Cypher_Lecture1` WinCount
+0/1 edge, `Cypher_challenges` positive; `CheckOffersStartOnFightEnd` and
+`DownloadPacksStart` event chains fire. The gate also caught and fixed the save
+writer leaving a stale `Locked="1"`/`Hidden="1"` attribute when the flag was
+cleared (`CMa`/`gx` write `"0"`). Remaining CDN-only quest
 files (offers_quests, dynamic_discounts, promotions, premium_packs,
 china_quests, switch_quests, f2p_quests, cashback_quests, eclipse_quests,
 zone_3..5/core.xml) and the raid chain are absent from the shipped archives

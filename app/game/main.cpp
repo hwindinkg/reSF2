@@ -460,6 +460,101 @@ static bool quest_zones_probe_run(App& app) {
     auto fxraid = run_act("RaidIndicateRaidBtn", {});
     check(fxraid.unknown.empty(), "RaidIndicateRaidBtn is known/inert");
 
+    // Loss / condition edge branches on the shipped Zone 2/7 chains.
+    const auto seed_fight_wins = [&](const char* name, int wins) {
+        try {
+            sf2::app::WarriorSave w = app.save().load();
+            sf2::app::WarriorSave::FightWins& fr = w.fight_record_or_create(name);
+            fr.wins = wins;
+            app.save().save(w);
+        } catch (const std::exception&) {
+        }
+    };
+    const auto seed_battle = [&](const char* zone, const char* name, bool locked) {
+        try {
+            sf2::app::WarriorSave w = app.save().load();
+            w.battle_unlock(zone, name);
+            w.battle_set_visibility(zone, name, locked, false, 0);
+            app.save().save(w);
+        } catch (const std::exception&) {
+        }
+    };
+    q.clear_dialogs();
+    std::vector<std::string> floss = fire_ev("FightEnd", "ZONE_2|BOSS_HERMIT|1", "Loss");
+    check(!has(floss, "Zone2Guard1Defeated"),
+          "zone 2 FightEnd Loss does NOT fire Zone2Guard1Defeated");
+    q.clear_dialogs();
+
+    seed_fight_wins("ZONE_2|Tournament|6", 1);
+    seed_battle("ZONE_2", "Challenge", true);
+    q.clear_dialogs();
+    std::vector<std::string> fch = fire_ev("FightEnd", "ZONE_2|Tournament|1", "Win");
+    check(has(fch, "Zone2ChallengeUnlock"),
+          "zone 2 ChallengeUnlock fires on WinCount>=1 + Locked=1 + Available=1");
+    {
+        bool unlocked = false, focus_ok = false, dialog_ok = false;
+        try {
+            const sf2::app::WarriorSave w = app.save().load();
+            const sf2::app::WarriorSave::BattleRecord* br =
+                w.find_battle("ZONE_2", "Challenge");
+            unlocked = br != nullptr && !br->locked;
+            focus_ok = w.map_focus == "ZONE_2|Challenge|";
+        } catch (const std::exception&) {
+        }
+        dialog_ok = q.has_dialog();
+        check(unlocked && focus_ok && dialog_ok,
+              "zone 2 ChallengeUnlock writes ShowBattle unlocked + MapFocus + dialog");
+    }
+    q.clear_dialogs();
+    seed_battle("ZONE_2", "Challenge", false);
+    std::vector<std::string> fch2 = fire_ev("FightEnd", "ZONE_2|Tournament|1", "Win");
+    check(!has(fch2, "Zone2ChallengeUnlock"),
+          "zone 2 ChallengeUnlock guarded when already unlocked (Locked=0)");
+    q.clear_dialogs();
+
+    var_erase("Zone7_Cypher_Lecture1");
+    seed_fight_wins("ZONE_7|Tournament|7", 0);
+    q.clear_dialogs();
+    std::vector<std::string> fzc0 = fire_ev("FightEnd", "ZONE_7|Tournament|1", "Win");
+    check(!has(fzc0, "Zone7_Cypher_Lecture1"),
+          "zone 7 Cypher_Lecture1 blocked at Tournament|7 WinCount=0");
+    seed_fight_wins("ZONE_7|Tournament|7", 1);
+    q.clear_dialogs();
+    std::vector<std::string> fzc1 = fire_ev("FightEnd", "ZONE_7|Tournament|1", "Win");
+    check(has(fzc1, "Zone7_Cypher_Lecture1"),
+          "zone 7 Cypher_Lecture1 fires at Tournament|7 WinCount=1");
+    check(var_get("Zone7_Cypher_Lecture1") == "1" && q.has_dialog(),
+          "zone 7 Cypher_Lecture1 persists var + queues dialog");
+    q.clear_dialogs();
+
+    var_erase("Zone7_Cypher_challenges");
+    seed_fight_wins("ZONE_7|Tournament|15", 1);
+    q.clear_dialogs();
+    std::vector<std::string> fcc = fire_ev("FightEnter", "ZONE_7|Tournament|1", nullptr);
+    check(has(fcc, "Zone7_Cypher_challenges"),
+          "zone 7 Cypher_challenges fires at Tournament|15 WinCount=1");
+    {
+        bool rec_ok = false, focus_ok = false;
+        try {
+            const sf2::app::WarriorSave w = app.save().load();
+            const sf2::app::WarriorSave::BattleRecord* br =
+                w.find_battle("ZONE_7", "MINIBOSS_CYPHER");
+            rec_ok = br != nullptr && !br->locked && !br->hidden;
+            focus_ok = w.map_focus == "ZONE_7|MINIBOSS_CYPHER|";
+        } catch (const std::exception&) {
+        }
+        check(rec_ok && focus_ok && q.has_dialog(),
+              "zone 7 Cypher_challenges shows MINIBOSS_CYPHER + MapFocus + dialog");
+    }
+    q.clear_dialogs();
+
+    auto fof = fire_ev("FightEnd", "", "");
+    check(has(fof, "CheckOffersStartOnFightEnd"),
+          "offers.xml CheckOffersStartOnFightEnd fires on FightEnd");
+    auto fpks = q.fire(app, "RequestDownloadPacks", sf2::app::QuestJournal{});
+    check(has(fpks, "DownloadPacksStart"),
+          "packs.xml DownloadPacksStart fires on RequestDownloadPacks");
+
     restore_save();
     const bool all = checks == passed;
     std::fprintf(stdout, "[qzones] %d passed, %d failed\n", passed, checks - passed);

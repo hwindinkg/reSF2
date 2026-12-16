@@ -1062,8 +1062,14 @@ void SaveSystem::save(const WarriorSave& w) {
             // Write the flag when set; otherwise leave the attribute untouched
             // (the previous remove-when-off was a divergence).
             auto patch_flag = [&node](const char* key, bool on) {
-                if (!on) return;
                 pugi::xml_attribute a = node.attribute(key);
+                if (!on) {
+                    // `CMa`/`gx` set "0" when the flag turns off; leaving an
+                    // existing "1" in place would keep the battle locked after
+                    // ShowBattle Locked="0" / an unlock. Absent stays absent.
+                    if (a) a.set_value("0");
+                    return;
+                }
                 if (!a) a = node.append_attribute(key);
                 a.set_value("1");
             };

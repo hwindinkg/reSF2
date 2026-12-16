@@ -9,12 +9,12 @@
     "velocity_over_tolerance": 0
   },
   "file_loc": {
-    "measured_lines": 148347,
+    "measured_lines": 148450,
     "missing_lines": 7604,
     "missing_pct": 5,
-    "ported_lines": 73344,
+    "ported_lines": 73346,
     "ported_pct": 49,
-    "verified_lines": 67399,
+    "verified_lines": 67500,
     "verified_pct": 45
   },
   "gates_at_zero": 236,
@@ -54,11 +54,13 @@
     "unblock_path": "docs/data-blockers.md"
   },
   "quest_surface_gate": {
-    "checks": 62,
+    "checks": 73,
     "covers": [
       "attach/register counts for zone_2 core+story, zone_3..7 story, offers, packs, advertising, update_quests(_start), promotions_from_first_session, sensei_arc, intermission/story",
-      "Zone 2-6 Guard1Greetings FightEnter + persisted Users var + Not=1 guard + Guard1Defeated FightEnd Win",
-      "Zone 7 Tournament FightEnter/var/dialog + Not=1 guard + Shroud loss FightEnd",
+      "Zone 2-6 Guard1Greetings FightEnter + persisted Users var + Not=1 guard + Guard1Defeated FightEnd Win + Loss edge does not fire",
+      "Zone 2 ChallengeUnlock WinCount>=1 + Locked=1 + Available=1 positive (unlocks battle, MapFocus, dialog) and Locked=0 negative; SaveSystem writes Locked/Hidden 0 when a prior 1 attribute is cleared",
+      "Zone 7 Tournament FightEnter/var/dialog + Not=1 guard + Shroud loss FightEnd + Cypher_Lecture1 WinCount edge + Cypher_challenges positive (MINIBOSS_CYPHER unlocked, MapFocus, dialog)",
+      "offers CheckOffersStartOnFightEnd and packs DownloadPacksStart event chains fire",
       "0 unanswerable queries added by Zone 2-7 story fires",
       "eclipse ShowBattle Hidden=1 - _$InEclipseMode (Off -> hidden, On -> visible)",
       "CheckOffersStart, ChangeOfferState, CheckItemsFromPurchasedOffers, BuyOffer, RestoreOfferItemsPerks, DownloadPack, UpdatePacksData, ShowAd, ShowCredits, ChangePlayerAvatar, Denomination, BlockTouches, UnblockTouches, RaidIndicateRaidBtn"
