@@ -3355,7 +3355,6 @@ void draw_ib_hint(App& app, sf2::render::Renderer& ren, const std::string& image
             // length is the bar's 250 — not the 262 px / 42 px / 60.7 px caps the
             // port drew, and not a second rod at the bar's other end (the JS builds
             // one `Zh`, at the bar's node origin).
-            const float bar_h_px = kBarH * c;
             const float rod_cross = 50.0f * c;
             const float rod_h = kBarH * c;                        // JS `b` = 250
             float cap_src_w0 = 101.0f, cap_src_h0 = 114.0f;
@@ -3402,25 +3401,12 @@ void draw_ib_hint(App& app, sf2::render::Renderer& ren, const std::string& image
             // factor: the port's 1.28 was fitted to a screenshot, which is exactly
             // what made the rod read "слишком широкий в длину".
             const float cap_len = rod_cap_len;
-            // [rod profile — measured against oracle_ib_00.png] The 3 px overlap
-            // painted over the caps' dark end rings (the atlas `roll_end` is dark
-            // at BOTH ends: row means 28/41 ... 26/16), which is why the port's
-            // 64-bin profile had no dark band at 12 % and 75 % (87 / 132 vs the
-            // oracle's 48 / 84). Back to exact lengths, no overlap.
-            const float mid_len = rod_h;  /* centre under the caps, JS `b` long */
-            // screen TL,TR,BL,BR -> art BL,TL,TR,BR is a 90 deg CW turn; the
-            // other end is the same quad mirrored horizontally.
-            // [FIX scroll rod: mirrored bottom cap + gap — player report with the
-            // side-dialog screenshot] The bottom cap reused the TOP cap's V mapping,
-            // so its carved edge/gold ring sat at the top (the "отзеркалена" look),
-            // and the stretched middle stopped exactly at the cap boxes, leaving a
-            // seam on the bottom side. `flip_v` turns the bottom cap around (ring
-            // outward, as the JS `Zh` composite) and the middle is drawn with a
-            // small overlap so the rod reads as one piece.
+            // JS `Zh`: each piece is the full sprite scaled uniformly (`la(h)`);
+            // the rotated composite maps sprite U to screen Y (top->bottom) and
+            // sprite V to screen X (right->left), so the full UV rect is drawn
+            // (no crop) and the bottom cap is the horizontally flipped sprite.
             auto rod_piece = [&](const char* frame, float cx, float cy, float w,
-                                 float h, bool mirror, bool flip_v, float vf0,
-                                 float vf1, bool flip_y_quad = false,
-                                 float uf0 = 0.0f, float uf1 = 1.0f) {
+                                 float h, bool mirror) {
                 sf2::data::atlas_frame fr;
                 int tw = 0, th = 0;
                 unsigned int gl = 0;
@@ -3428,37 +3414,19 @@ void draw_ib_hint(App& app, sf2::render::Renderer& ren, const std::string& image
                     th <= 0) {
                     return;
                 }
-                float u0 = static_cast<float>(fr.x) / static_cast<float>(tw) +
-                           (static_cast<float>(fr.w) / static_cast<float>(tw)) * uf0;
-                float u1 = static_cast<float>(fr.x) / static_cast<float>(tw) +
-                           (static_cast<float>(fr.w) / static_cast<float>(tw)) * uf1;
+                float u0 = static_cast<float>(fr.x) / static_cast<float>(tw);
+                float u1 = static_cast<float>(fr.x + fr.w) / static_cast<float>(tw);
                 const float v0 = static_cast<float>(fr.y) / static_cast<float>(th);
                 const float v1 =
                     static_cast<float>(fr.y + fr.h) / static_cast<float>(th);
                 if (mirror) std::swap(u0, u1);
-                // [rod cap crop] use only the OUTER half of the cap sprite: the
-                // art is dark on BOTH edges, and the inner dark band was the
-                // measured mismatch (rows y≈125/264 vs the oracle's 91-103).
-                float vv0 = v0 + (v1 - v0) * vf0;
-                float vv1 = v0 + (v1 - v0) * vf1;
-                if (flip_v) std::swap(vv0, vv1);
-                // [FIX bottom cap orientation] The rod quads map the sprite's V
-                // axis onto the quad's HORIZONTAL axis (the art is authored
-                // horizontal and drawn rotated), so `vf0/vf1` cannot order the
-                // cap's vertical structure - which is why every crop/flip_v
-                // combination still read "dark ribs, then the bright ring BELOW"
-                // (measured on the oracle's column: bright 255..264 then dark
-                // 267..318, the port: dark 258..297 then bright 300..330).
-                // `flip_y_quad` mirrors the quad geometrically instead: the piece
-                // that reads correctly at the TOP then reads correctly at the
-                // BOTTOM too.
-                const float y_top = flip_y_quad ? cy + h * 0.5f : cy - h * 0.5f;
-                const float y_bot = flip_y_quad ? cy - h * 0.5f : cy + h * 0.5f;
+                const float y_top = cy - h * 0.5f;
+                const float y_bot = cy + h * 0.5f;
                 const float xy[8] = {cx - w * 0.5f, y_top,   // TL
                                      cx + w * 0.5f, y_top,   // TR
                                      cx - w * 0.5f, y_bot,   // BL
                                      cx + w * 0.5f, y_bot};  // BR
-                const float uv[8] = {u0, vv1, u0, vv0, u1, vv1, u1, vv0};
+                const float uv[8] = {u0, v1, u0, v0, u1, v1, u1, v0};
                 app.renderer().draw_textured_quad(frame, xy, uv, 1.0f, 1.0f, 1.0f,
                                                   1.0f);
             };
@@ -3491,124 +3459,41 @@ void draw_ib_hint(App& app, sf2::render::Renderer& ren, const std::string& image
                 // from the left, so the rod hung in the hole the paper had left.
                 const float rod_cx =
                     lx((kBarW - 25.0f) * (1.0f - std::clamp(reveal, 0.0f, 1.0f)));
-                const float cy = ly(kBarH * 0.5f) + 1.5f;  // +3 px: the port rod ended ~5 px short
-                // [rod composite — measured against oracle_ib_00.png] The oracle's
-                // dark bands sit INSIDE the rod: ~12 % from the top and ~75 % down
-                // (64-bin bins 1 / 5-6 = 48 / 84). Measured insets: bottom 8 % puts
-                // the lower band at 76-89 (target 84); the top needs a smaller one,
-                // 4 %, or it overshoots.
-                // [REJECTED by measurement] Insetting the caps by 19 design px
-                // (to match the near-black rows) leaves rows 302..314 LIGHT (160)
-                // where the original is dark brown (60..66) - the same threshold
-                // artifact as above. Flush with the rod's ends is correct.
-                const float cap_inset_top = 0.0f;
-                const float cap_inset_bot = 0.0f;
-                // 3 px overscan: the cap art's dark outer rows must land inside
-                // the sampled strip (oracle tips 7/27 vs the port's 55/58)
-                // [FIX cap overscan — measured] The +18 (and the ±9 shift that goes
-                // with it) made each cap stick 18 px OUTSIDE the rod's end, so its
-                // bright band appeared below the carved ribs at the bottom: the
-                // oracle reads bright 255..264 then dark 267..318, the port read
-                // dark 258..297 then bright 300..306 then dark 309..318. The caps
-                // are flush with the rod's ends now (height = the sprite's aspect,
-                // no overscan); the half-sprite crop is stretched across that box,
-                // which is what the oracle's 49-row carved caps are.
-                const float cap_ov = 0.0f;
-                // [rod invariant — gate `ui-rod`] `mid_len` is the WHOLE rod, so
-                // the centre must be drawn BEFORE the caps: drawn after them it
-                // paints them over. That is not theory — the top cap was invisible
-                // for exactly that reason (measured: 0 dark rows at the top end vs
-                // 36 at the bottom, which was drawn last). Pixel comparisons of
-                // this dialog are unreliable (the caption overlaps the rod), so the
-                // gate asserts the draw order itself, which is the only thing that
-                // separates a correct composite from a flat rod.
+                const float cy = ly(kBarH * 0.5f);
+                // [rod invariant — gate `ui-rod`] The centre is drawn BEFORE the
+                // caps: drawn after them it paints them over, leaving a flat rod.
                 const bool rod_check = std::getenv("SF2_ROD_CHECK") != nullptr;
                 std::string rod_order;
                 auto piece = [&](const char* frame, float px, float py, float pw,
-                                 float ph, bool pmirror, bool pflip, float pvf0,
-                                 float pvf1, bool pflipy = false, float puf0 = 0.0f,
-                                 float puf1 = 1.0f) {
-                    rod_piece(frame, px, py, pw, ph, pmirror, pflip, pvf0, pvf1, pflipy,
-                              puf0, puf1);
+                                 float ph, bool pmirror) {
+                    rod_piece(frame, px, py, pw, ph, pmirror);
                     if (rod_check) {
                         rod_order += std::strcmp(frame, "roll_center") == 0 ? 'C' : 'c';
                     }
                 };
-                // [FIX scroll rod: the top cap was INVISIBLE — player report,
-                // measured row-by-row at the rod's own column] `mid_len` is the
-                // whole rod height, and the centre used to be drawn AFTER the top
-                // cap, so it painted over it: the measured dark run at the top was
-                // 0 rows while the bottom cap (drawn after the centre) showed 36.
-                // Both caps are the same sprite, so the composite is correct only
-                // when both ends read the same. Centre FIRST, caps on top.
-                // [FIX cap band tone - measured] The `roll_end` outer band is
-                // RGB 15 at ALPHA 40 %, so its rendered value is
-                //   15*0.4 + backdrop*0.6.
-                // Over the fight SCENE (~130) that is ~93 (the port's rows 58..70);
-                // over the dialog PANEL it is ~26-34, which is exactly the oracle's
-                // 32..36. The panel colour is taken from the oracle's own pixels at
-                // (712,45) = (60,24,13), i.e. luminance ~33. Drawn behind the rod so
-                // the semi-transparent cap edge composites as in the original.
-                {
-                    // [FIX "по краям всё ещё пиксели, которых быть не должно"] The
-                    // backing was one rect inflated by 4 px, so 2 px of it showed
-                    // around the ROD as a dark frame the oracle does not have (seen
-                    // on the 4x crop: a line down the left edge and a dark block
-                    // under the bottom cap). Its only job is the CAP art's 40 %-alpha
-                    // outer band, which must composite against the panel tone - so
-                    // back each cap separately and leave the shaft alone.
-                    // [REJECTED by measurement] Insetting the backing quad (rod_w - 10,
-                    // 3 px off each cap end) changed NOTHING on the frame (extra dark
-                    // pixels 680 / missing 429 before and after), so the "stray pixels"
-                    // in the left margin are the game SCENE behind the bar, not this
-                    // quad: the two captures are different moments. Kept at the exact
-                    // cap box.
-                    const float pw2 = rod_w;
-                    const float cap_top_y = cy - rod_h * 0.5f + cap_inset_top;
-                    const float cap_bot_y = cy + rod_h * 0.5f - cap_inset_bot;
-                    const float cap2[] = {
-                        rod_cx - pw2 * 0.5f, cap_top_y,
-                        rod_cx + pw2 * 0.5f, cap_top_y,
-                        rod_cx - pw2 * 0.5f, cap_top_y + cap_len,
-                        rod_cx + pw2 * 0.5f, cap_top_y,
-                        rod_cx + pw2 * 0.5f, cap_top_y + cap_len,
-                        rod_cx - pw2 * 0.5f, cap_top_y + cap_len,
-                        rod_cx - pw2 * 0.5f, cap_bot_y - cap_len,
-                        rod_cx + pw2 * 0.5f, cap_bot_y - cap_len,
-                        rod_cx - pw2 * 0.5f, cap_bot_y,
-                        rod_cx + pw2 * 0.5f, cap_bot_y - cap_len,
-                        rod_cx + pw2 * 0.5f, cap_bot_y,
-                        rod_cx - pw2 * 0.5f, cap_bot_y,
-                    };
-                    ren.draw_triangles(cap2, 12, 60.0f / 255.0f, 24.0f / 255.0f,
-                                       13.0f / 255.0f, 1.0f);
-                }
+                // [JS `Zh` composite — exact sprite layout] `Zh.ba(50,250)` lays
+                // out: roll_end (full 101x114, scale 50/114 -> 44.3x50) at x=0,
+                // roll_center stretched to 250-2*44.3 = 161.4 design px, and a
+                // horizontally flipped roll_end at x=205.7; the group is rotated
+                // 90° so local +x maps to screen top->bottom. The flipped bottom
+                // cap puts its bright ring on the inner (centre) side, like the
+                // top cap. Draw centre first, then caps on top (ui-rod invariant).
+                const float js_mid_len = std::max(rod_h - 2.0f * cap_len, 10.0f * c);
                 {
                     UiTagGuard tag_rod("ib.rod.centre");
-                    piece("roll_center", rod_cx, cy, rod_w, mid_len, mirror,
-                          /*flip_v=*/false, 0.0f, 1.0f);
+                    piece("roll_center", rod_cx, cy, rod_w, js_mid_len, mirror);
                 }
                 {
                     UiTagGuard tag_cap("ib.rod.cap.top");
                     piece("roll_end", rod_cx,
-                          cy - rod_h * 0.5f + cap_inset_top + cap_len * 0.5f, rod_w,
-                          cap_len + cap_ov, mirror, /*flip_v=*/true, 0.0f, 1.0f, false,
-                          0.20f, 0.93f);
+                          cy - rod_h * 0.5f + cap_len * 0.5f, rod_w, cap_len,
+                          /*pmirror=*/false);
                 }
-                // [FIX bottom cap was INVERTED — player screenshot, measured]
-                // The atlas UVs put sprite row `v1` at the quad's TOP, so with the
-                // 0.5..1.0 crop (sprite rows 57..113 = bright band 57-66, dark ribs
-                // 69-113) the dark ribs landed ABOVE the bright band: on the oracle's
-                // column the order is bright 255..264 then dark 267..318, the port
-                // read dark 258..297 then bright 300..330 - the "низ перевёрнут" the
-                // player sees. `flip_v` swaps the V ends, putting the bright band on
-                // top and the carved ribs at the rod's end, as the oracle has it.
                 {
                     UiTagGuard tag_cap("ib.rod.cap.bot");
                     piece("roll_end", rod_cx,
-                          cy + rod_h * 0.5f - cap_inset_bot - cap_len * 0.5f, rod_w,
-                          cap_len + cap_ov, mirror, /*flip_v=*/true, 0.0f, 1.0f,
-                          /*flip_y_quad=*/true, 0.20f, 0.93f);
+                          cy + rod_h * 0.5f - cap_len * 0.5f, rod_w, cap_len,
+                          /*pmirror=*/true);
                 }
                 if (rod_check) {
                     static bool rod_reported = false;

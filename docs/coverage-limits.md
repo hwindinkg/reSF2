@@ -15,14 +15,18 @@ fight-specific oracle selector `&fight=N` and native `--fight-ordinal`:
 `Challenge/ZONE_6` fight 15, `Challenge1_1/ZONE_7` fight 3,
 `C3_Challenge/ZONE_7` fight 19, `C3_BOSS_TITAN/ZONE_7` fight 6.
 
-Known non-zero baseline gates (16) are categorized in `docs/status.json`:
+Known non-zero baseline gates (14) are categorized in `docs/status.json`:
 
-- **14 `ui:<scenario>` stack gates**: direct-boot `--fight` skips the oracle's
-  menu→Dojo→Map→Fight navigation transitions, which are therefore reported as
-  `oracle-only` (15 for campaign scenarios, 7 for dojo-demo). Shared Fight
-  transitions match (`matched transitions depth/state mismatch: 0`); hub/map
-  navigation is separately gated by `ui-tour` and `fidelity-tour` (both 0).
-- **2 dialog rod pixel-tone residuals**: `ui-dialog` 3 (row geometry delta),
-  `ui-tone` 5 (brightness delta in 0..255; rod caps/ring lighter because the
-  caps are a stretched half-sprite sampling the brighter middle of the rib
-  pattern). These are recorded rendering-fidelity residuals, not logic gaps.
+- **14 `ui:<scenario>` stack gates**: direct-boot `--fight` starts directly at
+  the Fight screen, while the oracle trace boots through the menu→Dojo→Map→Fight
+  navigation transitions; those boot transitions are therefore reported as
+  `oracle-only` (15 for campaign scenarios, 7 for dojo-demo). Shared Fight state
+  matches (`matched transitions depth/state mismatch: 0`); hub/map navigation is
+  separately gated by `ui-tour` (15/15 steps) and `fidelity-tour` (41/41 steps).
+
+Dialog-rod residuals were closed on 2026-12-16: the port now builds the rod with
+the exact JS `Zh` composite (full 101×114 `roll_end` caps, `roll_center`
+stretched to 161.4 design px, bottom cap horizontally flipped along the rod
+axis, no 1.5 px offset). `ui-dialog` 3→0 (rows `bstar+0,bend+0,ctop+0,cbott+0`),
+`ui-tone` 5→0 (band deltas ≤0.2/255); the dialog parsers now measure the same
+caption-free strip and rod rows (≤298) on both captures.

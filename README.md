@@ -2,7 +2,7 @@
 
 <!-- STATUS:START -->
 
-![gates](https://img.shields.io/badge/gates-233%20%C2%B7%20217%20%C2%B70-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![lang](https://img.shields.io/badge/C%2B%2B-20-00599C) ![api](https://img.shields.io/badge/OpenGL-3.3-5586A4)
+![gates](https://img.shields.io/badge/gates-233%20%C2%B7%20219%20%C2%B70-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![lang](https://img.shields.io/badge/C%2B%2B-20-00599C) ![api](https://img.shields.io/badge/OpenGL-3.3-5586A4)
 
 ### Verification status: gated-window parity (extended window open)
 
@@ -12,14 +12,14 @@ Measured gates/coverage (auto-generated from `harness/gates.baseline.json`; see 
 
 | Measure | Value | Interpretation |
 |---|---|---|
-| Gates with baseline | **233** | 217 at baseline 0, 16 known non-zero |
-| Strict parity gates | **217/233** | baseline 0 vs the JS original on gated windows |
+| Gates with baseline | **233** | 219 at baseline 0, 14 known non-zero |
+| Strict parity gates | **219/233** | baseline 0 vs the JS original on gated windows |
 | Location pixel gates | **38/45** | 7 locations coverage-blocked ([coverage limits](docs/coverage-limits.md)) |
 | Extended pose window (`challenge-long`) | state diff **0**, pose **0/1913** over tol, posevel **0/1913** over tol | exact 2026-12-16: 0 over-tol, 0 camera after LXa Fub macro + round-plate reset + camera CoM-init fixes |
-| Known non-zero baselines | **16** | 14 direct-boot UI-stack navigation residuals (oracle boot transitions not traversed by `--fight`; shared Fight state matched; navigation covered by `ui-tour`/`fidelity-tour` = 0) + 2 dialog-rod pixel-tone residuals (ui-dialog 3, ui-tone 5) |
+| Known non-zero baselines | **14** | 14 direct-boot UI-stack navigation residuals (oracle boot transitions not traversed by `--fight`; shared Fight state matched; navigation covered by `ui-tour`/`fidelity-tour` = 0) |
 | Missing shipped artifacts | 3 clip stems, 12 CDN quest files (offline), raid tree | external data blockers, unblock path: [docs/data-blockers.md](docs/data-blockers.md) |
 
-File-LOC classification (conservative): **45% verified** of 147654 measured lines, 50% ported but unverified, 5% missing (7604 lines). Checklist: 103 of 112 items; every gap below is documented in BUGS.md. The treemap tiles are per-file (area = lines of code, colour = verified / ported / missing). This LOC percentage is file bookkeeping, not the fraction of whole-game logic proven 1:1.
+File-LOC classification (conservative): **45% verified** of 147532 measured lines, 50% ported but unverified, 5% missing (7604 lines). Checklist: 103 of 112 items; every gap below is documented in BUGS.md. The treemap tiles are per-file (area = lines of code, colour = verified / ported / missing). This LOC percentage is file bookkeeping, not the fraction of whole-game logic proven 1:1.
 
 Reference: the shipped `sf2.readable.js`.
 
@@ -60,7 +60,7 @@ Percentages are LOC-weighted over the per-file classification (FILES in `harness
 
 | Module | Lines | Files |
 |---|---:|---:|
-| `core/app` | 55368 | 18 |
+| `core/app` | 55253 | 18 |
 | `core/scene` | 49556 | 35 |
 | `app/game` | 16840 | 1 |
 | `core/data` | 2168 | 20 |
@@ -77,5 +77,5 @@ Percentages are LOC-weighted over the per-file classification (FILES in `harness
 | `app/anim_model_probe` | 335 | 1 |
 | `app/move_probe` | 296 | 1 |
 | `app/asset_explorer` | 263 | 1 |
-| **total** | **131911** | |
+| **total** | **131796** | |
 <!-- STATUS:END -->
