@@ -2135,6 +2135,52 @@ void Fighter::f4_all() {
     ol_trace("f4");
 }
 
+// JS `wd.Fub` -> `oa.Qja()` after the LXa `Nd.jE()`: recompute the SOURCE
+// macros from the post-jE solved children, skipping clip-animated macros
+// (`Fl.Ega` was set by `eda`; port: indices < current clip bone count).
+// Mirrors the per-sample persistent macro block, but standalone for the
+// com_align_pass (LXa) tick.
+void Fighter::seb_solver_once() {
+    const std::size_t n = model_.bones.size();
+    if (n == 0 || sol_ma_d_.size() != n * 3 || sol_mf_d_.size() != n * 3) return;
+    ensure_solver_caches();
+    // The regular per-sample Qja consumed Fl.Ega (clip-animated macros skip
+    // once); the Fub Qja runs after it, so ALL macros recompute here.
+    const std::size_t nclip = 0;
+    std::vector<std::uint8_t> visiting(n, 0);
+    auto compute = [&](auto&& self, std::size_t idx) -> void {
+        if (visiting[idx]) return;
+        visiting[idx] = 1;
+        const MacroChildIdx& mc = macro_child_idx_[idx];
+        if (!mc.present) return;
+        double ax = 0.0, ay = 0.0, az = 0.0;
+        for (std::size_t c = 0; c < mc.child.size(); ++c) {
+            const int ci = mc.child[c];
+            if (ci < 0) continue;
+            const std::size_t u = static_cast<std::size_t>(ci);
+            if (u >= n) continue;
+            if (model_.bones[u].is_macro && u >= nclip) self(self, u);
+            const double w = mc.weight[c];
+            ax += sol_ma_d_[u * 3] * w;
+            ay += sol_ma_d_[u * 3 + 1] * w;
+            az += sol_ma_d_[u * 3 + 2] * w;
+        }
+        sol_mf_d_[idx * 3] = sol_ma_d_[idx * 3];
+        sol_mf_d_[idx * 3 + 1] = sol_ma_d_[idx * 3 + 1];
+        sol_mf_d_[idx * 3 + 2] = sol_ma_d_[idx * 3 + 2];
+        sol_ma_d_[idx * 3] = ax;
+        sol_ma_d_[idx * 3 + 1] = ay;
+        sol_ma_d_[idx * 3 + 2] = az;
+    };
+    for (std::size_t i = nclip; i < n; ++i) {
+        if (model_.bones[i].is_macro) compute(compute, i);
+    }
+    for (std::size_t q = 0; q < n * 3; ++q) {
+        sol_ma_[q] = static_cast<float>(sol_ma_d_[q]);
+        sol_mf_[q] = static_cast<float>(sol_mf_d_[q]);
+    }
+}
+
 // [variant C] JS `wd.Fub` ends with `oa.Qja()` (seb) BEFORE `CKa`, so the
 // drawn macro at an LXA tick is seb(post-jE children). The port's
 // com_align_pass refreshes drawn from sol (macros still at their pass-1

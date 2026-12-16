@@ -15,10 +15,10 @@ Measured gates/coverage (auto-generated from `harness/gates.baseline.json`; see 
 | Gates with baseline | **229** | 199 at baseline 0, 30 known non-zero |
 | Strict parity gates | **199/229** | baseline 0 vs the JS original on gated windows |
 | Location pixel gates | **34/45** | 11 locations coverage-blocked |
-| Extended pose window (`challenge-long`) | state diff **0**, pose **1287/1913** over tol, posevel **654/1913** over tol | measured cloth boundary, not a 1:1 fix |
+| Extended pose window (`challenge-long`) | state diff **0**, pose **260/1913** over tol, posevel **52/1913** over tol | measured cloth boundary, not a 1:1 fix |
 | Missing shipped artifacts | 3 clip stems, 12 CDN quest files (offline), raid tree | data blockers (BUGS.md) |
 
-File-LOC classification (conservative): **45% verified** of 147512 measured lines, 50% ported but unverified, 5% missing (7604 lines). Checklist: 103 of 112 items; every gap below is documented in BUGS.md. The treemap tiles are per-file (area = lines of code, colour = verified / ported / missing). This LOC percentage is file bookkeeping, not the fraction of whole-game logic proven 1:1.
+File-LOC classification (conservative): **45% verified** of 147561 measured lines, 50% ported but unverified, 5% missing (7604 lines). Checklist: 103 of 112 items; every gap below is documented in BUGS.md. The treemap tiles are per-file (area = lines of code, colour = verified / ported / missing). This LOC percentage is file bookkeeping, not the fraction of whole-game logic proven 1:1.
 
 Reference: the shipped `sf2.readable.js`.
 
@@ -60,7 +60,7 @@ Percentages are LOC-weighted over the per-file classification (FILES in `harness
 | Module | Lines | Files |
 |---|---:|---:|
 | `core/app` | 55368 | 18 |
-| `core/scene` | 49477 | 35 |
+| `core/scene` | 49523 | 35 |
 | `app/game` | 16840 | 1 |
 | `core/data` | 2168 | 20 |
 | `core/audio` | 1363 | 4 |
@@ -76,5 +76,5 @@ Percentages are LOC-weighted over the per-file classification (FILES in `harness
 | `app/anim_model_probe` | 335 | 1 |
 | `app/move_probe` | 296 | 1 |
 | `app/asset_explorer` | 263 | 1 |
-| **total** | **131832** | |
+| **total** | **131878** | |
 <!-- STATUS:END -->

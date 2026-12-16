@@ -1525,6 +1525,7 @@ public:
     // drawn children - the LXA/Fub drawn effect without touching solver
     // state. Called by com_align_pass after refresh_drawn_from_sol.
     void seb_drawn_once();
+    void seb_solver_once();
     // [FIX seb translation] JS `Fl.seb` (L25350) sums macro children in
     // WORLD space. The port solver space is translated from world by
     // T = drawn - sol (bind-local through warmup/fight: T ~ spawn - bind

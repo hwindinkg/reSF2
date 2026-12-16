@@ -11521,15 +11521,14 @@ void FightController::com_align_pass() {
     // where the drawn pose is node `ma` itself.
     player_.fighter.jE_relax();
     enemy_.fighter.jE_relax();
+    // JS `wd.Fub`: `oa.Qja()` (solver macro seb from post-jE children,
+    // clip-animated macros skipped via Ega) BEFORE `oa.CKa()` (f4).
+    player_.fighter.seb_solver_once();
+    enemy_.fighter.seb_solver_once();
     player_.fighter.f4_all();
     enemy_.fighter.f4_all();
     player_.fighter.refresh_drawn_from_sol();
     enemy_.fighter.refresh_drawn_from_sol();
-    // [variant C] JS Fub's Qja seb recomputes the DRAWN macros from the
-    // post-jE children. Mirror that on pos_ only (solver untouched - the
-    // sol-level seb regressed survival/challenge via macro relax partners).
-    player_.fighter.seb_drawn_once();
-    enemy_.fighter.seb_drawn_once();
 }
 
 void FightController::update(float dt) {

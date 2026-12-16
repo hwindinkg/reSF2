@@ -1,19 +1,19 @@
 {
   "extended_pose": {
     "frames": 1913,
-    "pose_over_tolerance": 1287,
+    "pose_over_tolerance": 260,
     "scenario": "challenge-long",
     "state_divergences": 0,
     "status": "measured cloth boundary; not fixed",
-    "velocity_over_tolerance": 654
+    "velocity_over_tolerance": 52
   },
   "file_loc": {
-    "measured_lines": 147512,
+    "measured_lines": 147561,
     "missing_lines": 7604,
     "missing_pct": 5,
     "ported_lines": 73128,
     "ported_pct": 50,
-    "verified_lines": 66780,
+    "verified_lines": 66829,
     "verified_pct": 45
   },
   "gates_at_zero": 199,
