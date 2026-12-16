@@ -5580,6 +5580,7 @@ void QuestEngine::apply_effects(App& app, const QuestSideEffects& fx) {
                 WarriorSave::BattleRecord* rec = w.battle_record(bw.zone, bw.name);
                 if (rec != nullptr) {  // `Ho` L1106: flip only, never create
                     rec->hidden = !rec->hidden;
+                    rec->has_hidden = true;
                     dirty = true;
                 }
                 std::fprintf(stdout, "[quest] battle hidden toggle %s|%s\n",

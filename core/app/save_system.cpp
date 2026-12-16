@@ -352,6 +352,9 @@ WarriorSave parse_save_text(const std::string& text_in, const std::string& path)
                                                                 : p2 - (p1 + 1));
         }
         if (r.name.empty()) continue;
+        r.has_locked = b.attribute("Locked") != nullptr;
+        r.has_hidden = b.attribute("Hidden") != nullptr;
+        r.has_replay = b.attribute("ReplayCount") != nullptr;
         r.locked = sf2::data::xml_attr_bool(b, "Locked", false);
         r.hidden = sf2::data::xml_attr_bool(b, "Hidden", false);
         r.replay_count = sf2::data::xml_attr_int(b, "ReplayCount", 0);
@@ -1061,21 +1064,20 @@ void SaveSystem::save(const WarriorSave& w) {
             // oracle's own output keeps `Locked="0"` on an unlocked battle.
             // Write the flag when set; otherwise leave the attribute untouched
             // (the previous remove-when-off was a divergence).
-            auto patch_flag = [&node](const char* key, bool on) {
+            auto patch_flag = [&node](const char* key, bool on, bool present) {
                 pugi::xml_attribute a = node.attribute(key);
-                if (!on) {
-                    // `CMa`/`gx` set "0" when the flag turns off; leaving an
-                    // existing "1" in place would keep the battle locked after
-                    // ShowBattle Locked="0" / an unlock. Absent stays absent.
-                    if (a) a.set_value("0");
-                    return;
-                }
+                // JS `CMa`/`gx` materialize the attribute as "0"/"1" when a
+                // setter runs; a loaded row that never ran a setter keeps it
+                // absent. An existing attribute is always updated (clearing a
+                // prior "1" writes "0").
+                if (!present && !on && !a) return;
                 if (!a) a = node.append_attribute(key);
-                a.set_value("1");
+                a.set_value(on ? "1" : "0");
             };
-            patch_flag("Locked", r.locked);
-            patch_flag("Hidden", r.hidden);
-            if (r.replay_count > 0) {
+            patch_flag("Locked", r.locked, r.has_locked);
+            patch_flag("Hidden", r.hidden, r.has_hidden);
+            if (r.has_replay || r.replay_count > 0 ||
+                node.attribute("ReplayCount") != nullptr) {
                 pugi::xml_attribute a = node.attribute("ReplayCount");
                 if (!a) a = node.append_attribute("ReplayCount");
                 a.set_value(r.replay_count);

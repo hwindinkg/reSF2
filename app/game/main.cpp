@@ -563,6 +563,93 @@ static bool quest_zones_probe_run(App& app) {
     return all;
 }
 
+// `--quest-oracle-diff-probe`: oracle-backed differential for the shipped
+// Zone 2 Guard1Greetings chain. Starts from the same post-tutorial seed XML
+// the OracleShell run used, fires FightEnter ZONE_2|BOSS_HERMIT|1 in
+// interactive mode (so the Regular dialog parks the serialized chain exactly
+// like JS), verifies the Users variable is NOT set before dismiss and IS set
+// after pressing the dialog button, and writes the resulting save to
+// reference/traces/native_quest_zone2_save.xml for the quest-layer diff
+// against reference/traces/ui/oracle_quest_zone2_save.xml.
+static bool quest_oracle_diff_probe_run(App& app) {
+    glfwHideWindow(app.renderer().window());
+    int checks = 0, passed = 0;
+    auto check = [&](bool ok, const std::string& what) {
+        ++checks;
+        if (ok) ++passed;
+        std::fprintf(stdout, "[qoracle] %s %s\n", ok ? "PASS" : "FAIL", what.c_str());
+        std::fflush(stdout);
+    };
+    std::string raw_orig;
+    {
+        std::ifstream in(app.save_path(), std::ios::binary);
+        raw_orig.assign(std::istreambuf_iterator<char>(in),
+                        std::istreambuf_iterator<char>());
+    }
+    const auto restore_raw = [&]() {
+        if (!raw_orig.empty()) {
+            std::ofstream out(app.save_path(), std::ios::binary);
+            out.write(raw_orig.data(), static_cast<std::streamsize>(raw_orig.size()));
+        }
+    };
+    const char* seed_path = "reference/traces/ui/oracle_quest_zone2_seed.xml";
+    std::error_code ec;
+    std::filesystem::copy_file(seed_path, app.save_path(),
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "oracle seed XML copied to save path");
+    app.set_headless_frames(0);  // interactive: widget dialogs park the chain
+    QuestEngine& q = app.quest_engine();
+    q.clear_dialogs();
+    q.unlock_nav();
+    q.unlock_controls();
+    q.reset_session_for_reload();
+    // Reproduce the oracle boot edge on the same seed: ApplicationStart
+    // fires ZONE_2_unlock_exception (attaches zone_2 story, shows battles,
+    // writes promo/survival vars and activates FightsLeftReminder).
+    {
+        QuestJournal aj;
+        aj.player_level = 1;
+        q.fire(app, "ApplicationStart", aj);
+        q.fire(app, "SessionStart", aj);
+        q.clear_dialogs();
+    }
+    const auto var_get = [&]() -> std::string {
+        try {
+            const sf2::app::WarriorSave w = app.save().load();
+            const auto it = w.variables.find("Zone2Guard1Greetings");
+            if (it != w.variables.end()) return it->second;
+        } catch (const std::exception&) {
+        }
+        return std::string();
+    };
+    const auto has = [](const std::vector<std::string>& v, const char* n) {
+        return std::find(v.begin(), v.end(), n) != v.end();
+    };
+    QuestJournal j;
+    j.fight = "ZONE_2|BOSS_HERMIT|1";
+    j.player_level = 1;
+    std::vector<std::string> fired = q.fire(app, "FightEnter", j);
+    check(has(fired, "Zone2Guard1Greetings"),
+          "oracle seed FightEnter ZONE_2|BOSS_HERMIT|1 fires Zone2Guard1Greetings");
+    check(q.has_dialog(),
+          "Guard1Greetings regular dialog queued (chain parked)");
+    check(var_get().empty(),
+          "Zone2Guard1Greetings Users var NOT set before dialog dismiss");
+    q.press_dialog(app, 1);
+    check(var_get() == "1",
+          "Zone2Guard1Greetings Users var = 1 after dialog dismiss");
+    std::filesystem::create_directories("reference/traces");
+    std::filesystem::copy_file(app.save_path(), "reference/traces/native_quest_zone2_save.xml",
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "native save snapshot written for quest-layer diff");
+    restore_raw();
+    const bool all = checks == passed;
+    std::fprintf(stdout, "[qoracle] %d passed, %d failed\n", passed, checks - passed);
+    std::fprintf(stdout, "[qoracle] RESULT %s\n", all ? "PASS" : "FAIL");
+    std::fflush(stdout);
+    return all;
+}
+
 // The shop's BUY is a two-step flow in the JS: the price plate opens the
 // type-350 confirmation (`Xc.$hb` L39348-39356 -> `Wb.openDialog(350, kv)`), and
 // only the dialog's `shopBuy` plate charges (`ZYa` -> `Pa.iwa`). The probes that
@@ -3829,6 +3916,7 @@ bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     bool screen_stack_probe_mode = false;  // --screen-stack-probe
     bool boot_nav_probe_mode = false;  // --boot-nav-probe
     bool quest_zones_probe_mode = false;  // --quest-zones-probe
+    bool quest_oracle_diff_mode = false;  // --quest-oracle-diff-probe
     bool enchant_stat_probe_mode = false;  // --enchant-stat-probe
     bool perk_set_probe_mode = false;  // --perk-set-probe
     // --save-fields-probe: JS-exact save field round-trip (Fight ID +
@@ -4230,6 +4318,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         {"--screen-stack-probe", &screen_stack_probe_mode},
         {"--boot-nav-probe", &boot_nav_probe_mode},
         {"--quest-zones-probe", &quest_zones_probe_mode},
+        {"--quest-oracle-diff-probe", &quest_oracle_diff_mode},
     };
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
@@ -6080,6 +6169,11 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     }
     if (quest_zones_probe_mode) {
         const bool ok = quest_zones_probe_run(app);
+        app.shutdown();
+        return ok ? 0 : 1;
+    }
+    if (quest_oracle_diff_mode) {
+        const bool ok = quest_oracle_diff_probe_run(app);
         app.shutdown();
         return ok ? 0 : 1;
     }

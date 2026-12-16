@@ -2,7 +2,7 @@
 
 <!-- STATUS:START -->
 
-![gates](https://img.shields.io/badge/gates-236%20%C2%B7%20236%20%C2%B70-brightgreen) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![lang](https://img.shields.io/badge/C%2B%2B-20-00599C) ![api](https://img.shields.io/badge/OpenGL-3.3-5586A4)
+![gates](https://img.shields.io/badge/gates-237%20%C2%B7%20237%20%C2%B70-brightgreen) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![lang](https://img.shields.io/badge/C%2B%2B-20-00599C) ![api](https://img.shields.io/badge/OpenGL-3.3-5586A4)
 
 ### Verification status: gated-window parity (extended window open)
 
@@ -12,14 +12,14 @@ Measured gates/coverage (auto-generated from `harness/gates.baseline.json`; see 
 
 | Measure | Value | Interpretation |
 |---|---|---|
-| Gates with baseline | **236** | 236 at baseline 0, 0 known non-zero |
-| Strict parity gates | **236/236** | baseline 0 vs the JS original on gated windows |
+| Gates with baseline | **237** | 237 at baseline 0, 0 known non-zero |
+| Strict parity gates | **237/237** | baseline 0 vs the JS original on gated windows |
 | Location pixel gates | **38/45** | 7 locations coverage-blocked ([coverage limits](docs/coverage-limits.md)) |
 | Extended pose window (`challenge-long`) | state diff **0**, pose **0/1913** over tol, posevel **0/1913** over tol | exact 2026-12-16: 0 over-tol, 0 camera after LXa Fub macro + round-plate reset + camera CoM-init fixes |
-| Known non-zero baselines | **0** | all 236 baselines at 0; the 14 direct-boot UI-stack gates anchor on the shared post-boot top screen/state and compare the full visible stack depth + every post-anchor transition (oracle boot-navigation prefix reported, not counted; native stack-shift history model gated by `screen-stack-probe`; full boot/loader state timeline gated by `ui-boot-nav` (15/15 transitions); navigation covered by `ui-tour` 15/15 and `fidelity-tour` 41/41; dojo viewer mapping in [coverage limits](docs/coverage-limits.md)) |
+| Known non-zero baselines | **0** | all 237 baselines at 0; the 14 direct-boot UI-stack gates anchor on the shared post-boot top screen/state and compare the full visible stack depth + every post-anchor transition (oracle boot-navigation prefix reported, not counted; native stack-shift history model gated by `screen-stack-probe`; full boot/loader state timeline gated by `ui-boot-nav` (15/15 transitions); navigation covered by `ui-tour` 15/15 and `fidelity-tour` 41/41; dojo viewer mapping in [coverage limits](docs/coverage-limits.md)) |
 | Missing shipped artifacts | 3 clip stems, 12 CDN quest files (offline), raid tree | external data blockers, unblock path: [docs/data-blockers.md](docs/data-blockers.md) |
 
-File-LOC classification (conservative): **45% verified** of 148450 measured lines, 49% ported but unverified, 5% missing (7604 lines). Checklist: 103 of 112 items; every gap below is documented in BUGS.md. The treemap tiles are per-file (area = lines of code, colour = verified / ported / missing). This LOC percentage is file bookkeeping, not the fraction of whole-game logic proven 1:1.
+File-LOC classification (conservative): **46% verified** of 148610 measured lines, 49% ported but unverified, 5% missing (7604 lines). Checklist: 103 of 112 items; every gap below is documented in BUGS.md. The treemap tiles are per-file (area = lines of code, colour = verified / ported / missing). This LOC percentage is file bookkeeping, not the fraction of whole-game logic proven 1:1.
 
 Reference: the shipped `sf2.readable.js`.
 
@@ -33,11 +33,11 @@ Reference: the shipped `sf2.readable.js`.
 | **UI & screens** | 🟥 | 0% | 100% | 0% | tour gates assert NAVIGATION only - no gated pixel diff for most screens (cache diffs: shop tabs 9-17%, dojo/map ~17% CLOSE, pause/results pairings i… (details: BUGS.md) |
 | **Quests & progress** | 🟥 | 0% | 65% | 35% | 12 CDN-fetched quest files are absent offline (`dynamic_discounts`, `promotions`, `offers_quests`, `premium_packs`, `china_quests`, `switch_quests`,…; Zone 2-7 story chains (~306 quests), the sensei arc, offers/packs and eclipse chains have NO gate or probe - only the tutorial chain is gated (BUGS.m…; the assets-only raid chain (32 quests) and `update_1_2_0_0` (149 quests) are not in the port's extracted tree at all (BUGS.md screens sweep) (details: BUGS.md) |
 | **Audio** | 🟥 | 0% | 100% | 0% | - |
-| **Save & input** | 🟥 | 36% | 64% | 0% | - |
+| **Save & input** | 🟥 | 37% | 63% | 0% | - |
 | **Localization** | 🟥 | 0% | 50% | 50% | - |
 | **Harness & verification** | 🟥 | 68% | 32% | 0% | - |
 | **Player reports (2026-11-29)** | 🟩 | 100% (checklist) | - | - | - |
-| **overall** | 🟥 | **45%** | 49% | 5% | - |
+| **overall** | 🟥 | **46%** | 49% | 5% | - |
 
 Percentages are LOC-weighted over the per-file classification (FILES in `harness/readme_status.py`): `verified` = gate-proven baseline 0 vs the original, `ported` = implemented and JS-audited without a dedicated numeric gate, `missing` = known gap (BUGS.md). The overall row is the whole tree at once, not an average of rows.
 
@@ -60,9 +60,9 @@ Percentages are LOC-weighted over the per-file classification (FILES in `harness
 
 | Module | Lines | Files |
 |---|---:|---:|
-| `core/app` | 55507 | 18 |
+| `core/app` | 55519 | 18 |
 | `core/scene` | 49556 | 35 |
-| `app/game` | 17370 | 1 |
+| `app/game` | 17464 | 1 |
 | `core/data` | 2168 | 20 |
 | `core/audio` | 1363 | 4 |
 | `app/ai_golden` | 961 | 1 |
@@ -77,5 +77,5 @@ Percentages are LOC-weighted over the per-file classification (FILES in `harness
 | `app/anim_model_probe` | 335 | 1 |
 | `app/move_probe` | 296 | 1 |
 | `app/asset_explorer` | 263 | 1 |
-| **total** | **132580** | |
+| **total** | **132686** | |
 <!-- STATUS:END -->

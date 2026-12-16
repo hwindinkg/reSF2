@@ -56,6 +56,23 @@ All 234 baseline gates are at 0 (`docs/status.json`). The 14
   engine, and direct-boot diff scenarios report the oracle boot prefix rather
   than replaying it.
 
+## Oracle-backed quest differential
+
+`quest-oracle-diff` (`--quest-oracle-diff-probe`) starts from the exact seed XML
+the OracleShell run used (`reference/traces/ui/oracle_quest_zone2_seed.xml`,
+post-tutorial + `ZONE_2|BOSS_HERMIT|` override + `ZONE_1|BOSS_LYNX|6:1`), fires
+`ApplicationStart`/`SessionStart` and `FightEnter ZONE_2|BOSS_HERMIT|1` in
+interactive mode so the `Regular` dialog parks the serialized chain exactly like
+JS: the `Zone2Guard1Greetings` Users variable is absent before dialog dismiss
+and becomes `1` after pressing the button. The resulting save snapshot
+(`reference/traces/native_quest_zone2_save.xml`) is diffed against the real
+OracleShell savegame XML (`?probe=save` with scripted navigation + dialog OK;
+`reference/traces/ui/oracle_quest_zone2_save.xml`): canonical
+`Variable`/`Battle`/`Quest` rows (17) match exactly, including the 5 added
+Users variables and 5 Zone2 Battle records; the earlier save-writer Battle
+`Locked`/`Hidden`/`ReplayCount` materialization mismatch was fixed with
+presence flags (`has_locked`/`has_hidden`/`has_replay`).
+
 ## Quest surfaces
 
 `quest-zones-probe` (73 checks; gate reports 74 PASS/0 FAIL including the

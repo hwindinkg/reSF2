@@ -267,6 +267,12 @@ struct BattleRecord {
     bool locked = false;   // `hl.zo` / `tt()` (Locked attr)
     bool hidden = false;   // `hl.d9` / `li()` (Hidden attr)
     int replay_count = 0;  // `hl.zH` / `yla` (ReplayCount attr, L279)
+    // Materialized-attribute presence (JS `hl` setters `CMa`/`gx`/`yla` write
+    // "0"/"1"/count explicitly; a seed row that never ran a setter keeps the
+    // attribute absent). Save writes the attr when present or non-default.
+    bool has_locked = false;
+    bool has_hidden = false;
+    bool has_replay = false;
     // `hl` (L140070) also reads/writes `RandomGroupSeed` (`hl.fv`, presence
     // flag `hl.UV = !Xa(attr)`; written by `vla`), `RandomRuleSeed`
     // (`hl.Qm`/`hl.VV`; written by `wla`), `EndTime` (`hl.D9 = xb(attr,-1)`;
@@ -338,6 +344,9 @@ struct BattleRecord {
         rec->locked = locked;
         rec->hidden = hidden;
         rec->replay_count = replay_count;
+        rec->has_locked = true;
+        rec->has_hidden = true;
+        rec->has_replay = true;
     }
 
     // JS `Eja` L261 / `Rmb` L261 (+ `inb`-style row removal): drop the battle
