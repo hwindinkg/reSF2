@@ -2,7 +2,7 @@
 
 <!-- STATUS:START -->
 
-![gates](https://img.shields.io/badge/gates-229%20%C2%B7%20213%20%C2%B70-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![lang](https://img.shields.io/badge/C%2B%2B-20-00599C) ![api](https://img.shields.io/badge/OpenGL-3.3-5586A4)
+![gates](https://img.shields.io/badge/gates-233%20%C2%B7%20217%20%C2%B70-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![lang](https://img.shields.io/badge/C%2B%2B-20-00599C) ![api](https://img.shields.io/badge/OpenGL-3.3-5586A4)
 
 ### Verification status: gated-window parity (extended window open)
 
@@ -12,20 +12,21 @@ Measured gates/coverage (auto-generated from `harness/gates.baseline.json`; see 
 
 | Measure | Value | Interpretation |
 |---|---|---|
-| Gates with baseline | **229** | 213 at baseline 0, 16 known non-zero |
-| Strict parity gates | **213/229** | baseline 0 vs the JS original on gated windows |
-| Location pixel gates | **34/45** | 11 locations coverage-blocked |
+| Gates with baseline | **233** | 217 at baseline 0, 16 known non-zero |
+| Strict parity gates | **217/233** | baseline 0 vs the JS original on gated windows |
+| Location pixel gates | **38/45** | 7 locations coverage-blocked ([coverage limits](docs/coverage-limits.md)) |
 | Extended pose window (`challenge-long`) | state diff **0**, pose **0/1913** over tol, posevel **0/1913** over tol | exact 2026-12-16: 0 over-tol, 0 camera after LXa Fub macro + round-plate reset + camera CoM-init fixes |
-| Missing shipped artifacts | 3 clip stems, 12 CDN quest files (offline), raid tree | data blockers (BUGS.md) |
+| Known non-zero baselines | **16** | 14 direct-boot UI-stack navigation residuals (oracle boot transitions not traversed by `--fight`; shared Fight state matched; navigation covered by `ui-tour`/`fidelity-tour` = 0) + 2 dialog-rod pixel-tone residuals (ui-dialog 3, ui-tone 5) |
+| Missing shipped artifacts | 3 clip stems, 12 CDN quest files (offline), raid tree | external data blockers, unblock path: [docs/data-blockers.md](docs/data-blockers.md) |
 
-File-LOC classification (conservative): **45% verified** of 147595 measured lines, 50% ported but unverified, 5% missing (7604 lines). Checklist: 103 of 112 items; every gap below is documented in BUGS.md. The treemap tiles are per-file (area = lines of code, colour = verified / ported / missing). This LOC percentage is file bookkeeping, not the fraction of whole-game logic proven 1:1.
+File-LOC classification (conservative): **45% verified** of 147654 measured lines, 50% ported but unverified, 5% missing (7604 lines). Checklist: 103 of 112 items; every gap below is documented in BUGS.md. The treemap tiles are per-file (area = lines of code, colour = verified / ported / missing). This LOC percentage is file bookkeeping, not the fraction of whole-game logic proven 1:1.
 
 Reference: the shipped `sf2.readable.js`.
 
 | System | | Verified | Ported | Missing | Gaps |
 |---|---|---:|---:|---:|---|
 | **Assets & archives** | 🟥 | 41% | 45% | 15% | 3 child clip stems are absent from BOTH shipped archives (`ranged_potion_throw_weapon`, `magic_empty`, `simple_idle_anim`: RootPotion/Blackness hands… (details: BUGS.md) |
-| **Rendering** | 🟥 | 0% | 70% | 30% | 11 of 45 stage locations have no pixel gate (34 gated; remaining: Duel/Stranger ZONE_2..6, neural_network, shadow_gate, story-only); `new_year_dojo`/… (details: BUGS.md) |
+| **Rendering** | 🟥 | 0% | 70% | 30% | 7 of 45 stage locations have no pixel gate (38 gated: 34 base + flying_rocks_small/stone_forest_thorny/spaceship_thorny/neural_network via fight-spec… (details: BUGS.md) |
 | **Animation & physics** | 🟩 | 97% | 3% | 0% | pose/posevel are now ZERO on every scenario (measured 2026-12-14: pose and posevel gates report 0 over-tolerance frames for ai-attack, boss-lynx/wasp…; post-6s divergence FOUND (window experiment): every campaign gate only covers the first ~6 s of a fight (native `--headless 700` = 368 state frames w…; Gc-pump RNG multiplicity: MEASURED AT PARITY on the standard window. (details: BUGS.md) |
 | **Combat** | 🟨 | 92% | 8% | 0% | - |
 | **AI** | 🟥 | 67% | 33% | 0% | - |

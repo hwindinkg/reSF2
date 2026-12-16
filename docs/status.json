@@ -1,4 +1,5 @@
 {
+  "coverage_limits_doc": "docs/coverage-limits.md",
   "extended_pose": {
     "frames": 1913,
     "pose_over_tolerance": 0,
@@ -8,17 +9,17 @@
     "velocity_over_tolerance": 0
   },
   "file_loc": {
-    "measured_lines": 147595,
+    "measured_lines": 147654,
     "missing_lines": 7604,
     "missing_pct": 5,
-    "ported_lines": 73129,
+    "ported_lines": 73164,
     "ported_pct": 50,
-    "verified_lines": 66862,
+    "verified_lines": 66886,
     "verified_pct": 45
   },
-  "gates_at_zero": 213,
+  "gates_at_zero": 217,
   "gates_known_nonzero": 16,
-  "gates_total": 229,
+  "gates_total": 233,
   "generated_by": "harness/readme_status.py (called by harness/gates.py --full)",
   "known_nonzero_gates": [
     "ui-dialog",
@@ -38,13 +39,63 @@
     "ui:titan-ladder",
     "ui:tournament"
   ],
-  "location_pixel_gates": 34,
-  "locations_missing_gate": 11,
+  "known_nonzero_groups": {
+    "dialog_rod_pixels": [
+      "ui-dialog",
+      "ui-tone"
+    ],
+    "other": [],
+    "ui_stack_direct_boot": [
+      "ui:ai-attack",
+      "ui:boss-butcher",
+      "ui:boss-huntress",
+      "ui:boss-lynx",
+      "ui:boss-staff",
+      "ui:boss-wasp",
+      "ui:challenge",
+      "ui:challenge-long",
+      "ui:dojo-demo",
+      "ui:dojo-move",
+      "ui:kusarigama",
+      "ui:survival",
+      "ui:titan-ladder",
+      "ui:tournament"
+    ]
+  },
+  "location_pixel_gates": 38,
+  "locations_missing_gate": 7,
   "locations_total": 45,
   "missing_artifacts": {
-    "cdn_quest_files_absent": 12,
-    "clip_stems_absent": 3,
-    "raid_tree_loaded": false
+    "cdn_quest_files_absent": [
+      "dynamic_discounts",
+      "promotions",
+      "offers_quests",
+      "premium_packs",
+      "china_quests",
+      "switch_quests",
+      "f2p_quests",
+      "cashback_quests",
+      "eclipse_quests",
+      "zone_3/core",
+      "zone_4/core",
+      "zone_5/core"
+    ],
+    "clip_stems_absent": [
+      "ranged_potion_throw_weapon",
+      "magic_empty",
+      "simple_idle_anim"
+    ],
+    "raid_tree_loaded": false,
+    "unblock_path": "docs/data-blockers.md"
   },
-  "reference": "reference/www/sf2.readable.js"
+  "reference": "reference/www/sf2.readable.js",
+  "ungated_locations": [
+    "dojo",
+    "heaven",
+    "pink_lake",
+    "sakura",
+    "shadow_gate",
+    "snowy_peak",
+    "waterfall"
+  ]
 }
