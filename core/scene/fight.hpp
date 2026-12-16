@@ -2667,6 +2667,7 @@ private:
     // re-evaluates the counter thresholds only when this changes.
     int achievement_version_ = 0;
     bool round_wait_ = false;      // JS: between a round's end and `FNa`
+    bool plate_solver_reset_ = false;  // round >=2 bind reset already done at plate start
                                    // (the round-break banner holds it)
     // JS `ca.o1a` L403 / `kg` L387: the `FightNone` viewer (the Dojo hub)
     // pins phase 2 and skips the round flow (`Onb`/`E3a`) entirely.

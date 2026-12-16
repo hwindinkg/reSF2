@@ -2,7 +2,7 @@
 
 <!-- STATUS:START -->
 
-![gates](https://img.shields.io/badge/gates-229%20%C2%B7%20199%20%C2%B70-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![lang](https://img.shields.io/badge/C%2B%2B-20-00599C) ![api](https://img.shields.io/badge/OpenGL-3.3-5586A4)
+![gates](https://img.shields.io/badge/gates-229%20%C2%B7%20201%20%C2%B70-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![lang](https://img.shields.io/badge/C%2B%2B-20-00599C) ![api](https://img.shields.io/badge/OpenGL-3.3-5586A4)
 
 ### Verification status: gated-window parity (extended window open)
 
@@ -12,13 +12,13 @@ Measured gates/coverage (auto-generated from `harness/gates.baseline.json`; see 
 
 | Measure | Value | Interpretation |
 |---|---|---|
-| Gates with baseline | **229** | 199 at baseline 0, 30 known non-zero |
-| Strict parity gates | **199/229** | baseline 0 vs the JS original on gated windows |
+| Gates with baseline | **229** | 201 at baseline 0, 28 known non-zero |
+| Strict parity gates | **201/229** | baseline 0 vs the JS original on gated windows |
 | Location pixel gates | **34/45** | 11 locations coverage-blocked |
-| Extended pose window (`challenge-long`) | state diff **0**, pose **260/1913** over tol, posevel **52/1913** over tol | cloth fix 2026-12-16: Enemy 1157->130; residual 130 == Me hidden-plate frames |
+| Extended pose window (`challenge-long`) | state diff **0**, pose **0/1913** over tol, posevel **0/1913** over tol | exact 2026-12-16: 0 over-tol after LXa Fub macro + round-plate reset fixes |
 | Missing shipped artifacts | 3 clip stems, 12 CDN quest files (offline), raid tree | data blockers (BUGS.md) |
 
-File-LOC classification (conservative): **45% verified** of 147562 measured lines, 50% ported but unverified, 5% missing (7604 lines). Checklist: 103 of 112 items; every gap below is documented in BUGS.md. The treemap tiles are per-file (area = lines of code, colour = verified / ported / missing). This LOC percentage is file bookkeeping, not the fraction of whole-game logic proven 1:1.
+File-LOC classification (conservative): **45% verified** of 147585 measured lines, 50% ported but unverified, 5% missing (7604 lines). Checklist: 103 of 112 items; every gap below is documented in BUGS.md. The treemap tiles are per-file (area = lines of code, colour = verified / ported / missing). This LOC percentage is file bookkeeping, not the fraction of whole-game logic proven 1:1.
 
 Reference: the shipped `sf2.readable.js`.
 
@@ -60,7 +60,7 @@ Percentages are LOC-weighted over the per-file classification (FILES in `harness
 | Module | Lines | Files |
 |---|---:|---:|
 | `core/app` | 55368 | 18 |
-| `core/scene` | 49523 | 35 |
+| `core/scene` | 49546 | 35 |
 | `app/game` | 16840 | 1 |
 | `core/data` | 2168 | 20 |
 | `core/audio` | 1363 | 4 |
@@ -76,5 +76,5 @@ Percentages are LOC-weighted over the per-file classification (FILES in `harness
 | `app/anim_model_probe` | 335 | 1 |
 | `app/move_probe` | 296 | 1 |
 | `app/asset_explorer` | 263 | 1 |
-| **total** | **131878** | |
+| **total** | **131901** | |
 <!-- STATUS:END -->

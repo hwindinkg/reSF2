@@ -5045,7 +5045,7 @@ void FightController::enter_start_stance() {
             // solver is re-seeded to bind each round, not persisted. Round-2
             // stance roots measured outward (846.8/1091.2) vs oracle inward
             // (890.4/1045.9 = fight-1 values) with the persisted solver.]
-            {
+            if (!plate_solver_reset_) {
                 f.reseed_bind_solver();
                 f.jE_relax();
                 f.seb_all_once();
@@ -5064,7 +5064,13 @@ void FightController::enter_start_stance() {
             // reseed (the JS reset point) so the top-up below replays the
             // full plate evolution from the bind seed, exactly like round 1
             // (whose snapshot-to-enter delta is 0, so it is unchanged).
-            round_start_ia_ticks_[s] = f.ia_ticks_count();
+            // When the bind reset already ran at the round-plate start
+            // (`plate_solver_reset_`), keep the `round_start()` snapshot: the
+            // plate frames already advanced the solver from that reset, so
+            // only the remaining steps up to kWarmupSteps are topped up.
+            if (!plate_solver_reset_) {
+                round_start_ia_ticks_[s] = f.ia_ticks_count();
+            }
             int need = kWarmupSteps -
                        (f.ia_ticks_count() - round_start_ia_ticks_[s]);
             if (need < 0) need = 0;
@@ -5080,6 +5086,7 @@ void FightController::enter_start_stance() {
             }
         }
     }
+    plate_solver_reset_ = false;
     if (std::getenv("SF2_TRACE_POS") != nullptr) {
         std::fprintf(stdout,
                      "[reset] teleport f=%d Me wx=%.1f off=%.1f Enemy wx=%.1f "
@@ -12420,8 +12427,23 @@ void FightController::update(float dt) {
                 enemy_.fighter.teleport(battle_.enemy_spawn_x,
                                         battle_.enemy_spawn_y,
                                         /*reseat_reference=*/true);
-                sample_idle(player_);
-                sample_enemy_idle();
+                // JS `ZK` -> `wd.L4` (`Dl.reset` + `oL(position)`): the round
+                // reset re-seeds the solver to bind and places it at spawn,
+                // THEN the hidden plate ticks bind-hold each frame (oracle
+                // round-2 plate frames f1159.. are bind pose evolving from the
+                // oL state). Replay that reset here (reseed + jE + Qja + CKa),
+                // not a stale round-1-state sample.
+                player_.fighter.reseed_bind_solver();
+                enemy_.fighter.reseed_bind_solver();
+                player_.fighter.jE_relax();
+                enemy_.fighter.jE_relax();
+                player_.fighter.seb_all_once();
+                enemy_.fighter.seb_all_once();
+                player_.fighter.f4_all();
+                enemy_.fighter.f4_all();
+                player_.fighter.refresh_drawn_from_sol();
+                enemy_.fighter.refresh_drawn_from_sol();
+                plate_solver_reset_ = true;
                 rebuild_body(player_, enemy_);
                 rebuild_body(enemy_, player_);
                 // JS `Onb` (L411) `!a` branch: `this.Ta.XF(!1); this.ZK();
