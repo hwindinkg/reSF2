@@ -9,53 +9,23 @@
     "velocity_over_tolerance": 0
   },
   "file_loc": {
-    "measured_lines": 147532,
+    "measured_lines": 147555,
     "missing_lines": 7604,
     "missing_pct": 5,
-    "ported_lines": 73052,
+    "ported_lines": 73072,
     "ported_pct": 50,
-    "verified_lines": 66876,
+    "verified_lines": 66879,
     "verified_pct": 45
   },
-  "gates_at_zero": 219,
-  "gates_known_nonzero": 14,
+  "gates_at_zero": 233,
+  "gates_known_nonzero": 0,
   "gates_total": 233,
   "generated_by": "harness/readme_status.py (called by harness/gates.py --full)",
-  "known_nonzero_gates": [
-    "ui:ai-attack",
-    "ui:boss-butcher",
-    "ui:boss-huntress",
-    "ui:boss-lynx",
-    "ui:boss-staff",
-    "ui:boss-wasp",
-    "ui:challenge",
-    "ui:challenge-long",
-    "ui:dojo-demo",
-    "ui:dojo-move",
-    "ui:kusarigama",
-    "ui:survival",
-    "ui:titan-ladder",
-    "ui:tournament"
-  ],
+  "known_nonzero_gates": [],
   "known_nonzero_groups": {
     "dialog_rod_pixels": [],
     "other": [],
-    "ui_stack_direct_boot": [
-      "ui:ai-attack",
-      "ui:boss-butcher",
-      "ui:boss-huntress",
-      "ui:boss-lynx",
-      "ui:boss-staff",
-      "ui:boss-wasp",
-      "ui:challenge",
-      "ui:challenge-long",
-      "ui:dojo-demo",
-      "ui:dojo-move",
-      "ui:kusarigama",
-      "ui:survival",
-      "ui:titan-ladder",
-      "ui:tournament"
-    ]
+    "ui_stack_direct_boot": []
   },
   "location_pixel_gates": 38,
   "locations_missing_gate": 7,
@@ -84,6 +54,18 @@
     "unblock_path": "docs/data-blockers.md"
   },
   "reference": "reference/www/sf2.readable.js",
+  "ui_direct_boot_anchor": {
+    "campaign_anchor": "Fight 6:3 (oracle boot prefix of 14 transitions reported, not counted)",
+    "dojo_viewer_mapping": "native FightScreen(6) maps to JS Dojo(3) for FightNone preview (oracle boot prefix 6 ignored)",
+    "mode": "reference/tools/compare_ui.py --direct-boot",
+    "navigation_gates": "ui-tour 15/15 steps, fidelity-tour 41/41 steps (both 0)",
+    "negative_self_tests": [
+      "post-anchor oracle-only transition -> gate rc=1",
+      "missing anchor -> gate rc=1"
+    ],
+    "post_anchor": "every transition after the anchor compared in full: depth + per-entry (id,state,active); native-only Results(10)/Settings(11) allowed by design",
+    "scenarios": 14
+  },
   "ungated_locations": [
     "dojo",
     "heaven",
