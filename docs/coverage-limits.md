@@ -17,25 +17,32 @@ fight-specific oracle selector `&fight=N` and native `--fight-ordinal`:
 
 ## UI stack comparison for direct-boot scenarios
 
-All 233 baseline gates are now at 0 (`docs/status.json`). The 14
+All 234 baseline gates are at 0 (`docs/status.json`). The 14
 `ui:<scenario>` gates use `compare_ui.py --direct-boot`:
 
+- The native `ScreenManager` now ports the JS `mc.aa` stack-shift rule: a
+  genuine scene push shifts the covered scene out of the visible stack (depth
+  1) into a native back-history, while native-only `Results(10)`/`Settings(11)`
+  overlays keep the scene beneath; `pop()` restores the covered scene and
+  rebuilds Dojo fresh. `screen-stack-probe` gates this model (13 checks).
 - Direct-boot native scenarios start on the fight screen, while the oracle trace
   boots through Preloader -> Dojo -> Map -> Fight. The comparator anchors on the
-  first shared top screen/state (campaign: `Fight 6:3`, 14 oracle boot
-  transitions ignored; dojo viewer: native `FightScreen(6)` maps to JS
+  first shared top screen/state (campaign: `Fight 6:3` depth 1, 14 oracle boot
+  transitions reported; dojo viewer: native `FightScreen(6)` maps to JS
   `Dojo(3)` because JS hosts the `FightNone` preview inside the Dojo screen,
-  6 boot transitions ignored).
-- The anchor checks the visible top screen/state/active only: covered stack
-  entries beneath it are the harness boot path (native keeps its history stack;
-  JS shifts the previous screen out after the transition). Every transition
-  after the anchor is compared in full (depth + per-entry id/state/active);
-  native-only `Results(10)`/`Settings(11)` remain allowed by design.
-- Measured across all 14 scenarios: `oracle-only 0`, `depth mismatch 0`,
-  `per-entry mismatch 0`. Negative self-tests confirm the gate fails on a
-  post-anchor extra oracle transition (rc=1) and on a missing anchor (rc=1).
+  6 boot transitions reported).
+- The anchor and every transition after it are compared in full: visible stack
+  depth + per-entry id/state/active; native-only `Results(10)`/`Settings(11)`
+  remain allowed by design. Measured across all 14 scenarios: `oracle-only 0`,
+  `depth mismatch 0`, `per-entry mismatch 0`. Negative self-tests confirm the
+  gate fails on a post-anchor extra oracle transition (rc=1) and on a missing
+  anchor (rc=1).
 - Navigation itself is separately gated by `ui-tour` (15/15 steps) and
   `fidelity-tour` (41/41 steps), both at 0.
+- Remaining limit: the native shell still uses immediate screen switches (the
+  JS transition fade/loader frame timeline — states 0/1/2/5/6 and the loader
+  screen — is not replayed frame by frame), and the oracle boot-navigation
+  prefix is reported rather than replayed by direct-boot scenarios.
 
 Dialog-rod residuals were closed on 2026-12-16: the port now builds the rod with
 the exact JS `Zh` composite (full 101x114 `roll_end` caps, `roll_center`

@@ -9,17 +9,17 @@
     "velocity_over_tolerance": 0
   },
   "file_loc": {
-    "measured_lines": 147555,
+    "measured_lines": 147717,
     "missing_lines": 7604,
     "missing_pct": 5,
-    "ported_lines": 73072,
-    "ported_pct": 50,
-    "verified_lines": 66879,
+    "ported_lines": 73115,
+    "ported_pct": 49,
+    "verified_lines": 66998,
     "verified_pct": 45
   },
-  "gates_at_zero": 233,
+  "gates_at_zero": 234,
   "gates_known_nonzero": 0,
-  "gates_total": 233,
+  "gates_total": 234,
   "generated_by": "harness/readme_status.py (called by harness/gates.py --full)",
   "known_nonzero_gates": [],
   "known_nonzero_groups": {
@@ -54,8 +54,14 @@
     "unblock_path": "docs/data-blockers.md"
   },
   "reference": "reference/www/sf2.readable.js",
+  "screen_stack_model": {
+    "checks": 13,
+    "gate": "screen-stack-probe",
+    "remaining_limit": "transition fade/loader frame states are still immediate in the native shell (no JS state0/1/2/5/6 timeline); boot-navigation prefix is reported by compare_ui --direct-boot, not replayed",
+    "rule": "JS mc.aa stack.shift on transition completion: visible stack depth 1 after a scene push; Results(10)/Settings(11) overlays keep the scene beneath; native back-history restores the covered scene on pop (Dojo rebuilt fresh)"
+  },
   "ui_direct_boot_anchor": {
-    "campaign_anchor": "Fight 6:3 (oracle boot prefix of 14 transitions reported, not counted)",
+    "campaign_anchor": "Fight 6:3 depth 1 (oracle boot prefix of 14 transitions reported, not counted)",
     "dojo_viewer_mapping": "native FightScreen(6) maps to JS Dojo(3) for FightNone preview (oracle boot prefix 6 ignored)",
     "mode": "reference/tools/compare_ui.py --direct-boot",
     "navigation_gates": "ui-tour 15/15 steps, fidelity-tour 41/41 steps (both 0)",
@@ -63,7 +69,7 @@
       "post-anchor oracle-only transition -> gate rc=1",
       "missing anchor -> gate rc=1"
     ],
-    "post_anchor": "every transition after the anchor compared in full: depth + per-entry (id,state,active); native-only Results(10)/Settings(11) allowed by design",
+    "post_anchor": "anchor and every transition after it compared in full: depth + per-entry (id,state,active); native-only Results(10)/Settings(11) allowed by design",
     "scenarios": 14
   },
   "ungated_locations": [

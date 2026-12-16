@@ -163,15 +163,24 @@ void ScreenManager::push(std::unique_ptr<Screen> screen, const std::string& nav_
 }
 
 void ScreenManager::push_impl(std::unique_ptr<Screen> screen, const std::string& nav_from) {
-    // The JS transition (ae) deactivates the covered screen: when a new
-    // screen is pushed, the previous top goes to the inactive "leaving"
-    // state (Te(5)) and only the new top updates. The shell mirrors that
-    // with an immediate switch.
-    if (!stack_.empty()) {
-        stack_.back()->set_state(kStateLeaving);
+    // JS `mc.aa` shifts the caller out of the stack once the screen transition
+    // completes (`this.stack.shift()`), leaving the destination as the only
+    // stack entry. The native shell transitions immediately, so mirror that
+    // visible stack composition here: genuine scene pushes move the covered
+    // stack into history_; native-only overlay screens (Results/Settings, the
+    // JS child panel / dialog) stay on top of the scene they composite over.
+    const ScreenId pushed_id = screen->id();
+    const bool overlay = pushed_id == kScreenResults || pushed_id == kScreenSettings;
+    if (overlay) {
+        if (!stack_.empty()) stack_.back()->set_state(kStateLeaving);
+    } else {
+        while (!stack_.empty()) {
+            stack_.back()->set_state(kStateLeaving);
+            history_.push_back(std::move(stack_.back()));
+            stack_.pop_back();
+        }
     }
     screen->set_state(kStateActive);
-    const ScreenId pushed_id = screen->id();
     std::fprintf(stdout, "[screen] push %s (id=%d) — stack now %zu\n", screen->name().c_str(),
                  static_cast<int>(screen->id()), stack_.size() + 1);
     std::fflush(stdout);
@@ -235,25 +244,28 @@ void ScreenManager::pop() {
     const ScreenId popped_id = popped->id();
     const std::string nav_from = quest_scene_name(popped_id);
     stack_.pop_back();
-    // The screen beneath (the JS "caller") reactivates.
+    // The screen beneath is either a native overlay's scene (Results over
+    // Fight) or the covered scene restored from the push-shift history.
     if (!stack_.empty()) {
+        stack_.back()->set_state(kStateActive);
+    } else if (!history_.empty()) {
+        std::unique_ptr<Screen> prev = std::move(history_.back());
+        history_.pop_back();
         // [FIX stale Dojo on return — JS `wa.fLa` L933] The JS does NOT keep a
         // covered scene alive: every `wa.mp` runs `fLa` -> `Zd.load(Tf)` which
         // DESTROYS the old scene and CONSTRUCTS the destination fresh. The Dojo
         // is a real `FightNone` scene (`Tf.init` L1015725 also `G.Qr(1355)`s an
         // asset so the next mount reloads), so a Fight->Dojo return rebuilds
-        // the whole hub — no stale hub fighter/pose/quest state. The port kept
-        // the covered DojoScreen alive and merely reactivated it, so the user
-        // saw the hub "as if it had been managed the whole time". Rebuild it
+        // the whole hub — no stale hub fighter/pose/quest state. Rebuild it
         // here (mirroring `push_impl`'s Dojo loader arm).
-        if (stack_.back()->id() == kScreenDojo) {
+        if (prev != nullptr && prev->id() == kScreenDojo) {
             // The JS `za.instance` is a singleton: `wa.mp` -> `A6()` rebuilds
             // the column content without collapsing it, so carry the nav state
             // across the scene rebuild (the tours navigate the hub nav right
             // after a return).
             za_nav_capture(kScreenDojo);
-            stack_.back()->set_state(kStateDestroyed);
-            stack_.pop_back();
+            prev->set_state(kStateDestroyed);
+            prev.reset();
             auto fresh = make_screen(*this, kScreenDojo);
             za_nav_restore(kScreenDojo);
             if (scene_data_cached_.count(kScreenDojo) == 0) app_.begin_scene_loader();
@@ -264,16 +276,25 @@ void ScreenManager::pop() {
                 fresh->set_state(kStateActive);
                 stack_.push_back(std::move(fresh));
             }
-        } else {
-            stack_.back()->set_state(kStateActive);
-        }
-        // Popping Results is not a JS scene change (see `push_impl`): skip the
-        // spurious "Fight"->"Fight" ChangeTab/SceneLoaded. The real edge
-        // (Fight->Map) still fires when the Fight itself is popped next.
-        if (popped_id != kScreenResults && !stack_.empty()) {
-            quest_nav(app_, nav_from, stack_.back()->id());
+        } else if (prev != nullptr) {
+            prev->set_state(kStateActive);
+            stack_.push_back(std::move(prev));
         }
     }
+    // Popping Results is not a JS scene change (see `push_impl`): skip the
+    // spurious "Fight"->"Fight" ChangeTab/SceneLoaded. The real edge
+    // (Fight->Map) still fires when the Fight itself is popped next.
+    if (popped_id != kScreenResults && !stack_.empty()) {
+        quest_nav(app_, nav_from, stack_.back()->id());
+    }
+}
+
+void ScreenManager::clear() {
+    while (!stack_.empty()) {
+        stack_.back()->set_state(kStateDestroyed);
+        stack_.pop_back();
+    }
+    history_.clear();
 }
 
 void ScreenManager::update(float dt) {

@@ -171,6 +171,10 @@ public:
 
     const std::vector<std::unique_ptr<Screen>>& stack() const { return stack_; }
 
+    // Destroy the whole visible stack AND the covered-scene history (used by
+    // `App::load_language`'s full-reload reset).
+    void clear();
+
     App& app() const { return app_; }
 
     // `--dump-ui`: mechanical UI screen-state trace (the JS `mc` stack
@@ -186,7 +190,17 @@ private:
     void push_impl(std::unique_ptr<Screen> screen, const std::string& nav_from);
 
     App& app_;
+    // Visible stack (`mc.K.stack`): the current scene plus any native overlay
+    // screens that composite over it (Results=10 / Settings=11 — the JS keeps
+    // Results inside Fight and Settings as a dialog, so those do not replace
+    // the scene beneath).
     std::vector<std::unique_ptr<Screen>> stack_;
+    // Covered scenes shifted out after a scene push. JS `mc.aa` does
+    // `this.stack.shift()` when the transition completes (stack depth returns
+    // to 1); the native shell's immediate transition mirrors that stack
+    // composition, keeping the covered screen in this history so the native
+    // pop-based back navigation can restore/rebuild it.
+    std::vector<std::unique_ptr<Screen>> history_;
     // JS asset-cache model for the `ad` Loader mount (`mc.Taa` L63240 /
     // `Pea` L60160). `Pea()` is the scene's `Yv()` minus every id already in
     // `G.data.v`; the port preloads every asset at boot, so this set stands in

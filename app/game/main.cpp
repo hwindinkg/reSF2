@@ -61,6 +61,86 @@ namespace {
 
 using namespace sf2::app;  // kScreen* ids + the App/SaveSystem types
 
+// `--screen-stack-probe`: behavioural gate for the JS screen-manager stack
+// model ported into ScreenManager (JS `mc.aa`: `stack.shift()` when a scene
+// transition completes; native-only Results/Settings overlays composite over
+// the scene; the covered scene lives in the native back-history so pop()
+// restores it). Checks visible stack depth/composition after every push/pop.
+static bool screen_stack_probe(App& app) {
+    int passed = 0, failed = 0;
+    auto check = [&](const char* name, bool ok) {
+        std::fprintf(stdout, "[stackprobe] %s %s\n", ok ? "PASS" : "FAIL", name);
+        std::fflush(stdout);
+        if (ok) ++passed; else ++failed;
+    };
+    auto ids = [&]() {
+        std::string s;
+        for (const auto& scr : app.screens().stack()) {
+            if (!s.empty()) s += ",";
+            if (scr != nullptr) s += std::to_string(static_cast<int>(scr->id()));
+        }
+        return s;
+    };
+    auto depth = [&]() { return app.screens().stack().size(); };
+    auto top_id = [&]() { return static_cast<int>(app.screens().current_id()); };
+
+    check("boot: Dojo is the only visible stack entry",
+          depth() == 1 && top_id() == kScreenDojo && ids() == "3");
+
+    app.screens().push(make_screen(app.screens(), kScreenMap));
+    check("Dojo->Map: visible stack is [Map] depth 1 (covered Dojo shifted out)",
+          depth() == 1 && top_id() == kScreenMap && ids() == "5");
+    app.screens().pop();
+    check("Map BACK: Dojo restored from history, depth 1",
+          depth() == 1 && top_id() == kScreenDojo && ids() == "3");
+
+    app.screens().push(make_screen(app.screens(), kScreenShop));
+    check("Dojo->Shop: visible stack is [Shop] depth 1",
+          depth() == 1 && top_id() == kScreenShop && ids() == "4");
+    app.screens().pop();
+    check("Shop BACK: Dojo restored, depth 1",
+          depth() == 1 && top_id() == kScreenDojo && ids() == "3");
+
+    PendingBattle& pb = app.pending_battle();
+    if (pb.battle_name.empty()) {
+        pb.battle_name = "Training";
+        pb.location = "dojo";
+        pb.has_result = false;
+    }
+    app.screens().push(make_screen(app.screens(), kScreenMap));
+    app.screens().push(make_screen(app.screens(), kScreenFight));
+    check("Map->Fight: visible stack is [Fight] depth 1",
+          depth() == 1 && top_id() == kScreenFight && ids() == "6");
+    app.screens().push(make_screen(app.screens(), kScreenResults));
+    check("Fight->Results overlay: stack is [Fight,Results] depth 2",
+          depth() == 2 && top_id() == kScreenResults && ids() == "6,10");
+    app.screens().pop();
+    check("Results pop: back to Fight depth 1",
+          depth() == 1 && top_id() == kScreenFight && ids() == "6");
+    app.screens().pop();
+    check("Fight pop: Map restored from history, depth 1",
+          depth() == 1 && top_id() == kScreenMap && ids() == "5");
+    app.screens().pop();
+    check("Map pop: Dojo restored, depth 1",
+          depth() == 1 && top_id() == kScreenDojo && ids() == "3");
+
+    app.screens().push(make_screen(app.screens(), kScreenShop));
+    app.screens().push(make_screen(app.screens(), kScreenProfile));
+    check("Shop->Profile stacked scene: visible stack is [Profile] depth 1",
+          depth() == 1 && top_id() == kScreenProfile && ids() == "7");
+    app.screens().pop();
+    check("Profile pop: Shop restored from history, depth 1",
+          depth() == 1 && top_id() == kScreenShop && ids() == "4");
+    app.screens().pop();
+    check("Shop pop: Dojo restored, depth 1",
+          depth() == 1 && top_id() == kScreenDojo && ids() == "3");
+
+    std::fprintf(stdout, "[stackprobe] %d passed, %d failed\n", passed, failed);
+    std::fprintf(stdout, "[stackprobe] RESULT %s\n", failed == 0 ? "PASS" : "FAIL");
+    std::fflush(stdout);
+    return failed == 0;
+}
+
 // The shop's BUY is a two-step flow in the JS: the price plate opens the
 // type-350 confirmation (`Xc.$hb` L39348-39356 -> `Wb.openDialog(350, kv)`), and
 // only the dialog's `shopBuy` plate charges (`ZYa` -> `Pa.iwa`). The probes that
@@ -3324,6 +3404,7 @@ int main(int argc, char** argv) {
     bool perk_trigger_probe_mode = false;  // --perk-trigger-probe
     bool magic_charge_probe_mode = false;  // --magic-charge-probe
 bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
+    bool screen_stack_probe_mode = false;  // --screen-stack-probe
     bool enchant_stat_probe_mode = false;  // --enchant-stat-probe
     bool perk_set_probe_mode = false;  // --perk-set-probe
     // --save-fields-probe: JS-exact save field round-trip (Fight ID +
@@ -3722,6 +3803,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         {"--map-launch-probe", &map_launch_probe},
         {"--kick-ko", &kick_ko_probe},
         {"--auto-attack", &auto_attack},
+        {"--screen-stack-probe", &screen_stack_probe_mode},
     };
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
@@ -5552,6 +5634,11 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     // leave a process behind and can read the live save.
     if (map_difficulty_probe_mode) {
         return sf2::app::map_difficulty_probe(app) ? 0 : 1;
+    }
+    if (screen_stack_probe_mode) {
+        const bool ok = screen_stack_probe(app);
+        app.shutdown();
+        return ok ? 0 : 1;
     }
 
     // `--energy-spend-probe`: after boot (and the RULE 0 watchdog), drive the

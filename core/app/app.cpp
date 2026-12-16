@@ -658,7 +658,7 @@ bool App::reload_language(const std::string& lang) {
     settings_fonts_loaded_ = false;
     load_settings_fonts_();  // string table reloads via `ensure_lang`'s lang key
     if (screens_) {
-        while (screens_->top() != nullptr) screens_->pop();
+        screens_->clear();
         // JS `L.K.reload()` is a FULL page reload: the reloaded `ha` quest hub,
         // the `p.o.AG` session map and every scene-scoped UI-guidance signal
         // start EMPTY. Clear the engine's session state so a dialog/quest
