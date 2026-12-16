@@ -16686,6 +16686,14 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         int guard = 0;
         bool fight_seen = false;
         int fight_frames = 0;
+        // [loc capture stability] Start stepping 48 ticks BEFORE the target
+        // frame and capture every 12 ticks from target-48 to target+48 (9
+        // frames); the parser takes the per-patch minimum. Under load the
+        // copy can land mid-animation for a whole 48-tick window (measured
+        // sky-left spikes 153-180 across four locations on the same run —
+        // a machine-wide stall), so the window is widened both ways.
+        const int capture_first_frame = capture_fight_frame - 48;
+        int extra_index = 0;
         while (guard < 20000) {
             glfwPollEvents();
             app.run_one_frame();
@@ -16695,37 +16703,34 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                 fight_frames = 0;
             } else if (fight_seen) {
                 ++fight_frames;
-                if (fight_frames >= capture_fight_frame) {
-                    break;
+                if (fight_frames >= capture_first_frame &&
+                    (fight_frames - capture_first_frame) % 12 == 0) {
+                    // [parallel isolation] SF2_CAPTURE_DIR=<relpath> redirects
+                    // the capture outputs (gates run solo capture gates in
+                    // parallel slots; the shared diff_native.png path raced).
+                    static const std::string cap_dir = [] {
+                        const char* e = std::getenv("SF2_CAPTURE_DIR");
+                        return e != nullptr && e[0] != '\0'
+                                   ? std::string(e)
+                                   : std::string("reference/extracted/scene");
+                    }();
+                    std::filesystem::create_directories(cap_dir);
+                    const std::string epath =
+                        extra_index == 0
+                            ? cap_dir + "/diff_native.png"
+                            : cap_dir + "/diff_native_" +
+                                  std::to_string(extra_index + 1) + ".png";
+                    app.capture_png(epath);
+                    std::fprintf(stdout, "[game] captured %s (fight frame ~%d, guard %d)\n",
+                                 epath.c_str(), fight_frames, guard);
+                    ++extra_index;
+                    if (fight_frames >= capture_fight_frame + 48) {
+                        break;
+                    }
                 }
             }
         }
         std::filesystem::create_directories("reference/extracted/scene");
-        const std::string path = "reference/extracted/scene/diff_native.png";
-        // [loc capture stability] Capture 5 frames 12 ticks apart; the
-        // parser takes the per-patch MINIMUM across them. A single guard
-        // frame under load could land mid-animation (fighter/particle in a
-        // patch) and spike a patch past bound 150 while solo captures
-        // measured 2-86 deterministically (measured moon 117.3, fuji 129.5
-        // in combined runs). The extra frames cost ~nothing (deterministic
-        // stepping, no re-boot).
-        app.capture_png(path);
-        std::fprintf(stdout, "[game] captured %s (fight frame ~%d, guard %d)\n", path.c_str(),
-                     fight_frames, guard);
-        for (int extra = 0; extra < 4; ++extra) {
-            for (int q = 0; q < 12; ++q) {
-                glfwPollEvents();
-                app.run_one_frame();
-                ++guard;
-                ++fight_frames;
-            }
-            const std::string epath =
-                "reference/extracted/scene/diff_native_" +
-                std::to_string(extra + 2) + ".png";
-            app.capture_png(epath);
-            std::fprintf(stdout, "[game] captured %s (fight frame ~%d, guard %d)\n", epath.c_str(),
-                         fight_frames, guard);
-        }
         if (app.screens().top() != nullptr &&
             app.screens().current_id() == kScreenFight) {
             static_cast<sf2::app::FightScreen*>(app.screens().top())->verify_fight();

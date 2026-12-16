@@ -2,15 +2,15 @@
 
 <!-- STATUS:START -->
 
-![gates](https://img.shields.io/badge/gates-207%20%C2%B7%20180%20%C2%B70-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![lang](https://img.shields.io/badge/C%2B%2B-20-00599C) ![api](https://img.shields.io/badge/OpenGL-3.3-5586A4)
+![gates](https://img.shields.io/badge/gates-208%20%C2%B7%20181%20%C2%B70-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![lang](https://img.shields.io/badge/C%2B%2B-20-00599C) ![api](https://img.shields.io/badge/OpenGL-3.3-5586A4)
 
 ### Readiness: 45% verified
 
 ![progress](https://hwindinkg.github.io/reSF2/progress.svg)
 
-Of 147170 measured lines: **45% verified** (gate-proven vs the original), 50% ported but unverified, 5% missing (7604 lines). Checklist: 103 of 112 items; every gap below is documented in BUGS.md. The treemap tiles are per-file (area = lines of code, colour = verified / ported / missing).
+Of 147262 measured lines: **45% verified** (gate-proven vs the original), 50% ported but unverified, 5% missing (7604 lines). Checklist: 103 of 112 items; every gap below is documented in BUGS.md. The treemap tiles are per-file (area = lines of code, colour = verified / ported / missing).
 
-Gates with a baseline: **207** (180 at 0 divergences, 27 known non-zero) · reference: the shipped `sf2.readable.js`
+Gates with a baseline: **208** (181 at 0 divergences, 27 known non-zero) · reference: the shipped `sf2.readable.js`
 
 | System | | Verified | Ported | Missing | Gaps |
 |---|---|---:|---:|---:|---|
@@ -24,7 +24,7 @@ Gates with a baseline: **207** (180 at 0 divergences, 27 known non-zero) · refe
 | **Audio** | 🟥 | 0% | 100% | 0% | - |
 | **Save & input** | 🟥 | 36% | 64% | 0% | - |
 | **Localization** | 🟥 | 0% | 50% | 50% | - |
-| **Harness & verification** | 🟥 | 67% | 33% | 0% | - |
+| **Harness & verification** | 🟥 | 68% | 32% | 0% | - |
 | **Player reports (2026-11-29)** | 🟩 | 100% (checklist) | - | - | - |
 | **overall** | 🟥 | **45%** | 50% | 5% | - |
 
@@ -51,7 +51,7 @@ Percentages are LOC-weighted over the per-file classification (FILES in `harness
 |---|---:|---:|
 | `core/app` | 55368 | 18 |
 | `core/scene` | 49477 | 35 |
-| `app/game` | 16835 | 1 |
+| `app/game` | 16840 | 1 |
 | `core/data` | 2168 | 20 |
 | `core/audio` | 1363 | 4 |
 | `app/ai_golden` | 961 | 1 |
@@ -66,5 +66,5 @@ Percentages are LOC-weighted over the per-file classification (FILES in `harness
 | `app/anim_model_probe` | 335 | 1 |
 | `app/move_probe` | 296 | 1 |
 | `app/asset_explorer` | 263 | 1 |
-| **total** | **131827** | |
+| **total** | **131832** | |
 <!-- STATUS:END -->
