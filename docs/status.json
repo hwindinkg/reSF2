@@ -4,14 +4,14 @@
     "pose_over_tolerance": 260,
     "scenario": "challenge-long",
     "state_divergences": 0,
-    "status": "measured cloth boundary; not fixed",
+    "status": "cloth fix 2026-12-16: Enemy 1157->130 over-tol; residual 130 == Me hidden-plate frames",
     "velocity_over_tolerance": 52
   },
   "file_loc": {
-    "measured_lines": 147561,
+    "measured_lines": 147562,
     "missing_lines": 7604,
     "missing_pct": 5,
-    "ported_lines": 73128,
+    "ported_lines": 73129,
     "ported_pct": 50,
     "verified_lines": 66829,
     "verified_pct": 45

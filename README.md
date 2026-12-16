@@ -15,10 +15,10 @@ Measured gates/coverage (auto-generated from `harness/gates.baseline.json`; see 
 | Gates with baseline | **229** | 199 at baseline 0, 30 known non-zero |
 | Strict parity gates | **199/229** | baseline 0 vs the JS original on gated windows |
 | Location pixel gates | **34/45** | 11 locations coverage-blocked |
-| Extended pose window (`challenge-long`) | state diff **0**, pose **260/1913** over tol, posevel **52/1913** over tol | measured cloth boundary, not a 1:1 fix |
+| Extended pose window (`challenge-long`) | state diff **0**, pose **260/1913** over tol, posevel **52/1913** over tol | cloth fix 2026-12-16: Enemy 1157->130; residual 130 == Me hidden-plate frames |
 | Missing shipped artifacts | 3 clip stems, 12 CDN quest files (offline), raid tree | data blockers (BUGS.md) |
 
-File-LOC classification (conservative): **45% verified** of 147561 measured lines, 50% ported but unverified, 5% missing (7604 lines). Checklist: 103 of 112 items; every gap below is documented in BUGS.md. The treemap tiles are per-file (area = lines of code, colour = verified / ported / missing). This LOC percentage is file bookkeeping, not the fraction of whole-game logic proven 1:1.
+File-LOC classification (conservative): **45% verified** of 147562 measured lines, 50% ported but unverified, 5% missing (7604 lines). Checklist: 103 of 112 items; every gap below is documented in BUGS.md. The treemap tiles are per-file (area = lines of code, colour = verified / ported / missing). This LOC percentage is file bookkeeping, not the fraction of whole-game logic proven 1:1.
 
 Reference: the shipped `sf2.readable.js`.
 
