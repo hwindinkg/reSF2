@@ -2,20 +2,30 @@
 
 <!-- STATUS:START -->
 
-![gates](https://img.shields.io/badge/gates-225%20%C2%B7%20198%20%C2%B70-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![lang](https://img.shields.io/badge/C%2B%2B-20-00599C) ![api](https://img.shields.io/badge/OpenGL-3.3-5586A4)
+![gates](https://img.shields.io/badge/gates-229%20%C2%B7%20199%20%C2%B70-green) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![lang](https://img.shields.io/badge/C%2B%2B-20-00599C) ![api](https://img.shields.io/badge/OpenGL-3.3-5586A4)
 
-### Readiness: 45% verified
+### Verification status: gated-window parity (extended window open)
 
 ![progress](https://hwindinkg.github.io/reSF2/progress.svg)
 
-Of 147388 measured lines: **45% verified** (gate-proven vs the original), 50% ported but unverified, 5% missing (7604 lines). Checklist: 103 of 112 items; every gap below is documented in BUGS.md. The treemap tiles are per-file (area = lines of code, colour = verified / ported / missing).
+Measured gates/coverage (auto-generated from `harness/gates.baseline.json`; see `docs/status.json`):
 
-Gates with a baseline: **225** (198 at 0 divergences, 27 known non-zero) · reference: the shipped `sf2.readable.js`
+| Measure | Value | Interpretation |
+|---|---|---|
+| Gates with baseline | **229** | 199 at baseline 0, 30 known non-zero |
+| Strict parity gates | **199/229** | baseline 0 vs the JS original on gated windows |
+| Location pixel gates | **34/45** | 11 locations coverage-blocked |
+| Extended pose window (`challenge-long`) | state diff **0**, pose **1287/1913** over tol, posevel **654/1913** over tol | measured cloth boundary, not a 1:1 fix |
+| Missing shipped artifacts | 3 clip stems, 12 CDN quest files (offline), raid tree | data blockers (BUGS.md) |
+
+File-LOC classification (conservative): **45% verified** of 147512 measured lines, 50% ported but unverified, 5% missing (7604 lines). Checklist: 103 of 112 items; every gap below is documented in BUGS.md. The treemap tiles are per-file (area = lines of code, colour = verified / ported / missing). This LOC percentage is file bookkeeping, not the fraction of whole-game logic proven 1:1.
+
+Reference: the shipped `sf2.readable.js`.
 
 | System | | Verified | Ported | Missing | Gaps |
 |---|---|---:|---:|---:|---|
 | **Assets & archives** | 🟥 | 41% | 45% | 15% | 3 child clip stems are absent from BOTH shipped archives (`ranged_potion_throw_weapon`, `magic_empty`, `simple_idle_anim`: RootPotion/Blackness hands… (details: BUGS.md) |
-| **Rendering** | 🟥 | 0% | 70% | 30% | pixel gates for 31+ of 45 stage locations are ABSENT (pose-only diffs); `new_year_dojo`/`ruins_village_small`/`waterfall_small` are referenced by sta… (details: BUGS.md) |
+| **Rendering** | 🟥 | 0% | 70% | 30% | 11 of 45 stage locations have no pixel gate (34 gated; remaining: Duel/Stranger ZONE_2..6, neural_network, shadow_gate, story-only); `new_year_dojo`/… (details: BUGS.md) |
 | **Animation & physics** | 🟩 | 97% | 3% | 0% | pose/posevel are now ZERO on every scenario (measured 2026-12-14: pose and posevel gates report 0 over-tolerance frames for ai-attack, boss-lynx/wasp…; post-6s divergence FOUND (window experiment): every campaign gate only covers the first ~6 s of a fight (native `--headless 700` = 368 state frames w…; Gc-pump RNG multiplicity: MEASURED AT PARITY on the standard window. (details: BUGS.md) |
 | **Combat** | 🟨 | 92% | 8% | 0% | - |
 | **AI** | 🟥 | 67% | 33% | 0% | - |
@@ -24,7 +34,7 @@ Gates with a baseline: **225** (198 at 0 divergences, 27 known non-zero) · refe
 | **Audio** | 🟥 | 0% | 100% | 0% | - |
 | **Save & input** | 🟥 | 36% | 64% | 0% | - |
 | **Localization** | 🟥 | 0% | 50% | 50% | - |
-| **Harness & verification** | 🟥 | 68% | 32% | 0% | - |
+| **Harness & verification** | 🟥 | 67% | 33% | 0% | - |
 | **Player reports (2026-11-29)** | 🟩 | 100% (checklist) | - | - | - |
 | **overall** | 🟥 | **45%** | 50% | 5% | - |
 
