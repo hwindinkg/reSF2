@@ -9,17 +9,17 @@
     "velocity_over_tolerance": 0
   },
   "file_loc": {
-    "measured_lines": 148042,
+    "measured_lines": 148347,
     "missing_lines": 7604,
     "missing_pct": 5,
-    "ported_lines": 73331,
-    "ported_pct": 50,
-    "verified_lines": 67107,
+    "ported_lines": 73344,
+    "ported_pct": 49,
+    "verified_lines": 67399,
     "verified_pct": 45
   },
-  "gates_at_zero": 235,
+  "gates_at_zero": 236,
   "gates_known_nonzero": 0,
-  "gates_total": 235,
+  "gates_total": 236,
   "generated_by": "harness/readme_status.py (called by harness/gates.py --full)",
   "known_nonzero_gates": [],
   "known_nonzero_groups": {
@@ -52,6 +52,19 @@
     ],
     "raid_tree_loaded": false,
     "unblock_path": "docs/data-blockers.md"
+  },
+  "quest_surface_gate": {
+    "checks": 62,
+    "covers": [
+      "attach/register counts for zone_2 core+story, zone_3..7 story, offers, packs, advertising, update_quests(_start), promotions_from_first_session, sensei_arc, intermission/story",
+      "Zone 2-6 Guard1Greetings FightEnter + persisted Users var + Not=1 guard + Guard1Defeated FightEnd Win",
+      "Zone 7 Tournament FightEnter/var/dialog + Not=1 guard + Shroud loss FightEnd",
+      "0 unanswerable queries added by Zone 2-7 story fires",
+      "eclipse ShowBattle Hidden=1 - _$InEclipseMode (Off -> hidden, On -> visible)",
+      "CheckOffersStart, ChangeOfferState, CheckItemsFromPurchasedOffers, BuyOffer, RestoreOfferItemsPerks, DownloadPack, UpdatePacksData, ShowAd, ShowCredits, ChangePlayerAvatar, Denomination, BlockTouches, UnblockTouches, RaidIndicateRaidBtn"
+    ],
+    "gate": "quest-zones-probe",
+    "remaining_limit": "CDN-only quest files dynamic_discounts/promotions/offers_quests/premium_packs/china_quests/switch_quests/f2p_quests/cashback_quests/eclipse_quests and zone_3..5/core.xml are absent from shipped archives; raid chain/update_1_2_0_0 absent (docs/data-blockers.md)"
   },
   "reference": "reference/www/sf2.readable.js",
   "screen_stack_model": {

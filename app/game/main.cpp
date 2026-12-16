@@ -190,6 +190,284 @@ static bool boot_nav_probe_run(App& app) {
     return true;
 }
 
+// `--quest-zones-probe`: behavioural gate for the shipped Zone 2-7 story
+// quest chains, offers/packs/advertising/update actions and eclipse-mode
+// ShowBattle Hidden expression. Loads every shipped quest extension through
+// the engine's AttachQuestFile action, verifies exact registration counts,
+// fires real story events (FightEnter/FightEnd) and checks fired quests,
+// dialogs and persisted user variables, then exercises the shipped action
+// tags through run_action_probe and inspects QuestSideEffects.
+static bool quest_zones_probe_run(App& app) {
+    glfwHideWindow(app.renderer().window());
+    app.set_headless_frames(1);
+    int checks = 0, passed = 0;
+    auto check = [&](bool ok, const std::string& what) {
+        ++checks;
+        if (ok) ++passed;
+        std::fprintf(stdout, "[qzones] %s %s\n", ok ? "PASS" : "FAIL", what.c_str());
+        std::fflush(stdout);
+    };
+    QuestEngine& q = app.quest_engine();
+    q.clear_dialogs();
+    q.unlock_nav();
+    q.unlock_controls();
+    std::string save_raw;
+    {
+        std::ifstream in(app.save_path(), std::ios::binary);
+        save_raw.assign(std::istreambuf_iterator<char>(in),
+                        std::istreambuf_iterator<char>());
+    }
+    const auto restore_save = [&]() {
+        if (!save_raw.empty()) {
+            std::ofstream out(app.save_path(), std::ios::binary);
+            out.write(save_raw.data(), static_cast<std::streamsize>(save_raw.size()));
+        }
+    };
+    QuestJournal ej;
+    q.fire(app, "SceneLoaded", ej);  // ensure_loaded
+
+    const auto attach = [&](const char* rel, int expect) {
+        sf2::app::QuestAction a;
+        a.tag = "AttachQuestFile";
+        a.attrs["File"] = rel;
+        const auto is_loaded = [&](const char* f) {
+            const auto& lf = q.loaded_files();
+            return std::find(lf.begin(), lf.end(), std::string(f)) != lf.end();
+        };
+        const bool already = is_loaded(rel);
+        const std::size_t before = q.quest_count();
+        QuestJournal j;
+        q.run_action_probe(app, {a}, j);
+        const int got = static_cast<int>(q.quest_count() - before);
+        std::fprintf(stdout,
+                     "[qzones] attach %-42s delta=%d expect=%d already=%d\n",
+                     rel, got, expect, already ? 1 : 0);
+        std::fflush(stdout);
+        check(is_loaded(rel) && (got == expect || (already && got == 0)),
+              std::string("attach ") + rel + " registers/loads " +
+                  std::to_string(expect) + " quests");
+    };
+    // Every shipped Zone 2-7 story + offer/pack/update/intermission file.
+    attach("quest_extensions/zone_2/core.xml", 1);
+    attach("quest_extensions/zone_2/story.xml", 41);
+    attach("quest_extensions/zone_3/story.xml", 41);
+    attach("quest_extensions/zone_4/story.xml", 41);
+    attach("quest_extensions/zone_5/story.xml", 41);
+    attach("quest_extensions/zone_6/story.xml", 51);
+    attach("quest_extensions/zone_7/story.xml", 55);
+    attach("quest_extensions/offers.xml", 14);
+    attach("quest_extensions/packs.xml", 9);
+    attach("quest_extensions/advertising.xml", 12);
+    attach("quest_extensions/update_quests.xml", 15);
+    attach("quest_extensions/update_quests_start.xml", 1);
+    attach("quest_extensions/promotions_from_first_session.xml", 3);
+    attach("quest_extensions/sensei_arc.xml", 30);
+    attach("quest_extensions/intermission/story.xml", 70);
+
+    const auto has = [&](const std::vector<std::string>& v, const char* n) {
+        return std::find(v.begin(), v.end(), n) != v.end();
+    };
+    const auto fire_ev = [&](const char* ev, const char* fight, const char* res) {
+        QuestJournal j;
+        j.fight = fight != nullptr ? fight : "";
+        j.fight_result = res != nullptr ? res : "";
+        j.player_level = 1;
+        return q.fire(app, ev, j);
+    };
+    const auto var_get = [&](const char* name) -> std::string {
+        try {
+            const sf2::app::WarriorSave w = app.save().load();
+            const auto it = w.variables.find(name);
+            if (it != w.variables.end()) return it->second;
+        } catch (const std::exception&) {
+        }
+        return std::string();
+    };
+    const auto var_erase = [&](const char* name) {
+        try {
+            sf2::app::WarriorSave w = app.save().load();
+            w.variables.erase(name);
+            app.save().save(w);
+        } catch (const std::exception&) {
+        }
+    };
+    const std::size_t unans0 = q.unanswerable_count();
+
+    struct ZoneCase {
+        const char* zone;
+        const char* fight;
+        const char* var;
+        const char* greet;
+        const char* defeated;
+    };
+    const ZoneCase kZones[] = {
+        {"2", "ZONE_2|BOSS_HERMIT|1", "Zone2Guard1Greetings",
+         "Zone2Guard1Greetings", "Zone2Guard1Defeated"},
+        {"3", "ZONE_3|BOSS_BUTCHER|1", "Zone3Guard1Greetings",
+         "Zone3Guard1Greetings", "Zone3Guard1Defeated"},
+        {"4", "ZONE_4|BOSS_WASP|1", "Zone4Guard1Greetings",
+         "Zone4Guard1Greetings", "Zone4Guard1Defeated"},
+        {"5", "ZONE_5|BOSS_HUNTRESS|1", "Zone5Guard1Greetings",
+         "Zone5Guard1Greetings", "Zone5Guard1Defeated"},
+        {"6", "ZONE_6|BOSS_SAMURAI|1", "Zone6Guard1Greetings",
+         "Zone6Guard1Greetings", "Zone6Guard1Defeated"},
+    };
+    for (const ZoneCase& zc : kZones) {
+        var_erase(zc.var);
+        q.clear_dialogs();
+        std::vector<std::string> f1 = fire_ev("FightEnter", zc.fight, nullptr);
+        check(has(f1, zc.greet), std::string("zone ") + zc.zone +
+                                      " FightEnter fires " + zc.greet);
+        check(var_get(zc.var) == "1", std::string("zone ") + zc.zone +
+                                          " persisted Users var " + zc.var + "=1");
+        check(q.has_dialog(), std::string("zone ") + zc.zone +
+                                  " greeting queues dialog");
+        q.clear_dialogs();
+        std::vector<std::string> f2 = fire_ev("FightEnter", zc.fight, nullptr);
+        check(!has(f2, zc.greet), std::string("zone ") + zc.zone +
+                                       " repeat FightEnter is guarded by Not=1");
+        q.clear_dialogs();
+        std::vector<std::string> f3 = fire_ev("FightEnd", zc.fight, "Win");
+        check(has(f3, zc.defeated), std::string("zone ") + zc.zone +
+                                        " FightEnd Win fires " + zc.defeated);
+        q.clear_dialogs();
+    }
+
+    // Zone 7 story: tournament greeting + Shroud loss chain.
+    var_erase("Zone7_Tournament_Enter");
+    q.clear_dialogs();
+    std::vector<std::string> z7a = fire_ev("FightEnter", "ZONE_7|Tournament|1", nullptr);
+    check(has(z7a, "Zone7_Tournament_Enter"),
+          "zone 7 FightEnter fires Zone7_Tournament_Enter");
+    check(var_get("Zone7_Tournament_Enter") == "1",
+          "zone 7 persisted Users var Zone7_Tournament_Enter=1");
+    check(q.has_dialog(), "zone 7 tournament greeting queues dialog");
+    q.clear_dialogs();
+    std::vector<std::string> z7b = fire_ev("FightEnter", "ZONE_7|Tournament|1", nullptr);
+    check(!has(z7b, "Zone7_Tournament_Enter"),
+          "zone 7 repeat FightEnter guarded by Not=1");
+    q.clear_dialogs();
+    std::vector<std::string> z7c = fire_ev("FightEnd", "ZONE_7|MINIBOSS_SHROUD|1", "Win");
+    check(has(z7c, "Zone7_Shroud_Loss"), "zone 7 FightEnd fires Zone7_Shroud_Loss");
+    q.clear_dialogs();
+
+    check(q.unanswerable_count() == unans0,
+          "zone 2-7 story events add 0 unanswerable queries");
+
+    const auto run_act = [&](const char* tag,
+                             const std::vector<std::pair<const char*, const char*>>& attrs) {
+        sf2::app::QuestAction a;
+        a.tag = tag;
+        for (const auto& kv : attrs) a.attrs[kv.first] = kv.second;
+        QuestJournal j;
+        q.run_action_probe(app, {a}, j);
+        return q.last_probe_effects();
+    };
+    const auto set_eclipse = [&](bool on) {
+        // `EclipseMode` is an externally seeded `<Warrior>` attr (the web
+        // build only reads it; no JS writer exists). Patch the save XML
+        // directly so the engine's fresh load sees the attr.
+        std::ifstream in(app.save_path(), std::ios::binary);
+        std::string txt((std::istreambuf_iterator<char>(in)),
+                        std::istreambuf_iterator<char>());
+        const std::string val = on ? "On" : "Off";
+        const std::string key = "EclipseMode=\"";
+        const std::size_t kp = txt.find(key);
+        if (kp != std::string::npos) {
+            const std::size_t qs = kp + key.size();
+            const std::size_t qe = txt.find('"', qs);
+            if (qe != std::string::npos) txt.replace(qs, qe - qs, val);
+        } else {
+            const std::size_t wp = txt.find("<Warrior ");
+            if (wp != std::string::npos) {
+                txt.insert(wp + 8, " EclipseMode=\"" + val + "\"");
+            }
+        }
+        std::ofstream out(app.save_path(), std::ios::binary);
+        out.write(txt.data(), static_cast<std::streamsize>(txt.size()));
+    };
+    set_eclipse(false);
+    auto fxe0 = run_act("ShowBattle",
+                        {{"Name", "ZONE_1|BOSS_LYNX_ECLIPSEMODE|"},
+                         {"Instant", "1"},
+                         {"Hidden", "1 - _$InEclipseMode"},
+                         {"ReplayCount", "0"}});
+    check(fxe0.battle_writes.size() == 1 && fxe0.battle_writes[0].hidden,
+          "eclipse ShowBattle Hidden=1 when EclipseMode is Off");
+    set_eclipse(true);
+    auto fxe1 = run_act("ShowBattle",
+                        {{"Name", "ZONE_1|BOSS_LYNX_ECLIPSEMODE|"},
+                         {"Instant", "1"},
+                         {"Hidden", "1 - _$InEclipseMode"},
+                         {"ReplayCount", "0"}});
+    check(fxe1.battle_writes.size() == 1 && !fxe1.battle_writes[0].hidden,
+          "eclipse ShowBattle Hidden=0 when EclipseMode is On");
+    set_eclipse(false);
+
+    // Offers/packs/advertising/update actions through the shipped action tags.
+    auto fxo1 = run_act("CheckOffersStart", {});
+    check(has(fxo1.offer_actions, "CheckOffersStart") && fxo1.unknown.empty(),
+          "CheckOffersStart recorded, not unknown");
+    std::string offer_name = "ProbeOffer";
+    const auto& defs = q.offer_defs(app);
+    if (!defs.empty()) offer_name = defs.front().name;
+    auto fxo2 = run_act("ChangeOfferState",
+                        {{"Name", offer_name.c_str()}, {"Value", "Active"}});
+    check(has(fxo2.offer_actions, ("ChangeOfferState:" + offer_name + "=Active").c_str()) &&
+              q.offer_state(offer_name).state == "Active" && fxo2.unknown.empty(),
+          "ChangeOfferState sets offer state Active");
+    auto fxo3 = run_act("CheckItemsFromPurchasedOffers", {});
+    check(has(fxo3.offer_actions, "CheckItemsFromPurchasedOffers") && fxo3.unknown.empty(),
+          "CheckItemsFromPurchasedOffers recorded, not unknown");
+    auto fxo4 = run_act("BuyOffer", {{"Name", "ProbeOffer"}});
+    check(has(fxo4.offer_actions, "BuyOffer:ProbeOffer") && fxo4.unknown.empty(),
+          "BuyOffer recorded, not unknown");
+    auto fxo5 = run_act("RestoreOfferItemsPerks", {});
+    check(has(fxo5.offer_actions, "RestoreOfferItemsPerks") && fxo5.unknown.empty(),
+          "RestoreOfferItemsPerks recorded, not unknown");
+    auto fxpk1 = run_act("DownloadPack", {{"Pack", "ZONE_RAID"}});
+    check(has(fxpk1.download_packs, "ZONE_RAID") && fxpk1.unknown.empty(),
+          "DownloadPack ZONE_RAID recorded, not unknown");
+    auto fxpk2 = run_act("UpdatePacksData", {});
+    check(has(fxpk2.update_packs_data, "UpdatePacksData") && fxpk2.unknown.empty(),
+          "UpdatePacksData recorded, not unknown");
+    auto fxad = run_act("ShowAd", {{"Type", "Interstitial"}});
+    check(has(fxad.show_ads, "Interstitial") && fxad.unknown.empty(),
+          "ShowAd Interstitial recorded, not unknown");
+    auto fxcr = run_act("ShowCredits", {});
+    check(!fxcr.show_credits.empty() && fxcr.unknown.empty(),
+          "ShowCredits recorded, not unknown");
+    auto fxav = run_act("ChangePlayerAvatar", {{"Avatar", "avatar_probe"}});
+    check(has(fxav.avatar_writes, "avatar_probe") && fxav.unknown.empty() &&
+              app.save().load().avatar == "avatar_probe",
+          "ChangePlayerAvatar writes <Warrior Avatar>");
+    auto fxden = run_act("Denomination",
+                         {{"DenominationDigits", "6"}, {"CoinIcon", "MiscSprites.credit"}});
+    {
+        bool den_ok = false;
+        try {
+            const sf2::app::WarriorSave w = app.save().load();
+            den_ok = w.denomination_digits == 6 && w.coin_icon == "credit";
+        } catch (const std::exception&) {
+        }
+        check(fxden.denominations.size() == 1 && den_ok && fxden.unknown.empty(),
+              "Denomination writes save digits/coin icon");
+    }
+    auto fxblk = run_act("BlockTouches", {});
+    check(fxblk.block_all && fxblk.unknown.empty(), "BlockTouches blocks all input");
+    auto fxunb = run_act("UnblockTouches", {});
+    check(fxunb.unblock && fxunb.unknown.empty(), "UnblockTouches releases block");
+    auto fxraid = run_act("RaidIndicateRaidBtn", {});
+    check(fxraid.unknown.empty(), "RaidIndicateRaidBtn is known/inert");
+
+    restore_save();
+    const bool all = checks == passed;
+    std::fprintf(stdout, "[qzones] %d passed, %d failed\n", passed, checks - passed);
+    std::fprintf(stdout, "[qzones] RESULT %s\n", all ? "PASS" : "FAIL");
+    std::fflush(stdout);
+    return all;
+}
+
 // The shop's BUY is a two-step flow in the JS: the price plate opens the
 // type-350 confirmation (`Xc.$hb` L39348-39356 -> `Wb.openDialog(350, kv)`), and
 // only the dialog's `shopBuy` plate charges (`ZYa` -> `Pa.iwa`). The probes that
@@ -3455,6 +3733,7 @@ int main(int argc, char** argv) {
 bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     bool screen_stack_probe_mode = false;  // --screen-stack-probe
     bool boot_nav_probe_mode = false;  // --boot-nav-probe
+    bool quest_zones_probe_mode = false;  // --quest-zones-probe
     bool enchant_stat_probe_mode = false;  // --enchant-stat-probe
     bool perk_set_probe_mode = false;  // --perk-set-probe
     // --save-fields-probe: JS-exact save field round-trip (Fight ID +
@@ -3855,6 +4134,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         {"--auto-attack", &auto_attack},
         {"--screen-stack-probe", &screen_stack_probe_mode},
         {"--boot-nav-probe", &boot_nav_probe_mode},
+        {"--quest-zones-probe", &quest_zones_probe_mode},
     };
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
@@ -5700,6 +5980,11 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     }
     if (boot_nav_probe_mode) {
         const bool ok = boot_nav_probe_run(app);
+        app.shutdown();
+        return ok ? 0 : 1;
+    }
+    if (quest_zones_probe_mode) {
+        const bool ok = quest_zones_probe_run(app);
         app.shutdown();
         return ok ? 0 : 1;
     }

@@ -56,6 +56,28 @@ All 234 baseline gates are at 0 (`docs/status.json`). The 14
   engine, and direct-boot diff scenarios report the oracle boot prefix rather
   than replaying it.
 
+## Quest surfaces
+
+`quest-zones-probe` (62 checks; gate reports 63 PASS/0 FAIL including the
+RESULT line) attaches every shipped Zone 2-7 story
+core/story file plus offers, packs, advertising, update_quests(_start),
+promotions_from_first_session, sensei_arc and intermission/story through
+`AttachQuestFile` (exact registration counts; already-included files report
+`already=1` with delta 0). It fires real Zone 2-6 `Guard1Greetings`/`Defeated`
+and Zone 7 `Tournament_Enter`/`Shroud_Loss` chains (fired names, queued dialogs,
+persisted Users vars, `Not=1` guards, zero new unanswerable queries), checks
+`ShowBattle Hidden="1 - _$InEclipseMode"` for EclipseMode Off/On (via the
+externally seeded `<Warrior EclipseMode>` attribute), and exercises the shipped
+offer/pack/ad trigger tags (`CheckOffersStart`, `ChangeOfferState`,
+`CheckItemsFromPurchasedOffers`, `BuyOffer`, `RestoreOfferItemsPerks`,
+`DownloadPack`, `UpdatePacksData`, `ShowAd`, `ShowCredits`,
+`ChangePlayerAvatar`, `Denomination`, `BlockTouches`, `UnblockTouches`,
+`RaidIndicateRaidBtn`) through `run_action_probe`. Remaining CDN-only quest
+files (offers_quests, dynamic_discounts, promotions, premium_packs,
+china_quests, switch_quests, f2p_quests, cashback_quests, eclipse_quests,
+zone_3..5/core.xml) and the raid chain are absent from the shipped archives
+(see `docs/data-blockers.md`).
+
 Dialog-rod residuals were closed on 2026-12-16: the port now builds the rod with
 the exact JS `Zh` composite (full 101x114 `roll_end` caps, `roll_center`
 stretched to 161.4 design px, bottom cap horizontally flipped along the rod
