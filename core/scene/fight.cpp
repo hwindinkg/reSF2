@@ -12588,7 +12588,17 @@ void FightController::update(float dt) {
     // (0.000 and 0.016) instead of 122.8 / 88.2.
     if (!cam_live_started_ && phase_ != fight_phase::idle) {
         cam_live_started_ = true;
-        camera_.initialized_ = false;  // first-call snap to the spawn midpoint
+        camera_.initialized_ = false;
+        // First-call snap target: JS camera initialises from the live pair's
+        // CoM midpoint (oracle f130 = 967.854,-113.936), not the raw root
+        // midpoint (968,-94). Round-2 already matches because the plate frames
+        // warmed the camera chase; round 1 is compacted synchronously here.
+        if (battle_.type != "FightNone") {
+            camera_.start_x_ = (player_.fighter.com_x() - sep_push_p_ +
+                                enemy_.fighter.com_x() - sep_push_e_) * 0.5f;
+            camera_.start_y_ = (player_.fighter.com_y() +
+                                enemy_.fighter.com_y()) * 0.5f;
+        }
     }
     if (std::getenv("SF2_TRACE_COM") != nullptr) {
         std::fprintf(stdout,
