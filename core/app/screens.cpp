@@ -13765,9 +13765,9 @@ void MapScreen::update_impl(float dt) {
             // `bKa`/`Px.t5a` on re-entry). The port only set `hover_`.
             try {
                 WarriorSave w = app().save().load();
-                const std::string mf =
-                    n.zone + "|" + n.name + "|" +
-                    std::to_string(map_fight_index_for(app(), n) + 1);
+                // JS `Ttb(b.Nb)` -> `m5(a)` -> `hb.jCa()` persists
+                // `zone|battle` only (no fight index) on map-node select.
+                const std::string mf = n.zone + "|" + n.name;
                 if (w.map_focus != mf) {
                     w.map_focus = mf;
                     app().save().save(w);

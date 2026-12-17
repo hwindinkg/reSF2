@@ -3650,8 +3650,18 @@ QuestEngine::ActionRest QuestEngine::run_actions(
             // through `ba.Pc` before `p.o.m5(...)`. 3 shipped uses are
             // `?Concat[...]` (hardmode.xml L?, quests.xml L2744/L2752) — the
             // RAW token stored a literal `?Concat[...]` as the map focus.
+            // JS `m5` parses through `hb.kj` and persists `hb.jCa()` =
+            // `zone|battle` (the fight index is dropped): oracle saves carry
+            // `MapFocus="ZONE_2|Challenge"`, not the raw `...|` form.
+            const std::string raw = resolve_attr(attr_or(a.attrs, "Battle"));
+            const std::size_t p1 = raw.find('|');
+            const std::string mz = p1 == std::string::npos ? raw : raw.substr(0, p1);
+            const std::string rest =
+                p1 == std::string::npos ? std::string() : raw.substr(p1 + 1);
+            const std::size_t p2 = rest.find('|');
+            const std::string mb = p2 == std::string::npos ? rest : rest.substr(0, p2);
             fx.has_map_focus = true;
-            fx.map_focus = resolve_attr(attr_or(a.attrs, "Battle"));
+            fx.map_focus = mz + "|" + mb;
         } else if (t == "SetCurrentZone") {
             fx.has_current_zone = true;
             const std::string name = attr_or(a.attrs, "Name");
@@ -3693,12 +3703,17 @@ QuestEngine::ActionRest QuestEngine::run_actions(
                 fx.battle_writes.push_back(std::move(bw));
             }
         } else if (t == "ToggleBattle") {
-            // `Ho` L1106 (`EToggleBattle`): `Toggle` on/On -> flip Hidden on
-            // the EXISTING record (`hl.gx(!li)`), no create.
+            // `Ho` (L1106 `EToggleBattle`): `Hs = Toggle=="on"||"On"`; sets
+            // Hidden = !Hs on the EXISTING record (`gx(!Hs)`, only when it
+            // differs). Despite the name it is an idempotent setter, NOT a
+            // flip: Toggle="on" -> visible (Hidden=0), "off" -> hidden (1).
             const std::string nm = attr_or(a.attrs, "Name");
             QuestBattleWrite bw = battle_write_from(nm, battle_zone(nm));
             if (!bw.name.empty()) {
+                const std::string tv = attr_or(a.attrs, "Toggle");
+                const bool hs = (tv == "on" || tv == "On");
                 bw.toggle_hidden = true;
+                bw.hidden = !hs;
                 fx.battle_writes.push_back(std::move(bw));
             }
         } else if (t == "SetVariable") {
@@ -5578,13 +5593,16 @@ void QuestEngine::apply_effects(App& app, const QuestSideEffects& fx) {
             }
             if (bw.toggle_hidden) {
                 WarriorSave::BattleRecord* rec = w.battle_record(bw.zone, bw.name);
-                if (rec != nullptr) {  // `Ho` L1106: flip only, never create
-                    rec->hidden = !rec->hidden;
+                if (rec != nullptr && rec->hidden != bw.hidden) {
+                    // `Ho` L1106: set Hidden = !Toggle("on"), existing record
+                    // only, save when the flag changes.
+                    rec->hidden = bw.hidden;
                     rec->has_hidden = true;
                     dirty = true;
                 }
-                std::fprintf(stdout, "[quest] battle hidden toggle %s|%s\n",
-                             bw.zone.c_str(), bw.name.c_str());
+                std::fprintf(stdout, "[quest] battle hidden toggle %s|%s hidden=%d\n",
+                             bw.zone.c_str(), bw.name.c_str(),
+                             bw.hidden ? 1 : 0);
                 continue;
             }
             w.battle_set_visibility(bw.zone, bw.name, bw.locked, bw.hidden,

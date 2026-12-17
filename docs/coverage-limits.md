@@ -68,10 +68,40 @@ and becomes `1` after pressing the button. The resulting save snapshot
 (`reference/traces/native_quest_zone2_save.xml`) is diffed against the real
 OracleShell savegame XML (`?probe=save` with scripted navigation + dialog OK;
 `reference/traces/ui/oracle_quest_zone2_save.xml`): canonical
-`Variable`/`Battle`/`Quest` rows (17) match exactly, including the 5 added
-Users variables and 5 Zone2 Battle records; the earlier save-writer Battle
+`Variable`/`Battle`/`Quest` rows plus `MapFocus` (18) match exactly,
+including the 5 added Users variables, 5 Zone2 Battle records and normalized
+`MapFocus="ZONE_2|BOSS_HERMIT"`; the earlier save-writer Battle
 `Locked`/`Hidden`/`ReplayCount` materialization mismatch was fixed with
 presence flags (`has_locked`/`has_hidden`/`has_replay`).
+
+`quest-oracle-cypher` (`--quest-oracle-cypher-probe`) covers a second shipped
+chain on a Zone7 seed: `ApplicationStart` runs `ZONE_7_unlock_exception`
+(ShowBattle Survival/BOSS_TITAN/Tournament, ToggleBattle Tournament on,
+AttachQuestFile zone_7/story, promo/survival vars), `FightEnter
+ZONE_7|MINIBOSS_SHROUD|1` starts the two-dialog `Zone7_Cypher_Lecture1` chain
+(Cypher -> Kali), and the Users var stays absent across both dialogs and
+becomes `1` after the second OK. Its native snapshot
+(`reference/traces/native_quest_zone7_cypher_save.xml`) matches the
+OracleShell savegame (`oracle_quest_zone7_cypher_save.xml`, scripted
+tap-through then menu/map save flush): 17/17 canonical rows (incl. MapFocus),
+delta 0, and both deltas add the same 5 Users vars + 3 Zone7 Battle records.
+This differential
+caught the `ToggleBattle` semantics bug: JS `Ho` sets `Hidden = !Toggle("on")`
+idempotently on an existing record (not a flip); fixed so `ZONE_7|Tournament`
+ends `Hidden="0"` like the oracle.
+
+`quest-oracle-challenge` (`--quest-oracle-challenge-probe`) adds a third
+oracle case on the `ZONE_2|BOSS_HERMIT|1` seed with wins
+`ZONE_1|BOSS_LYNX|6` and `ZONE_2|Tournament|6`: `FightEnter` parks two Regular
+dialogs (`Zone2ChallengeUnlock` and `Zone2Guard1Greetings`), neither effect is
+applied while parked (`Challenge` stays locked, Guard1 Users var absent), and
+two Right-button dismisses unlock `ZONE_2|Challenge`, set
+`MapFocus="ZONE_2|Challenge"` and write `Zone2Guard1Greetings=1`. Its native
+save (`reference/traces/native_quest_zone2_challenge_save.xml`) equals the
+OracleShell savegame (`oracle_quest_zone2_challenge_save.xml`) on 18/18
+canonical rows incl. MapFocus, delta 0. This caught the `MapFocus` write
+divergence: JS `m5` persists `hb.jCa()` = `zone|battle` (no fight index), so
+`SetMapFocus` and map-node selection now normalize to `zone|battle`.
 
 ## Quest surfaces
 
