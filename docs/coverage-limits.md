@@ -177,6 +177,15 @@ writes a visible/unlocked row, `ToggleBattle ZONE_7|Tournament off` writes
 `Zone7CypherChallenges=1`; the oracle save also carries the boot Offer/Timer.
 Native rows equal oracle 19/19 (incl. Offer/MapFocus), delta 0, Timer 1 s.
 
+`quest-oracle-guard2-loss` (second phase of `--quest-oracle-guard2-probe`)
+covers a real FightEnd **Loss** branch: the oracle fight on `ZONE_2|BOSS_HERMIT|2`
+loses (`You lose!`, results OK → Shop → Dojo flush), writing
+`LastBattleLost=1` and leaving `Zone2Guard2Defeated` dormant (Win guard), with
+`Zone2Guard2Greetings=1` preserved and active Quests cleared after nav. Native
+`FightEnd Loss` checks both the positive `LastBattleLost` and the negative
+`Zone2Guard2Defeated` guard; the save equals the OracleShell save on 20/20
+canonical rows (incl. Offer/MapFocus), delta 0, Timer 1 s.
+
 ## Quest surfaces
 
 `quest-zones-probe` (73 checks; gate reports 74 PASS/0 FAIL including the

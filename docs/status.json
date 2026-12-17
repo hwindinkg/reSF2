@@ -9,17 +9,17 @@
     "velocity_over_tolerance": 0
   },
   "file_loc": {
-    "measured_lines": 149510,
+    "measured_lines": 149566,
     "missing_lines": 7604,
     "missing_pct": 5,
-    "ported_lines": 73491,
+    "ported_lines": 73499,
     "ported_pct": 49,
-    "verified_lines": 68415,
+    "verified_lines": 68463,
     "verified_pct": 46
   },
-  "gates_at_zero": 243,
+  "gates_at_zero": 244,
   "gates_known_nonzero": 0,
-  "gates_total": 243,
+  "gates_total": 244,
   "generated_by": "harness/readme_status.py (called by harness/gates.py --full)",
   "known_nonzero_gates": [],
   "known_nonzero_groups": {
@@ -99,6 +99,14 @@
     "gate": "quest-oracle-guard2",
     "oracle_save": "reference/traces/ui/oracle_quest_zone2_guard2_save.xml",
     "result": "native rows == oracle rows; both deltas add 5 Users vars incl Zone2Guard2Greetings=1, 5 Zone2 Battle records, MapFocus=ZONE_2|BOSS_HERMIT and Offer DailyOffer_3_4; OfferTimer delta 1s",
+    "seed": "reference/traces/ui/oracle_quest_zone2_guard2_seed.xml"
+  },
+  "quest_oracle_guard2_loss": {
+    "chain": "Zone2 Guard2 defeat Loss (FightEnter ZONE_2|BOSS_HERMIT|2 -> Guard2Greetings dialog -> real fight Loss -> FightEnd Loss fires LastBattleLost=1; Zone2Guard2Defeated Win guard stays dormant; nav flush clears active Quests)",
+    "compares": "canonical Variable/Battle/Quest/Offer/MapFocus rows + deltas vs shared seed (20 rows) + offer Timer (<=5s clock tolerance)",
+    "gate": "quest-oracle-guard2-loss",
+    "oracle_save": "reference/traces/ui/oracle_quest_zone2_guard2_loss_save.xml",
+    "result": "native rows == oracle rows; both deltas add 5 Zone2 Battle records, Offer/Timer, MapFocus=ZONE_2|BOSS_HERMIT and Users vars Zone2Guard2Greetings=1 + LastBattleLost=1; no Guard2Defeated dialog",
     "seed": "reference/traces/ui/oracle_quest_zone2_guard2_seed.xml"
   },
   "quest_oracle_loss": {

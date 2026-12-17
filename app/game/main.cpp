@@ -703,10 +703,10 @@ static bool quest_oracle_guard2_probe_run(App& app) {
     q.reset_session_for_reload();
     q.load_persisted_save_state(app);
     oracle_probe_boot_events(app, q);
-    const auto var_get = [&]() -> std::string {
+    const auto var_get = [&](const char* name) -> std::string {
         try {
             const sf2::app::WarriorSave w = app.save().load();
-            const auto it = w.variables.find("Zone2Guard2Greetings");
+            const auto it = w.variables.find(name);
             if (it != w.variables.end()) return it->second;
         } catch (const std::exception&) {
         }
@@ -722,21 +722,53 @@ static bool quest_oracle_guard2_probe_run(App& app) {
     check(has(fired, "Zone2Guard2Greetings"),
           "oracle Guard2 seed FightEnter ZONE_2|BOSS_HERMIT|2 fires Zone2Guard2Greetings");
     check(q.has_dialog(), "Guard2Greetings Regular dialog queued (chain parked)");
-    check(var_get().empty(),
+    check(var_get("Zone2Guard2Greetings").empty(),
           "Zone2Guard2Greetings Users var NOT set before dialog dismiss");
     q.press_dialog(app, 1);
-    check(var_get() == "1",
+    check(var_get("Zone2Guard2Greetings") == "1",
           "Zone2Guard2Greetings Users var = 1 after dialog button dismiss");
     std::filesystem::create_directories("reference/traces");
     std::filesystem::copy_file(app.save_path(), "reference/traces/native_quest_zone2_guard2_save.xml",
                                std::filesystem::copy_options::overwrite_existing, ec);
     check(!ec, "native Guard2 save snapshot written for quest-layer diff");
+
+    // --- Loss branch: FightEnd ZONE_2|BOSS_HERMIT|2 Loss -> LastBattleLost=1,
+    // Zone2Guard2Defeated (Win guard) must NOT fire.
+    int xchecks = 0, xpassed = 0;
+    auto checkx = [&](bool ok, const std::string& what) {
+        ++xchecks;
+        if (ok) ++xpassed;
+        std::fprintf(stdout, "[qoracle2gx] %s %s\n", ok ? "PASS" : "FAIL", what.c_str());
+        std::fflush(stdout);
+    };
+    QuestJournal lj;
+    lj.fight = "ZONE_2|BOSS_HERMIT|2";
+    lj.fight_result = "Loss";
+    lj.player_level = 1;
+    std::vector<std::string> fired_loss = q.fire(app, "FightEnd", lj);
+    checkx(has(fired_loss, "LastBattleLost"),
+           "FightEnd Loss fires LastBattleLost");
+    checkx(!has(fired_loss, "Zone2Guard2Defeated"),
+           "FightEnd Loss does NOT fire Zone2Guard2Defeated (Win guard)");
+    checkx(var_get("LastBattleLost") == "1",
+           "LastBattleLost Users var = 1 after Loss FightEnd");
+    checkx(!q.has_dialog(),
+           "Loss branch queues no Guard2Defeated dialog");
+    checkx(var_get("Zone2Guard2Greetings") == "1",
+           "Guard2Greetings state preserved through the loss");
+    std::filesystem::copy_file(app.save_path(), "reference/traces/native_quest_zone2_guard2_loss_save.xml",
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    checkx(!ec, "native Guard2 Loss save snapshot written for quest-layer diff");
+    const bool xall = xchecks == xpassed;
+    std::fprintf(stdout, "[qoracle2gx] %d passed, %d failed\n", xpassed, xchecks - xpassed);
+    std::fprintf(stdout, "[qoracle2gx] RESULT %s\n", xall ? "PASS" : "FAIL");
+    std::fflush(stdout);
     restore_raw();
     const bool all = checks == passed;
     std::fprintf(stdout, "[qoracle2g] %d passed, %d failed\n", passed, checks - passed);
     std::fprintf(stdout, "[qoracle2g] RESULT %s\n", all ? "PASS" : "FAIL");
     std::fflush(stdout);
-    return all;
+    return all && xall;
 }
 
 // `--quest-oracle-cypher-probe`: oracle-backed differential for the shipped
