@@ -6692,7 +6692,10 @@ bool QuestEngine::quest_active(const std::string& name) const {
         if (q.name == name && q.allow_doubles) return false;
     }
     for (const EngineDialog& d : dialogs_) {
-        if (is_bar_notification(d)) continue;
+        if (is_bar_notification(d) && !d.wait_notification_close &&
+            d.continuation.empty()) {
+            continue;
+        }
         if (d.quest == name) return true;
     }
     for (const PendingRun& r : pending_) {
@@ -6761,6 +6764,10 @@ void QuestEngine::clear_quest_queue(App& app, const std::string& name) {
     // ever activate — every `za` nav button answers
     // `REJECTED (Sb.Xva lock target=InfoBattle.FightButton)` forever (the
     // reported "after Shin and the May dialog the menu buttons do not work").
+    if (!quest_has_live_run(name)) {
+        cancelled_queue_log_.push_back(name);
+        clear_quest_checkpoint(app, name);
+    }
     if (controls_locked_ && !lock_owner_.empty() && lock_owner_ == name) {
         std::fprintf(stdout,
                      "[quest] ClearQuestQueue %s -> release its armed control ('%s')\n",
@@ -6793,6 +6800,7 @@ void QuestEngine::clear_quest_queue_all(App& app) {
     }
     deferred_fight_quests_.clear();
     queued_matches_.clear();
+    cancelled_queue_log_.push_back("*");
     std::fprintf(stdout,
                  "[quest] EFight -> Yba() dropped %zu queued (SC!=1) quest(s)\n",
                  n);
@@ -6802,7 +6810,10 @@ void QuestEngine::clear_quest_queue_all(App& app) {
 bool QuestEngine::quest_has_live_run(const std::string& name) const {
     if (name.empty()) return false;
     for (const EngineDialog& d : dialogs_) {
-        if (is_bar_notification(d)) continue;
+        if (is_bar_notification(d) && !d.wait_notification_close &&
+            d.continuation.empty()) {
+            continue;
+        }
         if (d.quest == name) return true;
     }
     for (const PendingRun& r : pending_) {
@@ -7039,9 +7050,21 @@ void QuestEngine::fire_inner(App& app, const std::string& event,
     for (std::size_t i : order) {
         auto_checkpoint_quest(app, quests_[i], journal);
     }
+    const std::size_t cancel_mark = cancelled_queue_log_.size();
     for (std::size_t pos = 0; pos < order.size(); ++pos) {
         const std::size_t i = order[pos];
         const std::string qname = quests_[i].name;
+        // A `ClearQuestQueue` from an earlier quest in this same fire pass
+        // removes matched but not-yet-running quests from JS `Dh`; skip them.
+        bool cancelled = false;
+        for (std::size_t ci = cancel_mark; ci < cancelled_queue_log_.size(); ++ci) {
+            if (cancelled_queue_log_[ci] == "*" ||
+                cancelled_queue_log_[ci] == qname) {
+                cancelled = true;
+                break;
+            }
+        }
+        if (cancelled) continue;
         if (current_scene_ == "Fight" && event == "FightEnd") {
             deferred_fight_quests_.emplace_back(i, journal);
             std::fprintf(stdout,
@@ -7172,7 +7195,10 @@ void QuestEngine::resume_dialog_chain(App& app, EngineDialog& dlg,
 // completion (`sa`) second — the port's tail IS the `sa` half.
 void QuestEngine::resume_notification_chain(App& app, EngineDialog& dlg,
                                            std::vector<std::string>* fights_out) {
-    if (dlg.continuation.empty()) return;
+    if (dlg.continuation.empty()) {
+        notify_quest_done(app, dlg.quest);
+        return;
+    }
     // Detach BEFORE running: a tail that posts a new bar (or a close path that
     // re-enters) must not be able to resume the same list twice.
     std::vector<QuestAction> tail = std::move(dlg.continuation);
@@ -7192,18 +7218,20 @@ void QuestEngine::resume_notification_chain(App& app, EngineDialog& dlg,
 // bar that parked a `WaitNotificationClose` chain owns a tail, so this is a
 // no-op for every fire-and-forget notification.
 void QuestEngine::resume_replaced_notifications(App& app) {
-    // Take the parked bars OUT of the queue first (a resumed tail may post
-    // dialogs, reallocating `dialogs_`, and must not re-enter a half-built
-    // queue). Only a bar that OWNS a chain is closed here: a fire-and-forget
-    // bar has nothing to resume and keeps the port's existing queue behaviour.
+    // `Ib` is ONE bar instance: posting a new Notification tears the previous
+    // bar down (`Ib.Qhb` -> `this.TL(!1)` and rebuilds). A bar that parked a
+    // `WaitNotificationClose` chain (even when its continuation is the empty
+    // tail of the quest) fires its callback on close; a fire-and-forget bar is
+    // simply dropped so two stale bars never coexist in the queue.
     std::vector<EngineDialog> parked;
     std::size_t w = 0;
     for (std::size_t i = 0; i < dialogs_.size(); ++i) {
         if (is_bar_notification(dialogs_[i])) {
-            if (!dialogs_[i].continuation.empty()) {
+            if (dialogs_[i].wait_notification_close ||
+                !dialogs_[i].continuation.empty()) {
                 parked.push_back(std::move(dialogs_[i]));
-                continue;
             }
+            continue;
         }
         if (w != i) dialogs_[w] = std::move(dialogs_[i]);
         ++w;

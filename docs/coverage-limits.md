@@ -227,6 +227,30 @@ match on fight 1, Money 1240 unchanged, normalized `MapFocus`, and cleared
 checkpoint rows. Native equals the OracleShell save on all 29 canonical rows,
 delta 0, OfferTimer 1 s.
 
+`quest-oracle-hermit` (`--quest-oracle-hermit-probe`) covers the Zone 2 finale
+`Hermit_beaten` chain on a real OracleShell fight Win of `ZONE_2|BOSS_HERMIT|6`
+(fight=6 seed, same `forceWin` harness injection + level=52/trident/mantle +
+FirstGuardBeaten vars + `ShowUpgrades=1`): `FightEnter` fires
+`SecondDuelUnlock` (May dialog + Notification bar) then pumps
+`Hermit_greetings` (`NAME_HERMIT` Fight dialog); `FightEnd Win` runs
+`Hermit_beaten`: six dialogs (3 `NAME_HERMIT`, `drop_name_greenseal`
+with `<GiveItem>`, Sensei, May), then ToggleItems/Activate/Attach zone_3/story/
+Show+HideBattle/SetCurrentZone/SetMapFocus, `Wait 95`, Checkpoint,
+`Wait 60`, `ActScreen Act_3`, Checkpoint, Bird/Sensei/May dialogs,
+`NewShopTabAvailable` Notification with `WaitNotificationClose=1`, then
+`CheckOffersStartOnFightEnd`/`EnableCheckItemsFromPurchasedOffers`/
+`UnlockHardmode`; Dojo `SceneLoaded` flush. Native probe verifies 27 checks
+(all dialogs/waits/notification/save state) and equals the OracleShell save on
+all 39 canonical rows (Variable/Battle/Quest/Offer/MapFocus), delta 0,
+OfferTimer 1 s. `StrangerTriggerLevel=?UniformIntRandom[14,17]` is excluded as
+a single nondeterministic RNG draw (oracle 15 vs native 16; probe checks
+14..17) because the synthetic probe does not replay the full fight RNG stream.
+This capture exposed and fixed two port divergences: ClearQuestQueue from a
+quest earlier in the same fire pass now cancels not-yet-run matched quests
+(`TournamentsLeftReminderWrapper` clears `ChallengesLeftReminderWrapper`), and
+posting a new Notification replaces/drops the previous single bar (no stale
+fire-and-forget bars).
+
 ## Transition tick timing (measured and equated)
 
 `ui-boot-nav` gates the 15-transition state/active/depth sequence **and** the

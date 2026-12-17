@@ -1023,6 +1023,11 @@ public:
         std::string blocker;
     };
     std::vector<QueuedMatch> queued_matches_;
+    // JS `Mn.S` -> `ha.Yba(names)` cancels matched-but-not-yet-run entries of
+    // the CURRENT fire pass too (`order` is a local snapshot); each cancellation
+    // is logged so the pass skips the cancelled quest (e.g. FightsLeftReminder
+    // Tournaments wrapper clears ChallengesLeftReminderWrapper before it runs).
+    std::vector<std::string> cancelled_queue_log_;
     bool run_queued_quest(App& app, const QuestDef& q, const QuestJournal& journal,
                           const std::string& event, std::vector<std::string>& fired,
                           int depth, std::vector<std::string>& attaches);

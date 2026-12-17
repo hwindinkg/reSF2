@@ -1087,6 +1087,188 @@ static bool quest_oracle_guard1_win_probe_run(App& app) {
     return all;
 }
 
+// `--quest-oracle-hermit-probe`: oracle-backed differential for the shipped
+// Zone 2 Hermit_beaten chain (FightEnd ZONE_2|BOSS_HERMIT|6 Win on the
+// fight=6/level=52 seed with FirstGuardBeaten vars + ShowUpgrades=1):
+// FightEnter -> SecondDuelUnlock May dialog (priority 998) then pumped
+// Hermit_greetings NAME_HERMIT dialog (Fight) writes Zone2HermitGreetings=1;
+// FightEnd Win -> 3 NAME_HERMIT dialogs + greenseal GiveItem dialog +
+// Sensei + May dialogs; post-dialog actions (ToggleItems, Activate, attach
+// zone_3/story, Show/HideBattle, SetCurrentZone, SetMapFocus) -> Wait 95 ->
+// more ShowBattle/SetMapFocus/Checkpoint -> Wait 60 -> ActScreen Act_3 ->
+// Checkpoint -> Bird/Sensei/May dialogs -> Notification WaitNotificationClose
+// bar -> close resumes completion + CheckOffersStartOnFightEnd. Final oracle
+// save has CurrentZone/globZoneToCheck ZONE_3, Zone3 battles, MapFocus
+// ZONE_3|BOSS_BUTCHER, StrangerTriggerLevel 15, Zone2HermitGreetings=1 and
+// only the seed StoryTutorialWelcome quest row.
+static bool quest_oracle_hermit_probe_run(App& app) {
+    glfwHideWindow(app.renderer().window());
+    int checks = 0, passed = 0;
+    auto check = [&](bool ok, const std::string& what) {
+        ++checks;
+        if (ok) ++passed;
+        std::fprintf(stdout, "[qoracle2hm] %s %s\n", ok ? "PASS" : "FAIL", what.c_str());
+        std::fflush(stdout);
+    };
+    std::string raw_orig;
+    {
+        std::ifstream in(app.save_path(), std::ios::binary);
+        raw_orig.assign(std::istreambuf_iterator<char>(in),
+                        std::istreambuf_iterator<char>());
+    }
+    const auto restore_raw = [&]() {
+        if (!raw_orig.empty()) {
+            std::ofstream out(app.save_path(), std::ios::binary);
+            out.write(raw_orig.data(), static_cast<std::streamsize>(raw_orig.size()));
+        }
+    };
+    const char* seed_path = "reference/traces/ui/oracle_quest_zone2_hermit_save_seed.xml";
+    std::error_code ec;
+    std::filesystem::copy_file(seed_path, app.save_path(),
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "oracle Hermit_beaten seed XML copied to save path");
+    app.set_headless_frames(0);
+    QuestEngine& q = app.quest_engine();
+    q.clear_dialogs();
+    q.unlock_nav();
+    q.unlock_controls();
+    q.reset_session_for_reload();
+    q.load_persisted_save_state(app);
+    oracle_probe_boot_events(app, q);
+    const auto var_get = [&](const char* name) -> std::string {
+        try {
+            const sf2::app::WarriorSave w = app.save().load();
+            const auto it = w.variables.find(name);
+            if (it != w.variables.end()) return it->second;
+        } catch (const std::exception&) {
+        }
+        return std::string();
+    };
+    const auto title = [&]() -> std::string {
+        const EngineDialog* d = q.modal_top();
+        return d != nullptr ? d->title : std::string();
+    };
+    const auto has = [](const std::vector<std::string>& v, const char* n) {
+        return std::find(v.begin(), v.end(), n) != v.end();
+    };
+    QuestJournal j;
+    j.fight = "ZONE_2|BOSS_HERMIT|6";
+    j.player_level = 52;
+    std::vector<std::string> fired_enter = q.fire(app, "FightEnter", j);
+    check(has(fired_enter, "SecondDuelUnlock") && has(fired_enter, "Hermit_greetings"),
+          "FightEnter fight6 matches SecondDuelUnlock + Hermit_greetings");
+    check(q.has_modal() && title() == "characterMay",
+          "SecondDuelUnlock (priority 998) parks May dialog first");
+    q.press_dialog(app, 1);
+    check(q.has_notification(), "SecondDuelUnlock posts duel Notification bar");
+    check(q.has_modal() && title() == "NAME_HERMIT",
+          "pumped Hermit_greetings parks NAME_HERMIT dialog");
+    q.press_dialog(app, 1);
+    check(var_get("Zone2HermitGreetings") == "1",
+          "Hermit greeting dialog sets Zone2HermitGreetings=1");
+    try {
+        sf2::app::WarriorSave w = app.save().load();
+        sf2::app::WarriorSave::FightWins& fr =
+            w.fight_record_or_create("ZONE_2|BOSS_HERMIT|6");
+        fr.wins = 1;
+        w.money = 75;
+        app.save().save(w);
+    } catch (const std::exception&) {
+    }
+    QuestJournal wj;
+    wj.fight = "ZONE_2|BOSS_HERMIT|6";
+    wj.fight_result = "Win";
+    wj.player_level = 52;
+    std::vector<std::string> fired_win = q.fire(app, "FightEnd", wj);
+    check(has(fired_win, "Hermit_beaten"),
+          "FightEnd Win fight6 matches Hermit_beaten");
+    check(has(fired_win, "CheckOffersStartOnFightEnd"),
+          "FightEnd Win matches CheckOffersStartOnFightEnd");
+    check(q.has_modal() && title() == "NAME_HERMIT",
+          "Hermit_beaten parks first NAME_HERMIT dialog");
+    q.press_dialog(app, 1);  // hermit_beaten_1
+    check(q.has_modal() && title() == "NAME_HERMIT",
+          "second NAME_HERMIT dialog queued");
+    q.press_dialog(app, 1);  // hermit_beaten_2
+    check(q.has_modal() && title() == "NAME_HERMIT",
+          "third NAME_HERMIT dialog queued");
+    q.press_dialog(app, 1);  // hermit_beaten_3
+    check(q.has_modal() && title() == "drop_name_greenseal",
+          "greenseal drop dialog queued");
+    q.press_dialog(app, 1);  // dlgStorySeal + GiveItem
+    check(q.has_modal() && title() == "characterSensei",
+          "GiveItem button resumes to Sensei dialog");
+    q.press_dialog(app, 1);  // hermit_beaten_4
+    check(q.has_modal() && title() == "characterMay",
+          "May dialog queued after Sensei");
+    q.press_dialog(app, 1);  // hermit_beaten_5 -> post-dialog actions -> Wait95
+    check(q.pending_run_count() == 1, "post-dialog chain suspends on Wait 95 frames");
+    check(var_get("CurrentZone") == "ZONE_3" &&
+              var_get("globZoneToCheck") == "ZONE_3",
+          "pre-Wait actions set CurrentZone/globZoneToCheck ZONE_3");
+    for (int i = 0; i < 95; ++i) q.tick(app);
+    check(q.pending_run_count() == 1, "Wait 95 elapsed -> post-Wait chain hits Wait 60");
+    for (int i = 0; i < 60; ++i) q.tick(app);
+    check(q.has_modal() && title() == "NAME_BIRD",
+          "Wait 60 + ActScreen(Act_3) reaches NAME_BIRD dialog");
+    q.press_dialog(app, 1);  // Bird
+    check(q.has_modal() && title() == "characterSensei",
+          "Sensei dialog after Bird");
+    q.press_dialog(app, 1);
+    check(q.has_modal() && title() == "characterMay",
+          "May dialog after Sensei");
+    q.press_dialog(app, 1);  // May -> Activate FightsLeftReminder + Notification WaitNotificationClose
+    check(q.has_notification() && !q.has_modal(),
+          "NewShopTabAvailable Notification bar parks chain (WaitNotificationClose)");
+    q.press_notification(app, 1);
+    check(!q.has_modal() && !q.has_notification(),
+          "closing Notification resumes Hermit_beaten completion + offer quest");
+    bool focus_ok = false, battles_ok = false, vars_ok = false;
+    bool quests_cleared = true;
+    try {
+        const sf2::app::WarriorSave w = app.save().load();
+        focus_ok = w.map_focus == "ZONE_3|BOSS_BUTCHER";
+        const auto* z3b = w.find_battle("ZONE_3", "BOSS_BUTCHER");
+        const auto* z3l = w.find_battle("ZONE_3", "BOSS_BUTCHER_LOCKED");
+        const auto* z3t = w.find_battle("ZONE_3", "Tournament");
+        const auto* z3d = w.find_battle("ZONE_3", "Duel");
+        const auto* z3s = w.find_battle("ZONE_3", "Survival");
+        const auto* z3c = w.find_battle("ZONE_3", "Challenge");
+        battles_ok = z3b != nullptr && !z3b->locked && !z3b->hidden &&
+                    z3l == nullptr && z3t != nullptr && !z3t->locked &&
+                    z3d != nullptr && z3d->locked && z3s != nullptr && !z3s->locked &&
+                    z3c != nullptr && z3c->locked;
+        const auto sd = w.variables.find("ShopDownloadOffer");
+        const auto sz = w.variables.find("CurrentZone");
+        const auto gl = w.variables.find("globZoneToCheck");
+        const auto st = w.variables.find("StrangerTriggerLevel");
+        vars_ok = sd != w.variables.end() && sd->second == "0" &&
+                  sz != w.variables.end() && sz->second == "ZONE_3" &&
+                  gl != w.variables.end() && gl->second == "ZONE_3" &&
+                  st != w.variables.end() &&
+                  std::atoi(st->second.c_str()) >= 14 &&
+                  std::atoi(st->second.c_str()) <= 17;
+        for (const WarriorSave::QuestState& qs : w.quests) {
+            if (qs.name != "StoryTutorialWelcome") quests_cleared = false;
+        }
+    } catch (const std::exception&) {
+    }
+    check(focus_ok, "MapFocus ZONE_3|BOSS_BUTCHER");
+    check(battles_ok, "Zone3 battles shown/hidden/locked as authored");
+    check(vars_ok, "ShopDownloadOffer=0, CurrentZone/globZoneToCheck=ZONE_3, StrangerTriggerLevel 14..17");
+    check(quests_cleared, "all completed quest checkpoints cleared (only seed row left)");
+    std::filesystem::create_directories("reference/traces");
+    std::filesystem::copy_file(app.save_path(), "reference/traces/native_quest_zone2_hermit_save.xml",
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "native Hermit_beaten save snapshot written for quest-layer diff");
+    restore_raw();
+    const bool all = checks == passed;
+    std::fprintf(stdout, "[qoracle2hm] %d passed, %d failed\n", passed, checks - passed);
+    std::fprintf(stdout, "[qoracle2hm] RESULT %s\n", all ? "PASS" : "FAIL");
+    std::fflush(stdout);
+    return all;
+}
+
 // `--quest-oracle-duel-probe`: oracle-backed differential for the shipped
 // Zone 2 SecondDuelUnlock chain (FightEnter with Fight[ZONE_2|BOSS_HERMIT|2]
 // WinCount>=1 and Duel Locked=1/Available=1): ShowBattle Duel Locked=0,
@@ -4863,6 +5045,7 @@ bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     bool quest_oracle_guard2_mode = false;  // --quest-oracle-guard2-probe
     bool quest_oracle_guard2_win_mode = false;  // --quest-oracle-g2win-probe
     bool quest_oracle_guard1_win_mode = false;  // --quest-oracle-g1win-probe
+    bool quest_oracle_hermit_mode = false;  // --quest-oracle-hermit-probe
     bool quest_oracle_duel_mode = false;  // --quest-oracle-duel-probe
     bool quest_oracle_cypher_mode = false;  // --quest-oracle-cypher-probe
     bool quest_oracle_cypher2_mode = false;  // --quest-oracle-cypher2-probe
@@ -5273,6 +5456,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         {"--quest-oracle-guard2-probe", &quest_oracle_guard2_mode},
         {"--quest-oracle-g2win-probe", &quest_oracle_guard2_win_mode},
         {"--quest-oracle-g1win-probe", &quest_oracle_guard1_win_mode},
+        {"--quest-oracle-hermit-probe", &quest_oracle_hermit_mode},
         {"--quest-oracle-duel-probe", &quest_oracle_duel_mode},
         {"--quest-oracle-cypher-probe", &quest_oracle_cypher_mode},
         {"--quest-oracle-cypher2-probe", &quest_oracle_cypher2_mode},
@@ -7148,6 +7332,11 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     }
     if (quest_oracle_guard1_win_mode) {
         const bool ok = quest_oracle_guard1_win_probe_run(app);
+        app.shutdown();
+        return ok ? 0 : 1;
+    }
+    if (quest_oracle_hermit_mode) {
+        const bool ok = quest_oracle_hermit_probe_run(app);
         app.shutdown();
         return ok ? 0 : 1;
     }
