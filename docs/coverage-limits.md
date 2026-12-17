@@ -214,6 +214,20 @@ but advances each phase on one manager update: top-entry `t` values are
 and direct-boot diff scenarios report the oracle boot prefix rather than
 replaying it. This timing divergence remains documented, not gated/equated.
 
+`quest-oracle-secondduel` (`--quest-oracle-duel-probe`) covers the Zone2
+`SecondDuelUnlock` chain on the seed with `ZONE_2|BOSS_HERMIT|2:1`: entering
+`ZONE_2|Survival|1` fires `SecondDuelUnlock`, which runs `ShowBattle Duel
+Locked=0`, `SetMapFocus="ZONE_2|Duel"`, `CurrentDuel="ZONE_2|Duel|1"`,
+`DoNotShowDuelNotify=1`, then parks the May dialog. Native vs oracle matches
+on 19 non-Quest canonical rows (Variables/Battle/Offer/MapFocus, delta 0,
+OfferTimer 1 s tolerance). **Known gap exposed:** the oracle save also contains
+an active-quest checkpoint row `<Quest FileName="quest_extensions/zone_2/story.xml"
+Name="SecondDuelUnlock">` written by JS `Qaa -> jLa -> iLa`/`WO` (cleared by
+`vxa -> clearParameters` + `xnb` on profile save); native SaveSystem stores
+quest rows only for explicit `<Checkpoint>` actions, not the auto-checkpoint
+on quest fire, so that row is absent natively and is excluded from this gate's
+row set (documented here and in `status.json`).
+
 ## Quest surfaces
 
 `quest-zones-probe` (73 checks; gate reports 74 PASS/0 FAIL including the

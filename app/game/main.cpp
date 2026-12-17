@@ -771,6 +771,85 @@ static bool quest_oracle_guard2_probe_run(App& app) {
     return all && xall;
 }
 
+// `--quest-oracle-duel-probe`: oracle-backed differential for the shipped
+// Zone 2 SecondDuelUnlock chain (FightEnter with Fight[ZONE_2|BOSS_HERMIT|2]
+// WinCount>=1 and Duel Locked=1/Available=1): ShowBattle Duel Locked=0,
+// SetMapFocus ZONE_2|Duel, CurrentDuel/DoNotShowDuelNotify vars, May dialog +
+// Notification dialog. The oracle save also carries the active-quest
+// checkpoint row for SecondDuelUnlock (native active-quest persistence gap
+// documented separately; this gate compares the non-Quest canonical rows).
+static bool quest_oracle_duel_probe_run(App& app) {
+    glfwHideWindow(app.renderer().window());
+    int checks = 0, passed = 0;
+    auto check = [&](bool ok, const std::string& what) {
+        ++checks;
+        if (ok) ++passed;
+        std::fprintf(stdout, "[qoracle2s] %s %s\n", ok ? "PASS" : "FAIL", what.c_str());
+        std::fflush(stdout);
+    };
+    std::string raw_orig;
+    {
+        std::ifstream in(app.save_path(), std::ios::binary);
+        raw_orig.assign(std::istreambuf_iterator<char>(in),
+                        std::istreambuf_iterator<char>());
+    }
+    const auto restore_raw = [&]() {
+        if (!raw_orig.empty()) {
+            std::ofstream out(app.save_path(), std::ios::binary);
+            out.write(raw_orig.data(), static_cast<std::streamsize>(raw_orig.size()));
+        }
+    };
+    const char* seed_path = "reference/traces/ui/oracle_quest_zone2_secondduel_seed.xml";
+    std::error_code ec;
+    std::filesystem::copy_file(seed_path, app.save_path(),
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "oracle SecondDuelUnlock seed XML copied to save path");
+    app.set_headless_frames(0);
+    QuestEngine& q = app.quest_engine();
+    q.clear_dialogs();
+    q.unlock_nav();
+    q.unlock_controls();
+    q.reset_session_for_reload();
+    q.load_persisted_save_state(app);
+    oracle_probe_boot_events(app, q);
+    const auto has = [](const std::vector<std::string>& v, const char* n) {
+        return std::find(v.begin(), v.end(), n) != v.end();
+    };
+    QuestJournal j;
+    j.fight = "ZONE_2|Survival|1";
+    j.player_level = 1;
+    std::vector<std::string> fired = q.fire(app, "FightEnter", j);
+    check(has(fired, "SecondDuelUnlock"),
+          "oracle SecondDuelUnlock seed FightEnter fires SecondDuelUnlock");
+    check(q.has_dialog(), "SecondDuelUnlock May dialog queued (chain parked)");
+    bool duel_ok = false, focus_ok = false, vars_ok = false;
+    try {
+        const sf2::app::WarriorSave w = app.save().load();
+        const sf2::app::WarriorSave::BattleRecord* br =
+            w.find_battle("ZONE_2", "Duel");
+        duel_ok = br != nullptr && !br->locked && !br->hidden;
+        focus_ok = w.map_focus == "ZONE_2|Duel";
+        const auto cd = w.variables.find("CurrentDuel");
+        const auto dn = w.variables.find("DoNotShowDuelNotify");
+        vars_ok = cd != w.variables.end() && cd->second == "ZONE_2|Duel|1" &&
+                  dn != w.variables.end() && dn->second == "1";
+    } catch (const std::exception&) {
+    }
+    check(duel_ok, "ShowBattle ZONE_2|Duel Locked=0 writes visible/unlocked row");
+    check(focus_ok, "SetMapFocus writes ZONE_2|Duel");
+    check(vars_ok, "CurrentDuel=ZONE_2|Duel|1 and DoNotShowDuelNotify=1 written");
+    std::filesystem::create_directories("reference/traces");
+    std::filesystem::copy_file(app.save_path(), "reference/traces/native_quest_zone2_secondduel_save.xml",
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "native SecondDuelUnlock save snapshot written for quest-layer diff");
+    restore_raw();
+    const bool all = checks == passed;
+    std::fprintf(stdout, "[qoracle2s] %d passed, %d failed\n", passed, checks - passed);
+    std::fprintf(stdout, "[qoracle2s] RESULT %s\n", all ? "PASS" : "FAIL");
+    std::fflush(stdout);
+    return all;
+}
+
 // `--quest-oracle-cypher-probe`: oracle-backed differential for the shipped
 // Zone 7 Cypher_Lecture1 chain (Tournament|7 WinCount>=1). Starts from the
 // same seed XML as the OracleShell run (ZONE_1|BOSS_LYNX override + wins
@@ -4466,6 +4545,7 @@ bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     bool quest_zones_probe_mode = false;  // --quest-zones-probe
     bool quest_oracle_diff_mode = false;  // --quest-oracle-diff-probe
     bool quest_oracle_guard2_mode = false;  // --quest-oracle-guard2-probe
+    bool quest_oracle_duel_mode = false;  // --quest-oracle-duel-probe
     bool quest_oracle_cypher_mode = false;  // --quest-oracle-cypher-probe
     bool quest_oracle_cypher2_mode = false;  // --quest-oracle-cypher2-probe
     bool quest_oracle_challenge_mode = false;  // --quest-oracle-challenge-probe
@@ -4873,6 +4953,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         {"--quest-zones-probe", &quest_zones_probe_mode},
         {"--quest-oracle-diff-probe", &quest_oracle_diff_mode},
         {"--quest-oracle-guard2-probe", &quest_oracle_guard2_mode},
+        {"--quest-oracle-duel-probe", &quest_oracle_duel_mode},
         {"--quest-oracle-cypher-probe", &quest_oracle_cypher_mode},
         {"--quest-oracle-cypher2-probe", &quest_oracle_cypher2_mode},
         {"--quest-oracle-challenge-probe", &quest_oracle_challenge_mode},
@@ -6737,6 +6818,11 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     }
     if (quest_oracle_guard2_mode) {
         const bool ok = quest_oracle_guard2_probe_run(app);
+        app.shutdown();
+        return ok ? 0 : 1;
+    }
+    if (quest_oracle_duel_mode) {
+        const bool ok = quest_oracle_duel_probe_run(app);
         app.shutdown();
         return ok ? 0 : 1;
     }
