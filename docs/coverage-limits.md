@@ -153,6 +153,21 @@ the oracle save also carries `Offer`/`OfferTimer` from Dojo `SceneLoaded`.
 Native equals oracle on 19/19 canonical rows (incl. Offer/MapFocus), delta 0,
 Timer delta 1 s.
 
+`quest-oracle-fightsleft` (second phase of `--quest-oracle-loss-probe`) captures
+the previously missing ChangeTab `Map→Profile` `FightsLeftReminder` branch.
+The oracle run replays Zone7 Shroud_Loss (which sets `Title_Assistant` /
+`Avatar_Assistant_*`, so the Multiline dialog 290 renders correctly — with
+empty assistant vars it crashes its own layout and is unclickable), then opens
+the menu on the Map and taps Profile: `FightsLeftReminder` sets
+`TournamentsLeftReminderFlag=0` / `ChallengesLeftReminderFlag=0`, shows the
+Kali reminder (`dlgFightsLeftReminder`), the Left button (`ПОЗЖЕ`) runs
+`ChangeScene` to the Profile, and a Profile→Dojo navigation flushes the
+profile save. The native probe fires `ChangeTab Map->Profile` after the
+Shroud_Loss chain, checks the Multiline dialog and flag writes, presses the
+Left button and writes `native_quest_zone7_fightsleft_save.xml`; it equals the
+OracleShell save on 28/28 canonical rows (Variable/Battle/Quest/Offer/MapFocus),
+delta 0, Timer delta 1 s.
+
 ## Quest surfaces
 
 `quest-zones-probe` (73 checks; gate reports 74 PASS/0 FAIL including the

@@ -1032,12 +1032,46 @@ static bool quest_oracle_loss_probe_run(App& app) {
     std::filesystem::copy_file(app.save_path(), "reference/traces/native_quest_zone7_shroud_loss_save.xml",
                                std::filesystem::copy_options::overwrite_existing, ec);
     check(!ec, "native Shroud_Loss save snapshot written for quest-layer diff");
+
+    // --- ChangeTab Map->Profile FightsLeftReminder edge (same flow, after
+    // the Shroud_Loss chain set the assistant vars and returned to the Map).
+    int xchecks = 0, xpassed = 0;
+    auto checkx = [&](bool ok, const std::string& what) {
+        ++xchecks;
+        if (ok) ++xpassed;
+        std::fprintf(stdout, "[qoracle7x] %s %s\n", ok ? "PASS" : "FAIL", what.c_str());
+        std::fflush(stdout);
+    };
+    q.set_current_scene("Map");
+    QuestJournal cj;
+    cj.scene_from = "Map";
+    cj.scene_to = "Profile";
+    cj.fight = "ZONE_7|MINIBOSS_SHROUD|1";
+    std::vector<std::string> fired_ct = q.fire(app, "ChangeTab", cj);
+    checkx(has(fired_ct, "FightsLeftReminder"),
+           "ChangeTab Map->Profile fires FightsLeftReminder");
+    checkx(q.has_dialog(), "FightsLeftReminder Multiline dialog queued");
+    checkx(var_get("TournamentsLeftReminderFlag") == "0" &&
+               var_get("ChallengesLeftReminderFlag") == "0",
+           "FightsLeftReminder clears Tournament/Challenge reminder flags");
+    q.press_dialog(app, 0);  // Left button: ChangeScene Destination=_$SceneTo
+    checkx(!q.has_dialog(), "FightsLeftReminder dialog dismissed via Left button");
+    checkx(var_get("SurvivalsInARowCount") == "0" &&
+               var_get("Title_Assistant") == "characterKali",
+           "Shroud_Loss + reminder state preserved after ChangeTab edge");
+    std::filesystem::copy_file(app.save_path(), "reference/traces/native_quest_zone7_fightsleft_save.xml",
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    checkx(!ec, "native FightsLeftReminder save snapshot written for quest-layer diff");
+    const bool xall = xchecks == xpassed;
+    std::fprintf(stdout, "[qoracle7x] %d passed, %d failed\n", xpassed, xchecks - xpassed);
+    std::fprintf(stdout, "[qoracle7x] RESULT %s\n", xall ? "PASS" : "FAIL");
+    std::fflush(stdout);
     restore_raw();
     const bool all = checks == passed;
     std::fprintf(stdout, "[qoracle7l] %d passed, %d failed\n", passed, checks - passed);
     std::fprintf(stdout, "[qoracle7l] RESULT %s\n", all ? "PASS" : "FAIL");
     std::fflush(stdout);
-    return all;
+    return all && xall;
 }
 
 // The shop's BUY is a two-step flow in the JS: the price plate opens the
