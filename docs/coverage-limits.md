@@ -186,6 +186,31 @@ loses (`You lose!`, results OK → Shop → Dojo flush), writing
 `Zone2Guard2Defeated` guard; the save equals the OracleShell save on 20/20
 canonical rows (incl. Offer/MapFocus), delta 0, Timer 1 s.
 
+`quest-oracle-guard2-win` (`--quest-oracle-g2win-probe`) covers the
+`Zone2Guard2Defeated` **Win** branch on a real OracleShell fight Win:
+`ZONE_2|BOSS_HERMIT|2` won with the harness `forceWin` KO injection (sets the
+live enemy `parameters.gd=0/br=true` and keeps the player alive on every frame
+after 120), on a seed with `level=52`, `equip=WEAPON_VAL20_TRIDENT`,
+`armor=ARMOR_VAL20_MANTLE`, `wins=ZONE_1|BOSS_LYNX|6:1`, plus the
+`FirstGuardBeaten` Users vars (`Avatar_Notification`, `Avatar_Assistant_1..6`,
+`Title_Assistant`, `Title_Assistant_2`) and `ShowUpgrades=1` already persisted
+(FirstGuardBeaten normally sets them in real progression; without them the
+later Assistant/Notification dialogs throw on missing vars, and with
+`ShowUpgrades=0` the one-time upgrade dialog is queued). Both harness-side
+patches were temporary and restored to the original `trace.js`/`index.html`
+SHA256 hashes. Sequence: real fight Win -> results OK -> `Zone2Guard2Defeated`
+dialogs (`Buffalo` MORE -> Thief Accept/Reject -> Accept -> nested Thief OK,
+`TakeCurrency` 450) -> SecondDuelUnlock (May OK, Notification bar) ->
+`CheckOffersStartOnFightEnd` -> Dojo `SceneLoaded` flush. Native probe verifies
+the JS sequential matched-quest queue (Zone2Guard2Defeated priority 999 parks
+Buffalo while SecondDuelUnlock/CheckOffers wait SC=0; completion pumps them),
+the Buffalo -> Thief -> nested -> May order, `Money 2020 -> 1570`,
+`ShowBattle Duel Locked=0`, `MapFocus="ZONE_2|Duel"`, `CurrentDuel`/
+`DoNotShowDuelNotify`, and cleared quest checkpoint rows. Native equals the
+OracleShell save on all 31 canonical rows (Variable/Battle/Quest/Offer/MapFocus),
+delta 0, OfferTimer 1 s. The `Quest` row `Zone2Guard2Defeated` is created on
+match, survives through its dialogs, and is removed on completion + `xnb` save.
+
 ## Transition tick timing (measured, not yet equated)
 
 `ui-boot-nav` gates the 15-transition state/active/depth sequence against
@@ -233,7 +258,7 @@ dialogs with checkpoint cleanup so completed quarantine rows do not linger.
 
 ## Quest surfaces
 
-`quest-zones-probe` (73 checks; gate reports 74 PASS/0 FAIL including the
+`quest-zones-probe` (78 checks; gate reports 79 PASS/0 FAIL including the
 RESULT line) attaches every shipped Zone 2-7 story
 core/story file plus offers, packs, advertising, update_quests(_start),
 promotions_from_first_session, sensei_arc and intermission/story through

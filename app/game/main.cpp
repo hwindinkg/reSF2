@@ -485,6 +485,22 @@ static bool quest_zones_probe_run(App& app) {
           "zone 2 FightEnd Loss does NOT fire Zone2Guard1Defeated");
     q.clear_dialogs();
 
+    // Zone2Guard2Defeated Win branch (Reject path): two dialogs (Buffalo,
+    // Thief Accept/Reject) -> Left Reject nested Thief dialog -> completes.
+    q.clear_dialogs();
+    std::vector<std::string> fg2w =
+        fire_ev("FightEnd", "ZONE_2|BOSS_HERMIT|2", "Win");
+    check(has(fg2w, "Zone2Guard2Defeated"),
+          "zone 2 FightEnd Win fires Zone2Guard2Defeated");
+    check(q.has_dialog(), "Guard2Defeated first Buffalo dialog queued");
+    q.press_dialog(app, 1);
+    check(q.has_dialog(), "Guard2Defeated second Thief Accept/Reject dialog queued");
+    q.press_dialog(app, 0);  // Left: Reject -> nested thief_3 dialog
+    check(q.has_dialog(), "Guard2Defeated Reject branch queues nested dialog");
+    q.press_dialog(app, 1);
+    check(!q.has_dialog(), "Guard2Defeated Reject branch completes");
+    q.clear_dialogs();
+
     seed_fight_wins("ZONE_2|Tournament|6", 1);
     seed_battle("ZONE_2", "Challenge", true);
     q.clear_dialogs();
@@ -774,6 +790,153 @@ static bool quest_oracle_guard2_probe_run(App& app) {
     std::fprintf(stdout, "[qoracle2g] RESULT %s\n", all ? "PASS" : "FAIL");
     std::fflush(stdout);
     return all && xall;
+}
+
+// `--quest-oracle-g2win-probe`: oracle-backed differential for the shipped
+// Zone 2 Guard2Defeated WIN branch (FightEnd ZONE_2|BOSS_HERMIT|2 Win on the
+// level=52/trident/mantle fight=2 seed; Buffalo -> Thief Accept -> nested OK
+// -> May). The oracle savegame is from a real OracleShell fight Win (harness
+// `forceWin` KO injection) followed by those dialog buttons and a Dojo scene
+// flush; it keeps the still-active quest rows for ShowUpgrades,
+// CheckOffersStartOnFightEnd and SecondDuelUnlock, clears Zone2Guard2Defeated
+// and SurvivalCounterReset, applies TakeCurrency 450, ShowBattle Duel,
+// MapFocus ZONE_2|Duel and the duel Users vars.
+static bool quest_oracle_guard2_win_probe_run(App& app) {
+    glfwHideWindow(app.renderer().window());
+    int checks = 0, passed = 0;
+    auto check = [&](bool ok, const std::string& what) {
+        ++checks;
+        if (ok) ++passed;
+        std::fprintf(stdout, "[qoracle2gw] %s %s\n", ok ? "PASS" : "FAIL", what.c_str());
+        std::fflush(stdout);
+    };
+    std::string raw_orig;
+    {
+        std::ifstream in(app.save_path(), std::ios::binary);
+        raw_orig.assign(std::istreambuf_iterator<char>(in),
+                        std::istreambuf_iterator<char>());
+    }
+    const auto restore_raw = [&]() {
+        if (!raw_orig.empty()) {
+            std::ofstream out(app.save_path(), std::ios::binary);
+            out.write(raw_orig.data(), static_cast<std::streamsize>(raw_orig.size()));
+        }
+    };
+    const char* seed_path = "reference/traces/ui/oracle_quest_zone2_guard2_win_seed.xml";
+    std::error_code ec;
+    std::filesystem::copy_file(seed_path, app.save_path(),
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "oracle Guard2 Win seed XML copied to save path");
+    app.set_headless_frames(0);
+    QuestEngine& q = app.quest_engine();
+    q.clear_dialogs();
+    q.unlock_nav();
+    q.unlock_controls();
+    q.reset_session_for_reload();
+    q.load_persisted_save_state(app);
+    oracle_probe_boot_events(app, q);
+    const auto var_get = [&](const char* name) -> std::string {
+        try {
+            const sf2::app::WarriorSave w = app.save().load();
+            const auto it = w.variables.find(name);
+            if (it != w.variables.end()) return it->second;
+        } catch (const std::exception&) {
+        }
+        return std::string();
+    };
+    const auto has = [](const std::vector<std::string>& v, const char* n) {
+        return std::find(v.begin(), v.end(), n) != v.end();
+    };
+    QuestJournal j;
+    j.fight = "ZONE_2|BOSS_HERMIT|2";
+    j.player_level = 52;
+    std::vector<std::string> fired_enter = q.fire(app, "FightEnter", j);
+    check(has(fired_enter, "Zone2Guard2Greetings"),
+          "oracle Guard2 Win seed FightEnter fires Zone2Guard2Greetings");
+    check(q.has_dialog(), "Guard2Greetings dialog queued");
+    q.press_dialog(app, 1);
+    check(var_get("Zone2Guard2Greetings") == "1",
+          "Zone2Guard2Greetings Users var = 1 after dialog");
+    // Real fight Win side effects: the game records the completed fight and
+    // credits the results-screen reward (1.96K + 60 = 2020 gold) BEFORE the
+    // FightEnd event fan-out; SecondDuelUnlock's WinCount>=1 condition reads
+    // this record.
+    try {
+        sf2::app::WarriorSave w = app.save().load();
+        sf2::app::WarriorSave::FightWins& fr =
+            w.fight_record_or_create("ZONE_2|BOSS_HERMIT|2");
+        fr.wins = 1;
+        w.money = 2020;
+        app.save().save(w);
+    } catch (const std::exception&) {
+    }
+    QuestJournal wj;
+    wj.fight = "ZONE_2|BOSS_HERMIT|2";
+    wj.fight_result = "Win";
+    wj.player_level = 52;
+    std::vector<std::string> fired_win = q.fire(app, "FightEnd", wj);
+    check(has(fired_win, "Zone2Guard2Defeated"),
+          "FightEnd Win matches Zone2Guard2Defeated");
+    check(has(fired_win, "SecondDuelUnlock"),
+          "FightEnd Win matches SecondDuelUnlock");
+    check(!has(fired_win, "ShowUpgrades"),
+          "ShowUpgrades gated off by persisted ShowUpgrades=1");
+    check(has(fired_win, "CheckOffersStartOnFightEnd"),
+          "FightEnd Win matches CheckOffersStartOnFightEnd");
+    check(has(fired_win, "SurvivalCounterReset"),
+          "FightEnd Win matches SurvivalCounterReset");
+    // JS sequential queue: Zone2Guard2Defeated (priority 999) runs first and
+    // parks at Buffalo; SecondDuelUnlock/CheckOffersStartOnFightEnd wait SC=0.
+    check(q.has_dialog() && q.dialog().title == "NAME_BUFFALO",
+          "top dialog is Buffalo (Zone2Guard2Defeated runs before queued quests)");
+    q.press_dialog(app, 1);
+    check(q.has_dialog() && q.dialog().title == "characterThief",
+          "Thief Accept/Reject dialog queued after Buffalo");
+    q.press_dialog(app, 1);
+    check(q.has_dialog() && q.dialog().title == "characterThief",
+          "Accept nested dialog queued after Thief Accept");
+    q.press_dialog(app, 1);
+    // Zone2Guard2Defeated completes -> Mt pumps queued SecondDuelUnlock.
+    check(q.has_dialog() && q.dialog().title == "characterMay",
+          "queued SecondDuelUnlock pumps May dialog after Guard2Defeated");
+    q.press_dialog(app, 1);
+    check(!q.has_modal() && q.has_notification(),
+          "May OK completes SecondDuelUnlock, posts Notification bar, pumps offer quest");
+    check(var_get("Zone2Guard2Greetings") == "1",
+          "Guard2Greetings state preserved");
+    bool duel_ok = false, focus_ok = false, vars_ok = false, money_ok = false;
+    bool quests_cleared = true;
+    try {
+        const sf2::app::WarriorSave w = app.save().load();
+        const sf2::app::WarriorSave::BattleRecord* br =
+            w.find_battle("ZONE_2", "Duel");
+        duel_ok = br != nullptr && !br->locked && !br->hidden;
+        focus_ok = w.map_focus == "ZONE_2|Duel";
+        const auto cd = w.variables.find("CurrentDuel");
+        const auto dn = w.variables.find("DoNotShowDuelNotify");
+        vars_ok = cd != w.variables.end() && cd->second == "ZONE_2|Duel|1" &&
+                  dn != w.variables.end() && dn->second == "1";
+        money_ok = w.money == 1570;
+        for (const WarriorSave::QuestState& qs : w.quests) {
+            if (qs.name != "StoryTutorialWelcome") quests_cleared = false;
+        }
+    } catch (const std::exception&) {
+    }
+    check(duel_ok, "ShowBattle ZONE_2|Duel Locked=0 applied by pumped SecondDuelUnlock");
+    check(focus_ok, "SetMapFocus ZONE_2|Duel applied by queued SecondDuelUnlock");
+    check(vars_ok, "CurrentDuel/DoNotShowDuelNotify written by queued SecondDuelUnlock");
+    check(money_ok, "TakeCurrency 450 applied (2020 -> 1570) by Thief Accept");
+    check(quests_cleared, "all completed quest checkpoints cleared (only seed row left)");
+    std::filesystem::create_directories("reference/traces");
+    std::filesystem::copy_file(app.save_path(), "reference/traces/native_quest_zone2_guard2_win_save.xml",
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "native Guard2 Win save snapshot written for quest-layer diff");
+    restore_raw();
+    const bool all = checks == passed;
+    std::fprintf(stdout, "[qoracle2gw] %d passed, %d failed\n", passed, checks - passed);
+    std::fprintf(stdout, "[qoracle2gw] RESULT %s\n", all ? "PASS" : "FAIL");
+    std::fflush(stdout);
+    return all;
 }
 
 // `--quest-oracle-duel-probe`: oracle-backed differential for the shipped
@@ -4550,6 +4713,7 @@ bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     bool quest_zones_probe_mode = false;  // --quest-zones-probe
     bool quest_oracle_diff_mode = false;  // --quest-oracle-diff-probe
     bool quest_oracle_guard2_mode = false;  // --quest-oracle-guard2-probe
+    bool quest_oracle_guard2_win_mode = false;  // --quest-oracle-g2win-probe
     bool quest_oracle_duel_mode = false;  // --quest-oracle-duel-probe
     bool quest_oracle_cypher_mode = false;  // --quest-oracle-cypher-probe
     bool quest_oracle_cypher2_mode = false;  // --quest-oracle-cypher2-probe
@@ -4958,6 +5122,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         {"--quest-zones-probe", &quest_zones_probe_mode},
         {"--quest-oracle-diff-probe", &quest_oracle_diff_mode},
         {"--quest-oracle-guard2-probe", &quest_oracle_guard2_mode},
+        {"--quest-oracle-g2win-probe", &quest_oracle_guard2_win_mode},
         {"--quest-oracle-duel-probe", &quest_oracle_duel_mode},
         {"--quest-oracle-cypher-probe", &quest_oracle_cypher_mode},
         {"--quest-oracle-cypher2-probe", &quest_oracle_cypher2_mode},
@@ -6823,6 +6988,11 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     }
     if (quest_oracle_guard2_mode) {
         const bool ok = quest_oracle_guard2_probe_run(app);
+        app.shutdown();
+        return ok ? 0 : 1;
+    }
+    if (quest_oracle_guard2_win_mode) {
+        const bool ok = quest_oracle_guard2_win_probe_run(app);
         app.shutdown();
         return ok ? 0 : 1;
     }

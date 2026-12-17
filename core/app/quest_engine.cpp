@@ -3331,7 +3331,7 @@ QuestEngine::ActionRest QuestEngine::run_actions(
             // `ha.F().Yba()` — drop every queued (SC!=1) quest BEFORE resolving
             // and starting the fight. The port's queued-not-run entries live in
             // `deferred_fight_quests_` (see `clear_quest_queue_all`).
-            clear_quest_queue_all();
+            clear_quest_queue_all(app);
             // JS `Sn` (the `Fight` action, `g="1EB"` L548832): `parse` keeps the
             // raw `Name` (`this.Ba`), and `S(a)` resolves it through a fresh
             // journal — `c.fc(this.Ba,b)` — BEFORE the lookup. The shipped quest
@@ -6122,7 +6122,7 @@ void QuestEngine::resume_run(App& app, PendingRun& run) {
         pending_.push_back(std::move(run));
     } else {
         run.actions.clear();
-        if (!quest_active(run.quest)) clear_quest_checkpoint(app, run.quest);
+        notify_quest_done(app, run.quest);
     }
 }
 
@@ -6173,6 +6173,7 @@ bool QuestEngine::resume_tutorial_gate(App& app) {
         j2.action_id = u;
         fire(app, "Activate", j2);
     }
+    if (!tutorial_gate_.active) notify_quest_done(app, gate.quest);
     return !tutorial_gate_.active;
 }
 
@@ -6691,10 +6692,14 @@ bool QuestEngine::quest_active(const std::string& name) const {
         if (q.name == name && q.allow_doubles) return false;
     }
     for (const EngineDialog& d : dialogs_) {
+        if (is_bar_notification(d)) continue;
         if (d.quest == name) return true;
     }
     for (const PendingRun& r : pending_) {
         if (r.quest == name) return true;
+    }
+    for (const QueuedMatch& qm : queued_matches_) {
+        if (qm.index < quests_.size() && quests_[qm.index].name == name) return true;
     }
     // JS `GEa` (L521470) checks the whole `Dh` queue; a deferred Fight match
     // is still in `Dh` until `qT()` runs it, so it is "active" (skip re-fire).
@@ -6714,7 +6719,7 @@ bool QuestEngine::quest_active(const std::string& name) const {
 // latch — the removed quest stays eligible to re-enter the queue on a later
 // matching event (exactly the JS rule; the port used to latch the name
 // forever).
-void QuestEngine::clear_quest_queue(const std::string& name) {
+void QuestEngine::clear_quest_queue(App& app, const std::string& name) {
     if (name.empty()) return;
     // `lcb(a)` matches the quest `Name` OR one of its `Group` entries (`O8`).
     // The port does not parse `<Quest Group>` (no shipped ClearQuestQueue
@@ -6728,11 +6733,20 @@ void QuestEngine::clear_quest_queue(const std::string& name) {
             removed = true;
         }
     }
+    for (std::size_t i = queued_matches_.size(); i-- > 0;) {
+        const std::size_t qi = queued_matches_[i].index;
+        if (qi < quests_.size() && quests_[qi].name == name) {
+            queued_matches_.erase(queued_matches_.begin() + static_cast<std::ptrdiff_t>(i));
+            clear_quest_checkpoint(app, name);
+            removed = true;
+        }
+    }
     for (std::size_t i = deferred_fight_quests_.size(); i-- > 0;) {
         const std::size_t qi = deferred_fight_quests_[i].first;
         if (qi < quests_.size() && quests_[qi].name == name) {
             deferred_fight_quests_.erase(deferred_fight_quests_.begin() +
                                          static_cast<std::ptrdiff_t>(i));
+            clear_quest_checkpoint(app, name);
             removed = true;
         }
     }
@@ -6760,18 +6774,198 @@ void QuestEngine::clear_quest_queue(const std::string& name) {
     std::fflush(stdout);
 }
 
-void QuestEngine::clear_quest_queue_all() {
+void QuestEngine::clear_quest_queue_all(App& app) {
     // JS `ha.Yba()` L523358: `let b=this.Dh.length-1; while(b>=0){ let c=
     // this.Dh[b]; if(!(c.SC==1 || a!=null && a.length!=0 && !c.lcb(a))){...m.ye(
     // this.Dh,b);} --b; }` with `a` undefined -> the filter term drops out, so
     // every entry with `SC != 1` is removed. In the port the only SC==0 analog
     // is `deferred_fight_quests_` (matched while scene==Fight, not yet run).
-    const std::size_t n = deferred_fight_quests_.size();
+    const std::size_t n = deferred_fight_quests_.size() + queued_matches_.size();
+    for (const QueuedMatch& qm : queued_matches_) {
+        if (qm.index < quests_.size()) {
+            clear_quest_checkpoint(app, quests_[qm.index].name);
+        }
+    }
+    for (const auto& dq : deferred_fight_quests_) {
+        if (dq.first < quests_.size()) {
+            clear_quest_checkpoint(app, quests_[dq.first].name);
+        }
+    }
     deferred_fight_quests_.clear();
+    queued_matches_.clear();
     std::fprintf(stdout,
                  "[quest] EFight -> Yba() dropped %zu queued (SC!=1) quest(s)\n",
                  n);
     std::fflush(stdout);
+}
+
+bool QuestEngine::quest_has_live_run(const std::string& name) const {
+    if (name.empty()) return false;
+    for (const EngineDialog& d : dialogs_) {
+        if (is_bar_notification(d)) continue;
+        if (d.quest == name) return true;
+    }
+    for (const PendingRun& r : pending_) {
+        if (r.quest == name) return true;
+    }
+    if (tutorial_gate_.active && tutorial_gate_.quest == name) return true;
+    return false;
+}
+
+void QuestEngine::notify_quest_done(App& app, const std::string& name) {
+    if (name.empty()) return;
+    if (quest_has_live_run(name)) return;
+    // JS `vxa` -> `Jp.clearParameters(); p.o.save()` then `Mt` removes the
+    // instance from `Dh` and re-arms `EJ` when more queued quests remain.
+    clear_quest_checkpoint(app, name);
+    pump_queued_matches(app, name);
+}
+
+void QuestEngine::pump_queued_matches(App& app, const std::string& blocker) {
+    for (;;) {
+        std::size_t k = queued_matches_.size();
+        for (std::size_t i = 0; i < queued_matches_.size(); ++i) {
+            if (queued_matches_[i].blocker == blocker) { k = i; break; }
+        }
+        if (k >= queued_matches_.size()) return;
+        QueuedMatch item = std::move(queued_matches_[k]);
+        queued_matches_.erase(queued_matches_.begin() + static_cast<std::ptrdiff_t>(k));
+        if (item.index >= quests_.size()) continue;
+        const std::string qname = quests_[item.index].name;
+        std::vector<std::string> fired_local;
+        std::vector<std::string> attaches;
+        const bool parked = run_queued_quest(
+            app, quests_[item.index], item.journal, item.event,
+            fired_local, 0, attaches);
+        if (!attaches.empty()) {
+            EvalCtx c;
+            c.journal = item.journal;
+            c.level = item.journal.player_level;
+            try {
+                const WarriorSave w = app.save().load();
+                c.story_step = w.story_step();
+                c.level = w.level;
+                c.save = w;
+                c.save_loaded = true;
+            } catch (const std::exception&) {
+            }
+            load_ctx_ = c;
+            for (const std::string& f : attaches) load_quest_file(app, f);
+        }
+        if (parked) {
+            for (QueuedMatch& qm : queued_matches_) {
+                if (qm.blocker == blocker) qm.blocker = qname;
+            }
+            return;
+        }
+    }
+}
+
+bool QuestEngine::run_queued_quest(
+    App& app, const QuestDef& q, const QuestJournal& journal,
+    const std::string& event, std::vector<std::string>& fired, int depth,
+    std::vector<std::string>& attaches) {
+    const std::string qname = q.name;
+    const std::vector<QuestAction> qactions = q.actions;
+    QuestSideEffects fx;
+    std::map<std::string, std::string> locals;  // run-local vars
+    const ActionRest rest =
+        run_actions(app, qactions, journal, fx, locals, qname, 0);
+    apply_effects(app, fx);
+    enqueue_effects(app, fx, journal, locals, qname);
+    bool parked = false;
+    if (rest.dialog_parked) {
+        attach_dialog_park(rest, locals);
+        parked = true;
+    } else if (rest.suspended) {
+        PendingRun run;
+        run.actions = rest.rest;
+        run.journal = journal;
+        run.locals = locals;
+        run.quest = qname;
+        run.frames = rest.frames;
+        std::fprintf(stdout, "[quest] Wait %d frames -> deferred %zu actions\n",
+                     rest.frames, run.actions.size());
+        std::fflush(stdout);
+        pending_.push_back(std::move(run));
+        parked = true;
+    }
+    if (tutorial_gate_.active && tutorial_gate_.quest == qname) parked = true;
+    if (!parked) clear_quest_checkpoint(app, qname);
+    if (!fx.flash_targets.empty()) flash_target_ = fx.flash_targets.back();
+    if (!fx.menu_flashes.empty()) nav_flash_ = fx.menu_flashes.back();
+    if (fx.has_map_focus) last_map_focus_ = fx.map_focus;
+    (void)fired;
+    std::string step;
+    try { step = app.save().load().story_step(); } catch (const std::exception&) {}
+    std::fprintf(stdout, "[quest] FIRED %s on %s (step=%s scene=%s->%s)\n",
+                 qname.c_str(), event.c_str(), step.c_str(),
+                 journal.scene_from.c_str(), journal.scene_to.c_str());
+    std::fflush(stdout);
+    if (!fx.dialogs.empty()) {
+        for (const std::string& d : fx.dialogs) {
+            std::fprintf(stdout, "[quest]   dialog: %s\n", d.c_str());
+        }
+    }
+    if (!fx.scene_requests.empty()) {
+        for (const std::string& sr : fx.scene_requests) {
+            std::fprintf(stdout, "[quest]   scene request (record only): %s\n", sr.c_str());
+        }
+    }
+    if (!fx.fight_requests.empty()) {
+        for (const std::string& fr : fx.fight_requests) {
+            last_fight_requests_.push_back(fr);
+            std::fprintf(stdout, "[quest]   fight request (record only): %s\n", fr.c_str());
+        }
+    }
+    for (const std::string& s2 : fx.minigames) {
+        std::fprintf(stdout, "[quest]   minigame (record only): %s\n", s2.c_str());
+    }
+    for (const std::string& s2 : fx.clicks) {
+        std::fprintf(stdout, "[quest]   click (record only): %s\n", s2.c_str());
+    }
+    for (const std::string& s2 : fx.toggle_items) {
+        std::fprintf(stdout, "[quest]   toggle item (record only): %s\n", s2.c_str());
+    }
+    for (const std::string& s2 : fx.discounts) {
+        std::fprintf(stdout, "[quest]   discount (record only): %s\n", s2.c_str());
+    }
+    for (const std::string& s2 : fx.map_button_shows) {
+        std::fprintf(stdout, "[quest]   show map button (record only): %s\n", s2.c_str());
+    }
+    for (const std::string& s2 : fx.map_button_hides) {
+        std::fprintf(stdout, "[quest]   hide map button (record only): %s\n", s2.c_str());
+    }
+    for (const std::string& s2 : fx.duel_timer_resets) {
+        std::fprintf(stdout, "[quest]   reset duel timer (record only): %s\n", s2.c_str());
+    }
+    for (const std::string& s2 : fx.timer_sets) {
+        std::fprintf(stdout, "[quest]   timer set (record only): %s\n", s2.c_str());
+    }
+    for (const std::string& s2 : fx.timer_ends) {
+        std::fprintf(stdout, "[quest]   timer end (record only): %s\n", s2.c_str());
+    }
+    for (const std::string& s2 : fx.foreach_runs) {
+        std::fprintf(stdout, "[quest]   foreach (record only): %s\n", s2.c_str());
+    }
+    for (const std::string& s2 : fx.menu_flashes) {
+        std::fprintf(stdout, "[quest]   nav flash: %s\n", s2.c_str());
+    }
+    for (const std::string& s2 : fx.attach_files) {
+        std::fprintf(stdout, "[quest]   attach quest file: %s\n", s2.c_str());
+    }
+    for (const std::string& s2 : fx.unknown) {
+        std::fprintf(stdout, "[quest]   action (record only): %s\n", s2.c_str());
+    }
+    std::fflush(stdout);
+    for (const std::string& c : fx.clears) clear_quest_queue(app, c);
+    for (const std::string& f : fx.attach_files) attaches.push_back(f);
+    for (const std::string& u : fx.activate_requests) {
+        QuestJournal j2 = journal;
+        j2.action_id = u;
+        fire_inner(app, "Activate", j2, fired, depth + 1);
+    }
+    return parked;
 }
 
 void QuestEngine::fire_inner(App& app, const std::string& event,
@@ -6840,202 +7034,39 @@ void QuestEngine::fire_inner(App& app, const std::string& event,
                          if (!c_active && d_active) return true;   // Wy -> -1
                          return c.priority > d.priority;  // pb(d.priority,c.priority)
                      });
+    // JS `Qaa(a)` -> `a.jLa(ta)` auto-checkpoints EVERY matched quest when `RA`
+    // adds it to `Dh` (before its action chain runs).
     for (std::size_t i : order) {
-        const QuestDef& q = quests_[i];
-        // JS `ha.add` (L522089): `a=wa.F().Td.Tf; this.EJ||this.xN||a==6||
-        // (this.EJ=!0)`. While the mounted scene is Fight(6) the queue does
-        // NOT auto-run; `RA` only queues + sorts (`Rla` L521963), and the run
-        // happens on the next `qT()`. The ONLY event JS fires while the mounted
-        // scene is genuinely 6 is `FightEnd` (`v.kD` L50634: `RA(
-        // "QUEST_EVENT_FIGHT_END")` then a CONDITIONAL `qT()`); so a quest
-        // matched on `FightEnd` must run its actions when the next scene mounts
-        // — NOT on the results screen (the reported F: the level-up `snd_learn`
-        // played on the stats screen).
-        //
-        // DIVERGENCE (the reported "after Kenji the knives quest never starts"):
-        // the gate used to defer EVERY event except SceneLoaded/ChangeTab while
-        // `current_scene_ == "Fight"`. But the port runs a matched quest's whole
-        // action chain SYNCHRONOUSLY and only QUEUES its `ChangeScene` for the
-        // next `tick` (`nav_queue_`), whereas JS `Gn.qIa` (L1032) calls
-        // `wa.F().mp(...)` INLINE — so a later `<Activate>` in the SAME chain
-        // sees the NEW scene in JS but the stale "Fight" in the port. The
-        // shipped `StoryTutorialShop` (tutorial_quests.xml L89-95) ends with
-        // `<Activate ActionID="StoryTutorialOpenScene"/>` AFTER its
-        // `<ChangeScene>`; the port deferred that Activate to "the next scene
-        // load", which the `wa.mp` abort (the matched ChangeTab suppresses
-        // SceneLoaded) never delivered. The Activate (the shop nav guidance)
-        // then sat in `deferred_fight_quests_` forever AND latched
-        // `quest_active("StoryTutorialOpenScene")` (`quest_active` counts a
-        // deferred entry), so the post-purchase Activate — the Map guidance —
-        // was suppressed too (the second report: "after the purchase a restart
-        // is needed"). Restarting dropped the in-memory deferred entry, which
-        // is why it "fixed" it. `Activate` is fired via `Ge.Qob` L43170
-        // (`ha.F().RA("QUEST_EVENT_ACTIVATE")`), and JS's own `add` scene gate
-        // sees the already-Changed scene; deferring it is never JS-exact.
+        auto_checkpoint_quest(app, quests_[i], journal);
+    }
+    for (std::size_t pos = 0; pos < order.size(); ++pos) {
+        const std::size_t i = order[pos];
+        const std::string qname = quests_[i].name;
         if (current_scene_ == "Fight" && event == "FightEnd") {
             deferred_fight_quests_.emplace_back(i, journal);
             std::fprintf(stdout,
                          "[quest] %s matched on %s (scene=Fight) -> deferred to next "
                          "scene load\n",
-                         q.name.c_str(), event.c_str());
+                         qname.c_str(), event.c_str());
             std::fflush(stdout);
             continue;
         }
-        // NOT a fire gate. JS `be.Gib` (L517407) makes `Place` ONLY the
-        // auto-checkpoint scene index (`this.k7 = be.ifa(Place||"Map")` ->
-        // each action's `Faa` -> `Ln.iLa` L531194 `setParameters(a, Faa,
-        // index)` -> `QuestParameters.ScreenIndex`). The fire pump `ha.RA`
-        // (L522515) compares `e.compare(this.ta)` (conditions) and NEVER the
-        // mounted screen, so a set fires on its listened-to event whatever
-        // scene is up. `q.place` is read only by the `Checkpoint` action.
-        QuestSideEffects fx;
-        std::map<std::string, std::string> locals;  // run-local vars
-        // JS `Qaa(a)` -> `a.jLa(ta)` auto-checkpoints the matched quest before
-        // its action chain runs (`Ln.iLa`/`WO`). Completion clears it.
-        auto_checkpoint_quest(app, q, journal);
-        const ActionRest rest =
-            run_actions(app, q.actions, journal, fx, locals, q.name, 0);
-        apply_effects(app, fx);
-        // Live actions (`Gn`/`go`/`Nn`/`eo`) + a suspended `Wait` tail.
-        enqueue_effects(app, fx, journal, locals, q.name);
-        if (rest.dialog_parked) {
-            // D1: the chain parked at a widget dialog; `He.gf` L1062 (the
-            // dismissal) owns the resume, NOT `tick`.
-            attach_dialog_park(rest, locals);
-        } else if (rest.suspended) {
-            PendingRun run;
-            run.actions = rest.rest;
-            run.journal = journal;
-            run.locals = locals;
-            run.quest = q.name;
-            run.frames = rest.frames;
-            std::fprintf(stdout, "[quest] Wait %d frames -> deferred %zu actions\n",
-                         rest.frames, run.actions.size());
-            std::fflush(stdout);
-            pending_.push_back(std::move(run));
-        } else if (!quest_active(q.name)) {
-            clear_quest_checkpoint(app, q.name);
-        }
-        // Live UI guidance (draw-only, last value wins): the shell reads
-        // these each frame instead of the quest auto-acting.
-        if (!fx.flash_targets.empty()) flash_target_ = fx.flash_targets.back();
-        if (!fx.menu_flashes.empty()) nav_flash_ = fx.menu_flashes.back();
-        if (fx.has_map_focus) last_map_focus_ = fx.map_focus;
-        // `Unresumable` is NOT a session latch (see the fire gate above): the
-        // instance leaves `Dh` when its run ends. `ClearQuestQueue` is likewise
-        // transient (`clear_quest_queue`); nothing here latches the name.
-        fired.push_back(q.name);
-        std::fprintf(stdout, "[quest] FIRED %s on %s (step=%s scene=%s->%s)\n",
-                     q.name.c_str(), event.c_str(), ctx.story_step.c_str(),
-                     journal.scene_from.c_str(), journal.scene_to.c_str());
-        if (!fx.dialogs.empty()) {
-            for (const std::string& d : fx.dialogs) {
-                std::fprintf(stdout, "[quest]   dialog: %s\n", d.c_str());
+        fired.push_back(qname);
+        const bool parked =
+            run_queued_quest(app, quests_[i], journal, event, fired, depth, attaches);
+        if (parked) {
+            // JS `eLa` stops after one quest parks at a dialog/`Wait`; the
+            // remaining matched quests stay queued (SC=0) in `Dh` until `Mt`
+            // fires on completion (`EJ=true` -> next `eLa`).
+            for (std::size_t k = pos + 1; k < order.size(); ++k) {
+                fired.push_back(quests_[order[k]].name);
+                queued_matches_.push_back(
+                    QueuedMatch{order[k], journal, event, qname});
             }
-        }
-        if (!fx.scene_requests.empty()) {
-            for (const std::string& s : fx.scene_requests) {
-                std::fprintf(stdout, "[quest]   scene request (record only): %s\n", s.c_str());
-            }
-        }
-        if (!fx.fight_requests.empty()) {
-            for (const std::string& s : fx.fight_requests) {
-                last_fight_requests_.push_back(s);
-                std::fprintf(stdout, "[quest]   fight request (record only): %s\n", s.c_str());
-            }
-        }
-        if (!fx.minigames.empty()) {
-            for (const std::string& s : fx.minigames) {
-                std::fprintf(stdout, "[quest]   minigame (record only): %s\n", s.c_str());
-            }
-        }
-        if (!fx.clicks.empty()) {
-            for (const std::string& s : fx.clicks) {
-                std::fprintf(stdout, "[quest]   click (record only): %s\n", s.c_str());
-            }
-        }
-        if (!fx.toggle_items.empty()) {
-            for (const std::string& s : fx.toggle_items) {
-                std::fprintf(stdout, "[quest]   toggle item (record only): %s\n", s.c_str());
-            }
-        }
-        if (!fx.discounts.empty()) {
-            for (const std::string& s : fx.discounts) {
-                std::fprintf(stdout, "[quest]   discount (record only): %s\n", s.c_str());
-            }
-        }
-        if (!fx.map_button_shows.empty()) {
-            for (const std::string& s : fx.map_button_shows) {
-                std::fprintf(stdout, "[quest]   show map button (record only): %s\n",
-                             s.c_str());
-            }
-        }
-        if (!fx.map_button_hides.empty()) {
-            for (const std::string& s : fx.map_button_hides) {
-                std::fprintf(stdout, "[quest]   hide map button (record only): %s\n",
-                             s.c_str());
-            }
-        }
-        if (!fx.duel_timer_resets.empty()) {
-            for (const std::string& s : fx.duel_timer_resets) {
-                std::fprintf(stdout, "[quest]   reset duel timer (record only): %s\n",
-                             s.c_str());
-            }
-        }
-        if (!fx.timer_sets.empty()) {
-            for (const std::string& s : fx.timer_sets) {
-                std::fprintf(stdout, "[quest]   timer set (record only): %s\n", s.c_str());
-            }
-        }
-        if (!fx.timer_ends.empty()) {
-            for (const std::string& s : fx.timer_ends) {
-                std::fprintf(stdout, "[quest]   timer end (record only): %s\n", s.c_str());
-            }
-        }
-        if (!fx.foreach_runs.empty()) {
-            for (const std::string& s : fx.foreach_runs) {
-                std::fprintf(stdout, "[quest]   foreach (record only): %s\n", s.c_str());
-            }
-        }
-        if (!fx.menu_flashes.empty()) {
-            for (const std::string& s : fx.menu_flashes) {
-                std::fprintf(stdout, "[quest]   nav flash: %s\n", s.c_str());
-            }
-        }
-        if (!fx.attach_files.empty()) {
-            for (const std::string& s : fx.attach_files) {
-                std::fprintf(stdout, "[quest]   attach quest file: %s\n", s.c_str());
-            }
-        }
-        if (!fx.unknown.empty()) {
-            for (const std::string& s : fx.unknown) {
-                std::fprintf(stdout, "[quest]   action (record only): %s\n", s.c_str());
-            }
-        }
-        std::fflush(stdout);
-        // Queue clears (`Mn.S` L1037 -> `ha.F().Yba(names)`, L523358): remove
-        // matching NON-running entries from the active queue (`Dh`) — a
-        // transient removal, NOT a session latch (see `clear_quest_queue`).
-        for (const std::string& c : fx.clears) clear_quest_queue(c);
-        for (const std::string& f : fx.attach_files) attaches.push_back(f);
-        // Refresh the step/save snapshot for later quests in this firing.
-        try {
-            const WarriorSave w = app.save().load();
-            ctx.story_step = w.story_step();
-            ctx.level = w.level;
-            ctx.save = w;
-            ctx.save_loaded = true;
-        } catch (const std::exception&) {
-        }
-        // Chained Activate (`Ge` L1024): re-fire synchronously with
-        // `Ge.MZ` = ActionID. Done last so an attach inside it has already
-        // been collected (`attaches` above) and never touches `q`.
-        for (const std::string& u : fx.activate_requests) {
-            QuestJournal j2 = journal;
-            j2.action_id = u;
-            fire_inner(app, "Activate", j2, fired, depth + 1);
+            break;
         }
     }
+
     // `AttachQuestFile` (`Bn.S` L1025 -> `L3`): load after the pass, so the
     // loaded quests register for FUTURE events only (JS `RA` semantics).
     for (const std::string& f : attaches) {
@@ -7118,13 +7149,17 @@ void QuestEngine::advance_dialog_page() {
 // dismissed dialog (`dlg.continuation`, `Yb` L954).
 void QuestEngine::resume_dialog_chain(App& app, EngineDialog& dlg,
                                       std::vector<std::string>* fights_out) {
-    if (dlg.continuation.empty()) return;
+    if (dlg.continuation.empty()) {
+        notify_quest_done(app, dlg.quest);
+        return;
+    }
     std::map<std::string, std::string> locals = dlg.continuation_locals;
     std::fprintf(stdout, "[quest] dialog dismissed -> resume chain (%zu actions)\n",
                  dlg.continuation.size());
     std::fflush(stdout);
     run_chain_effects(app, dlg.continuation, dlg.journal, locals, dlg.quest,
                       std::vector<QuestAction>(), fights_out);
+    notify_quest_done(app, dlg.quest);
 }
 
 // `Ib.TL(a)` L80110-80113: the bar keeps ONE completion callback
@@ -7149,6 +7184,7 @@ void QuestEngine::resume_notification_chain(App& app, EngineDialog& dlg,
     std::fflush(stdout);
     run_chain_effects(app, tail, dlg.journal, locals, dlg.quest,
                       std::vector<QuestAction>(), fights_out);
+    notify_quest_done(app, dlg.quest);
 }
 
 // `Ib.Qhb` L1907 (`this.gYa() ? (this.TL(!1), ..., this.Sr(), ...) : this.TL(!1)`):
@@ -7222,6 +7258,7 @@ void QuestEngine::dismiss_dialog(App& app) {
     EngineDialog dlg = std::move(dialogs_[mi]);
     dialogs_.erase(dialogs_.begin() + static_cast<std::ptrdiff_t>(mi));
     resume_dialog_chain(app, dlg, nullptr);
+    notify_quest_done(app, dlg.quest);
 }
 
 // JS `od.aa` L61716-27: `if (this.V7 || this.oEa || this.Aqa ||
@@ -7320,7 +7357,7 @@ QuestEngine::ActionRest QuestEngine::run_chain_effects(
     if (fights_out != nullptr) {
         for (const std::string& f : fx.fight_requests) fights_out->push_back(f);
     }
-    for (const std::string& c : fx.clears) clear_quest_queue(c);
+    for (const std::string& c : fx.clears) clear_quest_queue(app, c);
     if (!fx.attach_files.empty()) {
         EvalCtx c;
         c.journal = journal;
@@ -7396,6 +7433,7 @@ std::vector<std::string> QuestEngine::press_notification(App& app,
                         std::make_move_iterator(nested.begin()),
                         std::make_move_iterator(nested.end()));
     }
+    if (!dlg.quest.empty()) notify_quest_done(app, dlg.quest);
     return fights;
 }
 
@@ -7475,9 +7513,7 @@ std::vector<std::string> QuestEngine::press_dialog(App& app, int button_index) {
                         std::make_move_iterator(nested.begin()),
                         std::make_move_iterator(nested.end()));
     }
-    if (!dlg.quest.empty() && !quest_active(dlg.quest)) {
-        clear_quest_checkpoint(app, dlg.quest);
-    }
+    if (!dlg.quest.empty()) notify_quest_done(app, dlg.quest);
     if (!fights.empty()) {
         // Observability for the story/fight handshake: the dialog plate that
         // carries `<Fight>` (the Lynx `StoryTutorialBossFight`, tutorial_

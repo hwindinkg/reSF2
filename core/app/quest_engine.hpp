@@ -983,6 +983,7 @@ public:
         dialogs_.clear();
         pending_.clear();
         deferred_fight_quests_.clear();
+        queued_matches_.clear();
         tutorial_gate_ = TutorialGate{};
         global_vars_.clear();
         flash_target_.clear();
@@ -1010,6 +1011,24 @@ public:
     void auto_checkpoint_quest(App& app, const QuestDef& q,
                                const QuestJournal& journal);
     void clear_quest_checkpoint(App& app, const std::string& name);
+    // JS `ha.RA` matches every listener into `Dh`, then `eLa` runs ONE quest
+    // at a time: a quest that parks at a dialog/`Wait` blocks the remaining
+    // matches of that event until it completes (`Mt` -> `EJ=true`). The port
+    // used to run all matched quests immediately, so side effects and dialog
+    // order for multi-quest events (FightEnd Win) diverged from JS.
+    struct QueuedMatch {
+        std::size_t index = 0;
+        QuestJournal journal;
+        std::string event;
+        std::string blocker;
+    };
+    std::vector<QueuedMatch> queued_matches_;
+    bool run_queued_quest(App& app, const QuestDef& q, const QuestJournal& journal,
+                          const std::string& event, std::vector<std::string>& fired,
+                          int depth, std::vector<std::string>& attaches);
+    bool quest_has_live_run(const std::string& name) const;
+    void notify_quest_done(App& app, const std::string& name);
+    void pump_queued_matches(App& app, const std::string& blocker);
 
     // --- `Do`/`Eo`: the StoryTutorial lesson GATE (JS L1242/L1243) ----------
     // `StoryTutorialWelcome` (reference/extracted/xml/res/quest_extensions/
@@ -1551,13 +1570,13 @@ private:
     bool quest_active(const std::string& name) const;
     // JS `ha.Yba` (L523358) via `Mn.S` (L1037): remove matching NON-running
     // entries from the active queue (`Dh`). TRANSIENT — no session latch.
-    void clear_quest_queue(const std::string& name);
+    void clear_quest_queue(App& app, const std::string& name);
     // JS `ha.Yba()` NO-ARG (L523358) via `Sn.S` (L40258, the `<EFight>` action):
     // drop EVERY active-queue entry whose `SC != 1` — i.e. every matched but not
     // yet RUNNING quest. The port's running state is `pending_` / `dialogs_` /
     // `tutorial_gate_` (all SC==1); the queued-but-not-run state is
     // `deferred_fight_quests_` (SC==0), so only those are dropped.
-    void clear_quest_queue_all();
+    void clear_quest_queue_all(App& app);
     // JS `L3(a,b)` (L184): read one file, walk the root's children —
     // `Quest` -> register, `Include` -> `Sjb`.
     void load_quest_file(App& app, const std::string& rel);
