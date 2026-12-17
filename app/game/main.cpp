@@ -749,6 +749,98 @@ static bool quest_oracle_guard2_probe_run(App& app) {
 // Zone7_Cypher_Lecture1 must stay absent across both dialogs and become 1
 // after pressing the second OK; the resulting save is diffed against the
 // OracleShell savegame XML.
+// `--quest-oracle-cypher2-probe`: oracle-backed differential for the shipped
+// Zone 7 Cypher_challenges chain (Tournament|15 WinCount>=1, MINIBOSS_CYPHER
+// unavailable): FightEnter -> two Cypher dialogs -> ShowBattle MINIBOSS_CYPHER
+// + ToggleBattle Tournament off (Hidden=1) + SetMapFocus MINIBOSS_CYPHER +
+// SetVariable Zone7CypherChallenges=1.
+static bool quest_oracle_cypher2_probe_run(App& app) {
+    glfwHideWindow(app.renderer().window());
+    int checks = 0, passed = 0;
+    auto check = [&](bool ok, const std::string& what) {
+        ++checks;
+        if (ok) ++passed;
+        std::fprintf(stdout, "[qoracle7c] %s %s\n", ok ? "PASS" : "FAIL", what.c_str());
+        std::fflush(stdout);
+    };
+    std::string raw_orig;
+    {
+        std::ifstream in(app.save_path(), std::ios::binary);
+        raw_orig.assign(std::istreambuf_iterator<char>(in),
+                        std::istreambuf_iterator<char>());
+    }
+    const auto restore_raw = [&]() {
+        if (!raw_orig.empty()) {
+            std::ofstream out(app.save_path(), std::ios::binary);
+            out.write(raw_orig.data(), static_cast<std::streamsize>(raw_orig.size()));
+        }
+    };
+    const char* seed_path = "reference/traces/ui/oracle_quest_zone7_cypher_challenges_seed.xml";
+    std::error_code ec;
+    std::filesystem::copy_file(seed_path, app.save_path(),
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "oracle Cypher_challenges seed XML copied to save path");
+    app.set_headless_frames(0);
+    QuestEngine& q = app.quest_engine();
+    q.clear_dialogs();
+    q.unlock_nav();
+    q.unlock_controls();
+    q.reset_session_for_reload();
+    q.load_persisted_save_state(app);
+    oracle_probe_boot_events(app, q);
+    const auto var_get = [&]() -> std::string {
+        try {
+            const sf2::app::WarriorSave w = app.save().load();
+            const auto it = w.variables.find("Zone7CypherChallenges");
+            if (it != w.variables.end()) return it->second;
+        } catch (const std::exception&) {
+        }
+        return std::string();
+    };
+    const auto has = [](const std::vector<std::string>& v, const char* n) {
+        return std::find(v.begin(), v.end(), n) != v.end();
+    };
+    QuestJournal j;
+    j.fight = "ZONE_7|MINIBOSS_SHROUD|1";
+    j.player_level = 1;
+    std::vector<std::string> fired = q.fire(app, "FightEnter", j);
+    check(has(fired, "Zone7_Cypher_challenges"),
+          "oracle Cypher_challenges seed FightEnter fires Zone7_Cypher_challenges");
+    check(q.has_dialog(), "Cypher_challenges first dialog queued (chain parked)");
+    check(var_get().empty(),
+          "Zone7CypherChallenges Users var NOT set before dialogs dismiss");
+    q.press_dialog(app, 1);
+    check(q.has_dialog(), "Cypher_challenges second dialog queued after first OK");
+    q.press_dialog(app, 1);
+    check(!q.has_dialog(), "second OK completes the chain");
+    check(var_get() == "1", "Zone7CypherChallenges Users var = 1 after second OK");
+    bool cypher_ok = false, t_off_ok = false, focus_ok = false;
+    try {
+        const sf2::app::WarriorSave w = app.save().load();
+        const sf2::app::WarriorSave::BattleRecord* cy =
+            w.find_battle("ZONE_7", "MINIBOSS_CYPHER");
+        const sf2::app::WarriorSave::BattleRecord* tr =
+            w.find_battle("ZONE_7", "Tournament");
+        cypher_ok = cy != nullptr && !cy->locked && !cy->hidden;
+        t_off_ok = tr != nullptr && !tr->locked && tr->hidden;
+        focus_ok = w.map_focus == "ZONE_7|MINIBOSS_CYPHER";
+    } catch (const std::exception&) {
+    }
+    check(cypher_ok, "ShowBattle MINIBOSS_CYPHER writes visible/unlocked row");
+    check(t_off_ok, "ToggleBattle Tournament off writes Hidden=1");
+    check(focus_ok, "SetMapFocus writes ZONE_7|MINIBOSS_CYPHER");
+    std::filesystem::create_directories("reference/traces");
+    std::filesystem::copy_file(app.save_path(), "reference/traces/native_quest_zone7_cypher_challenges_save.xml",
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "native Cypher_challenges save snapshot written for quest-layer diff");
+    restore_raw();
+    const bool all = checks == passed;
+    std::fprintf(stdout, "[qoracle7c] %d passed, %d failed\n", passed, checks - passed);
+    std::fprintf(stdout, "[qoracle7c] RESULT %s\n", all ? "PASS" : "FAIL");
+    std::fflush(stdout);
+    return all;
+}
+
 static bool quest_oracle_cypher_probe_run(App& app) {
     glfwHideWindow(app.renderer().window());
     int checks = 0, passed = 0;
@@ -4343,6 +4435,7 @@ bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     bool quest_oracle_diff_mode = false;  // --quest-oracle-diff-probe
     bool quest_oracle_guard2_mode = false;  // --quest-oracle-guard2-probe
     bool quest_oracle_cypher_mode = false;  // --quest-oracle-cypher-probe
+    bool quest_oracle_cypher2_mode = false;  // --quest-oracle-cypher2-probe
     bool quest_oracle_challenge_mode = false;  // --quest-oracle-challenge-probe
     bool quest_oracle_loss_mode = false;  // --quest-oracle-loss-probe
     bool enchant_stat_probe_mode = false;  // --enchant-stat-probe
@@ -4749,6 +4842,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         {"--quest-oracle-diff-probe", &quest_oracle_diff_mode},
         {"--quest-oracle-guard2-probe", &quest_oracle_guard2_mode},
         {"--quest-oracle-cypher-probe", &quest_oracle_cypher_mode},
+        {"--quest-oracle-cypher2-probe", &quest_oracle_cypher2_mode},
         {"--quest-oracle-challenge-probe", &quest_oracle_challenge_mode},
         {"--quest-oracle-loss-probe", &quest_oracle_loss_mode},
     };
@@ -6616,6 +6710,11 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     }
     if (quest_oracle_cypher_mode) {
         const bool ok = quest_oracle_cypher_probe_run(app);
+        app.shutdown();
+        return ok ? 0 : 1;
+    }
+    if (quest_oracle_cypher2_mode) {
+        const bool ok = quest_oracle_cypher2_probe_run(app);
         app.shutdown();
         return ok ? 0 : 1;
     }

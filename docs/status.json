@@ -9,17 +9,17 @@
     "velocity_over_tolerance": 0
   },
   "file_loc": {
-    "measured_lines": 149388,
+    "measured_lines": 149510,
     "missing_lines": 7604,
     "missing_pct": 5,
-    "ported_lines": 73483,
+    "ported_lines": 73491,
     "ported_pct": 49,
-    "verified_lines": 68301,
+    "verified_lines": 68415,
     "verified_pct": 46
   },
-  "gates_at_zero": 242,
+  "gates_at_zero": 243,
   "gates_known_nonzero": 0,
-  "gates_total": 242,
+  "gates_total": 243,
   "generated_by": "harness/readme_status.py (called by harness/gates.py --full)",
   "known_nonzero_gates": [],
   "known_nonzero_groups": {
@@ -68,6 +68,14 @@
     "oracle_save": "reference/traces/ui/oracle_quest_zone7_cypher_save.xml",
     "result": "native rows == oracle rows; Offer DailyOffer_3_4 + OfferTimer match (timer delta 1s); fixed ToggleBattle semantics (Toggle=on -> Hidden=0 setter, not flip), SetMapFocus normalization and pack availability (CDN PlatformID=3 set)",
     "seed": "reference/traces/ui/oracle_quest_zone7_cypher_seed.xml"
+  },
+  "quest_oracle_cypher_challenges": {
+    "chain": "Zone7 Cypher_challenges (FightEnter with Tournament|15 WinCount>=1 -> 2 Cypher dialogs -> ShowBattle MINIBOSS_CYPHER + ToggleBattle Tournament off Hidden=1 + SetMapFocus + Zone7CypherChallenges=1; Dojo SceneLoaded offer start)",
+    "compares": "canonical Variable/Battle/Quest/Offer/MapFocus rows + deltas vs shared seed (19 rows) + offer Timer (<=5s clock tolerance)",
+    "gate": "quest-oracle-cypher-challenges",
+    "oracle_save": "reference/traces/ui/oracle_quest_zone7_cypher_challenges_save.xml",
+    "result": "native rows == oracle rows; ToggleBattle off writes Hidden=1 on ZONE_7|Tournament, MINIBOSS_CYPHER visible/unlocked, MapFocus=ZONE_7|MINIBOSS_CYPHER, Zone7CypherChallenges=1, Offer/Timer delta 1s",
+    "seed": "reference/traces/ui/oracle_quest_zone7_cypher_challenges_seed.xml"
   },
   "quest_oracle_diff": {
     "chain": "Zone2 Guard1Greetings (FightEnter ZONE_2|BOSS_HERMIT|1 + dialog dismiss; Dojo SceneLoaded offer start)",

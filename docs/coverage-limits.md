@@ -168,6 +168,15 @@ Left button and writes `native_quest_zone7_fightsleft_save.xml`; it equals the
 OracleShell save on 28/28 canonical rows (Variable/Battle/Quest/Offer/MapFocus),
 delta 0, Timer delta 1 s.
 
+`quest-oracle-cypher-challenges` (`--quest-oracle-cypher2-probe`) covers the
+Zone7 `Cypher_challenges` FightEnter chain on the seed with
+`ZONE_7|Tournament|15:1`: tapping the Shroud boot dialog fires FightEnter,
+the two Cypher dialogs park/resume, then `ShowBattle ZONE_7|MINIBOSS_CYPHER`
+writes a visible/unlocked row, `ToggleBattle ZONE_7|Tournament off` writes
+`Hidden="1"`, `SetMapFocus` writes `ZONE_7|MINIBOSS_CYPHER`, and
+`Zone7CypherChallenges=1`; the oracle save also carries the boot Offer/Timer.
+Native rows equal oracle 19/19 (incl. Offer/MapFocus), delta 0, Timer 1 s.
+
 ## Quest surfaces
 
 `quest-zones-probe` (73 checks; gate reports 74 PASS/0 FAIL including the
