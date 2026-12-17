@@ -581,7 +581,12 @@ static void oracle_probe_boot_events(App& app, QuestEngine& q) {
     sj.scene_from = "None";
     sj.scene_to = "Dojo";
     q.fire(app, "SceneLoaded", sj);
-    q.clear_dialogs();
+    // Let the SceneLoaded one-frame tails finish (CheckOffersLastChance Wait 1
+    // frame -> Activate -> quest complete, clearing its auto-checkpoint), then
+    // discard boot dialogs (e.g. Zone7 Shroud OnSessionStart) including their
+    // active-quest checkpoint rows.
+    for (int i = 0; i < 3; ++i) q.tick(app);
+    q.clear_dialogs_with_checkpoints(app);
 }
 
 // `--quest-oracle-diff-probe`: oracle-backed differential for the shipped

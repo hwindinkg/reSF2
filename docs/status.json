@@ -9,12 +9,12 @@
     "velocity_over_tolerance": 0
   },
   "file_loc": {
-    "measured_lines": 149681,
+    "measured_lines": 149765,
     "missing_lines": 7604,
     "missing_pct": 5,
-    "ported_lines": 73507,
+    "ported_lines": 73585,
     "ported_pct": 49,
-    "verified_lines": 68570,
+    "verified_lines": 68576,
     "verified_pct": 46
   },
   "gates_at_zero": 245,
@@ -119,10 +119,10 @@
   },
   "quest_oracle_secondduel": {
     "chain": "Zone2 SecondDuelUnlock (FightEnter with Fight[ZONE_2|BOSS_HERMIT|2].WinCount>=1 + Duel Locked/Available -> ShowBattle Duel Locked=0, SetMapFocus ZONE_2|Duel, CurrentDuel/DoNotShowDuelNotify vars, May dialog parked)",
-    "compares": "canonical Variable/Battle/Offer/MapFocus rows + deltas vs shared seed (19 rows, Quest rows excluded) + offer Timer (<=5s clock tolerance)",
+    "compares": "canonical Variable/Battle/Quest/Offer/MapFocus rows + deltas vs shared seed (21 rows incl active-quest row SecondDuelUnlock) + offer Timer (<=5s clock tolerance)",
     "gate": "quest-oracle-secondduel",
     "oracle_save": "reference/traces/ui/oracle_quest_zone2_secondduel_save.xml",
-    "result": "native non-Quest rows == oracle rows; both deltas add 5 Zone2 Battle records, MapFocus=ZONE_2|Duel, Offer/Timer and vars CurrentDuel=ZONE_2|Duel|1 + DoNotShowDuelNotify=1 (+ boot promo/survival/reminder). Known gap: oracle save also has active-quest checkpoint row SecondDuelUnlock while native does not persist active quest checkpoint rows (xnb/clearParameters semantics not ported)",
+    "result": "native rows == oracle rows; both deltas add 5 Zone2 Battle records, MapFocus=ZONE_2|Duel, Offer/Timer, vars CurrentDuel=ZONE_2|Duel|1 + DoNotShowDuelNotify=1 and active-quest checkpoint row <Quest FileName=quest_extensions/zone_2/story.xml Name=SecondDuelUnlock>; fixed JS auto-checkpoint semantics (Qaa/jLa/iLa/WO create, clearParameters on completion, xnb drop on save)",
     "seed": "reference/traces/ui/oracle_quest_zone2_secondduel_seed.xml"
   },
   "quest_surface_gate": {

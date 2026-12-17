@@ -1180,15 +1180,18 @@ void SaveSystem::save(const WarriorSave& w) {
         for (pugi::xml_node q : quest_list.children("Quest")) old.push_back(q);
         for (const pugi::xml_node& q : old) quest_list.remove_child(q);
         for (const WarriorSave::QuestState& qs : w.quests) {
+            // JS `xf.xnb` drops every kF entry whose `parameters == null`
+            // (quest completed via `clearParameters`, or a row loaded without
+            // `<QuestParameters>`) before serializing the profile.
+            if (!qs.has_parameters) continue;
             pugi::xml_node q = quest_list.append_child("Quest");
             q.append_attribute("Name").set_value(qs.name.c_str());
             q.append_attribute("FileName").set_value(qs.file_name.c_str());
             // `fl` (L114518): the `QuestParameters` row written by `Ln`
             // `Checkpoint` (`setParameters`). Present whenever `setParameters`
-            // ran (`has_parameters`), even at 0/0 — the JS ctor force-defaults
+            // ran (`has_parameters`), even at 0/0 - the JS ctor force-defaults
             // both indices rather than omitting the node.
-            if (qs.has_parameters || qs.screen_index != 0 ||
-                qs.checkpoint_index != 0) {
+            {
                 pugi::xml_node qp = q.append_child("QuestParameters");
                 qp.append_attribute("ScreenIndex").set_value(qs.screen_index);
                 qp.append_attribute("ChekPointIndex").set_value(qs.checkpoint_index);

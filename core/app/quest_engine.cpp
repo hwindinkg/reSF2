@@ -855,6 +855,55 @@ void QuestEngine::persist_offers(App& app) {
     }
 }
 
+void QuestEngine::auto_checkpoint_quest(App& app, const QuestDef& q,
+                                        const QuestJournal& journal) {
+    (void)journal;
+    // JS `be.Gib` creates the auto-checkpoint action only when the quest has
+    // at least one action child; `Qaa` calls `jLa` (-> `Ln.iLa`/`WO`) when the
+    // quest is matched, before its actions run.
+    if (q.name.empty() || q.actions.empty()) return;
+    try {
+        WarriorSave w = app.save().load();
+        WarriorSave::QuestState* dst = nullptr;
+        for (WarriorSave::QuestState& qs : w.quests) {
+            if (qs.name == q.name) {
+                dst = &qs;
+                break;
+            }
+        }
+        if (dst == nullptr) {
+            WarriorSave::QuestState qs;
+            qs.name = q.name;
+            w.quests.push_back(std::move(qs));
+            dst = &w.quests.back();
+        }
+        dst->file_name = q.file;
+        dst->has_parameters = true;
+        dst->screen_index = q.place;
+        dst->checkpoint_index = 0;
+        app.save().save(w);
+    } catch (const std::exception&) {
+    }
+}
+
+void QuestEngine::clear_quest_checkpoint(App& app, const std::string& name) {
+    if (name.empty()) return;
+    try {
+        WarriorSave w = app.save().load();
+        for (std::size_t i = 0; i < w.quests.size(); ++i) {
+            if (w.quests[i].name == name) {
+                // JS `vxa -> clearParameters` removes `<QuestParameters>`;
+                // `xnb` drops the parameterless row on the next profile save.
+                // Native writes immediately, so drop the row right away.
+                w.quests.erase(w.quests.begin() + static_cast<std::ptrdiff_t>(i));
+                app.save().save(w);
+                return;
+            }
+        }
+    } catch (const std::exception&) {
+    }
+}
+
 std::string QuestEngine::battle_zone(const std::string& battle) const {
     // "Zone|Battle|n" form first (JS Fight names), else the stages index.
     const std::size_t bar = battle.find('|');
@@ -6073,6 +6122,7 @@ void QuestEngine::resume_run(App& app, PendingRun& run) {
         pending_.push_back(std::move(run));
     } else {
         run.actions.clear();
+        if (!quest_active(run.quest)) clear_quest_checkpoint(app, run.quest);
     }
 }
 
@@ -6840,6 +6890,9 @@ void QuestEngine::fire_inner(App& app, const std::string& event,
         // scene is up. `q.place` is read only by the `Checkpoint` action.
         QuestSideEffects fx;
         std::map<std::string, std::string> locals;  // run-local vars
+        // JS `Qaa(a)` -> `a.jLa(ta)` auto-checkpoints the matched quest before
+        // its action chain runs (`Ln.iLa`/`WO`). Completion clears it.
+        auto_checkpoint_quest(app, q, journal);
         const ActionRest rest =
             run_actions(app, q.actions, journal, fx, locals, q.name, 0);
         apply_effects(app, fx);
@@ -6860,6 +6913,8 @@ void QuestEngine::fire_inner(App& app, const std::string& event,
                          rest.frames, run.actions.size());
             std::fflush(stdout);
             pending_.push_back(std::move(run));
+        } else if (!quest_active(q.name)) {
+            clear_quest_checkpoint(app, q.name);
         }
         // Live UI guidance (draw-only, last value wins): the shell reads
         // these each frame instead of the quest auto-acting.
@@ -7419,6 +7474,9 @@ std::vector<std::string> QuestEngine::press_dialog(App& app, int button_index) {
         dialogs_.insert(dialogs_.begin() + static_cast<std::ptrdiff_t>(at),
                         std::make_move_iterator(nested.begin()),
                         std::make_move_iterator(nested.end()));
+    }
+    if (!dlg.quest.empty() && !quest_active(dlg.quest)) {
+        clear_quest_checkpoint(app, dlg.quest);
     }
     if (!fights.empty()) {
         // Observability for the story/fight handshake: the dialog plate that

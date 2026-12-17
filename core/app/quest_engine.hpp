@@ -954,6 +954,19 @@ public:
 
     // Drops every queued dialog (tutorial handoff / scene reset).
     void clear_dialogs() { dialogs_.clear(); }
+    // Probe helper: discard queued dialog widgets and drop the auto-checkpoint
+    // row of each discarded quest (JS completion `vxa -> clearParameters`).
+    void clear_dialogs_with_checkpoints(App& app) {
+        std::vector<std::string> names;
+        for (const EngineDialog& d : dialogs_) {
+            if (d.quest.empty()) continue;
+            if (std::find(names.begin(), names.end(), d.quest) == names.end()) {
+                names.push_back(d.quest);
+            }
+        }
+        dialogs_.clear();
+        for (const std::string& n : names) clear_quest_checkpoint(app, n);
+    }
 
     // JS `L.K.reload()` (offset 27162: `window.location.reload(!0)`) destroys
     // the whole JS context, so `ha` (the quest hub singleton), `p.o.AG` (the
@@ -990,6 +1003,13 @@ public:
     // Sync runtime `offer_states_` back into the save `<Offers>` rows
     // (`xf.Wyb`): skip NotStarted, write Name/State/PurchaseTime/UH/StartCount.
     void persist_offers(App& app);
+    // JS auto-checkpoint of every fired quest (`Qaa -> jLa -> Ln.iLa -> WO`):
+    // upsert `<Quest Name FileName><QuestParameters ScreenIndex ChekPointIndex>`
+    // when a quest action chain starts, and drop the row when the chain
+    // completes (`vxa -> clearParameters` + `xnb` on profile save).
+    void auto_checkpoint_quest(App& app, const QuestDef& q,
+                               const QuestJournal& journal);
+    void clear_quest_checkpoint(App& app, const std::string& name);
 
     // --- `Do`/`Eo`: the StoryTutorial lesson GATE (JS L1242/L1243) ----------
     // `StoryTutorialWelcome` (reference/extracted/xml/res/quest_extensions/

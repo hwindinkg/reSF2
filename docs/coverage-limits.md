@@ -219,14 +219,17 @@ replaying it. This timing divergence remains documented, not gated/equated.
 `ZONE_2|Survival|1` fires `SecondDuelUnlock`, which runs `ShowBattle Duel
 Locked=0`, `SetMapFocus="ZONE_2|Duel"`, `CurrentDuel="ZONE_2|Duel|1"`,
 `DoNotShowDuelNotify=1`, then parks the May dialog. Native vs oracle matches
-on 19 non-Quest canonical rows (Variables/Battle/Offer/MapFocus, delta 0,
-OfferTimer 1 s tolerance). **Known gap exposed:** the oracle save also contains
-an active-quest checkpoint row `<Quest FileName="quest_extensions/zone_2/story.xml"
-Name="SecondDuelUnlock">` written by JS `Qaa -> jLa -> iLa`/`WO` (cleared by
-`vxa -> clearParameters` + `xnb` on profile save); native SaveSystem stores
-quest rows only for explicit `<Checkpoint>` actions, not the auto-checkpoint
-on quest fire, so that row is absent natively and is excluded from this gate's
-row set (documented here and in `status.json`).
+on all 21 canonical rows (Variables/Battle/Quest/Offer/MapFocus, delta 0,
+OfferTimer 1 s tolerance), **including the active-quest checkpoint row**
+`<Quest FileName="quest_extensions/zone_2/story.xml" Name="SecondDuelUnlock">`.
+This drove the implementation of JS auto-checkpoint save semantics in
+`QuestEngine`: every fired quest with actions upserts its `<Quest>` row
+(`Qaa -> jLa -> Ln.iLa/WO`, `ScreenIndex` from `QuestDef::place`,
+`ChekPointIndex=0`, `QuestParameters` present); completing the chain
+(direct finish, final dialog dismissal, or `Wait` resume) clears the row;
+`SaveSystem` now drops parameterless quest rows on save like JS `xf.xnb`.
+Boot probes tick the one-frame `CheckOffersLastChance` Wait and discard boot
+dialogs with checkpoint cleanup so completed quarantine rows do not linger.
 
 ## Quest surfaces
 
