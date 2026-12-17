@@ -5040,6 +5040,7 @@ int main(int argc, char** argv) {
 bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     bool screen_stack_probe_mode = false;  // --screen-stack-probe
     bool boot_nav_probe_mode = false;  // --boot-nav-probe
+    bool boot_timeline_probe_mode = false;  // --boot-timeline-probe
     bool quest_zones_probe_mode = false;  // --quest-zones-probe
     bool quest_oracle_diff_mode = false;  // --quest-oracle-diff-probe
     bool quest_oracle_guard2_mode = false;  // --quest-oracle-guard2-probe
@@ -5451,6 +5452,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         {"--auto-attack", &auto_attack},
         {"--screen-stack-probe", &screen_stack_probe_mode},
         {"--boot-nav-probe", &boot_nav_probe_mode},
+        {"--boot-timeline-probe", &boot_timeline_probe_mode},
         {"--quest-zones-probe", &quest_zones_probe_mode},
         {"--quest-oracle-diff-probe", &quest_oracle_diff_mode},
         {"--quest-oracle-guard2-probe", &quest_oracle_guard2_mode},
@@ -7233,7 +7235,8 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     }
 
     sf2::app::App app;
-    if (!app.init(res_root, save_path, std::string(), /*hidden=*/driver_mode)) {
+    if (!app.init(res_root, save_path, std::string(), /*hidden=*/driver_mode,
+                  /*boot_timeline=*/boot_timeline_probe_mode || !driver_mode)) {
         std::fprintf(stderr, "game: app init failed\n");
         return 1;
     }
@@ -7243,11 +7246,18 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         // (boot-nav probe writes its dedicated trace path).
         const char* ui_path = boot_nav_probe_mode
                                   ? "reference/traces/native_ui_bootnav.jsonl"
-                                  : "reference/traces/native_ui.jsonl";
+                                  : (boot_timeline_probe_mode
+                                         ? "reference/traces/native_ui_boot_timeline.jsonl"
+                                         : "reference/traces/native_ui.jsonl");
         std::filesystem::create_directories("reference/traces");
         std::error_code ec_rm;
         std::filesystem::remove(ui_path, ec_rm);
         app.screens().enable_ui_dump(ui_path);
+        if (boot_timeline_probe_mode) {
+            // capture the initial empty stack at tick 1 (oracle boot prefix).
+            app.screens().ui_tick_reset_for_trace();
+            app.screens().dump_ui_state();
+        }
         std::fprintf(stdout, "[dump] ui trace armed -> %s\n", ui_path);
         std::fflush(stdout);
     }
@@ -7304,6 +7314,18 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         const bool ok = screen_stack_probe(app);
         app.shutdown();
         return ok ? 0 : 1;
+    }
+    if (boot_timeline_probe_mode) {
+        app.set_headless_frames(1);
+        for (int i = 0; i < 230; ++i) {
+            glfwPollEvents();
+            app.run_one_frame();
+        }
+        std::fprintf(stdout, "[boottimeline] trace written; top=%d\n",
+                     static_cast<int>(app.screens().current_id()));
+        std::fflush(stdout);
+        app.shutdown();
+        return 0;
     }
     if (boot_nav_probe_mode) {
         const bool ok = boot_nav_probe_run(app);

@@ -51,13 +51,18 @@ All 234 baseline gates are at 0 (`docs/status.json`). The 14
   values: the native trace matches the oracle 15/15 with `tick=0` and
   `time=0` mismatches (`--timing`: every transition tick equal, screen `t`
   within 0.002). The JS `ae` transition state machine (kind 0/1/3, `QQ`/
-  `ot`/`GQ` durations, double fixed-step accumulation) is now ported in
-  `ScreenManager::advance_transition`. Default `App::boot` still collapses
-  the synchronous asset load into an immediate Dojo push (direct-boot diff
-  scenarios report the oracle boot prefix rather than replaying it); the
-  loader holds in the staged boot trace (Map 53 / Fight 65 active updates incl.
-  the first frame, gaps 52/64) are calibrated to the measured oracle async
-  load holds because native assets preload synchronously.
+  `ot`/`GQ` durations, double fixed-step accumulation) is ported in
+  `ScreenManager::advance_transition`. The default/visible `App::boot` now runs
+  the real boot timeline (`--boot-timeline-probe --dump-ui` generates async
+  empty stack -> Preloader at frame 21 -> `0:2` tick 22, `0:3` tick 37 ->
+  Dojo TKa at frame 142 -> `0:5/3:0` tick 143, `0:6/3:1` tick 144,
+  `0:6/3:2` tick 204, Dojo3 tick 220); gate `boot-timeline` compares this
+  exact 7-transition prefix against `oracle_boot_nav.jsonl` (state=0, tick=0,
+  time=0). Hidden driver probes retain the documented fast Dojo boot for
+  deterministic direct-boot scenarios. The loader holds in the staged
+  boot-nav trace (Map 53 / Fight 65 active updates incl. the first frame, gaps
+  52/64) are calibrated to the measured oracle async load holds because native
+  assets preload synchronously.
 
 ## Oracle-backed quest differential
 
@@ -278,9 +283,12 @@ giving the oracle's 16th-update fade completion). `--boot-nav-probe --dump-ui`
 replays the oracle's scripted idle waits and the transition engine; its trace
 equals the oracle on every line's `tick` and `t` (rounded 3 decimals). The
 loader holds 53/65 active updates (gaps 52/64) are calibrated to the oracle's
-measured async asset-load hold because native assets preload synchronously;
-default `App::boot` still pushes Dojo immediately rather than replaying the
-Preloader timeline (direct-boot diff scenarios report the oracle boot prefix).
+measured async asset-load hold because native assets preload synchronously.
+The default/visible `App::boot` drives the real Preloader timeline and is gated
+by `boot-timeline` (exact oracle prefix: async stack empty -> Preloader 0:2
+tick 22 -> 0:3 tick 37 -> Dojo TKa old5/new0 tick 143 -> old6/new1 tick 144 ->
+new2 tick 204 -> Dojo3 tick 220; hidden driver probes keep the fast Dojo boot
+unless `--boot-timeline-probe` forces the timeline).
 
 `quest-oracle-secondduel` (`--quest-oracle-duel-probe`) covers the Zone2
 `SecondDuelUnlock` chain on the seed with `ZONE_2|BOSS_HERMIT|2:1`: entering

@@ -177,6 +177,7 @@ public:
     bool transitioning() const { return transition_ != TransitionKind::None; }
     std::uint64_t ui_tick() const { return ui_tick_; }
     void set_ui_tick(std::uint64_t t) { ui_tick_ = t; }
+    void ui_tick_reset_for_trace() { ui_tick_ = 1; ui_last_sig_ = "\x01"; }
     int loader_hold_ticks(ScreenId target) const;
 
     // Pop the top screen (the JS `B` on the top state). When the stack

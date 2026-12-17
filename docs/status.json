@@ -9,17 +9,17 @@
     "velocity_over_tolerance": 0
   },
   "file_loc": {
-    "measured_lines": 150602,
+    "measured_lines": 150752,
     "missing_lines": 7604,
     "missing_pct": 5,
-    "ported_lines": 73828,
+    "ported_lines": 73891,
     "ported_pct": 49,
-    "verified_lines": 69170,
+    "verified_lines": 69257,
     "verified_pct": 46
   },
-  "gates_at_zero": 248,
+  "gates_at_zero": 249,
   "gates_known_nonzero": 0,
-  "gates_total": 248,
+  "gates_total": 249,
   "generated_by": "harness/readme_status.py (called by harness/gates.py --full)",
   "known_nonzero_gates": [],
   "known_nonzero_groups": {
@@ -168,9 +168,10 @@
   "reference": "reference/www/sf2.readable.js",
   "screen_stack_model": {
     "boot_nav_gate": "ui-boot-nav (--boot-nav-probe --dump-ui --timing): full 15-transition boot/navigation trace vs reference/traces/ui/oracle_boot_nav.jsonl, matched 15/15 depth=0 state=0 tick=0 time=0 native-only=0 oracle-only=0; ScreenManager ports JS ae EnterSingle/PushNoLoader/PushLoader QQ/ot/GQ timers (double 1/60 accumulation), Phase tick gaps 15; 1/60/16; 52/2/16; 64/2/16",
+    "boot_timeline_gate": "boot-timeline (--boot-timeline-probe --dump-ui): default App::boot timeline path (visible launch; hidden driver probes opt into fast boot) generates async [] -> Preloader 0:2 tick22 -> 0:3 tick37 -> Dojo TKa old5/new0 tick143, old6/new1 tick144, new2 tick204, Dojo3 tick220; matches oracle_boot_nav.jsonl first 7 transitions prefix 7/7 state=0 tick=0 time=0",
     "checks": 13,
     "gate": "screen-stack-probe",
-    "remaining_limit": "loader holds 53/65 active updates (gaps 52/64) are calibrated to the measured oracle async asset-load holds because native assets preload synchronously; default App::boot still collapses the synchronous asset load into Dojo immediately and direct-boot diff scenarios report the oracle boot prefix rather than replaying it",
+    "remaining_limit": "loader holds 53/65 active updates (gaps 52/64) are calibrated to the measured oracle async asset-load holds because native assets preload synchronously; hidden driver probes still use a documented fast Dojo boot for deterministic direct-boot scenarios (the real default/visible App::boot uses the timeline and is gated by boot-timeline)",
     "rule": "JS mc.aa stack.shift on transition completion: visible stack depth 1 after a scene push; Results(10)/Settings(11) overlays keep the scene beneath; native back-history restores the covered scene on pop (Dojo rebuilt fresh)",
     "transition_timeline": "ScreenManager kinds EnterSingle/PushNoLoader/PushLoader step the JS state sequence (0:2->0:3; [old5,new0]->[old6,new1]->[old6,new2]->new3; loader path [old5,-1:3]->dest0->dest2->dest3) on manager update"
   },

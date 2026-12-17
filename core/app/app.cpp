@@ -672,7 +672,7 @@ bool App::reload_language(const std::string& lang) {
 }
 
 bool App::init(const std::string& res_root, const std::string& save_path,
-               const std::string& lang, bool hidden) {
+               const std::string& lang, bool hidden, bool boot_timeline) {
     res_root_ = res_root;
     save_path_ = save_path;
     // JS `G.Ska` (L2392): lowercase + default/coerce to "en" (the supported
@@ -1197,6 +1197,7 @@ bool App::init(const std::string& res_root, const std::string& save_path,
         std::fflush(stdout);
     }
 
+    boot_timeline_ = boot_timeline;
     boot();
     return true;
 }
@@ -1218,6 +1219,15 @@ constexpr int kPreloadRampFrames = 45;  // phase 0: oi.V0() mapped 0 -> 95
 constexpr int kEvModules = 5;           // `ap cp $o bp dp` (Rg.init @1014187)
 constexpr int kBootLoaderFrames = 30;   // `ad.kp` @1014756: aHa > 30
 constexpr int kBootSplashFrames = kPreloadRampFrames + kEvModules + kBootLoaderFrames;
+
+// Real Preloader screen (JS `Rg` id 0) used by the default boot timeline.
+class BootTimelinePreloaderScreen : public Screen {
+public:
+    explicit BootTimelinePreloaderScreen(ScreenManager& mgr)
+        : Screen(mgr, "Preloader") {}
+    ScreenId id() const override { return kScreenPreloader; }
+    float transition_ot() const override { return 0.25f; }  // JS Rg.ot()
+};
 
 void App::boot() {
     // Boot to the Dojo home screen (screen 3) — the ORIGINAL starts in the
@@ -1270,6 +1280,21 @@ void App::boot() {
                  "ad(@1014648) aHa>30 hold %d frames; total %d frames\n",
                  kPreloadRampFrames, kEvModules, kBootLoaderFrames, kBootSplashFrames);
     std::fflush(stdout);
+    if (boot_timeline_) {
+        // Real JS timeline: async boot leaves the stack empty for 20 frames,
+        // Preloader mounts at frame 21 (EnterSingle 0.25s fade -> state3 at
+        // tick 37), and the Loader->Dojo edge pushes Dojo at frame 142 (TKa:
+        // old5/new0 tick143, old6/new1 tick144, QQ(Preloader)=1s -> new2
+        // tick204, ot/2 fade -> Dojo3 tick220). Matches oracle_boot_nav.
+        boot_splash_total_ = kBootSplashFrames;
+        boot_splash_frames_ = 0;
+        boot_timeline_frame_ = 0;
+        boot_timeline_stage_ = 0;
+        std::fprintf(stdout, "[screen] boot timeline armed (Preloader at frame 21, "
+                             "Dojo at frame 142)\n");
+        std::fflush(stdout);
+        return;
+    }
     std::fprintf(stdout, "[screen] boot: Preloader(0) -> Loader(2) -> Dojo(3)\n");
     std::fflush(stdout);
     // The Loader->Dojo edge (`ad.load` by `TGa`): the logical source scene is
@@ -1283,8 +1308,18 @@ void App::boot() {
 // `Ev.x$a() = round(PZ/5*100)` advances one module per frame (PZ = 0..5 ->
 // 95,96,97,98,99,100). 100 once the Ev pass ends (the `ad` Loader takes over).
 int App::boot_progress_pct() const {
-    const int elapsed = boot_splash_total_ - boot_splash_frames_;
+    int elapsed = boot_splash_total_ - boot_splash_frames_;
     if (elapsed <= 0) return 0;
+    if (boot_splash_total_ > kBootSplashFrames) {
+        // Timeline boot stretches the same 80-frame Rg/Ev progress model over
+        // the measured 121-frame Preloader window (last 30 frames = Loader).
+        const int span = boot_splash_total_ - kBootLoaderFrames;
+        if (span > 0 && elapsed < span) {
+            elapsed = (elapsed * kBootSplashFrames) / span;
+        } else {
+            elapsed = kBootSplashFrames;
+        }
+    }
     if (elapsed < kPreloadRampFrames) {
         const int load = (elapsed * 100) / kPreloadRampFrames;  // oi.V0()
         return (load * 95 + 50) / 100;                          // gMa(load, 0, 95)
@@ -1602,6 +1637,24 @@ void App::update_fixed(float dt) {
     // JS `Hb.Oh` listener `xx()` (L100049): `this.Zma(p.Dc)` — the energy
     // regeneration tick (`p.o.dk` toward `v.$Ca()`, one unit per `v.YE`).
     sf2::app::tick_energy(*this);
+    if (boot_timeline_) {
+        ++boot_timeline_frame_;
+        if (boot_timeline_stage_ == 0 && boot_timeline_frame_ == 21) {
+            boot_splash_total_ = 142 - 21;  // 121-frame Preloader window
+            boot_splash_frames_ = boot_splash_total_;
+            if (!screens_->transitioning() && screens_->stack().empty()) {
+                screens_->push(std::make_unique<BootTimelinePreloaderScreen>(*screens_));
+            }
+            boot_timeline_stage_ = 1;
+            std::fprintf(stdout, "[screen] boot timeline: Preloader mounted (frame 21)\n");
+            std::fflush(stdout);
+        } else if (boot_timeline_stage_ == 1 && boot_timeline_frame_ == 142) {
+            screens_->push(make_screen(*screens_, kScreenDojo), "Loader");
+            boot_timeline_stage_ = 2;
+            std::fprintf(stdout, "[screen] boot timeline: Dojo mounted (frame 142)\n");
+            std::fflush(stdout);
+        }
+    }
     screens_->update(dt);
     // JS `Cf`/`ur` (L970063/L968929): the achievement-unlock toast is a GLOBAL
     // root-layer node, ticked once per fixed step (the `ur.aa` 0.5/1.5/1.0 s

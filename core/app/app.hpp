@@ -214,7 +214,8 @@ public:
     // true so a headless run can never block on a human-visible window; only
     // the plain interactive launch leaves it false.
     bool init(const std::string& res_root, const std::string& save_path,
-              const std::string& lang = std::string(), bool hidden = false);
+              const std::string& lang = std::string(), bool hidden = false,
+              bool boot_timeline = true);
 
     // The main loop — runs until the window closes. `headless_frames`
     // > 0 runs that many frames then closes (used by the log-only verify
@@ -618,6 +619,13 @@ private:
     // Boot overlay countdown in fixed steps (0 = off; drawn when not headless).
     int boot_splash_frames_ = 0;
     int boot_splash_total_ = 0;
+    // Real JS boot timeline (default visible launch): stack stays empty while
+    // the async boot loads, Preloader mounts at frame 21, Dojo at frame 142
+    // (matching oracle_boot_nav.jsonl ticks/t). Hidden driver probes keep the
+    // fast Dojo push unless `--boot-timeline-probe` forces this path.
+    bool boot_timeline_ = false;
+    int boot_timeline_frame_ = 0;
+    int boot_timeline_stage_ = 0;
     // Scene-transition Loader hold (JS `ad.kp` `aHa>30`), fixed steps.
     int scene_loader_frames_ = 0;
     std::unique_ptr<sf2::data::font> digits_font_;
