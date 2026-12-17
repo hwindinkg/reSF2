@@ -303,6 +303,21 @@ MapFocus), delta 0, OfferTimer 1 s. `StrangerTriggerLevel=
 (oracle 11; probe checks 8..11) because the synthetic probe does not replay
 the fight's RNG consumption.
 
+`quest-oracle-duelunlock` (`--quest-oracle-duelunlock-probe`) covers the Zone 1
+`DuelUnlock` chain on a real OracleShell fight Win of `ZONE_1|Tournament|4`
+(fight=4 + `wins=ZONE_1|BOSS_LYNX|1:1` + `guard1vars=1` +
+level=52/trident/mantle seed + `forceWin`): `FightEnd Win` runs `DuelUnlock`
+(non-Switch/Steam `If` branch queues the May `tutorial_girl_duel_1` dialog;
+after OK, `ShowBattle ZONE_1|Duel Locked=0` and `SetMapFocus ZONE_1|Duel`),
+plus `CheckOffersStartOnFightEnd` (Offer `DailyOffer_3_4` JustStarted) and
+`SurvivalCounterReset`; the `ShowUpgrades` FightEnd quest is suppressed by the
+persisted `ShowUpgrades=1` guard variable. The Dojo `SceneLoaded` flush leaves
+only the seed `StoryTutorialWelcome` quest row. Native probe verifies 16 checks
+(Money 280, Experience 280000, Tutorial END, CurrentZone ZONE_1, fight record,
+battle row, MapFocus, offer, dialog, cleared checkpoints) and equals the
+OracleShell save on all 22 canonical rows (Variable/Battle/Quest/Offer/
+MapFocus), delta 0, OfferTimer 1 s.
+
 ## Transition tick timing (measured and equated)
 
 `ui-boot-nav` gates the 15-transition state/active/depth sequence **and** the

@@ -1670,6 +1670,153 @@ static bool quest_oracle_lynx_beaten_probe_run(App& app) {
     return all;
 }
 
+// `--quest-oracle-duelunlock-probe`: oracle-backed differential for Zone 1
+// `DuelUnlock` on a real OracleShell fight Win of `ZONE_1|Tournament|4`
+// (fight=4 + wins=ZONE_1|BOSS_LYNX|1:1 + guard1vars=1 + forceWin, so
+// AttachScripts_Zone1 attaches zone_1/story.xml and the ShowUpgrades quest
+// is suppressed by the guard var). FightEnd Win -> DuelUnlock: platform If
+// (not Switch/Steam) queues May `tutorial_girl_duel_1` dialog, then
+// ShowBattle ZONE_1|Duel Locked=0 + SetMapFocus ZONE_1|Duel; plus
+// CheckOffersStartOnFightEnd (Offer DailyOffer_3_4 JustStarted) and
+// SurvivalCounterReset (SurvivalsInARowCount=0); Dojo flush leaves only
+// seed StoryTutorialWelcome quest row. Oracle save: Money 280, Experience
+// 280000, MapFocus ZONE_1|Duel, Battle ZONE_1|Duel| unlocked/visible.
+static bool quest_oracle_duel_unlock_probe_run(App& app) {
+    glfwHideWindow(app.renderer().window());
+    int checks = 0, passed = 0;
+    auto check = [&](bool ok, const std::string& what) {
+        ++checks;
+        if (ok) ++passed;
+        std::fprintf(stdout, "[qoracle1du] %s %s\n", ok ? "PASS" : "FAIL", what.c_str());
+        std::fflush(stdout);
+    };
+    std::string raw_orig;
+    {
+        std::ifstream in(app.save_path(), std::ios::binary);
+        raw_orig.assign(std::istreambuf_iterator<char>(in),
+                        std::istreambuf_iterator<char>());
+    }
+    const auto restore_raw = [&]() {
+        if (!raw_orig.empty()) {
+            std::ofstream out(app.save_path(), std::ios::binary);
+            out.write(raw_orig.data(), static_cast<std::streamsize>(raw_orig.size()));
+        }
+    };
+    const char* seed_path = "reference/traces/ui/oracle_quest_zone1_duel_unlock_seed.xml";
+    std::error_code ec;
+    std::filesystem::copy_file(seed_path, app.save_path(),
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "oracle DuelUnlock seed XML copied to save path");
+    app.set_headless_frames(0);
+    QuestEngine& q = app.quest_engine();
+    q.clear_dialogs();
+    q.unlock_nav();
+    q.unlock_controls();
+    q.reset_session_for_reload();
+    q.load_persisted_save_state(app);
+    oracle_probe_boot_events(app, q);
+    const auto var_get = [&](const char* name) -> std::string {
+        try {
+            const sf2::app::WarriorSave w = app.save().load();
+            const auto it = w.variables.find(name);
+            if (it != w.variables.end()) return it->second;
+        } catch (const std::exception&) {
+        }
+        return std::string();
+    };
+    const auto title = [&]() -> std::string {
+        const EngineDialog* d = q.modal_top();
+        return d != nullptr ? d->title : std::string();
+    };
+    const auto has = [](const std::vector<std::string>& v, const char* n) {
+        return std::find(v.begin(), v.end(), n) != v.end();
+    };
+    QuestJournal j;
+    j.fight = "ZONE_1|Tournament|4";
+    j.player_level = 52;
+    std::vector<std::string> fired_enter = q.fire(app, "FightEnter", j);
+    check(!has(fired_enter, "DuelUnlock") && !q.has_modal(),
+          "FightEnter Tournament fight4 opens no DuelUnlock dialog");
+    // Real fight Win side effects: Tournament|4 record completed + reward
+    // (oracle save Money=280, Experience=280000).
+    try {
+        sf2::app::WarriorSave w = app.save().load();
+        sf2::app::WarriorSave::FightWins& fr =
+            w.fight_record_or_create("ZONE_1|Tournament|4");
+        fr.wins = 1;
+        w.money = 280;
+        w.experience = 280000;
+        app.save().save(w);
+    } catch (const std::exception&) {
+    }
+    QuestJournal wj;
+    wj.fight = "ZONE_1|Tournament|4";
+    wj.fight_result = "Win";
+    wj.player_level = 52;
+    std::vector<std::string> fired_win = q.fire(app, "FightEnd", wj);
+    check(has(fired_win, "DuelUnlock"),
+          "FightEnd Win Tournament fight4 matches DuelUnlock");
+    check(has(fired_win, "CheckOffersStartOnFightEnd"),
+          "FightEnd Win matches CheckOffersStartOnFightEnd");
+    check(has(fired_win, "SurvivalCounterReset"),
+          "FightEnd Win matches SurvivalCounterReset");
+    check(!has(fired_win, "ShowUpgrades"),
+          "ShowUpgrades quest gated off by persisted ShowUpgrades=1 guard var");
+    check(q.has_modal() && title() == "characterMay",
+          "DuelUnlock non-Switch/Steam branch parks May tutorial_girl_duel_1 dialog");
+    q.press_dialog(app, 1);  // OK -> ShowBattle Duel + SetMapFocus Duel
+    check(!q.has_modal() && !q.has_notification(),
+          "May OK completes DuelUnlock + pumped offer quest");
+    bool focus_ok = false, battles_ok = false, vars_ok = false;
+    bool quests_cleared = true, profile_ok = false, fight_ok = false;
+    bool offer_ok = false;
+    try {
+        const sf2::app::WarriorSave w = app.save().load();
+        focus_ok = w.map_focus == "ZONE_1|Duel";
+        const auto* du = w.find_battle("ZONE_1", "Duel");
+        const auto* tn = w.find_battle("ZONE_1", "Tournament");
+        battles_ok = du != nullptr && !du->locked && !du->hidden &&
+                    du->replay_count == 0 &&
+                    tn != nullptr && !tn->locked && !tn->hidden;
+        const auto sv = w.variables.find("SurvivalsInARowCount");
+        const auto su = w.variables.find("ShowUpgrades");
+        const auto av = w.variables.find("Avatar_Assistant_1");
+        vars_ok = sv != w.variables.end() && sv->second == "0" &&
+                  su != w.variables.end() && su->second == "1" &&
+                  av != w.variables.end() && av->second == "character_may_1";
+        profile_ok = w.money == 280 && w.experience == 280000 &&
+                     w.story_step() == "END" && w.current_zone == "ZONE_1";
+        bool fr_ok = false;
+        for (const sf2::app::WarriorSave::FightWins& fw : w.fights) {
+            if (fw.name == "ZONE_1|Tournament|4" && fw.wins == 1) fr_ok = true;
+        }
+        fight_ok = fr_ok;
+        for (const sf2::app::WarriorSave::QuestState& qs : w.quests) {
+            if (qs.name != "StoryTutorialWelcome") quests_cleared = false;
+        }
+        const auto oit = w.offers.find("DailyOffer_3_4");
+        offer_ok = oit != w.offers.end() && oit->second.state == "JustStarted";
+    } catch (const std::exception&) {
+    }
+    check(focus_ok, "MapFocus ZONE_1|Duel");
+    check(battles_ok, "DuelUnlock ShowBattle adds ZONE_1|Duel unlocked/visible (Tournament kept)");
+    check(vars_ok, "SurvivalCounterReset SurvivalsInARowCount=0; guard ShowUpgrades var + assistant var intact");
+    check(profile_ok, "Money 280, Experience 280000, Tutorial END, CurrentZone ZONE_1");
+    check(fight_ok, "ZONE_1|Tournament|4 fight record CompletedCount=1");
+    check(quests_cleared, "all completed quest checkpoints cleared (only seed row left)");
+    check(offer_ok, "Offer DailyOffer_3_4 JustStarted");
+    std::filesystem::create_directories("reference/traces");
+    std::filesystem::copy_file(app.save_path(), "reference/traces/native_quest_zone1_duel_unlock_save.xml",
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "native DuelUnlock save snapshot written for quest-layer diff");
+    restore_raw();
+    const bool all = checks == passed;
+    std::fprintf(stdout, "[qoracle1du] %d passed, %d failed\n", passed, checks - passed);
+    std::fprintf(stdout, "[qoracle1du] RESULT %s\n", all ? "PASS" : "FAIL");
+    std::fflush(stdout);
+    return all;
+}
+
 // `--quest-oracle-duel-probe`: oracle-backed differential for the shipped
 // Zone 2 SecondDuelUnlock chain (FightEnter with Fight[ZONE_2|BOSS_HERMIT|2]
 // WinCount>=1 and Duel Locked=1/Available=1): ShowBattle Duel Locked=0,
@@ -5449,6 +5596,7 @@ bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     bool quest_oracle_guard1_win_mode = false;  // --quest-oracle-g1win-probe
     bool quest_oracle_hermit_mode = false;  // --quest-oracle-hermit-probe
     bool quest_oracle_lynx_win_mode = false;  // --quest-oracle-lynxwin-probe
+    bool quest_oracle_duel_unlock_mode = false;  // --quest-oracle-duelunlock-probe
     bool quest_oracle_lynx_beaten_mode = false;  // --quest-oracle-lynxbeaten-probe
     bool quest_oracle_duel_mode = false;  // --quest-oracle-duel-probe
     bool quest_oracle_cypher_mode = false;  // --quest-oracle-cypher-probe
@@ -5863,6 +6011,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         {"--quest-oracle-g1win-probe", &quest_oracle_guard1_win_mode},
         {"--quest-oracle-hermit-probe", &quest_oracle_hermit_mode},
         {"--quest-oracle-lynxwin-probe", &quest_oracle_lynx_win_mode},
+        {"--quest-oracle-duelunlock-probe", &quest_oracle_duel_unlock_mode},
         {"--quest-oracle-lynxbeaten-probe", &quest_oracle_lynx_beaten_mode},
         {"--quest-oracle-duel-probe", &quest_oracle_duel_mode},
         {"--quest-oracle-cypher-probe", &quest_oracle_cypher_mode},
@@ -7769,6 +7918,11 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     }
     if (quest_oracle_lynx_win_mode) {
         const bool ok = quest_oracle_lynx_win_probe_run(app);
+        app.shutdown();
+        return ok ? 0 : 1;
+    }
+    if (quest_oracle_duel_unlock_mode) {
+        const bool ok = quest_oracle_duel_unlock_probe_run(app);
         app.shutdown();
         return ok ? 0 : 1;
     }
