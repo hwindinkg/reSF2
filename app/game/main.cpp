@@ -965,6 +965,128 @@ static bool quest_oracle_guard2_win_probe_run(App& app) {
     return all;
 }
 
+// `--quest-oracle-g1win-probe`: oracle-backed differential for the Zone 2
+// Guard1Defeated WIN branch (FightEnd ZONE_2|BOSS_HERMIT|1 Win on the
+// level=52/trident/mantle seed + FirstGuardBeaten vars + ShowUpgrades=1):
+// FightEnter -> NAME_DRAGON greeting dialog (<Fight>) sets
+// Zone2Guard1Greetings=1; FightEnd Win -> NAME_DRAGON defeated dialogs (MORE,
+// OK) -> CheckOffersStartOnFightEnd; final oracle save from real OracleShell
+// fight Win (forceWin harness) + Map dialog taps + Dojo flush has only the
+// seed StoryTutorialWelcome quest row and the boot vars/battles/MapFocus.
+static bool quest_oracle_guard1_win_probe_run(App& app) {
+    glfwHideWindow(app.renderer().window());
+    int checks = 0, passed = 0;
+    auto check = [&](bool ok, const std::string& what) {
+        ++checks;
+        if (ok) ++passed;
+        std::fprintf(stdout, "[qoracle2g1w] %s %s\n", ok ? "PASS" : "FAIL", what.c_str());
+        std::fflush(stdout);
+    };
+    std::string raw_orig;
+    {
+        std::ifstream in(app.save_path(), std::ios::binary);
+        raw_orig.assign(std::istreambuf_iterator<char>(in),
+                        std::istreambuf_iterator<char>());
+    }
+    const auto restore_raw = [&]() {
+        if (!raw_orig.empty()) {
+            std::ofstream out(app.save_path(), std::ios::binary);
+            out.write(raw_orig.data(), static_cast<std::streamsize>(raw_orig.size()));
+        }
+    };
+    const char* seed_path = "reference/traces/ui/oracle_quest_zone2_guard1_win_seed.xml";
+    std::error_code ec;
+    std::filesystem::copy_file(seed_path, app.save_path(),
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "oracle Guard1 Win seed XML copied to save path");
+    app.set_headless_frames(0);
+    QuestEngine& q = app.quest_engine();
+    q.clear_dialogs();
+    q.unlock_nav();
+    q.unlock_controls();
+    q.reset_session_for_reload();
+    q.load_persisted_save_state(app);
+    oracle_probe_boot_events(app, q);
+    const auto var_get = [&](const char* name) -> std::string {
+        try {
+            const sf2::app::WarriorSave w = app.save().load();
+            const auto it = w.variables.find(name);
+            if (it != w.variables.end()) return it->second;
+        } catch (const std::exception&) {
+        }
+        return std::string();
+    };
+    const auto has = [](const std::vector<std::string>& v, const char* n) {
+        return std::find(v.begin(), v.end(), n) != v.end();
+    };
+    QuestJournal j;
+    j.fight = "ZONE_2|BOSS_HERMIT|1";
+    j.player_level = 52;
+    std::vector<std::string> fired_enter = q.fire(app, "FightEnter", j);
+    check(has(fired_enter, "Zone2Guard1Greetings"),
+          "oracle Guard1 Win seed FightEnter fires Zone2Guard1Greetings");
+    check(q.has_modal() && q.dialog().title == "NAME_DRAGON",
+          "Guard1Greetings NAME_DRAGON dialog queued");
+    q.press_dialog(app, 1);
+    check(var_get("Zone2Guard1Greetings") == "1",
+          "Zone2Guard1Greetings Users var = 1 after dialog");
+    // Real fight Win side effects: fight record completed + results reward
+    // 1240 gold (oracle save Money=1240) before FightEnd fan-out.
+    try {
+        sf2::app::WarriorSave w = app.save().load();
+        sf2::app::WarriorSave::FightWins& fr =
+            w.fight_record_or_create("ZONE_2|BOSS_HERMIT|1");
+        fr.wins = 1;
+        w.money = 1240;
+        app.save().save(w);
+    } catch (const std::exception&) {
+    }
+    QuestJournal wj;
+    wj.fight = "ZONE_2|BOSS_HERMIT|1";
+    wj.fight_result = "Win";
+    wj.player_level = 52;
+    std::vector<std::string> fired_win = q.fire(app, "FightEnd", wj);
+    check(has(fired_win, "Zone2Guard1Defeated"),
+          "FightEnd Win matches Zone2Guard1Defeated");
+    check(has(fired_win, "CheckOffersStartOnFightEnd"),
+          "FightEnd Win matches CheckOffersStartOnFightEnd");
+    check(has(fired_win, "SurvivalCounterReset"),
+          "FightEnd Win matches SurvivalCounterReset");
+    check(!has(fired_win, "Zone2Guard2Defeated"),
+          "FightEnd Win fight 1 does NOT match Zone2Guard2Defeated");
+    check(q.has_modal() && q.dialog().title == "NAME_DRAGON",
+          "top dialog is Guard1Defeated NAME_DRAGON (priority 999)");
+    q.press_dialog(app, 1);
+    check(q.has_modal() && q.dialog().title == "NAME_DRAGON",
+          "second NAME_DRAGON OK dialog queued");
+    q.press_dialog(app, 1);
+    check(!q.has_modal() && !q.has_notification(),
+          "second OK completes Guard1Defeated + pumped offer quest");
+    bool money_ok = false, quests_cleared = true, focus_ok = false;
+    try {
+        const sf2::app::WarriorSave w = app.save().load();
+        money_ok = w.money == 1240;
+        focus_ok = w.map_focus == "ZONE_2|BOSS_HERMIT";
+        for (const WarriorSave::QuestState& qs : w.quests) {
+            if (qs.name != "StoryTutorialWelcome") quests_cleared = false;
+        }
+    } catch (const std::exception&) {
+    }
+    check(money_ok, "no currency change on Guard1Defeated (Money stays 1240)");
+    check(focus_ok, "MapFocus normalized to ZONE_2|BOSS_HERMIT");
+    check(quests_cleared, "all completed quest checkpoints cleared (only seed row left)");
+    std::filesystem::create_directories("reference/traces");
+    std::filesystem::copy_file(app.save_path(), "reference/traces/native_quest_zone2_guard1_win_save.xml",
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "native Guard1 Win save snapshot written for quest-layer diff");
+    restore_raw();
+    const bool all = checks == passed;
+    std::fprintf(stdout, "[qoracle2g1w] %d passed, %d failed\n", passed, checks - passed);
+    std::fprintf(stdout, "[qoracle2g1w] RESULT %s\n", all ? "PASS" : "FAIL");
+    std::fflush(stdout);
+    return all;
+}
+
 // `--quest-oracle-duel-probe`: oracle-backed differential for the shipped
 // Zone 2 SecondDuelUnlock chain (FightEnter with Fight[ZONE_2|BOSS_HERMIT|2]
 // WinCount>=1 and Duel Locked=1/Available=1): ShowBattle Duel Locked=0,
@@ -4740,6 +4862,7 @@ bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     bool quest_oracle_diff_mode = false;  // --quest-oracle-diff-probe
     bool quest_oracle_guard2_mode = false;  // --quest-oracle-guard2-probe
     bool quest_oracle_guard2_win_mode = false;  // --quest-oracle-g2win-probe
+    bool quest_oracle_guard1_win_mode = false;  // --quest-oracle-g1win-probe
     bool quest_oracle_duel_mode = false;  // --quest-oracle-duel-probe
     bool quest_oracle_cypher_mode = false;  // --quest-oracle-cypher-probe
     bool quest_oracle_cypher2_mode = false;  // --quest-oracle-cypher2-probe
@@ -5149,6 +5272,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         {"--quest-oracle-diff-probe", &quest_oracle_diff_mode},
         {"--quest-oracle-guard2-probe", &quest_oracle_guard2_mode},
         {"--quest-oracle-g2win-probe", &quest_oracle_guard2_win_mode},
+        {"--quest-oracle-g1win-probe", &quest_oracle_guard1_win_mode},
         {"--quest-oracle-duel-probe", &quest_oracle_duel_mode},
         {"--quest-oracle-cypher-probe", &quest_oracle_cypher_mode},
         {"--quest-oracle-cypher2-probe", &quest_oracle_cypher2_mode},
@@ -7019,6 +7143,11 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     }
     if (quest_oracle_guard2_win_mode) {
         const bool ok = quest_oracle_guard2_win_probe_run(app);
+        app.shutdown();
+        return ok ? 0 : 1;
+    }
+    if (quest_oracle_guard1_win_mode) {
+        const bool ok = quest_oracle_guard1_win_probe_run(app);
         app.shutdown();
         return ok ? 0 : 1;
     }

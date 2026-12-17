@@ -214,6 +214,19 @@ OracleShell save on all 31 canonical rows (Variable/Battle/Quest/Offer/MapFocus)
 delta 0, OfferTimer 1 s. The `Quest` row `Zone2Guard2Defeated` is created on
 match, survives through its dialogs, and is removed on completion + `xnb` save.
 
+`quest-oracle-guard1-win` (`--quest-oracle-g1win-probe`) covers the
+`Zone2Guard1Defeated` **Win** branch on a real OracleShell fight Win of
+`ZONE_2|BOSS_HERMIT|1` (fight 1, same `forceWin` harness injection and
+level=52/trident/mantle + FirstGuardBeaten vars + `ShowUpgrades=1` seed):
+`FightEnter` parks the `NAME_DRAGON` greeting dialog whose Right button
+(`dlgStoryBtnFight`) writes `Zone2Guard1Greetings=1`; `FightEnd Win` parks the
+two `NAME_DRAGON` defeated dialogs (MORE then OK), then pumps
+`CheckOffersStartOnFightEnd`, and Dojo `SceneLoaded` flushes. Native probe
+verifies the greeting var, the dialog order/titles, no `Zone2Guard2Defeated`
+match on fight 1, Money 1240 unchanged, normalized `MapFocus`, and cleared
+checkpoint rows. Native equals the OracleShell save on all 29 canonical rows,
+delta 0, OfferTimer 1 s.
+
 ## Transition tick timing (measured and equated)
 
 `ui-boot-nav` gates the 15-transition state/active/depth sequence **and** the
