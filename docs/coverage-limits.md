@@ -186,6 +186,34 @@ loses (`You lose!`, results OK → Shop → Dojo flush), writing
 `Zone2Guard2Defeated` guard; the save equals the OracleShell save on 20/20
 canonical rows (incl. Offer/MapFocus), delta 0, Timer 1 s.
 
+## Transition tick timing (measured, not yet equated)
+
+`ui-boot-nav` gates the 15-transition state/active/depth sequence against
+`reference/traces/ui/oracle_boot_nav.jsonl` (15/15 match), but not the
+per-state tick durations. Measured from the stored oracle trace:
+
+| transition | oracle tick gap |
+|---|---:|
+| `[]` → Preloader `0:2` | 21 |
+| `0:2` → `0:3` | 15 |
+| `0:3` → `0:5` + Dojo `3:0` | 106 |
+| Dojo `3:0` → `3:1` → `3:2` → `3:3` | 1 / 60 / 16 |
+| Dojo `3:5` → Map `5:0` | 52 |
+| Map `5:0` → `5:2` → `5:3` | 2 / 16 |
+| Map `5:5` → Fight `6:0` | 64 |
+| Fight `6:0` → `6:2` → `6:3` | 2 / 16 |
+
+(The 144-tick Dojo `3:3→3:5` and 83-tick Map `5:3→5:5` gaps are scripted
+idle waits before navigation, not transition holds.)
+
+Native `--boot-nav-probe --dump-ui` trace
+(`reference/traces/native_ui_bootnav.jsonl`) matches the same stack sequence
+but advances each phase on one manager update: top-entry `t` values are
+`0.000/0.017/0.033/0.067 s` and there is no 52/64-tick loader hold; default
+`App::boot` also collapses the synchronous asset load into Dojo immediately
+and direct-boot diff scenarios report the oracle boot prefix rather than
+replaying it. This timing divergence remains documented, not gated/equated.
+
 ## Quest surfaces
 
 `quest-zones-probe` (73 checks; gate reports 74 PASS/0 FAIL including the
