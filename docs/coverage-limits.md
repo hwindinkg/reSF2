@@ -144,6 +144,15 @@ the transient Dojo screen). `App::set_single_fixed_step(true)` forces one
 dialog draining; the tutorial probe enables it, and the full `--jobs 2` run now
 passes `tutorial-real-verify` live (6 pass, 0 fail).
 
+`quest-oracle-guard2` (`--quest-oracle-guard2-probe`) adds the follow-up Zone2
+story chain on the `fight=2` seed (`battle=BOSS_HERMIT&battleZone=ZONE_2&
+fight=2&wins=ZONE_1|BOSS_LYNX|6:1`): `FightEnter ZONE_2|BOSS_HERMIT|2` opens
+the `NAME_BUFFALO` dialog (`Zone2Guard2Greetings`), the variable stays absent
+while parked and becomes `1` after the dialog's `<Fight>` button is dismissed;
+the oracle save also carries `Offer`/`OfferTimer` from Dojo `SceneLoaded`.
+Native equals oracle on 19/19 canonical rows (incl. Offer/MapFocus), delta 0,
+Timer delta 1 s.
+
 ## Quest surfaces
 
 `quest-zones-probe` (73 checks; gate reports 74 PASS/0 FAIL including the

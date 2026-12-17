@@ -666,6 +666,79 @@ static bool quest_oracle_diff_probe_run(App& app) {
     return all;
 }
 
+// `--quest-oracle-guard2-probe`: oracle-backed differential for the shipped
+// Zone 2 Guard2Greetings chain (FightEnter ZONE_2|BOSS_HERMIT|2 on the fight=2
+// seed; dialog button contains <Fight>, then SetVariable after resume).
+static bool quest_oracle_guard2_probe_run(App& app) {
+    glfwHideWindow(app.renderer().window());
+    int checks = 0, passed = 0;
+    auto check = [&](bool ok, const std::string& what) {
+        ++checks;
+        if (ok) ++passed;
+        std::fprintf(stdout, "[qoracle2g] %s %s\n", ok ? "PASS" : "FAIL", what.c_str());
+        std::fflush(stdout);
+    };
+    std::string raw_orig;
+    {
+        std::ifstream in(app.save_path(), std::ios::binary);
+        raw_orig.assign(std::istreambuf_iterator<char>(in),
+                        std::istreambuf_iterator<char>());
+    }
+    const auto restore_raw = [&]() {
+        if (!raw_orig.empty()) {
+            std::ofstream out(app.save_path(), std::ios::binary);
+            out.write(raw_orig.data(), static_cast<std::streamsize>(raw_orig.size()));
+        }
+    };
+    const char* seed_path = "reference/traces/ui/oracle_quest_zone2_guard2_seed.xml";
+    std::error_code ec;
+    std::filesystem::copy_file(seed_path, app.save_path(),
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "oracle Guard2 seed XML copied to save path");
+    app.set_headless_frames(0);
+    QuestEngine& q = app.quest_engine();
+    q.clear_dialogs();
+    q.unlock_nav();
+    q.unlock_controls();
+    q.reset_session_for_reload();
+    q.load_persisted_save_state(app);
+    oracle_probe_boot_events(app, q);
+    const auto var_get = [&]() -> std::string {
+        try {
+            const sf2::app::WarriorSave w = app.save().load();
+            const auto it = w.variables.find("Zone2Guard2Greetings");
+            if (it != w.variables.end()) return it->second;
+        } catch (const std::exception&) {
+        }
+        return std::string();
+    };
+    const auto has = [](const std::vector<std::string>& v, const char* n) {
+        return std::find(v.begin(), v.end(), n) != v.end();
+    };
+    QuestJournal j;
+    j.fight = "ZONE_2|BOSS_HERMIT|2";
+    j.player_level = 1;
+    std::vector<std::string> fired = q.fire(app, "FightEnter", j);
+    check(has(fired, "Zone2Guard2Greetings"),
+          "oracle Guard2 seed FightEnter ZONE_2|BOSS_HERMIT|2 fires Zone2Guard2Greetings");
+    check(q.has_dialog(), "Guard2Greetings Regular dialog queued (chain parked)");
+    check(var_get().empty(),
+          "Zone2Guard2Greetings Users var NOT set before dialog dismiss");
+    q.press_dialog(app, 1);
+    check(var_get() == "1",
+          "Zone2Guard2Greetings Users var = 1 after dialog button dismiss");
+    std::filesystem::create_directories("reference/traces");
+    std::filesystem::copy_file(app.save_path(), "reference/traces/native_quest_zone2_guard2_save.xml",
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "native Guard2 save snapshot written for quest-layer diff");
+    restore_raw();
+    const bool all = checks == passed;
+    std::fprintf(stdout, "[qoracle2g] %d passed, %d failed\n", passed, checks - passed);
+    std::fprintf(stdout, "[qoracle2g] RESULT %s\n", all ? "PASS" : "FAIL");
+    std::fflush(stdout);
+    return all;
+}
+
 // `--quest-oracle-cypher-probe`: oracle-backed differential for the shipped
 // Zone 7 Cypher_Lecture1 chain (Tournament|7 WinCount>=1). Starts from the
 // same seed XML as the OracleShell run (ZONE_1|BOSS_LYNX override + wins
@@ -4234,6 +4307,7 @@ bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     bool boot_nav_probe_mode = false;  // --boot-nav-probe
     bool quest_zones_probe_mode = false;  // --quest-zones-probe
     bool quest_oracle_diff_mode = false;  // --quest-oracle-diff-probe
+    bool quest_oracle_guard2_mode = false;  // --quest-oracle-guard2-probe
     bool quest_oracle_cypher_mode = false;  // --quest-oracle-cypher-probe
     bool quest_oracle_challenge_mode = false;  // --quest-oracle-challenge-probe
     bool quest_oracle_loss_mode = false;  // --quest-oracle-loss-probe
@@ -4639,6 +4713,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         {"--boot-nav-probe", &boot_nav_probe_mode},
         {"--quest-zones-probe", &quest_zones_probe_mode},
         {"--quest-oracle-diff-probe", &quest_oracle_diff_mode},
+        {"--quest-oracle-guard2-probe", &quest_oracle_guard2_mode},
         {"--quest-oracle-cypher-probe", &quest_oracle_cypher_mode},
         {"--quest-oracle-challenge-probe", &quest_oracle_challenge_mode},
         {"--quest-oracle-loss-probe", &quest_oracle_loss_mode},
@@ -6497,6 +6572,11 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     }
     if (quest_oracle_diff_mode) {
         const bool ok = quest_oracle_diff_probe_run(app);
+        app.shutdown();
+        return ok ? 0 : 1;
+    }
+    if (quest_oracle_guard2_mode) {
+        const bool ok = quest_oracle_guard2_probe_run(app);
         app.shutdown();
         return ok ? 0 : 1;
     }

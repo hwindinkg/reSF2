@@ -9,17 +9,17 @@
     "velocity_over_tolerance": 0
   },
   "file_loc": {
-    "measured_lines": 149226,
+    "measured_lines": 149329,
     "missing_lines": 7604,
     "missing_pct": 5,
-    "ported_lines": 73467,
+    "ported_lines": 73475,
     "ported_pct": 49,
-    "verified_lines": 68155,
+    "verified_lines": 68250,
     "verified_pct": 46
   },
-  "gates_at_zero": 240,
+  "gates_at_zero": 241,
   "gates_known_nonzero": 0,
-  "gates_total": 240,
+  "gates_total": 241,
   "generated_by": "harness/readme_status.py (called by harness/gates.py --full)",
   "known_nonzero_gates": [],
   "known_nonzero_groups": {
@@ -76,6 +76,14 @@
     "oracle_save": "reference/traces/ui/oracle_quest_zone2_save.xml",
     "result": "native rows == oracle rows; both deltas add the same 5 Users vars, 5 Zone2 Battle records, MapFocus=ZONE_2|BOSS_HERMIT and Offer DailyOffer_3_4 State=JustStarted StartCount=1; OfferTimer_DailyOffer_3_4 EndTime delta 2s (frozen oracle T0 vs native pinned T0)",
     "seed": "reference/traces/ui/oracle_quest_zone2_seed.xml"
+  },
+  "quest_oracle_guard2": {
+    "chain": "Zone2 Guard2Greetings (FightEnter ZONE_2|BOSS_HERMIT|2 on fight=2 seed; dialog <Fight> button then SetVariable; Dojo SceneLoaded offer start)",
+    "compares": "canonical Variable/Battle/Quest/Offer/MapFocus rows + deltas vs shared seed (19 rows) + offer Timer (<=5s clock tolerance)",
+    "gate": "quest-oracle-guard2",
+    "oracle_save": "reference/traces/ui/oracle_quest_zone2_guard2_save.xml",
+    "result": "native rows == oracle rows; both deltas add 5 Users vars incl Zone2Guard2Greetings=1, 5 Zone2 Battle records, MapFocus=ZONE_2|BOSS_HERMIT and Offer DailyOffer_3_4; OfferTimer delta 1s",
+    "seed": "reference/traces/ui/oracle_quest_zone2_guard2_seed.xml"
   },
   "quest_oracle_loss": {
     "chain": "Zone7 Shroud_Loss on FightEnd ZONE_7|MINIBOSS_SHROUD|1 (real oracle fight; 10 Users vars, 2 pre-Wait dialogs, 100-frame Wait, 5 post-Wait dialogs, ShowBattle/ToggleBattle Tournament, SetMapFocus ZONE_7|Tournament; Dojo SceneLoaded offer start)",
