@@ -2,7 +2,7 @@
 
 <!-- STATUS:START -->
 
-![gates](https://img.shields.io/badge/gates-250%20%C2%B7%20250%20%C2%B70-brightgreen) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![lang](https://img.shields.io/badge/C%2B%2B-20-00599C) ![api](https://img.shields.io/badge/OpenGL-3.3-5586A4)
+![gates](https://img.shields.io/badge/gates-251%20%C2%B7%20251%20%C2%B70-brightgreen) ![platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey) ![lang](https://img.shields.io/badge/C%2B%2B-20-00599C) ![api](https://img.shields.io/badge/OpenGL-3.3-5586A4)
 
 ### Verification status: gated-window parity (extended window open)
 
@@ -12,14 +12,14 @@ Measured gates/coverage (auto-generated from `harness/gates.baseline.json`; see 
 
 | Measure | Value | Interpretation |
 |---|---|---|
-| Gates with baseline | **250** | 250 at baseline 0, 0 known non-zero |
-| Strict parity gates | **250/250** | baseline 0 vs the JS original on gated windows |
+| Gates with baseline | **251** | 251 at baseline 0, 0 known non-zero |
+| Strict parity gates | **251/251** | baseline 0 vs the JS original on gated windows |
 | Location pixel gates | **38/45** | 7 locations coverage-blocked ([coverage limits](docs/coverage-limits.md)) |
 | Extended pose window (`challenge-long`) | state diff **0**, pose **0/1913** over tol, posevel **0/1913** over tol | exact 2026-12-16: 0 over-tol, 0 camera after LXa Fub macro + round-plate reset + camera CoM-init fixes |
-| Known non-zero baselines | **0** | all 250 baselines at 0; the 14 direct-boot UI-stack gates anchor on the shared post-boot top screen/state and compare the full visible stack depth + every post-anchor transition (oracle boot-navigation prefix reported, not counted; native stack-shift history model gated by `screen-stack-probe`; full boot/loader state timeline gated by `ui-boot-nav` (15/15 transitions); navigation covered by `ui-tour` 15/15 and `fidelity-tour` 41/41; dojo viewer mapping in [coverage limits](docs/coverage-limits.md)) |
+| Known non-zero baselines | **0** | all 251 baselines at 0; the 14 direct-boot UI-stack gates anchor on the shared post-boot top screen/state and compare the full visible stack depth + every post-anchor transition (oracle boot-navigation prefix reported, not counted; native stack-shift history model gated by `screen-stack-probe`; full boot/loader state timeline gated by `ui-boot-nav` (15/15 transitions); navigation covered by `ui-tour` 15/15 and `fidelity-tour` 41/41; dojo viewer mapping in [coverage limits](docs/coverage-limits.md)) |
 | Missing shipped artifacts | 3 clip stems, 12 CDN quest files (offline), raid tree | external data blockers, unblock path: [docs/data-blockers.md](docs/data-blockers.md) |
 
-File-LOC classification (conservative): **46% verified** of 150965 measured lines, 49% ported but unverified, 5% missing (7604 lines). Checklist: 103 of 112 items; every gap below is documented in BUGS.md. The treemap tiles are per-file (area = lines of code, colour = verified / ported / missing). This LOC percentage is file bookkeeping, not the fraction of whole-game logic proven 1:1.
+File-LOC classification (conservative): **46% verified** of 151233 measured lines, 49% ported but unverified, 5% missing (7604 lines). Checklist: 103 of 112 items; every gap below is documented in BUGS.md. The treemap tiles are per-file (area = lines of code, colour = verified / ported / missing). This LOC percentage is file bookkeeping, not the fraction of whole-game logic proven 1:1.
 
 Reference: the shipped `sf2.readable.js`.
 
@@ -62,7 +62,7 @@ Percentages are LOC-weighted over the per-file classification (FILES in `harness
 |---|---:|---:|
 | `core/app` | 56034 | 18 |
 | `core/scene` | 49556 | 35 |
-| `app/game` | 18866 | 1 |
+| `app/game` | 19100 | 1 |
 | `core/data` | 2168 | 20 |
 | `core/audio` | 1363 | 4 |
 | `app/ai_golden` | 961 | 1 |
@@ -77,5 +77,5 @@ Percentages are LOC-weighted over the per-file classification (FILES in `harness
 | `app/anim_model_probe` | 335 | 1 |
 | `app/move_probe` | 296 | 1 |
 | `app/asset_explorer` | 263 | 1 |
-| **total** | **134603** | |
+| **total** | **134837** | |
 <!-- STATUS:END -->

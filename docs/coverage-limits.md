@@ -277,6 +277,32 @@ MapFocus), delta 0, OfferTimer 1 s. `NoDiscountsControlGroupRoll=
 (oracle 67; probe checks 1..100) because the synthetic probe does not replay
 the fight's RNG consumption.
 
+`quest-oracle-lynxbeaten` (`--quest-oracle-lynxbeaten-probe`) covers the Zone 1
+finale `Lynx_beaten` chain on a real OracleShell fight Win of
+`ZONE_1|BOSS_LYNX|6` (fight=6/level=52/trident/mantle seed with `guard1vars` +
+`forceWin`): `FightEnter` runs `Lynx_greetings` (two `NAME_LYNX` dialogs, the
+second with `<Fight>`); `FightEnd Win` runs `Lynx_beaten` (two `NAME_LYNX`
+dialogs, `drop_name_blueseal` + `<GiveItem>`, two Sensei dialogs, May), then
+Zone 2 attach/ToggleItems/battle visibility/`SetCurrentZone`/`SetMapFocus`,
+`Wait 95`, Zone 2 Tournament/Duel/Survival/Challenge `ShowBattle`, `Wait 60`,
+`ActScreen Act_2`, `Checkpoint`, Sensei/May/Sensei/`NAME_DRAGON`
+`zone2_begin` dialogs, `FightsLeftReminder`
+(`TournamentsLeftReminderWrapper` sets `TournamentsLeftReminderFlag=1`) and the
+two-line `NewShopTabAvailable` Notification bar with
+`WaitNotificationClose=1`; same-pass `UnlockHardmode`
+(`ShowBattle ZONE_1|BOSS_HARDMODE`, `HideBattle ZONE_1|BOSS_LYNX`),
+`SetDojoDiscipleFlagPaid` (`DiscipleFlag=1`),
+`EnableCheckItemsFromPurchasedOffers`, `CheckOffersStartOnFightEnd`
+(Offer `DailyOffer_3_4` JustStarted), `SurvivalCounterReset`; the Dojo
+`SceneLoaded` flush leaves only the seed `StoryTutorialWelcome` quest row.
+Native probe verifies 36 checks (greeting `<Fight>` launch, wait frames,
+dialog titles/paging, notification park/resume, saving state) and equals the
+OracleShell save on all 34 canonical rows (Variable/Battle/Quest/Offer/
+MapFocus), delta 0, OfferTimer 1 s. `StrangerTriggerLevel=
+?UniformIntRandom[8,11]` is excluded as a single nondeterministic RNG draw
+(oracle 11; probe checks 8..11) because the synthetic probe does not replay
+the fight's RNG consumption.
+
 ## Transition tick timing (measured and equated)
 
 `ui-boot-nav` gates the 15-transition state/active/depth sequence **and** the
