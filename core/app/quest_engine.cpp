@@ -785,19 +785,10 @@ bool QuestEngine::ensure_loaded(App& app) {
         }
         load_quest_file(app, "quests.xml");
         loaded_ = true;
-        // [FIX quest timer persistence] JS `yl` IS the save `<Timers>` node
-        // (`p.o.yl.node = a.A("Timers")` L7429-30): on boot every persisted
-        // timer is live again, so `?Timer[...]`/`TimerEnd` survive a restart.
-        // Delivery rows are imported too (one namespace, as in the JS); the
-        // per-frame `sweep_deliveries` matures and removes them BEFORE
-        // `tick_timers`, matching `xx` (`Bma` then `t_a`, L5887-88).
-        try {
-            const WarriorSave w = app.save().load();
-            for (const auto& kv : w.timers) {
-                timers_[kv.first] = static_cast<double>(kv.second);
-            }
-        } catch (const std::exception&) {
-        }
+        // [FIX quest timer/offer persistence] JS `yl` IS the save `<Timers>`
+        // node (`p.o.yl.node = a.A("Timers")` L7429-30) and the offers
+        // controller reads `<Offers>` (`xf.Ldb` L250522): import both.
+        load_persisted_save_state(app);
         if (const char* q = std::getenv("SF2_QUEST_Q")) {
             std::string qv;
             const bool ok = resolve_query(app, q, load_ctx_, qv);
@@ -816,6 +807,52 @@ bool QuestEngine::ensure_loaded(App& app) {
         return false;
     }
     return true;
+}
+
+void QuestEngine::load_persisted_save_state(App& app) {
+    timers_.clear();
+    offer_states_.clear();
+    try {
+        const WarriorSave w = app.save().load();
+        for (const auto& kv : w.timers) {
+            timers_[kv.first] = static_cast<double>(kv.second);
+        }
+        for (const auto& kv : w.offers) {
+            const WarriorSave::OfferSave& rec = kv.second;
+            if (rec.name.empty()) continue;
+            EngineOfferState st;
+            st.name = rec.name;
+            st.state = rec.state.empty() ? "NotStarted" : rec.state;
+            st.ox = rec.start_count;
+            st.n4 = rec.purchase_time;
+            st.UH = rec.all_items_received;
+            offer_states_[rec.name] = std::move(st);
+        }
+    } catch (const std::exception&) {
+    }
+}
+
+void QuestEngine::persist_offers(App& app) {
+    try {
+        WarriorSave w = app.save().load();
+        w.offers.clear();
+        for (const auto& kv : offer_states_) {
+            const EngineOfferState& st = kv.second;
+            const std::string name = st.name.empty() ? kv.first : st.name;
+            if (name.empty() || st.state.empty() || st.state == "NotStarted") {
+                continue;
+            }
+            WarriorSave::OfferSave rec;
+            rec.name = name;
+            rec.state = st.state;
+            rec.start_count = st.ox;
+            rec.purchase_time = st.n4;
+            rec.all_items_received = st.UH;
+            w.offers[name] = std::move(rec);
+        }
+        app.save().save(w);
+    } catch (const std::exception&) {
+    }
 }
 
 std::string QuestEngine::battle_zone(const std::string& battle) const {
@@ -1408,6 +1445,7 @@ bool QuestEngine::offer_try_start(App& app, const CatalogItem& ci) {
     timer_activate(app, "OfferTimer_" + ci.name, deadline);
     st.state = "JustStarted";
     ++st.ox;
+    persist_offers(app);
     std::fprintf(stdout,
                  "[quest] CheckOffersStart: %s -> JustStarted (timer %.0fs, ox=%d)\n",
                  ci.name.c_str(), static_cast<double>(ci.offer_duration), st.ox);
@@ -1464,6 +1502,7 @@ void QuestEngine::offer_change_state(App& app, const std::string& name,
     if (st.state.empty()) st.state = "NotStarted";
     if (st.state == state) return;
     st.state = state;
+    persist_offers(app);
     std::fprintf(stdout, "[quest] ChangeOfferState %s -> %s\n", name.c_str(),
                  state.c_str());
     std::fflush(stdout);
@@ -1479,6 +1518,7 @@ void QuestEngine::offer_timer_expired(App& app, const std::string& name) {
     if (st.state == "Purchased") return;
     const bool last_chance = ci != nullptr && ci->offer_show_last_chance;
     st.state = last_chance ? "LastChance" : "End";
+    persist_offers(app);
     std::fprintf(stdout, "[quest] offer timer %s expired -> %s\n",
                  name.c_str(), st.state.c_str());
     std::fflush(stdout);
@@ -1487,7 +1527,6 @@ void QuestEngine::offer_timer_expired(App& app, const std::string& name) {
 // `tlb(a)` L180xxx: `a.lp()!=1 && a.D3a(); a.nKa(); a.rc.n4=p.Dc;
 // a.rc.state="Purchased"; save; a.Wwa(a)`.
 void QuestEngine::offer_purchase(App& app, const std::string& name) {
-    (void)app;
     const CatalogItem* ci = offer_def(app, name);
     if (ci == nullptr) return;
     EngineOfferState& st = offer_states_[name];
@@ -1495,6 +1534,7 @@ void QuestEngine::offer_purchase(App& app, const std::string& name) {
     if (ci->offer_kind != "DailyOffer") timer_end(app, "OfferTimer_" + name);  // D3a
     st.n4 = static_cast<long long>(std::llround(quest_now()));
     st.state = "Purchased";
+    persist_offers(app);
     std::fprintf(stdout, "[quest] offer %s purchased (n4=%lld)\n", name.c_str(),
                  st.n4);
     std::fflush(stdout);
@@ -1524,6 +1564,7 @@ void QuestEngine::offer_check_purchased(App& app) {
         }
         if (all) {
             st.UH = true;
+            persist_offers(app);
             std::fprintf(stdout,
                          "[quest] CheckItemsFromPurchasedOffers: %s UH=1\n",
                          ci.name.c_str());
@@ -2311,12 +2352,13 @@ bool QuestEngine::resolve_query(App& app, const std::string& token, const EvalCt
         return true;
     }
     if (method == "Pack") {
-        // `zib` (L979): `IsAvailable -> Mc.F().T1(c)?"1":"0"`. `T1` L478996:
-        // `c=m.find(this.wq, d=>d.name==arg); return c==null?!1:...` — `wq` is
-        // the downloaded-pack registry; the port has no pack downloader, so the
-        // registry is empty, `c==null` -> false -> "0".
+        // `zib` (L979): `IsAvailable -> Mc.F().T1(c)?"1":"0"`. The port models
+        // the fully-downloaded install (config_cdn PlatformID="3" first-per-
+        // name set, the same set used for moves), matching the oracle
+        // SF2Packs seed; thus `Pack[CLANS].IsAvailable` = "1" and offers can
+        // start (DailyOffer_3_4 conditions hold in the oracle save).
         if (field == "IsAvailable") {
-            out = "0";
+            out = sf2::app::game_pack_available(arg) ? "1" : "0";
             return true;
         }
         note_unanswerable(token);

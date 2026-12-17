@@ -596,6 +596,32 @@ WarriorSave parse_save_text(const std::string& text_in, const std::string& path)
         }
     }
 
+    // Shop offers (`xf.Ldb` L250522 reads `<Offers><Offer>`; `ox==0` with a
+    // non-NotStarted/Unknown state becomes 1).
+    out.offers.clear();
+    if (pugi::xml_node offers = warrior.child("Offers")) {
+        for (pugi::xml_node o : offers.children("Offer")) {
+            WarriorSave::OfferSave rec;
+            rec.name = o.attribute("Name").as_string("");
+            if (rec.name.empty()) continue;
+            rec.state = o.attribute("State").as_string("NotStarted");
+            rec.purchase_time = o.attribute("PurchaseTime")
+                                    ? std::atoll(o.attribute("PurchaseTime").value())
+                                    : 0;
+            rec.all_items_received =
+                std::string(o.attribute("AllItemsRecieved").as_string("")) == "1" ||
+                std::string(o.attribute("AllItemsRecieved").as_string("")) == "true";
+            rec.start_count = o.attribute("StartCount")
+                                  ? std::atoi(o.attribute("StartCount").value())
+                                  : 0;
+            if (rec.start_count == 0 && rec.state != "NotStarted" &&
+                rec.state != "Unknown") {
+                rec.start_count = 1;
+            }
+            out.offers.emplace(rec.name, std::move(rec));
+        }
+    }
+
     // Seed the live `p.Dc` on the FIRST load only (a later `load` must not
     // rewind the tick-advanced clock). The JS RE-DERIVES `p.Dc` from
     // `Date.now()` every boot (`Hb.khb` L2351 -> `N$=ed.rfa()` with
@@ -1247,6 +1273,32 @@ void SaveSystem::save(const WarriorSave& w) {
             t.append_attribute("Name").set_value(kv.first.c_str());
             // `bh.hi` (L147227): `set("EndTime", K.T(b))`.
             t.append_attribute("EndTime").set_value(kv.second);
+        }
+    }
+
+    // Shop offers (`xf.Wyb` L250900): clear `<Offers>` and rewrite rows sorted
+    // by name, skipping `NotStarted`. Optional attrs only when set.
+    {
+        pugi::xml_node offers = warrior.child("Offers");
+        if (!offers) offers = warrior.append_child("Offers");
+        std::vector<pugi::xml_node> old;
+        for (pugi::xml_node o : offers.children("Offer")) old.push_back(o);
+        for (const pugi::xml_node& o : old) offers.remove_child(o);
+        for (const auto& kv : w.offers) {
+            const WarriorSave::OfferSave& rec = kv.second;
+            if (rec.name.empty() || rec.state == "NotStarted") continue;
+            pugi::xml_node o = offers.append_child("Offer");
+            o.append_attribute("Name").set_value(rec.name.c_str());
+            o.append_attribute("State").set_value(rec.state.c_str());
+            if (rec.purchase_time > 0) {
+                o.append_attribute("PurchaseTime").set_value(rec.purchase_time);
+            }
+            if (rec.all_items_received) {
+                o.append_attribute("AllItemsRecieved").set_value("1");
+            }
+            if (rec.start_count > 0) {
+                o.append_attribute("StartCount").set_value(rec.start_count);
+            }
         }
     }
 

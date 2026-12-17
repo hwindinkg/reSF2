@@ -563,6 +563,27 @@ static bool quest_zones_probe_run(App& app) {
     return all;
 }
 
+// Oracle-backed probe boot: ApplicationStart + SessionStart, then the first
+// Dojo SceneLoaded (offers `CheckOffersStartOnSessionStart` runs there). The
+// game clock is pinned to trace_oracle.js `T0` (1720000000 s) so an offer
+// timer written by CheckOffersStart is comparable to the OracleShell save
+// (whose Date is frozen at T0 + elapsed; a small tolerance covers elapsed).
+static void oracle_probe_boot_events(App& app, QuestEngine& q) {
+    {
+        QuestJournal aj;
+        aj.player_level = 1;
+        q.fire(app, "ApplicationStart", aj);
+        q.fire(app, "SessionStart", aj);
+    }
+    sf2::app::WarriorSave::live_clock() = 1720000000.0;
+    q.set_current_scene("Dojo");
+    QuestJournal sj;
+    sj.scene_from = "None";
+    sj.scene_to = "Dojo";
+    q.fire(app, "SceneLoaded", sj);
+    q.clear_dialogs();
+}
+
 // `--quest-oracle-diff-probe`: oracle-backed differential for the shipped
 // Zone 2 Guard1Greetings chain. Starts from the same post-tutorial seed XML
 // the OracleShell run used, fires FightEnter ZONE_2|BOSS_HERMIT|1 in
@@ -603,16 +624,11 @@ static bool quest_oracle_diff_probe_run(App& app) {
     q.unlock_nav();
     q.unlock_controls();
     q.reset_session_for_reload();
+    q.load_persisted_save_state(app);
     // Reproduce the oracle boot edge on the same seed: ApplicationStart
     // fires ZONE_2_unlock_exception (attaches zone_2 story, shows battles,
     // writes promo/survival vars and activates FightsLeftReminder).
-    {
-        QuestJournal aj;
-        aj.player_level = 1;
-        q.fire(app, "ApplicationStart", aj);
-        q.fire(app, "SessionStart", aj);
-        q.clear_dialogs();
-    }
+    oracle_probe_boot_events(app, q);
     const auto var_get = [&]() -> std::string {
         try {
             const sf2::app::WarriorSave w = app.save().load();
@@ -692,16 +708,11 @@ static bool quest_oracle_cypher_probe_run(App& app) {
     q.unlock_nav();
     q.unlock_controls();
     q.reset_session_for_reload();
+    q.load_persisted_save_state(app);
     // Oracle boot edge on the same seed: ApplicationStart attaches
     // zone_7/story.xml and unlocks the Zone7 battles; SessionStart writes the
     // shared promo/survival/reminder Users vars and queues the Shroud dialog.
-    {
-        QuestJournal aj;
-        aj.player_level = 1;
-        q.fire(app, "ApplicationStart", aj);
-        q.fire(app, "SessionStart", aj);
-        q.clear_dialogs();
-    }
+    oracle_probe_boot_events(app, q);
     const auto var_get = [&]() -> std::string {
         try {
             const sf2::app::WarriorSave w = app.save().load();
@@ -781,13 +792,8 @@ static bool quest_oracle_challenge_probe_run(App& app) {
     q.unlock_nav();
     q.unlock_controls();
     q.reset_session_for_reload();
-    {
-        QuestJournal aj;
-        aj.player_level = 1;
-        q.fire(app, "ApplicationStart", aj);
-        q.fire(app, "SessionStart", aj);
-        q.clear_dialogs();
-    }
+    q.load_persisted_save_state(app);
+    oracle_probe_boot_events(app, q);
     const auto var_get = [&]() -> std::string {
         try {
             const sf2::app::WarriorSave w = app.save().load();
@@ -893,13 +899,8 @@ static bool quest_oracle_loss_probe_run(App& app) {
     q.unlock_nav();
     q.unlock_controls();
     q.reset_session_for_reload();
-    {
-        QuestJournal aj;
-        aj.player_level = 1;
-        q.fire(app, "ApplicationStart", aj);
-        q.fire(app, "SessionStart", aj);
-        q.clear_dialogs();
-    }
+    q.load_persisted_save_state(app);
+    oracle_probe_boot_events(app, q);
     const auto var_get = [&](const char* name) -> std::string {
         try {
             const sf2::app::WarriorSave w = app.save().load();

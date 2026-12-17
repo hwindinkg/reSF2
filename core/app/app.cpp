@@ -3259,4 +3259,9 @@ void draw_debug_overlay(App& app) {
     }
 }
 
+bool game_pack_available(const std::string& name) {
+    static const std::set<std::string> kAvailable = move_pack_availability();
+    return kAvailable.find(name) != kAvailable.end();
+}
+
 }  // namespace sf2::app

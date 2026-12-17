@@ -68,9 +68,11 @@ and becomes `1` after pressing the button. The resulting save snapshot
 (`reference/traces/native_quest_zone2_save.xml`) is diffed against the real
 OracleShell savegame XML (`?probe=save` with scripted navigation + dialog OK;
 `reference/traces/ui/oracle_quest_zone2_save.xml`): canonical
-`Variable`/`Battle`/`Quest` rows plus `MapFocus` (18) match exactly,
-including the 5 added Users variables, 5 Zone2 Battle records and normalized
-`MapFocus="ZONE_2|BOSS_HERMIT"`; the earlier save-writer Battle
+`Variable`/`Battle`/`Quest`/`Offer` rows plus `MapFocus` (19) match exactly,
+including the 5 added Users variables, 5 Zone2 Battle records, normalized
+`MapFocus="ZONE_2|BOSS_HERMIT"` and the `DailyOffer_3_4` offer row; the Offer
+Timer row matches by name with 1–2 s frozen-clock tolerance. The earlier
+save-writer Battle
 `Locked`/`Hidden`/`ReplayCount` materialization mismatch was fixed with
 presence flags (`has_locked`/`has_hidden`/`has_replay`).
 
@@ -83,8 +85,9 @@ ZONE_7|MINIBOSS_SHROUD|1` starts the two-dialog `Zone7_Cypher_Lecture1` chain
 becomes `1` after the second OK. Its native snapshot
 (`reference/traces/native_quest_zone7_cypher_save.xml`) matches the
 OracleShell savegame (`oracle_quest_zone7_cypher_save.xml`, scripted
-tap-through then menu/map save flush): 17/17 canonical rows (incl. MapFocus),
-delta 0, and both deltas add the same 5 Users vars + 3 Zone7 Battle records.
+tap-through then menu/map save flush): 18/18 canonical rows (incl. MapFocus
+and Offer), delta 0, and both deltas add the same 5 Users vars + 3 Zone7
+Battle records + Offer/Timer.
 This differential
 caught the `ToggleBattle` semantics bug: JS `Ho` sets `Hidden = !Toggle("on")`
 idempotently on an existing record (not a flip); fixed so `ZONE_7|Tournament`
@@ -99,7 +102,7 @@ two Right-button dismisses unlock `ZONE_2|Challenge`, set
 `MapFocus="ZONE_2|Challenge"` and write `Zone2Guard1Greetings=1`. Its native
 save (`reference/traces/native_quest_zone2_challenge_save.xml`) equals the
 OracleShell savegame (`oracle_quest_zone2_challenge_save.xml`) on 18/18
-canonical rows incl. MapFocus, delta 0. This caught the `MapFocus` write
+canonical rows incl. MapFocus and Offer, delta 0 (Timer 1 s tolerance). This caught the `MapFocus` write
 divergence: JS `m5` persists `hb.jCa()` = `zone|battle` (no fight index), so
 `SetMapFocus` and map-node selection now normalize to `zone|battle`.
 
@@ -112,10 +115,26 @@ matches `?Fight[_$Fight].Name` without a result guard), seven dialogs
 `ToggleBattle` Tournament and `SetMapFocus="ZONE_7|Tournament"`. The probe
 runs the chain interactively: 10 Users vars written before the first parked
 dialog, the Wait suspends/resumes after 120 ticks, and all 7 dialogs dismiss;
-native save equals the OracleShell save on 26/26 canonical rows (incl.
-MapFocus), delta 0. (Oracle probe capture needed a temporary local
+native save equals the OracleShell save on 27/27 canonical rows (incl.
+MapFocus and Offer), delta 0 (Timer 1 s tolerance). (Oracle probe capture needed a temporary local
 `probeTicks` timer raise; `reference/runner/trace.js` and `www/trace.js`
 were restored to the original hash `32BF23A6…`.)
+
+Offer/SceneLoaded coverage (all four oracle cases): the probes now fire the
+first Dojo `SceneLoaded` after `ApplicationStart`/`SessionStart`. The oracle
+save's `CheckOffersStartOnSessionStart` starts `DailyOffer_3_4`
+(`<Offer Name="DailyOffer_3_4" StartCount="1" State="JustStarted" />`) and
+writes `OfferTimer_DailyOffer_3_4` (`T0=1720000000` + 72000 s). The native port
+now persists `<Offers>` rows (`WarriorSave::offers` parse/writer + quest
+engine `load_persisted_save_state`/`persist_offers`) and resolves
+`?Pack[<name>].IsAvailable` through the same config_cdn PlatformID="3"
+first-per-name set used for moves (`game_pack_available`), so `Pack[CLANS]`
+= `1` and the offer actually starts. Gates compare `Offer` rows exactly and
+`Timer` names exactly with EndTime tolerance ≤ 5 s for the frozen-oracle-clock
+elapsed difference (measured 1–2 s). The cypher oracle capture was refreshed
+with an extra Map→Dojo navigation so its deferred profile save includes the
+offer (`oracle_quest_zone7_cypher_save.xml`); all four gates now compare
+19/18/19/27 canonical rows respectively with delta 0.
 
 Probe determinism fix: `tutorial-real-verify` was flaking under `--full --jobs 2`
 (`dojo=FAIL` while the parallel pool loaded the CPU: the wall-clock accumulator

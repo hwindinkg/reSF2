@@ -982,6 +982,15 @@ public:
         timer_end_name_.clear();
     }
 
+    // Re-read persisted `<Timers>` and `<Offers>` from the current save into
+    // the live engine state (JS ctor `p.o.yl.node = <Timers>` / `xf.Ldb`
+    // under `<Offers>`). Called by the quest-load path and by save-swapping
+    // probes after `reset_session_for_reload()`.
+    void load_persisted_save_state(App& app);
+    // Sync runtime `offer_states_` back into the save `<Offers>` rows
+    // (`xf.Wyb`): skip NotStarted, write Name/State/PurchaseTime/UH/StartCount.
+    void persist_offers(App& app);
+
     // --- `Do`/`Eo`: the StoryTutorial lesson GATE (JS L1242/L1243) ----------
     // `StoryTutorialWelcome` (reference/extracted/xml/res/quest_extensions/
     // tutorial_quests.xml L26-42) is ONE serialized action list:

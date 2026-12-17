@@ -689,4 +689,9 @@ private:
     double audio_clock_ = 0.0;
 };
 
+// JS `Mc.F().T1(name)` (L39736): is pack `name` in the installed pack registry?
+// The port models the fully-downloaded state (config_cdn PlatformID="3"
+// first-per-name set), the same set that filters moves (`move_pack_availability`).
+bool game_pack_available(const std::string& name);
+
 } // namespace sf2::app

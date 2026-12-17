@@ -9,12 +9,12 @@
     "velocity_over_tolerance": 0
   },
   "file_loc": {
-    "measured_lines": 149065,
+    "measured_lines": 149226,
     "missing_lines": 7604,
     "missing_pct": 5,
-    "ported_lines": 73406,
+    "ported_lines": 73467,
     "ported_pct": 49,
-    "verified_lines": 68055,
+    "verified_lines": 68155,
     "verified_pct": 46
   },
   "gates_at_zero": 240,
@@ -54,35 +54,35 @@
     "unblock_path": "docs/data-blockers.md"
   },
   "quest_oracle_challenge": {
-    "chain": "Zone2 ChallengeUnlock + Guard1Greetings (FightEnter ZONE_2|BOSS_HERMIT|1, two parked Regular dialogs then Right-button dismiss)",
-    "compares": "canonical Variable/Battle/Quest/MapFocus rows + deltas vs shared seed (18 rows)",
+    "chain": "Zone2 ChallengeUnlock + Guard1Greetings (FightEnter ZONE_2|BOSS_HERMIT|1, two parked Regular dialogs then Right-button dismiss; Dojo SceneLoaded offer start)",
+    "compares": "canonical Variable/Battle/Quest/Offer/MapFocus rows + deltas vs shared seed (19 rows) + offer Timer (<=5s clock tolerance)",
     "gate": "quest-oracle-challenge",
     "oracle_save": "reference/traces/ui/oracle_quest_zone2_challenge_save.xml",
-    "result": "native rows == oracle rows; both deltas add 5 Users vars, 5 Zone2 Battle records and MapFocus=ZONE_2|Challenge (Challenge Locked=0); SetMapFocus/save normalization fixed to hb.jCa zone|battle",
+    "result": "native rows == oracle rows incl Offer DailyOffer_3_4 just-started + OfferTimer (delta 1s); both deltas add 5 Users vars, 5 Zone2 Battle records and MapFocus=ZONE_2|Challenge (Challenge Locked=0)",
     "seed": "reference/traces/ui/oracle_quest_zone2_challenge_seed.xml"
   },
   "quest_oracle_cypher": {
-    "chain": "Zone7 Cypher_Lecture1 (FightEnter ZONE_7|MINIBOSS_SHROUD|1 -> Cypher dialog -> Kali dialog -> Users var) on the Zone7 unlock seed",
-    "compares": "canonical Variable/Battle/Quest/MapFocus rows + deltas vs shared seed (17 rows)",
+    "chain": "Zone7 Cypher_Lecture1 (FightEnter ZONE_7|MINIBOSS_SHROUD|1 -> Cypher dialog -> Kali dialog -> Users var) on the Zone7 unlock seed; Dojo/Map SceneLoaded offer start",
+    "compares": "canonical Variable/Battle/Quest/Offer/MapFocus rows + deltas vs shared seed (18 rows) + offer Timer (<=5s clock tolerance)",
     "gate": "quest-oracle-cypher",
     "oracle_save": "reference/traces/ui/oracle_quest_zone7_cypher_save.xml",
-    "result": "native rows == oracle rows; both deltas add the same 5 Users vars (Zone7_Cypher_Lecture1=1 + promo/survival/reminder) and 3 Zone7 Battle records; fixed ToggleBattle semantics (Toggle=on -> Hidden=0 setter, not flip) and SetMapFocus normalization to zone|battle",
+    "result": "native rows == oracle rows; Offer DailyOffer_3_4 + OfferTimer match (timer delta 1s); fixed ToggleBattle semantics (Toggle=on -> Hidden=0 setter, not flip), SetMapFocus normalization and pack availability (CDN PlatformID=3 set)",
     "seed": "reference/traces/ui/oracle_quest_zone7_cypher_seed.xml"
   },
   "quest_oracle_diff": {
-    "chain": "Zone2 Guard1Greetings (FightEnter ZONE_2|BOSS_HERMIT|1 + dialog dismiss)",
-    "compares": "canonical Variable/Battle/Quest/MapFocus rows + deltas vs shared seed (18 rows)",
+    "chain": "Zone2 Guard1Greetings (FightEnter ZONE_2|BOSS_HERMIT|1 + dialog dismiss; Dojo SceneLoaded offer start)",
+    "compares": "canonical Variable/Battle/Quest/Offer/MapFocus rows + deltas vs shared seed (19 rows) + offer Timer (<=5s clock tolerance)",
     "gate": "quest-oracle-diff",
     "oracle_save": "reference/traces/ui/oracle_quest_zone2_save.xml",
-    "result": "native rows == oracle rows; both deltas add the same 5 Users vars (Zone2Guard1Greetings=1, promo_FirstPayment_Flag=0, SurvivalsInARowCount=0, SurvivalsInAZoneCount=0, TournamentsLeftReminderFlag=1), 5 Zone2 Battle records and MapFocus=ZONE_2|BOSS_HERMIT",
+    "result": "native rows == oracle rows; both deltas add the same 5 Users vars, 5 Zone2 Battle records, MapFocus=ZONE_2|BOSS_HERMIT and Offer DailyOffer_3_4 State=JustStarted StartCount=1; OfferTimer_DailyOffer_3_4 EndTime delta 2s (frozen oracle T0 vs native pinned T0)",
     "seed": "reference/traces/ui/oracle_quest_zone2_seed.xml"
   },
   "quest_oracle_loss": {
-    "chain": "Zone7 Shroud_Loss on FightEnd ZONE_7|MINIBOSS_SHROUD|1 (captured oracle after a real fight; 10 Users vars, two pre-Wait dialogs, 100-frame Wait, five post-Wait dialogs, ShowBattle/ToggleBattle Tournament, SetMapFocus ZONE_7|Tournament)",
-    "compares": "canonical Variable/Battle/Quest/MapFocus rows + deltas vs shared seed (26 rows)",
+    "chain": "Zone7 Shroud_Loss on FightEnd ZONE_7|MINIBOSS_SHROUD|1 (real oracle fight; 10 Users vars, 2 pre-Wait dialogs, 100-frame Wait, 5 post-Wait dialogs, ShowBattle/ToggleBattle Tournament, SetMapFocus ZONE_7|Tournament; Dojo SceneLoaded offer start)",
+    "compares": "canonical Variable/Battle/Quest/Offer/MapFocus rows + deltas vs shared seed (27 rows) + offer Timer (<=5s clock tolerance)",
     "gate": "quest-oracle-loss",
     "oracle_save": "reference/traces/ui/oracle_quest_zone7_shroud_loss_save.xml",
-    "result": "native rows == oracle rows; interactive Wait suspension/resume and all 7 dialog dismisses verified; both deltas add 10 Shroud_Loss Users vars, 3 Zone7 Battle records, MapFocus=ZONE_7|Tournament",
+    "result": "native rows == oracle rows incl Offer/Timer (delta 1s); interactive Wait suspension/resume and all 7 dialog dismisses verified; both deltas add 10 Shroud_Loss Users vars, 3 Zone7 Battle records, MapFocus=ZONE_7|Tournament",
     "seed": "reference/traces/ui/oracle_quest_zone7_shroud_loss_seed.xml"
   },
   "quest_surface_gate": {

@@ -529,6 +529,20 @@ struct BattleRecord {
     bool sound_muted = false;  // `ta.$D` / `lb.Mz()` (L1265/L1276)
     bool music_muted = false;  // `ta.ZD` / `lb.Lz()` (L1265/L1276)
 
+    // Shop offers (`<Offers><Offer Name State PurchaseTime AllItemsRecieved
+    // StartCount>`, JS `xf.Wyb` L250900 / `xf.Ldb` L250522). `state` is the
+    // offer state (`NotStarted`..`Purchased`); `start_count` = `ox` (Ldb bumps
+    // a 0 to 1 for any non-NotStarted/Unknown record); `purchase_time` = `n4`
+    // (only written when > 0); `all_items_received` = `UH` (written "1").
+    struct OfferSave {
+        std::string name;
+        std::string state;
+        int start_count = 0;
+        long long purchase_time = 0;
+        bool all_items_received = false;
+    };
+    std::map<std::string, OfferSave> offers;
+
     // Delivery countdowns (JS `yl`/`Ct` timers: `Uaa/BXa/bva` set, `gJ`
     // get, `H4` clear, persisted under save `<Timers>`, L250/291; `Gb`
     // setTime/Tma stamps Cla(now) + save): item name -> wall-clock due
