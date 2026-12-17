@@ -1269,6 +1269,180 @@ static bool quest_oracle_hermit_probe_run(App& app) {
     return all;
 }
 
+// `--quest-oracle-lynxwin-probe`: oracle-backed differential for the Zone 1
+// BOSS_LYNX fight 1 WIN branch (`FirstGuardBeaten`): real OracleShell
+// `battle=BOSS_LYNX&battleZone=ZONE_1&guard1vars=1&forceWin=1` capture on the
+// post-tutorial level=52/trident/mantle seed. FightEnd Win -> SetStoryTutorial
+// LEARN_PERK, promo/assistant vars, NAME_LYNX defeated dialog, ActScreen
+// Act_1, Checkpoint, May intro (Left refuse / Right accept; oracle takes
+// Right), May end dialog, May two-line tournament advice (page 1 -> page 2),
+// ToggleItems ZONE_1_DONATE/COMMON_RUBY_DONATE/COMMON_RUBY_DONATE_CASKET,
+// ShowBattle ZONE_1|Tournament, SetMapFocus ZONE_1|Tournament,
+// Activate TapjoyTutorialCompleted, ValidatePacks; Dojo SceneLoaded flush.
+// Oracle save: Money 60, Exp 280000, Tutorial LEARN_PERK, Offer
+// DailyOffer_3_4 JustStarted, Battle ZONE_1|Tournament|, MapFocus
+// ZONE_1|Tournament, vars CurrentZone/globZoneToCheck ZONE_1 etc.
+// `NoDiscountsControlGroupRoll=?UniformIntRandom[1,100]` is a synthetic-probe
+// RNG draw (oracle 67), excluded from the row diff and range-checked 1..100.
+static bool quest_oracle_lynx_win_probe_run(App& app) {
+    glfwHideWindow(app.renderer().window());
+    int checks = 0, passed = 0;
+    auto check = [&](bool ok, const std::string& what) {
+        ++checks;
+        if (ok) ++passed;
+        std::fprintf(stdout, "[qoracle1lw] %s %s\n", ok ? "PASS" : "FAIL", what.c_str());
+        std::fflush(stdout);
+    };
+    std::string raw_orig;
+    {
+        std::ifstream in(app.save_path(), std::ios::binary);
+        raw_orig.assign(std::istreambuf_iterator<char>(in),
+                        std::istreambuf_iterator<char>());
+    }
+    const auto restore_raw = [&]() {
+        if (!raw_orig.empty()) {
+            std::ofstream out(app.save_path(), std::ios::binary);
+            out.write(raw_orig.data(), static_cast<std::streamsize>(raw_orig.size()));
+        }
+    };
+    const char* seed_path = "reference/traces/ui/oracle_quest_zone1_lynx_win_seed.xml";
+    std::error_code ec;
+    std::filesystem::copy_file(seed_path, app.save_path(),
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "oracle Lynx Win seed XML copied to save path");
+    app.set_headless_frames(0);
+    QuestEngine& q = app.quest_engine();
+    q.clear_dialogs();
+    q.unlock_nav();
+    q.unlock_controls();
+    q.reset_session_for_reload();
+    q.load_persisted_save_state(app);
+    oracle_probe_boot_events(app, q);
+    const auto var_get = [&](const char* name) -> std::string {
+        try {
+            const sf2::app::WarriorSave w = app.save().load();
+            const auto it = w.variables.find(name);
+            if (it != w.variables.end()) return it->second;
+        } catch (const std::exception&) {
+        }
+        return std::string();
+    };
+    const auto title = [&]() -> std::string {
+        const EngineDialog* d = q.modal_top();
+        return d != nullptr ? d->title : std::string();
+    };
+    const auto has = [](const std::vector<std::string>& v, const char* n) {
+        return std::find(v.begin(), v.end(), n) != v.end();
+    };
+    QuestJournal j;
+    j.fight = "ZONE_1|BOSS_LYNX|1";
+    j.player_level = 52;
+    std::vector<std::string> fired_enter = q.fire(app, "FightEnter", j);
+    check(!has(fired_enter, "FirstGuardBeaten") && !q.has_modal(),
+          "FightEnter fight1 (Tutorial=END) fires no FirstGuardBeaten/dialog");
+    // Real fight Win side effects: BOSS_LYNX|1 record completed + You-win
+    // rewards (50 prize + 10 perfect x2 = 60 gold; 280000 exp) before the
+    // FightEnd fan-out (oracle save Money=60, Experience=280000).
+    try {
+        sf2::app::WarriorSave w = app.save().load();
+        sf2::app::WarriorSave::FightWins& fr =
+            w.fight_record_or_create("ZONE_1|BOSS_LYNX|1");
+        fr.wins = 1;
+        w.money = 60;
+        w.experience = 280000;
+        app.save().save(w);
+    } catch (const std::exception&) {
+    }
+    QuestJournal wj;
+    wj.fight = "ZONE_1|BOSS_LYNX|1";
+    wj.fight_result = "Win";
+    wj.player_level = 52;
+    std::vector<std::string> fired_win = q.fire(app, "FightEnd", wj);
+    check(has(fired_win, "FirstGuardBeaten"),
+          "FightEnd Win matches FirstGuardBeaten");
+    check(has(fired_win, "CheckOffersStartOnFightEnd"),
+          "FightEnd Win matches CheckOffersStartOnFightEnd");
+    check(has(fired_win, "SurvivalCounterReset"),
+          "FightEnd Win matches SurvivalCounterReset");
+    check(q.has_modal() && title() == "NAME_LYNX",
+          "FirstGuardBeaten parks NAME_LYNX tutorial_bodyguard_win_1 dialog");
+    check(var_get("StrangerTriggerLevel") == "5" &&
+              var_get("ChallengeUnlockCount") == "0" &&
+              var_get("DuelUnlockCount") == "0" &&
+              var_get("promo_FirstPayment_Image") == "Payment2.img_pile_coins" &&
+              var_get("promo_Multiplier") == "1.3" &&
+              var_get("CurrentZone") == "ZONE_1" &&
+              var_get("globZoneToCheck") == "ZONE_1",
+          "pre-dialog FirstGuardBeaten Users vars set");
+    q.press_dialog(app, 1);  // NAME_LYNX dlgStoryBtnSeeYou -> ActScreen -> Checkpoint
+    check(q.has_modal() && title() == "characterMay",
+          "ActScreen/Checkpoint resume to May intro dialog");
+    q.press_dialog(app, 1);  // Right (dlgStoryPositive) -> May end dialog
+    check(q.has_modal() && title() == "characterMay",
+          "May accept resumes to tutorial_girl_end dialog");
+    q.press_dialog(app, 1);  // OK -> two-line tournament advice dialog
+    check(q.has_modal() && title() == "characterMay" && q.dialog_has_next_page(),
+          "tournament advice dialog opens on page 1/2");
+    q.advance_dialog_page();
+    check(q.has_modal() && !q.dialog_has_next_page(),
+          "tournament advice advances to page 2/2");
+    q.press_dialog(app, 1);  // final OK -> ToggleItems/ShowBattle/SetMapFocus/Activate/ValidatePacks
+    check(!q.has_modal() && !q.has_notification(),
+          "final OK completes FirstGuardBeaten + offer quest");
+    bool focus_ok = false, battle_ok = false, vars_ok = false;
+    bool quests_cleared = true, profile_ok = false, fight_ok = false;
+    bool offer_ok = false;
+    try {
+        const sf2::app::WarriorSave w = app.save().load();
+        focus_ok = w.map_focus == "ZONE_1|Tournament";
+        const auto* tb = w.find_battle("ZONE_1", "Tournament");
+        battle_ok = tb != nullptr && !tb->locked && !tb->hidden &&
+                    tb->replay_count == 0;
+        const auto cv = w.variables.find("CurrentZone");
+        const auto gl = w.variables.find("globZoneToCheck");
+        const auto rv = w.variables.find("NoDiscountsControlGroupRoll");
+        const auto av = w.variables.find("Avatar_Assistant_1");
+        const auto st = w.variables.find("SurvivalsInARowCount");
+        vars_ok = cv != w.variables.end() && cv->second == "ZONE_1" &&
+                  gl != w.variables.end() && gl->second == "ZONE_1" &&
+                  av != w.variables.end() && av->second == "character_may_1" &&
+                  st != w.variables.end() && st->second == "0" &&
+                  rv != w.variables.end() &&
+                  std::atoi(rv->second.c_str()) >= 1 &&
+                  std::atoi(rv->second.c_str()) <= 100;
+        profile_ok = w.money == 60 && w.experience == 280000 &&
+                     w.story_step() == "LEARN_PERK";
+        bool fr_ok = false;
+        for (const sf2::app::WarriorSave::FightWins& fw : w.fights) {
+            if (fw.name == "ZONE_1|BOSS_LYNX|1" && fw.wins == 1) fr_ok = true;
+        }
+        fight_ok = fr_ok;
+        for (const sf2::app::WarriorSave::QuestState& qs : w.quests) {
+            if (qs.name != "StoryTutorialWelcome") quests_cleared = false;
+        }
+        const auto oit = w.offers.find("DailyOffer_3_4");
+        offer_ok = oit != w.offers.end() && oit->second.state == "JustStarted";
+    } catch (const std::exception&) {
+    }
+    check(focus_ok, "MapFocus ZONE_1|Tournament");
+    check(battle_ok, "ShowBattle ZONE_1|Tournament unlocked/visible ReplayCount=0");
+    check(vars_ok, "CurrentZone/globZoneToCheck ZONE_1, assistant var, SurvivalCounterReset, NoDiscountsControlGroupRoll 1..100");
+    check(profile_ok, "Money 60, Experience 280000, Tutorial LEARN_PERK");
+    check(fight_ok, "ZONE_1|BOSS_LYNX|1 fight record CompletedCount=1");
+    check(quests_cleared, "all completed quest checkpoints cleared (only seed row left)");
+    check(offer_ok, "Offer DailyOffer_3_4 JustStarted");
+    std::filesystem::create_directories("reference/traces");
+    std::filesystem::copy_file(app.save_path(), "reference/traces/native_quest_zone1_lynx_win_save.xml",
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "native Lynx Win save snapshot written for quest-layer diff");
+    restore_raw();
+    const bool all = checks == passed;
+    std::fprintf(stdout, "[qoracle1lw] %d passed, %d failed\n", passed, checks - passed);
+    std::fprintf(stdout, "[qoracle1lw] RESULT %s\n", all ? "PASS" : "FAIL");
+    std::fflush(stdout);
+    return all;
+}
+
 // `--quest-oracle-duel-probe`: oracle-backed differential for the shipped
 // Zone 2 SecondDuelUnlock chain (FightEnter with Fight[ZONE_2|BOSS_HERMIT|2]
 // WinCount>=1 and Duel Locked=1/Available=1): ShowBattle Duel Locked=0,
@@ -5047,6 +5221,7 @@ bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     bool quest_oracle_guard2_win_mode = false;  // --quest-oracle-g2win-probe
     bool quest_oracle_guard1_win_mode = false;  // --quest-oracle-g1win-probe
     bool quest_oracle_hermit_mode = false;  // --quest-oracle-hermit-probe
+    bool quest_oracle_lynx_win_mode = false;  // --quest-oracle-lynxwin-probe
     bool quest_oracle_duel_mode = false;  // --quest-oracle-duel-probe
     bool quest_oracle_cypher_mode = false;  // --quest-oracle-cypher-probe
     bool quest_oracle_cypher2_mode = false;  // --quest-oracle-cypher2-probe
@@ -5459,6 +5634,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         {"--quest-oracle-g2win-probe", &quest_oracle_guard2_win_mode},
         {"--quest-oracle-g1win-probe", &quest_oracle_guard1_win_mode},
         {"--quest-oracle-hermit-probe", &quest_oracle_hermit_mode},
+        {"--quest-oracle-lynxwin-probe", &quest_oracle_lynx_win_mode},
         {"--quest-oracle-duel-probe", &quest_oracle_duel_mode},
         {"--quest-oracle-cypher-probe", &quest_oracle_cypher_mode},
         {"--quest-oracle-cypher2-probe", &quest_oracle_cypher2_mode},
@@ -7359,6 +7535,11 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     }
     if (quest_oracle_hermit_mode) {
         const bool ok = quest_oracle_hermit_probe_run(app);
+        app.shutdown();
+        return ok ? 0 : 1;
+    }
+    if (quest_oracle_lynx_win_mode) {
+        const bool ok = quest_oracle_lynx_win_probe_run(app);
         app.shutdown();
         return ok ? 0 : 1;
     }

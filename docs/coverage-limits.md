@@ -256,6 +256,27 @@ quest earlier in the same fire pass now cancels not-yet-run matched quests
 posting a new Notification replaces/drops the previous single bar (no stale
 fire-and-forget bars).
 
+`quest-oracle-lynxwin` (`--quest-oracle-lynxwin-probe`) covers the Zone 1
+opening boss WIN branch `FirstGuardBeaten` on a real OracleShell fight Win of
+`ZONE_1|BOSS_LYNX|1` (post-tutorial level=52/trident/mantle seed with
+`guard1vars=1` + `forceWin` harness injection): `FightEnd Win` runs
+`FirstGuardBeaten` (`SetStoryTutorialStep LEARN_PERK`, promo/assistant Users
+vars, `NAME_LYNX` defeated dialog, `ActScreen Act_1`, `Checkpoint`, May intro
+dialog taking the Right accept path, May end dialog, two-page tournament
+advice dialog advanced page 1 -> page 2, `ToggleItems` for the three donate
+labels, `ShowBattle ZONE_1|Tournament`, `SetMapFocus ZONE_1|Tournament`,
+`Activate TapjoyTutorialCompleted`, `ValidatePacks`), plus
+`CheckOffersStartOnFightEnd` (Offer `DailyOffer_3_4` JustStarted) and
+`SurvivalCounterReset`; the Dojo `SceneLoaded` flush leaves only the seed
+`StoryTutorialWelcome` quest row. Native probe verifies 20 checks (fight
+reward side effects Money 60 / Experience 280000, Tutorial `LEARN_PERK`,
+dialog paging, battle row, MapFocus, offer, cleared checkpoints) and equals
+the OracleShell save on all 29 canonical rows (Variable/Battle/Quest/Offer/
+MapFocus), delta 0, OfferTimer 1 s. `NoDiscountsControlGroupRoll=
+?UniformIntRandom[1,100]` is excluded as a single nondeterministic RNG draw
+(oracle 67; probe checks 1..100) because the synthetic probe does not replay
+the fight's RNG consumption.
+
 ## Transition tick timing (measured and equated)
 
 `ui-boot-nav` gates the 15-transition state/active/depth sequence **and** the
