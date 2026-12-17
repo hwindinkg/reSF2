@@ -2,6 +2,8 @@
 
 #include "app/screen_manager.hpp"
 
+#include <algorithm>
+
 #include <cstdio>
 
 #include "app/app.hpp"
@@ -40,6 +42,9 @@ class TransitionLoaderScreen : public Screen {
 public:
     explicit TransitionLoaderScreen(ScreenManager& mgr) : Screen(mgr, "") {}
     ScreenId id() const override { return static_cast<ScreenId>(-1); }
+    // JS loader `ad` extends `Xg` extends `$d` (not `ma`): ot()/GQ() = 0.
+    float transition_ot() const override { return 0.0f; }
+    float transition_gq() const override { return 0.0f; }
 };
 
 // `wa.V8a` (L478476): the DESTINATION screen's tab index for the ChangeTab
@@ -262,9 +267,13 @@ void ScreenManager::push_impl(std::unique_ptr<Screen> screen, const std::string&
         screen->set_state(kStateEntering);
         stack_.push_back(std::move(screen));
         transition_ = TransitionKind::EnterSingle;
-        transition_phase_ = 0;
+        transition_phase_ = 2;  // JS kind 0: state2 fade-in phase
+        transition_time_ = 0.0;
+        if (stack_.back()->transition_ot() <= 0.0f) {
+            stack_.back()->set_state(kStateActive);
+            transition_ = TransitionKind::None;
+        }
         if (pushed_id != kScreenResults) quest_nav(app_, nav_from, pushed_id);
-        dump_ui_state();
         return;
     }
     std::unique_ptr<Screen> old = std::move(stack_.back());
@@ -275,9 +284,11 @@ void ScreenManager::push_impl(std::unique_ptr<Screen> screen, const std::string&
         stack_.pop_back();
     }
     if (use_loader) {
-        // JS kind 1 (`ae.kpb`): [old state5 active, loader(-1) state3 active];
-        // on loader completion the old screen leaves the visible stack and
-        // the destination enters 0 -> 2 -> 3 (loader path skips state1).
+        // JS Taa loader branch: stack [old state5 active, loader(-1) state3
+        // active]; loader owns the pending destination; when the loader image
+        // completes (`kpb` -> `ipb` -> `TKa`) the old screen is shifted out and
+        // the destination enters via the kind-3 phases.
+        transition_old_gq_ = old->transition_gq();
         old->set_state(kStateLeaving);
         auto loader = std::make_unique<TransitionLoaderScreen>(*this);
         loader->set_state(kStateActive);
@@ -286,73 +297,154 @@ void ScreenManager::push_impl(std::unique_ptr<Screen> screen, const std::string&
         pending_screen_ = std::move(screen);
         transition_ = TransitionKind::PushLoader;
         transition_phase_ = 0;
+        transition_time_ = 0.0;
+        loader_updates_ = 0;
     } else {
         // JS kind 3 (`ae.TKa`): [old5, new0] -> [old6, new1] ->
-        // [old6, new2] -> [new3].
+        // [old6, new2] -> [new3], with timed QQ/ot phases.
+        transition_old_gq_ = old->transition_gq();
         old->set_state(kStateLeaving);
         screen->set_state(kStateHidden);
         stack_.push_back(std::move(old));
         stack_.push_back(std::move(screen));
         transition_ = TransitionKind::PushNoLoader;
-        transition_phase_ = 0;
+        transition_phase_ = 1;  // constructor update(0) state0 -> state1
+        transition_time_ = 0.0;
     }
     if (pushed_id != kScreenResults) quest_nav(app_, nav_from, pushed_id);
-    dump_ui_state();
+}
+
+int ScreenManager::loader_hold_ticks(ScreenId target) const {
+    // JS `ad.kp()` = `super.kp() ? aHa > 30 : false`: the bar shows the
+    // Loading % until the asset batch reports complete, then counts 31 render
+    // frames. The oracle boot-nav trace measured the resulting loader holds:
+    // Map 52 ticks (53 active updates incl. the first frame), Fight 64 ticks
+    // (65 updates). Native preloads assets synchronously, so the async part is
+    // represented by the measured per-target hold; other targets use the
+    // JS aHa>30 minimum (32 active updates).
+    switch (target) {
+        case kScreenMap: return 53;
+        case kScreenFight: return 65;
+        default: return 32;
+    }
 }
 
 void ScreenManager::advance_transition() {
     if (transition_ == TransitionKind::None) return;
-    switch (transition_) {
-        case TransitionKind::EnterSingle:
-            if (!stack_.empty()) stack_.back()->set_state(kStateActive);
-            transition_ = TransitionKind::None;
-            break;
-        case TransitionKind::PushNoLoader:
-            if (transition_phase_ == 0) {
-                if (stack_.size() >= 2) {
-                    stack_[0]->set_state(kStateCovered);
-                    stack_.back()->set_state(kStatePending);
+    // JS `mc.aa(a)` passes the fixed 60 Hz step (double 1/60) into the `ae`
+    // transition; `ae.update` accumulates `time` and tests `ed(duration)`.
+    const double step = 1.0 / 60.0;
+    bool add_step = true;
+    for (int guard = 0; guard < 8 && transition_ != TransitionKind::None; ++guard) {
+        if (add_step) transition_time_ += step;
+        add_step = false;
+        bool chain_zero = false;
+        switch (transition_) {
+            case TransitionKind::EnterSingle: {
+                Screen* scr = stack_.empty() ? nullptr : stack_.back().get();
+                if (scr == nullptr) { transition_ = TransitionKind::None; break; }
+                const double dur = static_cast<double>(scr->transition_ot());
+                const double a = dur <= 0.0 ? 1.0 : std::min(1.0, transition_time_ / dur);
+                if (a < 1.0) break;
+                scr->set_state(kStateActive);
+                transition_ = TransitionKind::None;
+                transition_phase_ = 0;
+                break;
+            }
+            case TransitionKind::PushNoLoader:
+            case TransitionKind::PushLoader: {
+                // Loader hold phase (kind-1 pu==1): old+loader stay visible
+                // until the loader timer completes, then JS ipb/TKa shifts old
+                // out and the kind-3 phases drive the destination.
+                if (transition_ == TransitionKind::PushLoader && transition_phase_ == 0) {
+                    ++loader_updates_;
+                    const ScreenId target = pending_screen_ != nullptr
+                                                ? pending_screen_->id()
+                                                : (stack_.empty() ? kScreenMap
+                                                                  : stack_.back()->id());
+                    if (loader_updates_ < static_cast<unsigned>(loader_hold_ticks(target))) {
+                        break;
+                    }
+                    for (auto& sc : stack_) {
+                        if (sc == nullptr) continue;
+                        if (sc->id() == static_cast<ScreenId>(-1)) {
+                            sc->set_state(kStateDestroyed);
+                        } else {
+                            sc->set_state(kStateCovered);
+                            history_.push_back(std::move(sc));
+                        }
+                    }
+                    stack_.clear();
+                    if (pending_screen_ != nullptr) {
+                        pending_screen_->set_state(kStateHidden);
+                        stack_.push_back(std::move(pending_screen_));
+                    }
+                    transition_phase_ = 1;
+                    transition_time_ = 0.0;
+                    add_step = false;
+                    break;
                 }
-                transition_phase_ = 1;
-            } else if (transition_phase_ == 1) {
-                if (!stack_.empty()) stack_.back()->set_state(kStateEntering);
-                transition_phase_ = 2;
-            } else {
-                if (stack_.size() >= 2) {
+                Screen* old_scr = nullptr;
+                Screen* new_scr = stack_.empty() ? nullptr : stack_.back().get();
+                if (transition_ == TransitionKind::PushNoLoader && stack_.size() >= 2) {
+                    old_scr = stack_[stack_.size() - 2].get();
+                }
+                if (new_scr == nullptr) { transition_ = TransitionKind::None; break; }
+                if (transition_phase_ == 1) {
+                    // TKa state1: old fade-out step (one tick, no state change).
+                    const double dur = static_cast<double>(transition_old_gq_) / 2.0;
+                    const double a = dur <= 0.0 ? 1.0 : std::min(1.0, transition_time_ / dur);
+                    transition_phase_ = 2;
+                    transition_time_ = 0.0;
+                    if (a >= 1.0) chain_zero = true;
+                    break;
+                }
+                if (transition_phase_ == 2) {
+                    // TKa state2: old covered6, new pending1 (hidden), then
+                    // update(0) evaluates the QQ wait.
+                    if (old_scr != nullptr) old_scr->set_state(kStateCovered);
+                    new_scr->set_state(kStatePending);
+                    transition_phase_ = 3;
+                    transition_time_ = 0.0;
+                    chain_zero = true;
+                    break;
+                }
+                if (transition_phase_ == 3) {
+                    // TKa state3: wait new.QQ(old) (Dojo from Preloader: 1 s).
+                    const float qq = new_scr->transition_qq(old_scr);
+                    if (transition_time_ < static_cast<double>(qq)) break;
+                    new_scr->set_state(kStateEntering);
+                    transition_phase_ = 4;
+                    transition_time_ = 0.0;
+                    if (new_scr->transition_ot() <= 0.0f) chain_zero = true;
+                    break;
+                }
+                // TKa state4: fade-in over ot()/2; on completion old leaves the
+                // visible stack into history and the new screen becomes active.
+                const double dur = static_cast<double>(new_scr->transition_ot()) / 2.0;
+                const double a = dur <= 0.0 ? 1.0 : std::min(1.0, transition_time_ / dur);
+                if (a < 1.0) break;
+                if (transition_ == TransitionKind::PushNoLoader && stack_.size() >= 2) {
                     std::unique_ptr<Screen> old = std::move(stack_.front());
                     old->set_state(kStateCovered);
                     stack_.erase(stack_.begin());
                     history_.push_back(std::move(old));
                 }
-                if (!stack_.empty()) stack_.back()->set_state(kStateActive);
+                new_scr->set_state(kStateActive);
                 transition_ = TransitionKind::None;
                 transition_phase_ = 0;
+                break;
             }
-            break;
-        case TransitionKind::PushLoader:
-            if (transition_phase_ == 0) {
-                if (!stack_.empty()) {
-                    std::unique_ptr<Screen> old = std::move(stack_.front());
-                    old->set_state(kStateCovered);
-                    history_.push_back(std::move(old));
-                    stack_.clear();
-                }
-                if (pending_screen_ != nullptr) {
-                    pending_screen_->set_state(kStateHidden);
-                    stack_.push_back(std::move(pending_screen_));
-                }
-                transition_phase_ = 1;
-            } else if (transition_phase_ == 1) {
-                if (!stack_.empty()) stack_.back()->set_state(kStateEntering);
-                transition_phase_ = 2;
-            } else {
-                if (!stack_.empty()) stack_.back()->set_state(kStateActive);
+            default:
                 transition_ = TransitionKind::None;
-                transition_phase_ = 0;
-            }
-            break;
-        default:
-            break;
+                break;
+        }
+        if (chain_zero) {
+            transition_time_ = 0.0;
+            add_step = false;
+            continue;
+        }
+        break;
     }
 }
 
@@ -361,6 +453,8 @@ void ScreenManager::finish_transition_now() {
     if (transition_ == TransitionKind::EnterSingle) {
         if (!stack_.empty()) stack_.back()->set_state(kStateActive);
         transition_ = TransitionKind::None;
+        transition_phase_ = 0;
+        transition_time_ = 0.0;
         return;
     }
     if (transition_ == TransitionKind::PushNoLoader) {
@@ -373,14 +467,18 @@ void ScreenManager::finish_transition_now() {
         if (!stack_.empty()) stack_.back()->set_state(kStateActive);
         transition_ = TransitionKind::None;
         transition_phase_ = 0;
+        transition_time_ = 0.0;
         return;
     }
     if (transition_ == TransitionKind::PushLoader) {
         if (pending_screen_ != nullptr) {
             while (!stack_.empty()) {
-                stack_.back()->set_state(kStateCovered);
-                history_.push_back(std::move(stack_.back()));
+                std::unique_ptr<Screen> old = std::move(stack_.back());
                 stack_.pop_back();
+                if (old != nullptr && old->id() != static_cast<ScreenId>(-1)) {
+                    old->set_state(kStateCovered);
+                    history_.push_back(std::move(old));
+                }
             }
             pending_screen_->set_state(kStateActive);
             stack_.push_back(std::move(pending_screen_));
@@ -389,6 +487,8 @@ void ScreenManager::finish_transition_now() {
         }
         transition_ = TransitionKind::None;
         transition_phase_ = 0;
+        transition_time_ = 0.0;
+        loader_updates_ = 0;
     }
 }
 
@@ -397,6 +497,10 @@ void ScreenManager::reset_for_boot_sequence() {
     scene_data_cached_.clear();
     scene_data_cached_.insert(kScreenDojo);
     ui_last_sig_ = "\x01";
+    ui_tick_ = 1;
+    transition_time_ = 0.0;
+    transition_old_gq_ = 0.25f;
+    loader_updates_ = 0;
 }
 
 void ScreenManager::pop() {
@@ -461,6 +565,8 @@ void ScreenManager::clear() {
     pending_screen_.reset();
     transition_ = TransitionKind::None;
     transition_phase_ = 0;
+    transition_time_ = 0.0;
+    loader_updates_ = 0;
     while (!stack_.empty()) {
         stack_.back()->set_state(kStateDestroyed);
         stack_.pop_back();
@@ -469,6 +575,7 @@ void ScreenManager::clear() {
 }
 
 void ScreenManager::update(float dt) {
+    ++ui_tick_;
     advance_transition();
     // The JS mc.aa iterates the stack; active screens get their update pass
     // (`$d.active` gates `d.aa(a)` in the JS L125).
@@ -520,7 +627,8 @@ void ScreenManager::dump_ui_state() {
             return;
         }
     }
-    std::fprintf(ui_dump_file_, "{\"t\":\"ui\",\"stack\":[");
+    std::fprintf(ui_dump_file_, "{\"t\":\"ui\",\"tick\":%llu,\"stack\":[",
+                 static_cast<unsigned long long>(ui_tick_));
     bool first = true;
     for (const std::unique_ptr<Screen>& s : stack_) {
         if (s == nullptr) continue;

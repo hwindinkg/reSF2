@@ -226,16 +226,16 @@ int main() {
         // S5: pain seq 40/40/40 @ threshold 100 -> [f,f,t], sr=120.
         // NOTE: sequenced statements (printf arg order is unspecified).
         sf2::scene::ShockState st;
-        const bool q0 = sf2::scene::orb_hit(st, 40.0f, 100.0f);
-        const bool q1 = sf2::scene::orb_hit(st, 40.0f, 100.0f);
-        const bool q2 = sf2::scene::orb_hit(st, 40.0f, 100.0f);
+        const bool q0 = sf2::scene::orb_hit(st, 40.0f, 100.0f, false);
+        const bool q1 = sf2::scene::orb_hit(st, 40.0f, 100.0f, false);
+        const bool q2 = sf2::scene::orb_hit(st, 40.0f, 100.0f, false);
         std::printf("  \"pain_seq\": [%s, %s, %s],\n",
                     q0 ? "true" : "false", q1 ? "true" : "false",
                     q2 ? "true" : "false");
         std::printf("  \"pain_sr\": %.1f,\n", static_cast<double>(st.pain_sr));
         // S5 weapon strike adds 0.
         sf2::scene::ShockState stw;
-        sf2::scene::orb_hit(stw, 0.0f, 100.0f);
+        sf2::scene::orb_hit(stw, 0.0f, 100.0f, false);
         std::printf("  \"pain_weapon_adds\": %.1f,\n",
                     static_cast<double>(stw.pain_sr));
         // S5 decay: sr=120 Xza=30 -> 90.
@@ -252,11 +252,11 @@ int main() {
         // crit_term=0*0, se=false; head_term=0.2*2=0.4, Uq, rHead=0.5).
         sf2::scene::ShockState s8;
         const float b8 = 30.0f / 3.0f;
-        const bool c8 = sf2::scene::orb_hit(s8, b8, 100.0f);
+        const bool c8 = sf2::scene::orb_hit(s8, b8, 100.0f, false);
         const sf2::scene::R8aOut r8 = sf2::scene::r8a_decide(
             false, false, b8, c8, 0.0f, false, 0.9, 0.4, true, false, 0.5);
         sf2::scene::ShockState s8b;
-        const bool c8b = sf2::scene::orb_hit(s8b, b8, 100.0f);
+        const bool c8b = sf2::scene::orb_hit(s8b, b8, 100.0f, false);
         const sf2::scene::R8aOut r8b = sf2::scene::r8a_decide(
             false, false, b8, c8b, 0.0f, false, 0.9, 0.4, true, true, 0.5);
         std::printf("  \"r8a\": {\"raw\": %s, \"headF\": %s, \"critE\": %s, \"painShock\": %s},\n",

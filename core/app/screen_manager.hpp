@@ -100,6 +100,16 @@ public:
     int state() const { return state_; }
     bool active() const { return active_; }
 
+    // JS `$d` transition durations (`ae.update`): `QQ(old)` wait before the
+    // new screen enters, `ot()` fade-in duration, `GQ()` fade-out duration.
+    // Base `$d` returns 0 for all; `ma` scene screens override GQ=.25 and
+    // ot=.5; Preloader `Rg` overrides ot=.25; Dojo `Tf` overrides QQ(old
+    // Preloader)=1s. Native scene screens inherit ma's values by default;
+    // loader/preloader override below.
+    virtual float transition_qq(const Screen* old) const { (void)old; return 0.0f; }
+    virtual float transition_ot() const { return 0.5f; }
+    virtual float transition_gq() const { return 0.25f; }
+
     float time() const { return time_; }
 
     // Hook for the screen's own per-frame logic (JS subclasses override
@@ -165,6 +175,9 @@ public:
     // `--boot-nav-probe` staged boot sequence (Preloader -> Dojo -> Map -> Fight).
     void reset_for_boot_sequence();
     bool transitioning() const { return transition_ != TransitionKind::None; }
+    std::uint64_t ui_tick() const { return ui_tick_; }
+    void set_ui_tick(std::uint64_t t) { ui_tick_ = t; }
+    int loader_hold_ticks(ScreenId target) const;
 
     // Pop the top screen (the JS `B` on the top state). When the stack
     // becomes empty the app stays on a blank screen.
@@ -216,6 +229,10 @@ private:
     enum class TransitionKind { None, EnterSingle, PushNoLoader, PushLoader };
     TransitionKind transition_ = TransitionKind::None;
     int transition_phase_ = 0;
+    double transition_time_ = 0.0;
+    float transition_old_gq_ = 0.25f;
+    unsigned loader_updates_ = 0;
+    std::uint64_t ui_tick_ = 1;
     std::unique_ptr<Screen> pending_screen_;
 
     App& app_;

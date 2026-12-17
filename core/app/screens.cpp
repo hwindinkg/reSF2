@@ -34113,7 +34113,7 @@ bool energy_spend_probe(App& app) {
     bool ok = true;
     auto settle_transition = [&]() {
         int guard = 0;
-        while (app.screens().transitioning() && guard < 20) {
+        while (app.screens().transitioning() && guard < 200) {
             app.run_one_frame();
             ++guard;
         }

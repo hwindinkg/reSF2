@@ -130,6 +130,11 @@ public:
     explicit DojoScreen(ScreenManager& mgr);
 
     ScreenId id() const override { return kScreenDojo; }
+    // JS `Tf.QQ(a)` L63640: `return a instanceof Rg ? 1 : 0` - the one-second
+    // Dojo enter delay when leaving the boot Preloader.
+    float transition_qq(const Screen* old) const override {
+        return (old != nullptr && old->id() == kScreenPreloader) ? 1.0f : 0.0f;
+    }
 
     void update_impl(float dt) override;
     void render_impl(App& app) override;

@@ -85,7 +85,7 @@ static bool screen_stack_probe(App& app) {
     auto top_id = [&]() { return static_cast<int>(app.screens().current_id()); };
     auto settle = [&]() {
         int guard = 0;
-        while (app.screens().transitioning() && guard < 20) {
+        while (app.screens().transitioning() && guard < 120) {
             glfwPollEvents();
             app.run_one_frame();
             ++guard;
@@ -163,18 +163,41 @@ class BootPreloaderScreen : public Screen {
 public:
     explicit BootPreloaderScreen(ScreenManager& mgr) : Screen(mgr, "Preloader") {}
     ScreenId id() const override { return kScreenPreloader; }
+    // JS Preloader `Rg.ot()` L63546: 0.25s fade-in.
+    float transition_ot() const override { return 0.25f; }
 };
 
 static bool boot_nav_probe_run(App& app) {
     app.set_headless_frames(1);
     app.screens().reset_for_boot_sequence();
     app.screens().dump_ui_state();  // initial [] stack line (JS tick 1)
+    auto run = [&](int frames) {
+        for (int i = 0; i < frames; ++i) {
+            glfwPollEvents();
+            app.run_one_frame();
+        }
+    };
+    // Scripted boot-navigation timeline matching the oracle boot-nav capture
+    // (reference/traces/ui/oracle_boot_nav.jsonl): the idle gaps are the
+    // scripted waits / async boot asset load; the transition phase durations
+    // are produced by ScreenManager's JS `ae` state machine (Preloader 0.25s
+    // fade, Dojo QQ(Preloader)=1s + ot/2, loader holds, Map/Fight TKa).
+    run(20);                                    // ticks 2..21
     app.screens().push(std::make_unique<BootPreloaderScreen>(app.screens()));
-    for (int i = 0; i < 2; ++i) { glfwPollEvents(); app.run_one_frame(); }
+    run(16);                                    // Preloader 2 (22) -> 3 (37)
+    run(105);                                   // ticks 38..142
     app.screens().push(make_screen(app.screens(), kScreenDojo), "Loader");
-    for (int i = 0; i < 5; ++i) { glfwPollEvents(); app.run_one_frame(); }
+    run(1);                                     // 143 old5/new0
+    run(1);                                     // 144 old6/new1
+    run(60);                                    // 204 old6/new2 (Dojo QQ=1s)
+    run(16);                                    // 220 Dojo3
+    run(143);                                   // ticks 221..363
     app.screens().push(make_screen(app.screens(), kScreenMap));
-    for (int i = 0; i < 5; ++i) { glfwPollEvents(); app.run_one_frame(); }
+    run(53);                                    // 364 Dojo5+loader3 -> 416 Map0
+    run(1);                                     // 417 TKa phase1
+    run(1);                                     // 418 Map2
+    run(16);                                    // 434 Map3
+    run(82);                                    // ticks 435..516
     {
         PendingBattle& pb = app.pending_battle();
         pb.battle_name = "BOSS_LYNX";
@@ -183,7 +206,10 @@ static bool boot_nav_probe_run(App& app) {
         pb.has_result = false;
     }
     app.screens().push(make_screen(app.screens(), kScreenFight));
-    for (int i = 0; i < 5; ++i) { glfwPollEvents(); app.run_one_frame(); }
+    run(65);                                    // 517 Map5+loader3 -> 581 Fight0
+    run(1);                                     // 582 TKa phase1
+    run(1);                                     // 583 Fight2
+    run(16);                                    // 599 Fight3
     std::fprintf(stdout, "[bootnav] trace written; top=%d\n",
                  static_cast<int>(app.screens().current_id()));
     std::fflush(stdout);
@@ -9391,7 +9417,8 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         const int after_active = static_cast<int>(app.screens().current_id());
         // row 1 = Map -> must navigate
         const bool map_tap = sf2::app::za_nav_try_tap(app, 1);
-        for (int i = 0; i < 6; ++i) {
+        for (int i = 0; i < 200 && (app.screens().transitioning() ||
+                                    app.screens().current_id() != kScreenMap); ++i) {
             glfwPollEvents();
             app.run_one_frame();
         }
@@ -11968,6 +11995,12 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             if (sw.money < 5000) sw.money = 5000;
             app.save().save(sw);
             shop_open_at(app, "Weapon", "WEAPON_KNIVES");  // unowned baseline
+            // Wait the JS Shop loader + TKa transition to finish before tapping
+            // the price plate (the plate only consumes input while active).
+            for (int i = 0; i < 200 && (app.screens().transitioning() ||
+                                        app.screens().current_id() != kScreenShop); ++i) {
+                tick(1);
+            }
             tick(20);
             const auto buy0 = au.played("snd_buy");
             const auto up0 = au.played("snd_upgrade");
@@ -13256,7 +13289,10 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         // (L1998), so wait the run out before the MAP row tap.
         for (int i = 0; i < 40; ++i) app.run_one_frame();
         app.inject_click(184.0, 231.0);
-        for (int i = 0; i < 8; ++i) app.run_one_frame();
+        for (int i = 0; i < 200 && (app.screens().transitioning() ||
+                                    app.screens().current_id() != kScreenMap); ++i) {
+            app.run_one_frame();
+        }
         std::fprintf(stdout, "[tape] dojo nav MAP tap (184,231): screen id %d %s\n",
                      app.screens().current_id(),
                      app.screens().current_id() == kScreenMap ? "(-> Map) PASS"

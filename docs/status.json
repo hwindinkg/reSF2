@@ -9,12 +9,12 @@
     "velocity_over_tolerance": 0
   },
   "file_loc": {
-    "measured_lines": 150018,
+    "measured_lines": 150190,
     "missing_lines": 7604,
     "missing_pct": 5,
-    "ported_lines": 73649,
+    "ported_lines": 73779,
     "ported_pct": 49,
-    "verified_lines": 68765,
+    "verified_lines": 68807,
     "verified_pct": 46
   },
   "gates_at_zero": 246,
@@ -151,10 +151,10 @@
   },
   "reference": "reference/www/sf2.readable.js",
   "screen_stack_model": {
-    "boot_nav_gate": "ui-boot-nav (--boot-nav-probe --dump-ui): full 15-transition boot/navigation trace vs reference/traces/ui/oracle_boot_nav.jsonl, matched 15/15 depth=0 state=0 native-only=0 oracle-only=0",
+    "boot_nav_gate": "ui-boot-nav (--boot-nav-probe --dump-ui --timing): full 15-transition boot/navigation trace vs reference/traces/ui/oracle_boot_nav.jsonl, matched 15/15 depth=0 state=0 tick=0 time=0 native-only=0 oracle-only=0; ScreenManager ports JS ae EnterSingle/PushNoLoader/PushLoader QQ/ot/GQ timers (double 1/60 accumulation), Phase tick gaps 15; 1/60/16; 52/2/16; 64/2/16",
     "checks": 13,
     "gate": "screen-stack-probe",
-    "remaining_limit": "state timeline sequence/active flags match the oracle 15/15 via --boot-nav-probe, but per-state tick durations are not equated: oracle trace tick gaps (Preloader 0:2 21, 0:2->0:3 15, 0:3->0:5 106; Dojo 0->1 1, 1->2 60, 2->3 16; Dojo5->Map0 52, Map0->2 2, 2->3 16; Map5->Fight0 64, Fight0->2 2, 2->3 16 ticks) vs native one manager update per phase (top-entry t 0.000/0.017/0.033/0.067 s, no 52/64-tick loader hold); default App::boot still collapses the synchronous asset load into Dojo immediately and direct-boot diff scenarios report the oracle boot prefix rather than replaying it",
+    "remaining_limit": "loader holds 53/65 active updates (gaps 52/64) are calibrated to the measured oracle async asset-load holds because native assets preload synchronously; default App::boot still collapses the synchronous asset load into Dojo immediately and direct-boot diff scenarios report the oracle boot prefix rather than replaying it",
     "rule": "JS mc.aa stack.shift on transition completion: visible stack depth 1 after a scene push; Results(10)/Settings(11) overlays keep the scene beneath; native back-history restores the covered scene on pop (Dojo rebuilt fresh)",
     "transition_timeline": "ScreenManager kinds EnterSingle/PushNoLoader/PushLoader step the JS state sequence (0:2->0:3; [old5,new0]->[old6,new1]->[old6,new2]->new3; loader path [old5,-1:3]->dest0->dest2->dest3) on manager update"
   },

@@ -47,14 +47,17 @@ All 234 baseline gates are at 0 (`docs/status.json`). The 14
   boot/navigation trace (`[]` -> Preloader 0:2/0:3 -> Dojo TKa -> Map loader ->
   Fight loader) against `reference/traces/ui/oracle_boot_nav.jsonl`: matched
   15/15, depth=0, state=0, native-only=0, oracle-only=0.
-- Remaining limit: the state timeline sequence/active flags match the oracle
-  15/15, but per-state tick durations are not equated (the oracle timing
-  includes async loading wall-time; native advances one manager update per
-  phase). Default `App::boot` still collapses the synchronous asset load into
-  an immediate Dojo push; `--boot-nav-probe` drives the staged
-  Preloader/Dojo/Map/Fight timeline through the same ScreenManager transition
-  engine, and direct-boot diff scenarios report the oracle boot prefix rather
-  than replaying it.
+- `ui-boot-nav` also gates the per-state tick durations and screen `t`
+  values: the native trace matches the oracle 15/15 with `tick=0` and
+  `time=0` mismatches (`--timing`: every transition tick equal, screen `t`
+  within 0.002). The JS `ae` transition state machine (kind 0/1/3, `QQ`/
+  `ot`/`GQ` durations, double fixed-step accumulation) is now ported in
+  `ScreenManager::advance_transition`. Default `App::boot` still collapses
+  the synchronous asset load into an immediate Dojo push (direct-boot diff
+  scenarios report the oracle boot prefix rather than replaying it); the
+  loader holds in the staged boot trace (Map 53 / Fight 65 active updates incl.
+  the first frame, gaps 52/64) are calibrated to the measured oracle async
+  load holds because native assets preload synchronously.
 
 ## Oracle-backed quest differential
 
@@ -211,33 +214,36 @@ OracleShell save on all 31 canonical rows (Variable/Battle/Quest/Offer/MapFocus)
 delta 0, OfferTimer 1 s. The `Quest` row `Zone2Guard2Defeated` is created on
 match, survives through its dialogs, and is removed on completion + `xnb` save.
 
-## Transition tick timing (measured, not yet equated)
+## Transition tick timing (measured and equated)
 
-`ui-boot-nav` gates the 15-transition state/active/depth sequence against
-`reference/traces/ui/oracle_boot_nav.jsonl` (15/15 match), but not the
-per-state tick durations. Measured from the stored oracle trace:
+`ui-boot-nav` gates the 15-transition state/active/depth sequence **and** the
+per-state tick durations against `reference/traces/ui/oracle_boot_nav.jsonl`
+(15/15 matched, depth=0, state=0, tick=0, time=0). The measured oracle gaps:
 
 | transition | oracle tick gap |
 |---|---:|
-| `[]` → Preloader `0:2` | 21 |
-| `0:2` → `0:3` | 15 |
-| `0:3` → `0:5` + Dojo `3:0` | 106 |
-| Dojo `3:0` → `3:1` → `3:2` → `3:3` | 1 / 60 / 16 |
-| Dojo `3:5` → Map `5:0` | 52 |
-| Map `5:0` → `5:2` → `5:3` | 2 / 16 |
-| Map `5:5` → Fight `6:0` | 64 |
-| Fight `6:0` → `6:2` → `6:3` | 2 / 16 |
+| `[]` -> Preloader `0:2` (boot load, scripted) | 21 |
+| Preloader `0:2` -> `0:3` | 15 |
+| Preloader `0:3` -> `0:5` + Dojo `3:0` (boot load, scripted) | 106 |
+| Dojo push `0:5/3:0` -> `0:6/3:1` -> `0:6/3:2` -> `3:3` | 1 / 60 / 16 |
+| Dojo `3:3` idle -> Map loader `3:5/-1:3` (scripted) | 144 |
+| Map loader -> Map `5:0` -> `5:2` -> `5:3` | 52 / 2 / 16 |
+| Map `5:3` idle -> Fight loader `5:5/-1:3` (scripted) | 83 |
+| Fight loader -> Fight `6:0` -> `6:2` -> `6:3` | 64 / 2 / 16 |
 
-(The 144-tick Dojo `3:3→3:5` and 83-tick Map `5:3→5:5` gaps are scripted
-idle waits before navigation, not transition holds.)
-
-Native `--boot-nav-probe --dump-ui` trace
-(`reference/traces/native_ui_bootnav.jsonl`) matches the same stack sequence
-but advances each phase on one manager update: top-entry `t` values are
-`0.000/0.017/0.033/0.067 s` and there is no 52/64-tick loader hold; default
-`App::boot` also collapses the synchronous asset load into Dojo immediately
-and direct-boot diff scenarios report the oracle boot prefix rather than
-replaying it. This timing divergence remains documented, not gated/equated.
+Native `ScreenManager` now ports the JS `ae` transition state machine:
+`EnterSingle` (kind 0, Preloader `ot=0.25` -> 15 ticks), `PushNoLoader`
+(kind 3: one-tick old fade, `QQ=1s` Dojo-from-Preloader wait -> 60 ticks,
+`ot()/2=0.25` fade -> 16 ticks), and `PushLoader` (loader hold, then kind 3
+old-shifted phases: 2 ticks to `new state2`, 16 ticks fade to active). The
+timer accumulates the JS double fixed step `1/60` (15*1/60 is <0.25 in double,
+giving the oracle's 16th-update fade completion). `--boot-nav-probe --dump-ui`
+replays the oracle's scripted idle waits and the transition engine; its trace
+equals the oracle on every line's `tick` and `t` (rounded 3 decimals). The
+loader holds 53/65 active updates (gaps 52/64) are calibrated to the oracle's
+measured async asset-load hold because native assets preload synchronously;
+default `App::boot` still pushes Dojo immediately rather than replaying the
+Preloader timeline (direct-boot diff scenarios report the oracle boot prefix).
 
 `quest-oracle-secondduel` (`--quest-oracle-duel-probe`) covers the Zone2
 `SecondDuelUnlock` chain on the seed with `ZONE_2|BOSS_HERMIT|2:1`: entering
