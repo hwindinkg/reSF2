@@ -2418,9 +2418,11 @@ void App::run_one_frame() {
         std::fflush(stdout);
     }
     if (dt > 0.25) dt = 0.25;
-    if (headless_frames_ > 0) {
+    if (headless_frames_ > 0 || single_fixed_step_) {
         // Headless runs uncapped: force one fixed step per frame so the
         // screen flow (menu -> map -> node) advances deterministically.
+        // `single_fixed_step_` gives interactive probes the same one-step-per-
+        // frame clock without switching quest modals to headless auto-drain.
         acc_ = kFixedDt;
     } else {
         acc_ += dt;

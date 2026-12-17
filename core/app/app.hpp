@@ -435,6 +435,12 @@ public:
     // Forces the headless stepping (one fixed step per frame) even with
     // headless_frames_ == 0 — the headless-loop driver runs uncapped.
     void set_headless_frames(int n) { headless_frames_ = n; }
+    // [probe determinism] Force exactly one fixed 1/60 s step per presented
+    // frame even in interactive mode (`headless_frames_ == 0`) so a probe's
+    // frame-boundary polling cannot miss a transient screen when CPU load
+    // makes the wall-clock accumulator run several fixed steps in one frame.
+    // Does NOT change quest dialog behavior (unlike headless()).
+    void set_single_fixed_step(bool on) { single_fixed_step_ = on; }
     // Headless probe (existing pattern: app.cpp checks headless_frames_ > 0;
     // the loop driver sets it via set_headless_frames(1)). Quest modals use
     // this to auto-advance instead of modal-blocking.
@@ -661,6 +667,7 @@ private:
 
     // Headless/auto-click verify hooks.
     int headless_frames_ = 0;
+    bool single_fixed_step_ = false;
     bool auto_click_ = false;
     bool auto_attack_ = false;
     bool debug_ui_ = false;

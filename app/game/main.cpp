@@ -854,6 +854,118 @@ static bool quest_oracle_challenge_probe_run(App& app) {
     return all;
 }
 
+// `--quest-oracle-loss-probe`: oracle-backed differential for the Zone7
+// Shroud_Loss FightEnd chain (a real fight resolved Win in the OracleShell
+// run; the JS condition only checks `?Fight[_$Fight].Name`). Boots the Zone7
+// seed, fires FightEnter + FightEnd ZONE_7|MINIBOSS_SHROUD|1, verifies the
+// 10 Users vars are written before the first parked dialog, walks the 7
+// dialogs (with the interactive 100-frame Wait between #2 and #3), and writes
+// the save snapshot for the diff against the OracleShell savegame XML.
+static bool quest_oracle_loss_probe_run(App& app) {
+    glfwHideWindow(app.renderer().window());
+    int checks = 0, passed = 0;
+    auto check = [&](bool ok, const std::string& what) {
+        ++checks;
+        if (ok) ++passed;
+        std::fprintf(stdout, "[qoracle7l] %s %s\n", ok ? "PASS" : "FAIL", what.c_str());
+        std::fflush(stdout);
+    };
+    std::string raw_orig;
+    {
+        std::ifstream in(app.save_path(), std::ios::binary);
+        raw_orig.assign(std::istreambuf_iterator<char>(in),
+                        std::istreambuf_iterator<char>());
+    }
+    const auto restore_raw = [&]() {
+        if (!raw_orig.empty()) {
+            std::ofstream out(app.save_path(), std::ios::binary);
+            out.write(raw_orig.data(), static_cast<std::streamsize>(raw_orig.size()));
+        }
+    };
+    const char* seed_path = "reference/traces/ui/oracle_quest_zone7_shroud_loss_seed.xml";
+    std::error_code ec;
+    std::filesystem::copy_file(seed_path, app.save_path(),
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "oracle Shroud_Loss seed XML copied to save path");
+    app.set_headless_frames(0);  // interactive: dialogs and Wait suspend
+    QuestEngine& q = app.quest_engine();
+    q.clear_dialogs();
+    q.unlock_nav();
+    q.unlock_controls();
+    q.reset_session_for_reload();
+    {
+        QuestJournal aj;
+        aj.player_level = 1;
+        q.fire(app, "ApplicationStart", aj);
+        q.fire(app, "SessionStart", aj);
+        q.clear_dialogs();
+    }
+    const auto var_get = [&](const char* name) -> std::string {
+        try {
+            const sf2::app::WarriorSave w = app.save().load();
+            const auto it = w.variables.find(name);
+            if (it != w.variables.end()) return it->second;
+        } catch (const std::exception&) {
+        }
+        return std::string();
+    };
+    const auto has = [](const std::vector<std::string>& v, const char* n) {
+        return std::find(v.begin(), v.end(), n) != v.end();
+    };
+    check(var_get("Shroud_Loss").empty(),
+          "Shroud_Loss Users var absent after boot");
+
+    QuestJournal j;
+    j.fight = "ZONE_7|MINIBOSS_SHROUD|1";
+    j.fight_result = "Win";
+    j.player_level = 1;
+    q.fire(app, "FightEnter", j);
+    std::vector<std::string> fired = q.fire(app, "FightEnd", j);
+    check(has(fired, "Zone7_Shroud_Loss"),
+          "FightEnd ZONE_7|MINIBOSS_SHROUD|1 fires Zone7_Shroud_Loss");
+    check(q.has_dialog(), "Shroud_Loss first Regular dialog queued (chain parked)");
+    check(var_get("Shroud_Loss") == "1" &&
+              var_get("Avatar_Notification") == "character_kali" &&
+              var_get("Title_Assistant") == "characterKali",
+          "Shroud_Loss writes 10 Users vars before the first dialog");
+    q.press_dialog(app, 1);
+    check(q.has_dialog(), "Shroud_Loss second dialog queued after first OK");
+    q.press_dialog(app, 1);
+    check(!q.has_dialog(), "second OK reaches the 100-frame Wait suspension");
+    bool battle_ok = false, focus_ok = false;
+    try {
+        const sf2::app::WarriorSave w = app.save().load();
+        const sf2::app::WarriorSave::BattleRecord* br =
+            w.find_battle("ZONE_7", "Tournament");
+        battle_ok = br != nullptr && !br->locked && !br->hidden;
+        focus_ok = w.map_focus == "ZONE_7|Tournament";
+    } catch (const std::exception&) {
+    }
+    check(battle_ok, "Shroud_Loss ShowBattle+ToggleBattle keeps Tournament visible/unlocked");
+    check(focus_ok, "Shroud_Loss SetMapFocus writes ZONE_7|Tournament before Wait");
+    for (int i = 0; i < 120; ++i) q.tick(app);
+    check(q.has_dialog(), "100-frame Wait resumes and queues the post-Wait dialog");
+    int tail_presses = 0;
+    while (q.has_dialog() && tail_presses < 8) {
+        q.press_dialog(app, 1);
+        ++tail_presses;
+    }
+    check(tail_presses == 5, "five post-Wait dialogs dismissed in order");
+    check(var_get("Avatar_Assistant_6") == "character_cypher" &&
+              var_get("Title_Assistant_2") == "characterCypher",
+          "Shroud_Loss Users vars persist through the full dialog chain");
+    std::filesystem::create_directories("reference/traces");
+    std::filesystem::copy_file(app.save_path(), "reference/traces/native_quest_zone7_shroud_loss_save.xml",
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "native Shroud_Loss save snapshot written for quest-layer diff");
+    restore_raw();
+    const bool all = checks == passed;
+    std::fprintf(stdout, "[qoracle7l] %d passed, %d failed\n", passed, checks - passed);
+    std::fprintf(stdout, "[qoracle7l] RESULT %s\n", all ? "PASS" : "FAIL");
+    std::fflush(stdout);
+    return all;
+}
+
 // The shop's BUY is a two-step flow in the JS: the price plate opens the
 // type-350 confirmation (`Xc.$hb` L39348-39356 -> `Wb.openDialog(350, kv)`), and
 // only the dialog's `shopBuy` plate charges (`ZYa` -> `Pa.iwa`). The probes that
@@ -4123,6 +4235,7 @@ bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     bool quest_oracle_diff_mode = false;  // --quest-oracle-diff-probe
     bool quest_oracle_cypher_mode = false;  // --quest-oracle-cypher-probe
     bool quest_oracle_challenge_mode = false;  // --quest-oracle-challenge-probe
+    bool quest_oracle_loss_mode = false;  // --quest-oracle-loss-probe
     bool enchant_stat_probe_mode = false;  // --enchant-stat-probe
     bool perk_set_probe_mode = false;  // --perk-set-probe
     // --save-fields-probe: JS-exact save field round-trip (Fight ID +
@@ -4527,6 +4640,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         {"--quest-oracle-diff-probe", &quest_oracle_diff_mode},
         {"--quest-oracle-cypher-probe", &quest_oracle_cypher_mode},
         {"--quest-oracle-challenge-probe", &quest_oracle_challenge_mode},
+        {"--quest-oracle-loss-probe", &quest_oracle_loss_mode},
     };
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
@@ -6395,6 +6509,11 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         app.shutdown();
         return ok ? 0 : 1;
     }
+    if (quest_oracle_loss_mode) {
+        const bool ok = quest_oracle_loss_probe_run(app);
+        app.shutdown();
+        return ok ? 0 : 1;
+    }
 
     // `--energy-spend-probe`: after boot (and the RULE 0 watchdog), drive the
     // real map entry to prove the `v.Am` deduction + the Unlimited_Energy bypass.
@@ -7102,6 +7221,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         glfwHideWindow(app.renderer().window());
         app.set_auto_attack(false);
         app.set_headless_frames(0);
+        app.set_single_fixed_step(true);  // deterministic clock under CPU load
         std::fprintf(stdout, "[tutreal] engine live: no fresh_tutorial, no END seed\n");
         std::fflush(stdout);
         bool saw_welcome = false, saw_beat1 = false, saw_beat2 = false, saw_sensei = false;

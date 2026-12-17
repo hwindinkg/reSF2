@@ -103,6 +103,28 @@ canonical rows incl. MapFocus, delta 0. This caught the `MapFocus` write
 divergence: JS `m5` persists `hb.jCa()` = `zone|battle` (no fight index), so
 `SetMapFocus` and map-node selection now normalize to `zone|battle`.
 
+`quest-oracle-loss` (`--quest-oracle-loss-probe`) covers the Zone7
+`Shroud_Loss` chain on a real OracleShell fight resolution: seed `ZONE_1`
+override + `ZONE_6|BOSS_SAMURAI_INTERMISSION|1:1`, boot Shroud dialog, fight
+`ZONE_7|MINIBOSS_SHROUD|1` (the oracle AI wins in ~35 s; the quest condition
+matches `?Fight[_$Fight].Name` without a result guard), seven dialogs
+(Cypher/Kali before and after the 100-frame Wait), `ShowBattle`+
+`ToggleBattle` Tournament and `SetMapFocus="ZONE_7|Tournament"`. The probe
+runs the chain interactively: 10 Users vars written before the first parked
+dialog, the Wait suspends/resumes after 120 ticks, and all 7 dialogs dismiss;
+native save equals the OracleShell save on 26/26 canonical rows (incl.
+MapFocus), delta 0. (Oracle probe capture needed a temporary local
+`probeTicks` timer raise; `reference/runner/trace.js` and `www/trace.js`
+were restored to the original hash `32BF23A6…`.)
+
+Probe determinism fix: `tutorial-real-verify` was flaking under `--full --jobs 2`
+(`dojo=FAIL` while the parallel pool loaded the CPU: the wall-clock accumulator
+ran several fixed steps per presented frame, so frame-boundary polling missed
+the transient Dojo screen). `App::set_single_fixed_step(true)` forces one
+1/60 s fixed step per frame in interactive mode without enabling headless
+dialog draining; the tutorial probe enables it, and the full `--jobs 2` run now
+passes `tutorial-real-verify` live (6 pass, 0 fail).
+
 ## Quest surfaces
 
 `quest-zones-probe` (73 checks; gate reports 74 PASS/0 FAIL including the
