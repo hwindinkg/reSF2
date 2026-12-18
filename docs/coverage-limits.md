@@ -611,6 +611,21 @@ Shop screenshot `oracle_ds2.png` shows 50 for `WEAPON_KNIVES` because the
 ShopScreen snapshots its list before the ChangeTab action mutates the catalog,
 matching the port's constructor-before-quest_nav order.)
 
+`quest-oracle-shroud-ambush` (`--quest-oracle-shroud-ambush-probe`) covers
+`Zone7_Shroud_Ambush` -> `Zone7_Chapter2_greetengs` on a real OracleShell map
+entry of `ZONE_7|CLIFFHANGER_STONE_FOREST|1` (custom seed = real `fightsleft`
+Oracle save + `Zone7_Denomination=1` so `Denomination_FightEnter` is
+suppressed, `CLIFFHANGER` battle row added while `Survival` remains
+available so `ZONE_7_unlock_exception` does not reset the map): `FightEnter`
+runs `Zone7_Shroud_Ambush` (`Zone7_Shroud_Ambush=1`, Kali/Shroud dialogs),
+`Activate zone7_c2_greetengs` runs `Zone7_Chapter2_greetengs` (`ActScreen
+Act_7_Chapter_2`, six Ancient/Kali dialogs), then `HideBattle
+CLIFFHANGER_STONE_FOREST` + `HideBattle Survival`, `ShowBattle Challenge` +
+`ShowBattle Survival2` (unlocked/visible), `SetMapFocus ZONE_7|Challenge`;
+the Dojo flush leaves only `StoryTutorialWelcome`. Native probe verifies 18
+checks and equals the OracleShell save on all 31 canonical rows, delta 0,
+OfferTimer 0 s.
+
 ## Transition tick timing (measured and equated)
 
 `ui-boot-nav` gates the 15-transition state/active/depth sequence **and** the

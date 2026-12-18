@@ -4232,6 +4232,137 @@ static bool quest_oracle_denom_shop_probe_run(App& app) {
     return all;
 }
 
+// `--quest-oracle-shroud-ambush-probe`: oracle-backed differential for Zone 7
+// `Zone7_Shroud_Ambush` on a real OracleShell map entry of
+// ZONE_7|CLIFFHANGER_STONE_FOREST|1 (custom seed = fightsleft oracle save +
+// Zone7_Denomination=1 to suppress Denomination_FightEnter + battle override):
+// FightEnter -> SetVariable Zone7_Shroud_Ambush=1 + two dialogs (Kali/Shroud)
+// -> Activate zone7_c2_greetengs -> Zone7_Chapter2_greetengs (ActScreen
+// Act_7_Chapter_2, six dialogs Ancient/Kali/Ancient/Ancient/Kali/Ancient) ->
+// HideBattle CLIFFHANGER_STONE_FOREST + Survival, ShowBattle Challenge +
+// Survival2, SetMapFocus ZONE_7|Challenge; Dojo flush.
+static bool quest_oracle_shroud_ambush_probe_run(App& app) {
+    glfwHideWindow(app.renderer().window());
+    int checks = 0, passed = 0;
+    auto check = [&](bool ok, const std::string& what) {
+        ++checks;
+        if (ok) ++passed;
+        std::fprintf(stdout, "[qoracle7a] %s %s\n", ok ? "PASS" : "FAIL", what.c_str());
+        std::fflush(stdout);
+    };
+    std::string raw_orig;
+    {
+        std::ifstream in(app.save_path(), std::ios::binary);
+        raw_orig.assign(std::istreambuf_iterator<char>(in),
+                        std::istreambuf_iterator<char>());
+    }
+    const auto restore_raw = [&]() {
+        if (!raw_orig.empty()) {
+            std::ofstream out(app.save_path(), std::ios::binary);
+            out.write(raw_orig.data(), static_cast<std::streamsize>(raw_orig.size()));
+        }
+    };
+    const char* seed_path =
+        "reference/traces/ui/oracle_quest_zone7_shroud_ambush_seed.xml";
+    std::error_code ec;
+    std::filesystem::copy_file(seed_path, app.save_path(),
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "oracle Shroud_Ambush seed XML copied to save path");
+    app.set_headless_frames(0);
+    QuestEngine& q = app.quest_engine();
+    q.clear_dialogs();
+    q.unlock_nav();
+    q.unlock_controls();
+    q.reset_session_for_reload();
+    q.load_persisted_save_state(app);
+    oracle_probe_boot_events(app, q);
+    const auto var_get = [&](const char* name) -> std::string {
+        try {
+            const sf2::app::WarriorSave w = app.save().load();
+            const auto it = w.variables.find(name);
+            if (it != w.variables.end()) return it->second;
+        } catch (const std::exception&) {
+        }
+        return std::string();
+    };
+    const auto title = [&]() -> std::string {
+        const EngineDialog* d = q.modal_top();
+        return d != nullptr ? d->title : std::string();
+    };
+    const auto has = [](const std::vector<std::string>& v, const char* n) {
+        return std::find(v.begin(), v.end(), n) != v.end();
+    };
+    QuestJournal j;
+    j.fight = "ZONE_7|CLIFFHANGER_STONE_FOREST|1";
+    j.player_level = 1;
+    std::vector<std::string> fired = q.fire(app, "FightEnter", j);
+    check(has(fired, "Zone7_Shroud_Ambush"),
+          "FightEnter CLIFFHANGER_STONE_FOREST fires Zone7_Shroud_Ambush");
+    check(!has(fired, "Zone7_Denomination_FightEnter"),
+          "Zone7_Denomination=1 suppresses Denomination_FightEnter");
+    check(q.has_modal() && title() == "characterKali",
+          "Shroud_Ambush parks Kali dialog 1");
+    q.press_dialog(app, 1);
+    check(q.has_modal() && title() == "characterShroud",
+          "Kali OK queues Shroud dialog 2");
+    q.press_dialog(app, 1);
+    check(q.has_modal() && title() == "characterAncient",
+          "Shroud OK activates Chapter2_greetengs Ancient dialog 1");
+    q.press_dialog(app, 1);
+    check(q.has_modal() && title() == "characterKali",
+          "Chapter2 dialog 2 Kali queued");
+    q.press_dialog(app, 1);
+    check(q.has_modal() && title() == "characterAncient",
+          "Chapter2 dialog 3 Ancient queued");
+    q.press_dialog(app, 1);
+    check(q.has_modal() && title() == "characterAncient",
+          "Chapter2 dialog 4 Ancient queued");
+    q.press_dialog(app, 1);
+    check(q.has_modal() && title() == "characterKali",
+          "Chapter2 dialog 5 Kali queued");
+    q.press_dialog(app, 1);
+    check(q.has_modal() && title() == "characterAncient",
+          "Chapter2 dialog 6 Ancient OK queued");
+    q.press_dialog(app, 1);
+    check(!q.has_modal(), "Chapter2 final OK completes chain");
+    check(var_get("Zone7_Shroud_Ambush") == "1",
+          "Zone7_Shroud_Ambush Users var = 1");
+    bool battles_ok = false, focus_ok = false, quests_cleared = true;
+    bool offers_ok = false;
+    try {
+        const sf2::app::WarriorSave w = app.save().load();
+        const auto* cliff = w.find_battle("ZONE_7", "CLIFFHANGER_STONE_FOREST");
+        const auto* surv = w.find_battle("ZONE_7", "Survival");
+        const auto* ch = w.find_battle("ZONE_7", "Challenge");
+        const auto* s2 = w.find_battle("ZONE_7", "Survival2");
+        battles_ok = cliff == nullptr && surv == nullptr &&
+                     ch != nullptr && !ch->locked && !ch->hidden &&
+                     s2 != nullptr && !s2->locked && !s2->hidden;
+        focus_ok = w.map_focus == "ZONE_7|Challenge";
+        for (const sf2::app::WarriorSave::QuestState& qs : w.quests) {
+            if (qs.name != "StoryTutorialWelcome") quests_cleared = false;
+        }
+        const auto oit = w.offers.find("DailyOffer_3_4");
+        offers_ok = oit != w.offers.end() && oit->second.state == "JustStarted";
+    } catch (const std::exception&) {
+    }
+    check(battles_ok, "HideBattle drops CLIFFHANGER_STONE_FOREST/Survival; ShowBattle Challenge/Survival2 unlocked+visible");
+    check(focus_ok, "SetMapFocus ZONE_7|Challenge");
+    check(quests_cleared, "all completed quest checkpoints cleared (only seed row left)");
+    check(offers_ok, "Offer DailyOffer_3_4 JustStarted preserved");
+    std::filesystem::create_directories("reference/traces");
+    std::filesystem::copy_file(app.save_path(),
+        "reference/traces/native_quest_zone7_shroud_ambush_save.xml",
+        std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "native Shroud_Ambush save snapshot written for quest-layer diff");
+    restore_raw();
+    const bool all = checks == passed;
+    std::fprintf(stdout, "[qoracle7a] %d passed, %d failed\n", passed, checks - passed);
+    std::fprintf(stdout, "[qoracle7a] RESULT %s\n", all ? "PASS" : "FAIL");
+    std::fflush(stdout);
+    return all;
+}
+
 static bool quest_oracle_cypher_probe_run(App& app) {
     glfwHideWindow(app.renderer().window());
     int checks = 0, passed = 0;
@@ -7846,6 +7977,7 @@ bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     bool quest_oracle_cypher_mode = false;  // --quest-oracle-cypher-probe
     bool quest_oracle_denom_fightenter_mode = false;  // --quest-oracle-denom-fightenter-probe
     bool quest_oracle_denom_shop_mode = false;  // --quest-oracle-denom-shop-probe
+    bool quest_oracle_shroud_ambush_mode = false;  // --quest-oracle-shroud-ambush-probe
     bool quest_oracle_cypher2_mode = false;  // --quest-oracle-cypher2-probe
     bool quest_oracle_challenge_mode = false;  // --quest-oracle-challenge-probe
     bool quest_oracle_loss_mode = false;  // --quest-oracle-loss-probe
@@ -8273,6 +8405,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         {"--quest-oracle-cypher-probe", &quest_oracle_cypher_mode},
         {"--quest-oracle-denom-fightenter-probe", &quest_oracle_denom_fightenter_mode},
         {"--quest-oracle-denom-shop-probe", &quest_oracle_denom_shop_mode},
+        {"--quest-oracle-shroud-ambush-probe", &quest_oracle_shroud_ambush_mode},
         {"--quest-oracle-cypher2-probe", &quest_oracle_cypher2_mode},
         {"--quest-oracle-challenge-probe", &quest_oracle_challenge_mode},
         {"--quest-oracle-loss-probe", &quest_oracle_loss_mode},
@@ -10251,6 +10384,11 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     }
     if (quest_oracle_denom_shop_mode) {
         const bool ok = quest_oracle_denom_shop_probe_run(app);
+        app.shutdown();
+        return ok ? 0 : 1;
+    }
+    if (quest_oracle_shroud_ambush_mode) {
+        const bool ok = quest_oracle_shroud_ambush_probe_run(app);
         app.shutdown();
         return ok ? 0 : 1;
     }
