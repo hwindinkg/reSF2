@@ -9,17 +9,17 @@
     "velocity_over_tolerance": 0
   },
   "file_loc": {
-    "measured_lines": 152593,
+    "measured_lines": 152900,
     "missing_lines": 7604,
     "missing_pct": 5,
-    "ported_lines": 73955,
+    "ported_lines": 73988,
     "ported_pct": 48,
-    "verified_lines": 71034,
+    "verified_lines": 71308,
     "verified_pct": 47
   },
-  "gates_at_zero": 257,
+  "gates_at_zero": 258,
   "gates_known_nonzero": 0,
-  "gates_total": 257,
+  "gates_total": 258,
   "generated_by": "harness/readme_status.py (called by harness/gates.py --full)",
   "known_nonzero_gates": [],
   "known_nonzero_groups": {
@@ -164,6 +164,14 @@
     "oracle_save": "reference/traces/ui/oracle_quest_zone2_hermit_save.xml",
     "result": "native rows == oracle rows; both deltas add 10 Zone2/Zone3 Battle rows (incl BOSS_HARDMODE/BOSS_BUTCHER + Zone3 variants), MapFocus ZONE_3|BOSS_BUTCHER, Offer/Timer, vars CurrentDuel/DoNotShowDuelNotify, CurrentZone/globZoneToCheck ZONE_3, ShopDownloadOffer=0, Zone2HermitGreetings=1 + boot vars; all completed quest checkpoint rows cleared; fixed sequential-pass ClearQuestQueue cancellation (TournamentsLeftReminderWrapper cancels Challenges wrapper) and single-bar Notification replacement (WaitNotificationClose)",
     "seed": "reference/traces/ui/oracle_quest_zone2_hermit_save_seed.xml"
+  },
+  "quest_oracle_huntress_beaten": {
+    "chain": "Zone5 finale Huntress_beaten (FightEnd ZONE_5|BOSS_HUNTRESS|6 Win, custom seed = Wasp final save w/ MapFocus stripped + battle=BOSS_HUNTRESS/fight=6 transforms): FightEnter SecondDuelUnlock May dialog + Zone3/4/5 Duel unlocks before Zone5widowGreetings 2 NAME_WIDOW dialogs (<Fight>) -> Zone5widowGreetings=1; FightEnd Win Huntress_beaten (NAME_WIDOW, drop_name_orangeseal GiveItem, Thief, May, Sensei) -> Wait 95 -> Zone6 battles/SetCurrentZone/SetMapFocus -> Checkpoint -> Wait 60 -> ActScreen Act_6 -> Zone6StartDialog May/Sensei/May/Sensei/Sensei -> FightsLeftReminder; UnlockHardmode (ShowBattle ZONE_5|BOSS_HARDMODE, HideBattle ZONE_5|BOSS_HUNTRESS), CheckOffersStartOnFightEnd, SurvivalCounterReset; Dojo flush",
+    "compares": "canonical Variable/Battle/Quest/Offer/MapFocus rows + deltas vs shared seed (58 rows; StrangerTriggerLevel random draw excluded, probe checks range 32..35) + offer Timer (<=5s clock tolerance) + profile Money 9375/Experience 280000/Tutorial END/CurrentZone ZONE_6/Fight record checks",
+    "gate": "quest-oracle-huntressbeaten",
+    "oracle_save": "reference/traces/ui/oracle_quest_zone5_huntress_beaten_save.xml",
+    "result": "native rows == oracle rows; deltas add Zone2/3/4/5/6 battle rows (Zone6 BOSS_SAMURAI/Tournament/Survival unlocked, Duel/Challenge locked; Zone5 HARDMODE/Duel/Tournament/Survival unlocked, BOSS_HUNTRESS removed, Challenge locked; earlier zones restored), MapFocus ZONE_6|BOSS_SAMURAI, vars CurrentZone/globZoneToCheck ZONE_6, CurrentDuel ZONE_5|Duel|1, Zone5widowGreetings=1, Zone6StartDialog=1, StrangerTriggerLevel (range checked), Offer DailyOffer_3_4 JustStarted; all completed quest checkpoint rows cleared; OfferTimer delta 0s; fixed Wait-resumed chains dropping post-pass ClearQuestQueue/AttachQuestFile/Activate requests (Zone6StartDialog after Wait 60)",
+    "seed": "reference/traces/ui/oracle_quest_zone5_huntress_beaten_seed.xml"
   },
   "quest_oracle_loss": {
     "chain": "Zone7 Shroud_Loss on FightEnd ZONE_7|MINIBOSS_SHROUD|1 (real oracle fight; 10 Users vars, 2 pre-Wait dialogs, 100-frame Wait, 5 post-Wait dialogs, ShowBattle/ToggleBattle Tournament, SetMapFocus ZONE_7|Tournament; Dojo SceneLoaded offer start)",

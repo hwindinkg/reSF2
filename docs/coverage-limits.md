@@ -425,6 +425,38 @@ Offer/MapFocus), delta 0, OfferTimer 0 s. `StrangerTriggerLevel=
 ?UniformIntRandom[26,29]` is excluded as a single nondeterministic RNG draw
 (oracle 27; probe checks 26..29).
 
+`quest-oracle-huntressbeaten` (`--quest-oracle-huntressbeaten-probe`) covers the
+Zone 5 finale `Huntress_beaten` chain on a real OracleShell fight Win of
+`ZONE_5|BOSS_HUNTRESS|6` (custom seed = `Wasp_beaten` final save with its
+`MapFocus` attr stripped, then the normal `battle=BOSS_HUNTRESS`/`fight=6`/
+`equip`/`armor`/`level` query transforms + `forceWin`): `FightEnter` fires
+`SecondDuelUnlock` (May dialog) plus the Zone 3/4/5 Duel unlock notifications
+before `Zone5widowGreetings` (two `NAME_WIDOW` dialogs, the second with
+`<Fight>` -> `Zone5widowGreetings=1`); `FightEnd Win` runs `Huntress_beaten`
+(`NAME_WIDOW`, `drop_name_orangeseal` `<GiveItem>`, Thief, May, Sensei), then
+Zone 6 attach/ToggleItems/battle visibility/`SetCurrentZone`/`SetMapFocus`,
+`Wait 95`, Zone 6 Tournament/Duel/Survival/Challenge `ShowBattle`,
+`Checkpoint`, `Wait 60`, `ActScreen Act_6`, `Activate Zone6StartDialog`
+(five dialogs May/Sensei/May/Sensei/Sensei -> Users `Zone6StartDialog=1`) and
+`FightsLeftReminder`; same-pass `UnlockHardmode` (`ShowBattle
+ZONE_5|BOSS_HARDMODE`, `HideBattle ZONE_5|BOSS_HUNTRESS`),
+`CheckOffersStartOnFightEnd` (Offer `DailyOffer_3_4` JustStarted) and
+`SurvivalCounterReset`. The Dojo `SceneLoaded` flush leaves only the seed
+`StoryTutorialWelcome` quest row. Native probe verifies 35 checks (dialog
+order, `<Fight>` launch, wait frames, Zone6StartDialog chain, Money 9375,
+Experience 280000, Tutorial END, CurrentZone ZONE_6, battles, vars, offer,
+cleared checkpoints) and equals the OracleShell save on all 58 canonical rows
+(Variable/Battle/Quest/Offer/MapFocus), delta 0, OfferTimer 0 s.
+`StrangerTriggerLevel=?UniformIntRandom[32,35]` is excluded as a single
+nondeterministic RNG draw (oracle 33; probe checks 32..35). This capture
+exposed and fixed a port divergence: `QuestEngine::resume_run` (a chain
+resuming after `Wait`) ran `apply_effects`/`enqueue_effects` but dropped the
+post-passes `clear_quest_queue`, `attach_files` loading and chained
+`activate_requests`, so `Huntress_beaten`'s post-`Wait 60`
+`<Activate ActionID="Zone6StartDialog"/>` and
+`<Activate ActionID="FightsLeftReminder"/>` never fired. `resume_run` now runs
+the same post-passes as `run_chain_effects`.
+
 ## Transition tick timing (measured and equated)
 
 `ui-boot-nav` gates the 15-transition state/active/depth sequence **and** the

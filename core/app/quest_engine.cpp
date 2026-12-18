@@ -6099,6 +6099,31 @@ void QuestEngine::resume_run(App& app, PendingRun& run) {
         run_actions(app, run.actions, run.journal, fx, run.locals, run.quest, 0);
     apply_effects(app, fx);
     enqueue_effects(app, fx, run.journal, run.locals, run.quest);
+    // Post-passes `run_chain_effects` also runs: a Wait-resumed tail's
+    // ClearQuestQueue / AttachQuestFile / chained Activate must not be dropped
+    // just because the chain went through a Wait. (Huntress_beaten reaches
+    // `<Activate ActionID="Zone6StartDialog"/>` only after Wait 60.)
+    for (const std::string& c : fx.clears) clear_quest_queue(app, c);
+    if (!fx.attach_files.empty()) {
+        EvalCtx c;
+        c.journal = run.journal;
+        c.level = run.journal.player_level;
+        try {
+            const WarriorSave w = app.save().load();
+            c.story_step = w.story_step();
+            c.level = w.level;
+            c.save = w;
+            c.save_loaded = true;
+        } catch (const std::exception&) {
+        }
+        load_ctx_ = c;
+        for (const std::string& f : fx.attach_files) load_quest_file(app, f);
+    }
+    for (const std::string& u : fx.activate_requests) {
+        QuestJournal j2 = run.journal;
+        j2.action_id = u;
+        fire(app, "Activate", j2);
+    }
     if (rest.dialog_parked) {
         // D1: the `Wait` tail parked on a widget dialog; the dismissal owns
         // the resume now.

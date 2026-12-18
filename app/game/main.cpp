@@ -2791,6 +2791,245 @@ static bool quest_oracle_wasp_beaten_probe_run(App& app) {
     return all;
 }
 
+// `--quest-oracle-huntressbeaten-probe`: oracle-backed differential for the
+// Zone 5 finale `Huntress_beaten` chain on a real OracleShell fight Win of
+// `ZONE_5|BOSS_HUNTRESS|6` (custom seed = Wasp_beaten final save with
+// MapFocus stripped + battle=BOSS_HUNTRESS/fight=6/equip/armor/level query
+// transforms + forceWin): FightEnter fires SecondDuelUnlock May dialog +
+// Zone3/4/5 Duel unlocks before Zone5widowGreetings (two NAME_WIDOW dialogs,
+// second <Fight> -> Zone5widowGreetings=1); FightEnd Win -> Huntress_beaten
+// (NAME_WIDOW, drop_name_orangeseal GiveItem, Thief, May, Sensei) -> Wait
+// 95 -> Zone6 battle visibility/SetCurrentZone/SetMapFocus -> Checkpoint ->
+// Wait 60 -> ActScreen Act_6 -> Zone6StartDialog (May/Sensei/May/Sensei/
+// Sensei) -> FightsLeftReminder; plus UnlockHardmode (ShowBattle
+// ZONE_5|BOSS_HARDMODE, HideBattle ZONE_5|BOSS_HUNTRESS),
+// CheckOffersStartOnFightEnd, SurvivalCounterReset. StrangerTriggerLevel is
+// `?UniformIntRandom[32,35]` (oracle 33), excluded from row diff and
+// range-checked 32..35 by the probe.
+static bool quest_oracle_huntress_beaten_probe_run(App& app) {
+    glfwHideWindow(app.renderer().window());
+    int checks = 0, passed = 0;
+    auto check = [&](bool ok, const std::string& what) {
+        ++checks;
+        if (ok) ++passed;
+        std::fprintf(stdout, "[qoracle5hb] %s %s\n", ok ? "PASS" : "FAIL", what.c_str());
+        std::fflush(stdout);
+    };
+    std::string raw_orig;
+    {
+        std::ifstream in(app.save_path(), std::ios::binary);
+        raw_orig.assign(std::istreambuf_iterator<char>(in),
+                        std::istreambuf_iterator<char>());
+    }
+    const auto restore_raw = [&]() {
+        if (!raw_orig.empty()) {
+            std::ofstream out(app.save_path(), std::ios::binary);
+            out.write(raw_orig.data(), static_cast<std::streamsize>(raw_orig.size()));
+        }
+    };
+    const char* seed_path = "reference/traces/ui/oracle_quest_zone5_huntress_beaten_seed.xml";
+    std::error_code ec;
+    std::filesystem::copy_file(seed_path, app.save_path(),
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "oracle Huntress_beaten seed XML copied to save path");
+    app.set_headless_frames(0);
+    QuestEngine& q = app.quest_engine();
+    q.clear_dialogs();
+    q.unlock_nav();
+    q.unlock_controls();
+    q.reset_session_for_reload();
+    q.load_persisted_save_state(app);
+    oracle_probe_boot_events(app, q);
+    const auto var_get = [&](const char* name) -> std::string {
+        try {
+            const sf2::app::WarriorSave w = app.save().load();
+            const auto it = w.variables.find(name);
+            if (it != w.variables.end()) return it->second;
+        } catch (const std::exception&) {
+        }
+        return std::string();
+    };
+    const auto title = [&]() -> std::string {
+        const EngineDialog* d = q.modal_top();
+        return d != nullptr ? d->title : std::string();
+    };
+    const auto has = [](const std::vector<std::string>& v, const char* n) {
+        return std::find(v.begin(), v.end(), n) != v.end();
+    };
+    QuestJournal j;
+    j.fight = "ZONE_5|BOSS_HUNTRESS|6";
+    j.player_level = 52;
+    std::vector<std::string> fired_enter = q.fire(app, "FightEnter", j);
+    check(has(fired_enter, "Zone5DuelUnlock") &&
+              has(fired_enter, "Zone5widowGreetings"),
+          "FightEnter fight6 matches Zone5DuelUnlock + Zone5widowGreetings");
+    check(q.has_modal() && title() == "characterMay",
+          "SecondDuelUnlock parks May tutorial_girl_duel_2 dialog first");
+    q.press_dialog(app, 1);  // May OK -> duel notification chain
+    check(q.has_modal() && title() == "NAME_WIDOW",
+          "pumped Zone5widowGreetings parks first NAME_WIDOW greeting dialog");
+    q.press_dialog(app, 1);  // zone5_widow_greetings2 <Fight>
+    check(q.has_modal() && title() == "NAME_WIDOW",
+          "second NAME_WIDOW <Fight> dialog queued");
+    std::vector<std::string> fights = q.press_dialog(app, 1);
+    check(!fights.empty() && fights.front() == "ZONE_5|BOSS_HUNTRESS|6",
+          "second NAME_WIDOW dialog <Fight> launches ZONE_5|BOSS_HUNTRESS|6");
+    check(var_get("Zone5widowGreetings") == "1",
+          "Widow greeting sets Zone5widowGreetings=1");
+    check(var_get("CurrentDuel") == "ZONE_5|Duel|1",
+          "Zone5DuelUnlock sets CurrentDuel=ZONE_5|Duel|1");
+    try {
+        sf2::app::WarriorSave w = app.save().load();
+        sf2::app::WarriorSave::FightWins& fr =
+            w.fight_record_or_create("ZONE_5|BOSS_HUNTRESS|6");
+        fr.wins = 1;
+        w.money = 9375;
+        w.experience = 280000;
+        app.save().save(w);
+    } catch (const std::exception&) {
+    }
+    QuestJournal wj;
+    wj.fight = "ZONE_5|BOSS_HUNTRESS|6";
+    wj.fight_result = "Win";
+    wj.player_level = 52;
+    std::vector<std::string> fired_win = q.fire(app, "FightEnd", wj);
+    check(has(fired_win, "Huntress_beaten"),
+          "FightEnd Win matches Huntress_beaten");
+    check(has(fired_win, "UnlockHardmode"),
+          "FightEnd Win fight6 matches UnlockHardmode");
+    check(has(fired_win, "CheckOffersStartOnFightEnd"),
+          "FightEnd Win matches CheckOffersStartOnFightEnd");
+    check(has(fired_win, "SurvivalCounterReset"),
+          "FightEnd Win matches SurvivalCounterReset");
+    check(q.has_modal() && title() == "NAME_WIDOW",
+          "Huntress_beaten parks NAME_WIDOW dialog");
+    q.press_dialog(app, 1);  // widow_beaten_1
+    check(q.has_modal() && title() == "drop_name_orangeseal",
+          "drop_name_orangeseal seal dialog queued");
+    q.press_dialog(app, 1);  // seal + GiveItem
+    check(q.has_modal() && title() == "characterThief",
+          "GiveItem button resumes to Thief dialog");
+    q.press_dialog(app, 1);  // widow_beaten_2
+    check(q.has_modal() && title() == "characterMay",
+          "May dialog queued");
+    q.press_dialog(app, 1);  // widow_beaten_3
+    check(q.has_modal() && title() == "characterSensei",
+          "Sensei dialog queued");
+    q.press_dialog(app, 1);  // widow_beaten_4 -> post-dialog actions -> Wait95
+    check(q.pending_run_count() == 1,
+          "post-dialog chain suspends on Wait 95 frames");
+    check(var_get("CurrentZone") == "ZONE_6" &&
+              var_get("globZoneToCheck") == "ZONE_6" &&
+              var_get("ShopDownloadOffer") == "0" &&
+              var_get("promo_FirstPayment_Flag") == "0",
+          "pre-Wait actions set Zone6 users vars");
+    for (int i = 0; i < 95; ++i) q.tick(app);
+    check(q.pending_run_count() == 1,
+          "Wait 95 elapsed -> post-Wait chain hits Wait 60");
+    for (int i = 0; i < 60; ++i) q.tick(app);
+    check(q.has_modal() && title() == "characterMay",
+          "Wait 60 + ActScreen(Act_6) + Zone6StartDialog reaches first May dialog");
+    check(var_get("Zone6StartDialog") == "1",
+          "Zone6StartDialog sets Users Zone6StartDialog=1");
+    q.press_dialog(app, 1);  // zone6_start_dialog_may_1
+    check(q.has_modal() && title() == "characterSensei",
+          "zone6_start_dialog Sensei 1 queued");
+    q.press_dialog(app, 1);
+    check(q.has_modal() && title() == "characterMay",
+          "zone6_start_dialog May 2 queued");
+    q.press_dialog(app, 1);
+    check(q.has_modal() && title() == "characterSensei",
+          "zone6_start_dialog Sensei 2 queued");
+    q.press_dialog(app, 1);
+    check(q.has_modal() && title() == "characterSensei",
+          "zone6_begin_5 Sensei dialog queued");
+    q.press_dialog(app, 1);  // final OK -> FightsLeftReminder
+    check(!q.has_modal(),
+          "final Zone6StartDialog OK completes Huntress_beaten + pumped offer quest");
+    bool focus_ok = false, battles_ok = false, vars_ok = false;
+    bool quests_cleared = true, profile_ok = false, fight_ok = false;
+    bool offer_ok = false;
+    try {
+        const sf2::app::WarriorSave w = app.save().load();
+        focus_ok = w.map_focus == "ZONE_6|BOSS_SAMURAI";
+        const auto* z6b = w.find_battle("ZONE_6", "BOSS_SAMURAI");
+        const auto* z6t = w.find_battle("ZONE_6", "Tournament");
+        const auto* z6d = w.find_battle("ZONE_6", "Duel");
+        const auto* z6s = w.find_battle("ZONE_6", "Survival");
+        const auto* z6c = w.find_battle("ZONE_6", "Challenge");
+        const auto* z5h = w.find_battle("ZONE_5", "BOSS_HARDMODE");
+        const auto* z5b = w.find_battle("ZONE_5", "BOSS_HUNTRESS");
+        const auto* z5d = w.find_battle("ZONE_5", "Duel");
+        const auto* z5t = w.find_battle("ZONE_5", "Tournament");
+        const auto* z5s = w.find_battle("ZONE_5", "Survival");
+        const auto* z5c = w.find_battle("ZONE_5", "Challenge");
+        const auto* z4b = w.find_battle("ZONE_4", "BOSS_WASP");
+        const auto* z4d = w.find_battle("ZONE_4", "Duel");
+        const auto* z3b = w.find_battle("ZONE_3", "BOSS_BUTCHER");
+        const auto* z2b = w.find_battle("ZONE_2", "BOSS_HERMIT");
+        battles_ok = z6b != nullptr && !z6b->locked && !z6b->hidden &&
+                    z6b->replay_count == 0 &&
+                    z6t != nullptr && !z6t->locked &&
+                    z6d != nullptr && z6d->locked &&
+                    z6s != nullptr && !z6s->locked &&
+                    z6c != nullptr && z6c->locked &&
+                    z5h != nullptr && !z5h->locked && !z5h->hidden &&
+                    z5b == nullptr &&
+                    z5d != nullptr && !z5d->locked &&
+                    z5t != nullptr && !z5t->locked &&
+                    z5s != nullptr && !z5s->locked &&
+                    z5c != nullptr && z5c->locked &&
+                    z4b != nullptr && !z4b->locked &&
+                    z4d != nullptr && !z4d->locked &&
+                    z3b != nullptr && !z3b->locked &&
+                    z2b != nullptr && !z2b->locked;
+        const auto cz = w.variables.find("CurrentZone");
+        const auto gz = w.variables.find("globZoneToCheck");
+        const auto cd = w.variables.find("CurrentDuel");
+        const auto g5 = w.variables.find("Zone5widowGreetings");
+        const auto g6 = w.variables.find("Zone6StartDialog");
+        const auto st = w.variables.find("StrangerTriggerLevel");
+        vars_ok = cz != w.variables.end() && cz->second == "ZONE_6" &&
+                  gz != w.variables.end() && gz->second == "ZONE_6" &&
+                  cd != w.variables.end() && cd->second == "ZONE_5|Duel|1" &&
+                  g5 != w.variables.end() && g5->second == "1" &&
+                  g6 != w.variables.end() && g6->second == "1" &&
+                  st != w.variables.end() &&
+                  std::atoi(st->second.c_str()) >= 32 &&
+                  std::atoi(st->second.c_str()) <= 35;
+        profile_ok = w.money == 9375 && w.experience == 280000 &&
+                     w.story_step() == "END" && w.current_zone == "ZONE_6";
+        bool fr_ok = false;
+        for (const sf2::app::WarriorSave::FightWins& fw : w.fights) {
+            if (fw.name == "ZONE_5|BOSS_HUNTRESS|6" && fw.wins == 1) fr_ok = true;
+        }
+        fight_ok = fr_ok;
+        for (const sf2::app::WarriorSave::QuestState& qs : w.quests) {
+            if (qs.name != "StoryTutorialWelcome") quests_cleared = false;
+        }
+        const auto oit = w.offers.find("DailyOffer_3_4");
+        offer_ok = oit != w.offers.end() && oit->second.state == "JustStarted";
+    } catch (const std::exception&) {
+    }
+    check(focus_ok, "MapFocus ZONE_6|BOSS_SAMURAI");
+    check(battles_ok, "Zone6 battles shown/locked; Zone5 hardmode + BOSS_HUNTRESS hidden; Zone2/3/4 battles restored");
+    check(vars_ok, "CurrentZone/globZoneToCheck ZONE_6, CurrentDuel ZONE_5|Duel|1, Zone5widowGreetings=1, Zone6StartDialog=1, StrangerTriggerLevel 32..35");
+    check(profile_ok, "Money 9375, Experience 280000, Tutorial END, CurrentZone ZONE_6");
+    check(fight_ok, "ZONE_5|BOSS_HUNTRESS|6 fight record CompletedCount=1");
+    check(quests_cleared, "all completed quest checkpoints cleared (only seed row left)");
+    check(offer_ok, "Offer DailyOffer_3_4 JustStarted");
+    std::filesystem::create_directories("reference/traces");
+    std::filesystem::copy_file(app.save_path(), "reference/traces/native_quest_zone5_huntress_beaten_save.xml",
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "native Huntress_beaten save snapshot written for quest-layer diff");
+    restore_raw();
+    const bool all = checks == passed;
+    std::fprintf(stdout, "[qoracle5hb] %d passed, %d failed\n", passed, checks - passed);
+    std::fprintf(stdout, "[qoracle5hb] RESULT %s\n", all ? "PASS" : "FAIL");
+    std::fflush(stdout);
+    return all;
+}
+
 // `--quest-oracle-duel-probe`: oracle-backed differential for the shipped
 // Zone 2 SecondDuelUnlock chain (FightEnter with Fight[ZONE_2|BOSS_HERMIT|2]
 // WinCount>=1 and Duel Locked=1/Available=1): ShowBattle Duel Locked=0,
@@ -6570,6 +6809,7 @@ bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     bool quest_oracle_guard1_win_mode = false;  // --quest-oracle-g1win-probe
     bool quest_oracle_hermit_mode = false;  // --quest-oracle-hermit-probe
     bool quest_oracle_lynx_win_mode = false;  // --quest-oracle-lynxwin-probe
+    bool quest_oracle_huntress_beaten_mode = false;  // --quest-oracle-huntressbeaten-probe
     bool quest_oracle_wasp_beaten_mode = false;  // --quest-oracle-waspbeaten-probe
     bool quest_oracle_butcher_beaten_mode = false;  // --quest-oracle-butcherbeaten-probe
     bool quest_oracle_guard3_win_mode = false;  // --quest-oracle-g3win-probe
@@ -6990,6 +7230,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         {"--quest-oracle-g1win-probe", &quest_oracle_guard1_win_mode},
         {"--quest-oracle-hermit-probe", &quest_oracle_hermit_mode},
         {"--quest-oracle-lynxwin-probe", &quest_oracle_lynx_win_mode},
+        {"--quest-oracle-huntressbeaten-probe", &quest_oracle_huntress_beaten_mode},
         {"--quest-oracle-waspbeaten-probe", &quest_oracle_wasp_beaten_mode},
         {"--quest-oracle-butcherbeaten-probe", &quest_oracle_butcher_beaten_mode},
         {"--quest-oracle-g3win-probe", &quest_oracle_guard3_win_mode},
@@ -8902,6 +9143,11 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     }
     if (quest_oracle_lynx_win_mode) {
         const bool ok = quest_oracle_lynx_win_probe_run(app);
+        app.shutdown();
+        return ok ? 0 : 1;
+    }
+    if (quest_oracle_huntress_beaten_mode) {
+        const bool ok = quest_oracle_huntress_beaten_probe_run(app);
         app.shutdown();
         return ok ? 0 : 1;
     }
