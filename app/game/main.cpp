@@ -3307,6 +3307,7 @@ static bool quest_oracle_final_battle_probe_run(App& app) {
         w.money = 8214375;
         w.bonus = 355;
         w.experience = 280000;
+        w.fight_ids = "ZONE_6|FINAL_BATTLE|1";
         app.save().save(w);
     } catch (const std::exception&) {
     }
@@ -3470,8 +3471,9 @@ static bool quest_oracle_final_battle_probe_run(App& app) {
         const bool raw_ok =
             raw.find("Money=\"8214375\"") != std::string::npos &&
             raw.find("DenominationDigits=\"4\"") != std::string::npos &&
-            raw.find("CoinIcon=\"platinum\"") != std::string::npos;
-        check(raw_ok, "native save raw XML Money=8214375 with DenominationDigits=4 CoinIcon=platinum");
+            raw.find("CoinIcon=\"platinum\"") != std::string::npos &&
+            raw.find("FightIDS=\"ZONE_6|FINAL_BATTLE|1\"") != std::string::npos;
+        check(raw_ok, "native save raw XML Money=8214375 + DenominationDigits=4 CoinIcon=platinum + FightIDS FINAL_BATTLE");
     }
     restore_raw();
     const bool all = checks == passed;

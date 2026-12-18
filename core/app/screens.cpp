@@ -72,6 +72,8 @@ extern bool g_dojo_hit_probe;
 
 namespace sf2::app {
 
+static void record_fight_ids(App& app, const std::string& ids);
+
 // Defined with the results screen (~L17170): JS `We.Sfa` digit grouping
 // (`1000` -> "1 000"). Declared here because the MAP reward badges (drawn
 // earlier in the file) use the same formatter.
@@ -11752,6 +11754,7 @@ void DojoScreen::launch_quest_fight(const std::string& triple) {
                  static_cast<long long>(pb.reward_money),
                  static_cast<long long>(pb.reward_exp));
     std::fflush(stdout);
+    record_fight_ids(app(), pb.fight_triple);
     push(kScreenFight);
     // Harness-only post-tutorial seed (see App::finish_tutorial_handoff):
     // the chain tail (StoryTutorialShop -> ... -> ShowBlock/END) runs on
@@ -12563,6 +12566,20 @@ bool MapScreen::node_center(const std::string& name, float& cx, float& cy) const
 // (tutorial_quests.xml L155) and only the visible (record-backed) nodes are
 // candidates (`Qr.lla` L2094). Falls back to the first BOSSES node, then the
 // first visible node, so the panel is never empty.
+// JS `p.o.Qtb(a.Nb)` in `Am` (L39395): entering a fight records its `hb`
+// triple in `<Warrior FightIDS>` and saves before `FightEnter`.
+static void record_fight_ids(App& app, const std::string& ids) {
+    if (ids.empty()) return;
+    try {
+        sf2::app::WarriorSave w = app.save().load();
+        if (w.fight_ids != ids) {
+            w.fight_ids = ids;
+            app.save().save(w);
+        }
+    } catch (const std::exception&) {
+    }
+}
+
 void MapScreen::apply_map_focus(const std::string& battle) {
     hover_ = -1;
     if (zone_sel_ < 0 || static_cast<std::size_t>(zone_sel_) >= zones_.size()) return;
@@ -12705,6 +12722,7 @@ void MapScreen::launch_battle(const Node& n, int forced_index) {
                  static_cast<long long>(pb.reward_money),
                  static_cast<long long>(pb.reward_exp));
     std::fflush(stdout);
+    record_fight_ids(app(), pb.fight_triple);
     push(kScreenFight);
 }
 

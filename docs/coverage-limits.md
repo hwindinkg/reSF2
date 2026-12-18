@@ -516,10 +516,13 @@ canonical rows (Variable/Battle/Quest/Offer/MapFocus), including the exact
 XML `<Warrior Money>` attribute stays `8214375` until a later `Fr`; the port
 tracks a raw-attribute override for that state and rescales on reload from
 `Money=8214375, DenominationDigits=4` back to internal `822` (probe checks raw
-XML too). Remaining port-vs-oracle Warrior XML differences outside the
-canonical rows: the port never persists `FightIDS`, does not model Denomination
-item price propagation (`Pile_Coins_Platinum` etc.), and the synthetic probe
-does not deduct fight energy (`Power` stays 10 vs oracle 4).
+XML too). `FightIDS` persistence is now ported too (`WarriorSave::fight_ids`,
+`<Warrior FightIDS>` parse/write, `MapScreen`/quest fight launch records the
+`hb` triple before entering the Fight screen like JS `Qtb`); remaining
+port-vs-oracle Warrior/item differences outside the canonical rows: the port
+does not model Denomination item price propagation (`Pile_Coins_Platinum`
+etc.), and the synthetic probe does not deduct fight energy (`Power` stays 10
+vs oracle 4).
 
 ## Transition tick timing (measured and equated)
 

@@ -9,12 +9,12 @@
     "velocity_over_tolerance": 0
   },
   "file_loc": {
-    "measured_lines": 153477,
+    "measured_lines": 153512,
     "missing_lines": 7604,
     "missing_pct": 5,
-    "ported_lines": 74014,
+    "ported_lines": 74032,
     "ported_pct": 48,
-    "verified_lines": 71859,
+    "verified_lines": 71876,
     "verified_pct": 47
   },
   "gates_at_zero": 260,
@@ -114,7 +114,7 @@
     "compares": "canonical Variable/Battle/Quest/Offer/MapFocus rows + deltas vs shared seed (56 rows; StrangerTriggerLevel random draw excluded, probe checks range 40..42) + offer Timer (<=5s clock tolerance) + profile Bonus/Experience/Tutorial/CurrentZone/Denomination + battle table + Fight record checks",
     "gate": "quest-oracle-finalbattle",
     "oracle_save": "reference/traces/ui/oracle_quest_zone6_final_battle_save.xml",
-    "result": "native rows == oracle rows; deltas replace regular Zone1..6 battle rows with ZONE_1 BOSS_LYNX_INTERMISSION/Duel_INTERMISSION/Survival_INTERMISSION, ZONE_2..6 BOSS_*_LOCKED placeholders and ZONE_7|BOSS_TITAN_LOCKED, keep Tournaments/Challenges (Challenge locked), MapFocus ZONE_1|BOSS_LYNX_INTERMISSION, CurrentZone ZONE_IM, CurrentDuel ZONE_1|Duel_INTERMISSION|1, thief assistant/avatar vars, promo_FirstPayment_Image pile_coins_platinum, StrangerTriggerLevel (range checked); all completed quest checkpoint rows cleared; OfferTimer delta 0s. Denomination persistence matches JS: internal display money 822 (ceil rescale) with raw XML Money=8214375 preserved via override + reload rescale; probe checks raw XML too. Remaining outside canonical rows: port does not persist FightIDS, item price propagation (Pile_Coins_Platinum), and synthetic probe keeps Power=10 vs oracle 4.",
+    "result": "native rows == oracle rows; deltas replace regular Zone1..6 battle rows with ZONE_1 BOSS_LYNX_INTERMISSION/Duel_INTERMISSION/Survival_INTERMISSION, ZONE_2..6 BOSS_*_LOCKED placeholders and ZONE_7|BOSS_TITAN_LOCKED, keep Tournaments/Challenges (Challenge locked), MapFocus ZONE_1|BOSS_LYNX_INTERMISSION, CurrentZone ZONE_IM, CurrentDuel ZONE_1|Duel_INTERMISSION|1, thief assistant/avatar vars, promo_FirstPayment_Image pile_coins_platinum, StrangerTriggerLevel (range checked); all completed quest checkpoint rows cleared; OfferTimer delta 0s. Denomination persistence matches JS: internal display money 822 (ceil rescale) with raw XML Money=8214375 preserved via override + reload rescale; probe checks raw XML too. FightIDS persistence ported (parse/write + fight launch Qtb equivalent); remaining outside canonical rows: item price propagation (Pile_Coins_Platinum) and synthetic probe keeps Power=10 vs oracle 4.",
     "seed": "reference/traces/ui/oracle_quest_zone6_final_battle_seed.xml"
   },
   "quest_oracle_first_tournament": {

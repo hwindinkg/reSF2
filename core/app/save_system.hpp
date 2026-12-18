@@ -102,6 +102,10 @@ struct WarriorSave {
     // `b=a.attributes.get("CurrentZone");this.ro=b!=null?b:""` (char 125603):
     // default "". The seed ships "ZONE_1"; absent -> "" like the JS.
     std::string current_zone;
+    // JS `p.o.XG`/`FightIDS` (world ctor L7380 `brb` from `<Warrior
+    // FightIDS>`; `Qtb` L7571 writes `Cr("FightIDS", hb.toString())` when a
+    // fight is launched). Preserves the current fight triple.
+    std::string fight_ids;
     // JS `p.o.qC` (world ctor L247): `u.ka(a.attributes.get("ShowUpgrades"),
     // false)` on the WARRIOR node — a save attribute (`users_default.xml`
     // ships "0"). Gates the shop upgrade plates (`k9 && p.o.qC`, L2255).

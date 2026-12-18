@@ -189,6 +189,7 @@ WarriorSave parse_save_text(const std::string& text_in, const std::string& path)
     if (warrior.attribute("Tutorial")) out.tutorial = warrior.attribute("Tutorial").value();
     if (warrior.attribute("Tactic")) out.tactic = warrior.attribute("Tactic").value();
     if (warrior.attribute("CurrentZone")) out.current_zone = warrior.attribute("CurrentZone").value();
+    if (warrior.attribute("FightIDS")) out.fight_ids = warrior.attribute("FightIDS").value();
     out.show_upgrades = sf2::data::xml_attr_bool(warrior, "ShowUpgrades", false);
     // `p.o.Yh` (char 125468): the WARRIOR `EclipseMode` attr, default "Off"
     // when absent, true only for the literal "On".
@@ -1045,6 +1046,16 @@ void SaveSystem::save(const WarriorSave& w) {
             for (const std::string& n : w.shop_locks) {
                 shop.append_child("Lock").append_attribute("Name").set_value(n.c_str());
             }
+        }
+    }
+
+    // `FightIDS`: `Qtb`/`Cr("FightIDS", hb.toString())` writes the launched
+    // fight triple. Keep absent when never set.
+    {
+        pugi::xml_attribute fids = warrior.attribute("FightIDS");
+        if (fids || !w.fight_ids.empty()) {
+            if (!fids) fids = warrior.append_attribute("FightIDS");
+            fids.set_value(w.fight_ids.c_str());
         }
     }
 
