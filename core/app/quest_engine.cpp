@@ -631,6 +631,18 @@ void QuestEngine::parse_quest_node(App& app, const pugi::xml_node& q,
     if (def.name.empty()) return;
     def.priority = parse_int_or(q.attribute("Priority").value(), 0);
     def.unresumable = std::string(q.attribute("Unresumable").value()) == "1";
+    {
+        const std::string group = q.attribute("Group").value();
+        std::size_t gs = 0;
+        while (gs <= group.size()) {
+            const std::size_t gb = group.find('|', gs);
+            const std::string one = group.substr(
+                gs, gb == std::string::npos ? std::string::npos : gb - gs);
+            if (!one.empty()) def.groups.push_back(one);
+            if (gb == std::string::npos) break;
+            gs = gb + 1;
+        }
+    }
     // JS `be` ctor L516777: `u.ka(AllowDoubles,false)` — "1"/"true" (the SAME
     // truthiness `attr_bool01` reproduces). Read by `GEa` (L521470).
     def.allow_doubles = attr_bool01(q.attribute("AllowDoubles").value());
@@ -6759,37 +6771,55 @@ bool QuestEngine::quest_active(const std::string& name) const {
 // forever).
 void QuestEngine::clear_quest_queue(App& app, const std::string& name) {
     if (name.empty()) return;
-    // `lcb(a)` matches the quest `Name` OR one of its `Group` entries (`O8`).
-    // The port does not parse `<Quest Group>` (no shipped ClearQuestQueue
-    // targets a group), so this is an exact-name match; the single shipped use
-    // is `StoryTutorialBossFight` clearing `StoryTutorialRetryGoToMap`
-    // (tutorial_quests.xml L157).
+    // JS `lcb(a)` (L32471) matches the quest `Name` OR one of its `O8`
+    // tokens (`Name` + `Group.split("|")`); `Yba(names)` removes every
+    // queued entry whose `lcb` matches. Shipped group targets include
+    // `FightEnter` (HardmodeReminder_GatesOfShadows), `FightsLeft`,
+    // `ChallengeService|FightEnter`, `DuelService|FightEnter`.
+    const auto matches = [&](const std::string& qname) {
+        if (qname == name) return true;
+        for (const QuestDef& qd : quests_) {
+            if (qd.name != qname) continue;
+            if (std::find(qd.groups.begin(), qd.groups.end(), name) !=
+                qd.groups.end()) {
+                return true;
+            }
+            break;
+        }
+        return false;
+    };
     bool removed = false;
     for (std::size_t i = pending_.size(); i-- > 0;) {
-        if (pending_[i].quest == name) {
+        if (matches(pending_[i].quest)) {
             pending_.erase(pending_.begin() + static_cast<std::ptrdiff_t>(i));
             removed = true;
         }
     }
     for (std::size_t i = queued_matches_.size(); i-- > 0;) {
         const std::size_t qi = queued_matches_[i].index;
-        if (qi < quests_.size() && quests_[qi].name == name) {
+        if (qi < quests_.size() && matches(quests_[qi].name)) {
+            const std::string qn = quests_[qi].name;
             queued_matches_.erase(queued_matches_.begin() + static_cast<std::ptrdiff_t>(i));
-            clear_quest_checkpoint(app, name);
+            clear_quest_checkpoint(app, qn);
+            cancelled_queue_log_.push_back(qn);
             removed = true;
         }
     }
     for (std::size_t i = deferred_fight_quests_.size(); i-- > 0;) {
         const std::size_t qi = deferred_fight_quests_[i].first;
-        if (qi < quests_.size() && quests_[qi].name == name) {
+        if (qi < quests_.size() && matches(quests_[qi].name)) {
+            const std::string qn = quests_[qi].name;
             deferred_fight_quests_.erase(deferred_fight_quests_.begin() +
                                          static_cast<std::ptrdiff_t>(i));
-            clear_quest_checkpoint(app, name);
+            clear_quest_checkpoint(app, qn);
+            cancelled_queue_log_.push_back(qn);
             removed = true;
         }
     }
-    if (tutorial_gate_.active && tutorial_gate_.quest == name) {
+    if (tutorial_gate_.active && matches(tutorial_gate_.quest)) {
+        const std::string qn = tutorial_gate_.quest;
         tutorial_gate_ = TutorialGate{};
+        clear_quest_checkpoint(app, qn);
         removed = true;
     }
     // JS `Mn.S` (L1030): `ha.F().Yba(names)` removes the quest (and therefore
@@ -6803,7 +6833,7 @@ void QuestEngine::clear_quest_queue(App& app, const std::string& name) {
         cancelled_queue_log_.push_back(name);
         clear_quest_checkpoint(app, name);
     }
-    if (controls_locked_ && !lock_owner_.empty() && lock_owner_ == name) {
+    if (controls_locked_ && !lock_owner_.empty() && matches(lock_owner_)) {
         std::fprintf(stdout,
                      "[quest] ClearQuestQueue %s -> release its armed control ('%s')\n",
                      name.c_str(), lock_target_.c_str());

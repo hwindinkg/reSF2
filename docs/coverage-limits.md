@@ -524,6 +524,25 @@ does not model Denomination item price propagation (`Pile_Coins_Platinum`
 etc.), and the synthetic probe does not deduct fight energy (`Power` stays 10
 vs oracle 4).
 
+`quest-oracle-hardblock` (`--quest-oracle-hardblock-probe`) covers the Final
+Battle entry block `HardmodeReminder_GatesOfShadows` on a real OracleShell map
+click on `ZONE_6|FINAL_BATTLE` without `BOSS_HARDMODE` wins (seed =
+`Shogun_beaten` final save + `Power=10` + `MapFocus ZONE_6|FINAL_BATTLE`):
+the click still records `FightIDS=ZONE_6|FINAL_BATTLE|1` and saves (JS `Am`
+`Qtb`), then `FightEnter` parks the May
+`dlgHardmodeReminder_GatesOfShadows` dialog; OK sets
+`HardmodeReminder_GatesOfShadowsCheckBox=1` and
+`ClearQuestQueue Name="FightEnter"` cancels the queued
+`FinalBattleGreetings`. No fight starts, `Power` stays 10, Money 39375; the
+Map→Dojo flush leaves only `StoryTutorialWelcome`. Native probe verifies 14
+checks and equals the OracleShell save on all 62 canonical rows, delta 0,
+OfferTimer 0 s. This capture exposed and fixed a port bug: `ClearQuestQueue`
+only matched exact quest names, ignoring `<Quest Group>` tokens (`O8 = Name +
+Group.split("|")` in JS `lcb`). The shipped group targets include
+`FightEnter`, `FightsLeft`, `ChallengeService|FightEnter`,
+`DuelService|FightEnter`; the port now parses groups and matches them for
+pending/queued/deferred matches and control-lock ownership.
+
 ## Transition tick timing (measured and equated)
 
 `ui-boot-nav` gates the 15-transition state/active/depth sequence **and** the

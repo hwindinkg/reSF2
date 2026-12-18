@@ -154,6 +154,9 @@ struct QuestAction {
 // One quest definition (JS `be`).
 struct QuestDef {
     std::string name;
+    // JS `be` ctor L32402: `this.O8.push(this.name); m.addRange(this.O8,
+    // (Group ?? "").split("|"))` - `ClearQuestQueue` matches these tokens.
+    std::vector<std::string> groups;
     // The quest file the node was parsed from (JS `be.fileName`; `Ln.iLa`
     // L531194 writes it to the resume point as `K_`). Populated by
     // `parse_quest_node` from the `file` argument.

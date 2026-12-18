@@ -3483,6 +3483,130 @@ static bool quest_oracle_final_battle_probe_run(App& app) {
     return all;
 }
 
+// `--quest-oracle-hardblock-probe`: oracle-backed differential for the
+// Final Battle entry block `HardmodeReminder_GatesOfShadows` on a real
+// OracleShell map click on ZONE_6|FINAL_BATTLE with missing BOSS_HARDMODE
+// wins (seed = Shogun_beaten final save + Power=10 + MapFocus
+// FINAL_BATTLE). Clicking Fight still sets FightIDS=FINAL_BATTLE|1 and saves
+// (Am Qtb), then FightEnter fires HardmodeReminder_GatesOfShadows (May
+// dlgHardmodeReminder_GatesOfShadows dialog); pressing OK sets
+// HardmodeReminder_GatesOfShadowsCheckBox=1 and ClearQuestQueue FightEnter
+// cancels the queued FinalBattleGreetings. No fight starts, Power stays 10,
+// Money 39375. Map->Dojo flush leaves only StoryTutorialWelcome.
+static bool quest_oracle_hardblock_probe_run(App& app) {
+    glfwHideWindow(app.renderer().window());
+    int checks = 0, passed = 0;
+    auto check = [&](bool ok, const std::string& what) {
+        ++checks;
+        if (ok) ++passed;
+        std::fprintf(stdout, "[qoraclehb] %s %s\n", ok ? "PASS" : "FAIL", what.c_str());
+        std::fflush(stdout);
+    };
+    std::string raw_orig;
+    {
+        std::ifstream in(app.save_path(), std::ios::binary);
+        raw_orig.assign(std::istreambuf_iterator<char>(in),
+                        std::istreambuf_iterator<char>());
+    }
+    const auto restore_raw = [&]() {
+        if (!raw_orig.empty()) {
+            std::ofstream out(app.save_path(), std::ios::binary);
+            out.write(raw_orig.data(), static_cast<std::streamsize>(raw_orig.size()));
+        }
+    };
+    const char* seed_path = "reference/traces/ui/oracle_quest_hardblock_seed.xml";
+    std::error_code ec;
+    std::filesystem::copy_file(seed_path, app.save_path(),
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "oracle Hardmode block seed XML copied to save path");
+    app.set_headless_frames(0);
+    QuestEngine& q = app.quest_engine();
+    q.clear_dialogs();
+    q.unlock_nav();
+    q.unlock_controls();
+    q.reset_session_for_reload();
+    q.load_persisted_save_state(app);
+    oracle_probe_boot_events(app, q);
+    const auto var_get = [&](const char* name) -> std::string {
+        try {
+            const sf2::app::WarriorSave w = app.save().load();
+            const auto it = w.variables.find(name);
+            if (it != w.variables.end()) return it->second;
+        } catch (const std::exception&) {
+        }
+        return std::string();
+    };
+    const auto title = [&]() -> std::string {
+        const EngineDialog* d = q.modal_top();
+        return d != nullptr ? d->title : std::string();
+    };
+    const auto has = [](const std::vector<std::string>& v, const char* n) {
+        return std::find(v.begin(), v.end(), n) != v.end();
+    };
+    try {
+        sf2::app::WarriorSave w = app.save().load();
+        w.fight_ids = "ZONE_6|FINAL_BATTLE|1";
+        app.save().save(w);
+    } catch (const std::exception&) {
+    }
+    check(var_get("HardmodeReminder_GatesOfShadowsCheckBox").empty(),
+          "block checkbox var absent before dismiss");
+    QuestJournal j;
+    j.fight = "ZONE_6|FINAL_BATTLE|1";
+    j.player_level = 52;
+    std::vector<std::string> fired = q.fire(app, "FightEnter", j);
+    check(has(fired, "HardmodeReminder_GatesOfShadows"),
+          "FightEnter FINAL_BATTLE matches HardmodeReminder_GatesOfShadows");
+    check(q.has_modal() && title() == "characterMay",
+          "GatesOfShadows parks May block dialog");
+    q.press_dialog(app, 1);  // OK -> SetVariable checkbox + ClearQuestQueue FightEnter
+    check(!q.has_modal(),
+          "OK completes block dialog");
+    check(var_get("HardmodeReminder_GatesOfShadowsCheckBox") == "1",
+          "OK sets HardmodeReminder_GatesOfShadowsCheckBox=1");
+    check(var_get("FinalBattleGreetings").empty(),
+          "ClearQuestQueue FightEnter cancels queued FinalBattleGreetings");
+    bool focus_ok = false, profile_ok = false, ids_ok = false;
+    bool quests_cleared = true, offer_ok = false, battle_ok = false;
+    try {
+        const sf2::app::WarriorSave w = app.save().load();
+        focus_ok = w.map_focus == "ZONE_6|FINAL_BATTLE";
+        ids_ok = w.fight_ids == "ZONE_6|FINAL_BATTLE|1";
+        profile_ok = w.money == 39375 && w.experience == 280000 &&
+                     w.story_step() == "END" && w.current_zone == "ZONE_6" &&
+                     w.power == 10;
+        const auto* fb = w.find_battle("ZONE_6", "FINAL_BATTLE");
+        battle_ok = fb != nullptr && !fb->locked && !fb->hidden;
+        for (const sf2::app::WarriorSave::QuestState& qs : w.quests) {
+            if (qs.name != "StoryTutorialWelcome") quests_cleared = false;
+        }
+        const auto oit = w.offers.find("DailyOffer_3_4");
+        offer_ok = oit != w.offers.end() && oit->second.state == "JustStarted";
+        bool fr = false;
+        for (const sf2::app::WarriorSave::FightWins& fw : w.fights) {
+            if (fw.name == "ZONE_6|FINAL_BATTLE|1") fr = true;
+        }
+        battle_ok = battle_ok && !fr;
+    } catch (const std::exception&) {
+    }
+    check(focus_ok, "MapFocus ZONE_6|FINAL_BATTLE");
+    check(ids_ok, "FightIDS ZONE_6|FINAL_BATTLE|1 saved on blocked entry");
+    check(profile_ok, "Money 39375, Experience 280000, Tutorial END, CurrentZone ZONE_6, Power stays 10");
+    check(battle_ok, "FINAL_BATTLE battle exists and no fight record created");
+    check(quests_cleared, "all completed quest checkpoints cleared (only seed row left)");
+    check(offer_ok, "Offer DailyOffer_3_4 JustStarted");
+    std::filesystem::create_directories("reference/traces");
+    std::filesystem::copy_file(app.save_path(), "reference/traces/native_quest_hardblock_save.xml",
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "native Hardmode block save snapshot written for quest-layer diff");
+    restore_raw();
+    const bool all = checks == passed;
+    std::fprintf(stdout, "[qoraclehb] %d passed, %d failed\n", passed, checks - passed);
+    std::fprintf(stdout, "[qoraclehb] RESULT %s\n", all ? "PASS" : "FAIL");
+    std::fflush(stdout);
+    return all;
+}
+
 // `--quest-oracle-duel-probe`: oracle-backed differential for the shipped
 // Zone 2 SecondDuelUnlock chain (FightEnter with Fight[ZONE_2|BOSS_HERMIT|2]
 // WinCount>=1 and Duel Locked=1/Available=1): ShowBattle Duel Locked=0,
@@ -7262,6 +7386,7 @@ bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     bool quest_oracle_guard1_win_mode = false;  // --quest-oracle-g1win-probe
     bool quest_oracle_hermit_mode = false;  // --quest-oracle-hermit-probe
     bool quest_oracle_lynx_win_mode = false;  // --quest-oracle-lynxwin-probe
+    bool quest_oracle_hardblock_mode = false;  // --quest-oracle-hardblock-probe
     bool quest_oracle_final_battle_mode = false;  // --quest-oracle-finalbattle-probe
     bool quest_oracle_shogun_beaten_mode = false;  // --quest-oracle-shogunbeaten-probe
     bool quest_oracle_huntress_beaten_mode = false;  // --quest-oracle-huntressbeaten-probe
@@ -7685,6 +7810,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         {"--quest-oracle-g1win-probe", &quest_oracle_guard1_win_mode},
         {"--quest-oracle-hermit-probe", &quest_oracle_hermit_mode},
         {"--quest-oracle-lynxwin-probe", &quest_oracle_lynx_win_mode},
+        {"--quest-oracle-hardblock-probe", &quest_oracle_hardblock_mode},
         {"--quest-oracle-finalbattle-probe", &quest_oracle_final_battle_mode},
         {"--quest-oracle-shogunbeaten-probe", &quest_oracle_shogun_beaten_mode},
         {"--quest-oracle-huntressbeaten-probe", &quest_oracle_huntress_beaten_mode},
@@ -9600,6 +9726,11 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     }
     if (quest_oracle_lynx_win_mode) {
         const bool ok = quest_oracle_lynx_win_probe_run(app);
+        app.shutdown();
+        return ok ? 0 : 1;
+    }
+    if (quest_oracle_hardblock_mode) {
+        const bool ok = quest_oracle_hardblock_probe_run(app);
         app.shutdown();
         return ok ? 0 : 1;
     }
