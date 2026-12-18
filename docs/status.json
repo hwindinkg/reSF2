@@ -9,17 +9,17 @@
     "velocity_over_tolerance": 0
   },
   "file_loc": {
-    "measured_lines": 153897,
+    "measured_lines": 154205,
     "missing_lines": 7375,
     "missing_pct": 5,
-    "ported_lines": 74161,
+    "ported_lines": 74177,
     "ported_pct": 48,
-    "verified_lines": 72361,
+    "verified_lines": 72653,
     "verified_pct": 47
   },
-  "gates_at_zero": 263,
+  "gates_at_zero": 265,
   "gates_known_nonzero": 0,
-  "gates_total": 263,
+  "gates_total": 265,
   "generated_by": "harness/readme_status.py (called by harness/gates.py --full)",
   "known_nonzero_gates": [],
   "known_nonzero_groups": {
@@ -84,6 +84,22 @@
     "oracle_save": "reference/traces/ui/oracle_quest_zone7_cypher_challenges_save.xml",
     "result": "native rows == oracle rows; ToggleBattle off writes Hidden=1 on ZONE_7|Tournament, MINIBOSS_CYPHER visible/unlocked, MapFocus=ZONE_7|MINIBOSS_CYPHER, Zone7CypherChallenges=1, Offer/Timer delta 1s",
     "seed": "reference/traces/ui/oracle_quest_zone7_cypher_challenges_seed.xml"
+  },
+  "quest_oracle_denom_fightenter": {
+    "chain": "Zone7 Denomination_FightEnter (map entry ZONE_7|Tournament|2, custom seed = real fightsleft oracle save with Shroud_Loss=1 + Tournament override + Tournament|1 fight record): ApplicationStart AttachScripts_Zone7 restores zone7 story/battles + FightsLeftReminder flag; FightEnter priority-999 Zone7_Denomination_FightEnter -> Denomination 7/credit, ToggleItems pack locks (incl. dynamic ?Item[_preSale_Item].PackLabel), Activate Donate7Switch -> ZONE_7_DONATE_CASKET lock, promo_FirstPayment_Image/Zone7_Denomination vars, Kali zone7_denomination1 dialog -> OK completes; Dojo flush",
+    "compares": "canonical Variable/Battle/Quest/Offer/MapFocus rows + deltas vs shared seed (29 rows) + offer Timer (<=5s clock tolerance) + profile Denomination 7/credit/FightIDS/locks checks",
+    "gate": "quest-oracle-denom-fightenter",
+    "oracle_save": "reference/traces/ui/oracle_quest_zone7_denom_fightenter_save.xml",
+    "result": "native rows == oracle rows; deltas add Zone7 BOSS_TITAN/Survival/Tournament battle rows, normalize MapFocus ZONE_7|Tournament, set TournamentsLeftReminderFlag=1, promo_FirstPayment_Image=pile_coins_platinum, Zone7_Denomination=1, DenominationDigits=7 CoinIcon=credit, locks ZONE_7_DONATE/ZONE_7_DONATE_CASKET, FightIDS ZONE_7|Tournament|2 + CompletedCount=0 fight record; all completed quest checkpoint rows cleared; OfferTimer delta 0s",
+    "seed": "reference/traces/ui/oracle_quest_zone7_denom_fightenter_seed.xml"
+  },
+  "quest_oracle_denom_shop": {
+    "chain": "Zone7 Denomination_Shop (ChangeTab Dojo->Shop on real fightsleft save, Shroud_Loss=1, Zone7_Denomination absent): Denomination 7/credit, ToggleItems pack locks (IM_DONATE_6/COMMON_RUBY_DONATE* off, ZONE_7_DONATE on, Activate Donate7Switch -> ZONE_7_DONATE_CASKET on), promo_FirstPayment_Image=pile_coins_platinum + Zone7_Denomination=1 vars, Kali zone7_denomination1 dialog, ChangeScene Shop; menu->Dojo flush",
+    "compares": "canonical Variable/Battle/Quest/Offer/MapFocus rows + deltas vs shared seed (30 rows) + offer Timer (<=5s clock tolerance) + profile Denomination 7/credit/locks/MapFocus checks",
+    "gate": "quest-oracle-denom-shop",
+    "oracle_save": "reference/traces/ui/oracle_quest_zone7_denom_shop_save.xml",
+    "result": "native rows == oracle rows; deltas add promo_FirstPayment_Image=pile_coins_platinum + Zone7_Denomination=1, DenominationDigits=7 CoinIcon=credit, locks ZONE_7_DONATE/ZONE_7_DONATE_CASKET, Offer DailyOffer_3_4 JustStarted preserved, MapFocus ZONE_7|Tournament; all completed quest checkpoint rows cleared; OfferTimer delta 0s",
+    "seed": "reference/traces/ui/oracle_quest_zone7_denom_shop_seed.xml"
   },
   "quest_oracle_diff": {
     "chain": "Zone2 Guard1Greetings (FightEnter ZONE_2|BOSS_HERMIT|1 + dialog dismiss; Dojo SceneLoaded offer start)",

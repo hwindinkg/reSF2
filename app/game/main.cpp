@@ -3992,6 +3992,246 @@ static bool quest_oracle_cypher2_probe_run(App& app) {
     return all;
 }
 
+// `--quest-oracle-denom-fightenter-probe`: oracle-backed differential for
+// Zone 7 `Zone7_Denomination_FightEnter` on a real OracleShell map entry of
+// ZONE_7|Tournament|2 (custom seed = real fightsleft oracle save with
+// Shroud_Loss=1 + Tournament battle override + Tournament|1 fight record so
+// the map resumes at fight 2 and Zone7_Tournament_Enter does not match):
+// FightEnter runs the priority-999 Denomination 7/credit + ToggleItems pack
+// locks (ZONE_7_DONATE / Donate7Switch ZONE_7_DONATE_CASKET) + promo /
+// Zone7_Denomination vars + Kali `zone7_denomination1` dialog; after OK the
+// chain completes and the Dojo flush saves. Oracle save also has restored
+// Zone7 battle rows and TournamentsLeftReminderFlag=1 from the boot/map
+// session; compared against reference/traces/ui/oracle_quest_zone7_denom_fightenter_save.xml.
+static bool quest_oracle_denom_fightenter_probe_run(App& app) {
+    glfwHideWindow(app.renderer().window());
+    int checks = 0, passed = 0;
+    auto check = [&](bool ok, const std::string& what) {
+        ++checks;
+        if (ok) ++passed;
+        std::fprintf(stdout, "[qoracle7d] %s %s\n", ok ? "PASS" : "FAIL", what.c_str());
+        std::fflush(stdout);
+    };
+    std::string raw_orig;
+    {
+        std::ifstream in(app.save_path(), std::ios::binary);
+        raw_orig.assign(std::istreambuf_iterator<char>(in),
+                        std::istreambuf_iterator<char>());
+    }
+    const auto restore_raw = [&]() {
+        if (!raw_orig.empty()) {
+            std::ofstream out(app.save_path(), std::ios::binary);
+            out.write(raw_orig.data(), static_cast<std::streamsize>(raw_orig.size()));
+        }
+    };
+    const char* seed_path =
+        "reference/traces/ui/oracle_quest_zone7_denom_fightenter_seed.xml";
+    std::error_code ec;
+    std::filesystem::copy_file(seed_path, app.save_path(),
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "oracle Denomination_FightEnter seed XML copied to save path");
+    app.set_headless_frames(0);
+    QuestEngine& q = app.quest_engine();
+    q.clear_dialogs();
+    q.unlock_nav();
+    q.unlock_controls();
+    q.reset_session_for_reload();
+    q.load_persisted_save_state(app);
+    oracle_probe_boot_events(app, q);
+    // Map entry `Am` Qtb: records FightIDS and the selected fight row before
+    // FightEnter fires (oracle save: FightIDS ZONE_7|Tournament|2 with a
+    // CompletedCount=0 ZONE_7|Tournament|2 fight record).
+    try {
+        sf2::app::WarriorSave w = app.save().load();
+        w.fight_ids = "ZONE_7|Tournament|2";
+        w.fight_record_or_create("ZONE_7|Tournament|2");
+        app.save().save(w);
+    } catch (const std::exception&) {
+    }
+    const auto var_get = [&](const char* name) -> std::string {
+        try {
+            const sf2::app::WarriorSave w = app.save().load();
+            const auto it = w.variables.find(name);
+            if (it != w.variables.end()) return it->second;
+        } catch (const std::exception&) {
+        }
+        return std::string();
+    };
+    const auto title = [&]() -> std::string {
+        const EngineDialog* d = q.modal_top();
+        return d != nullptr ? d->title : std::string();
+    };
+    const auto has = [](const std::vector<std::string>& v, const char* n) {
+        return std::find(v.begin(), v.end(), n) != v.end();
+    };
+    QuestJournal j;
+    j.fight = "ZONE_7|Tournament|2";
+    j.player_level = 1;
+    std::vector<std::string> fired = q.fire(app, "FightEnter", j);
+    check(has(fired, "Zone7_Denomination_FightEnter"),
+          "FightEnter ZONE_7|Tournament|2 fires Zone7_Denomination_FightEnter");
+    check(!has(fired, "Zone7_Tournament_Enter"),
+          "fight=2 does not match Zone7_Tournament_Enter (fight 1 only)");
+    check(q.has_modal() && title() == "characterKali",
+          "Denomination_FightEnter parks Kali dialog");
+    q.press_dialog(app, 1);
+    check(!q.has_modal(), "Kali OK completes Denomination_FightEnter");
+    check(var_get("promo_FirstPayment_Image") == "pile_coins_platinum" &&
+              var_get("Zone7_Denomination") == "1",
+          "promo_FirstPayment_Image=pile_coins_platinum + Zone7_Denomination=1");
+    bool denom_ok = false, focus_ok = false, battles_ok = false;
+    bool locks_ok = false, quests_cleared = true, fight_ok = false;
+    bool ids_ok = false, flag_ok = false;
+    try {
+        const sf2::app::WarriorSave w = app.save().load();
+        denom_ok = w.denomination_digits == 7 && w.coin_icon == "credit";
+        focus_ok = w.map_focus == "ZONE_7|Tournament";
+        const auto* bt = w.find_battle("ZONE_7", "BOSS_TITAN");
+        const auto* sv = w.find_battle("ZONE_7", "Survival");
+        const auto* tn = w.find_battle("ZONE_7", "Tournament");
+        battles_ok = bt != nullptr && !bt->locked &&
+                     sv != nullptr && !sv->locked &&
+                     tn != nullptr && !tn->locked;
+        locks_ok = w.shop_lock_contains("ZONE_7_DONATE") &&
+                   w.shop_lock_contains("ZONE_7_DONATE_CASKET");
+        for (const sf2::app::WarriorSave::QuestState& qs : w.quests) {
+            if (qs.name != "StoryTutorialWelcome") quests_cleared = false;
+        }
+        for (const sf2::app::WarriorSave::FightWins& fw : w.fights) {
+            if (fw.name == "ZONE_7|Tournament|2" && fw.wins == 0)
+                fight_ok = true;
+        }
+        ids_ok = w.fight_ids == "ZONE_7|Tournament|2";
+        const auto fl = w.variables.find("TournamentsLeftReminderFlag");
+        flag_ok = fl != w.variables.end() && fl->second == "1";
+    } catch (const std::exception&) {
+    }
+    check(denom_ok, "DenominationDigits=7 CoinIcon=credit saved");
+    check(focus_ok, "MapFocus normalized ZONE_7|Tournament");
+    check(battles_ok, "Zone7 BOSS_TITAN/Survival/Tournament battle rows present/unlocked");
+    check(locks_ok, "ToggleItems writes ZONE_7_DONATE + Donate7Switch ZONE_7_DONATE_CASKET shop locks");
+    check(quests_cleared, "all completed quest checkpoints cleared (only seed row left)");
+    check(fight_ok, "ZONE_7|Tournament|2 fight record CompletedCount=0 created");
+    check(ids_ok, "FightIDS ZONE_7|Tournament|2 saved");
+    check(flag_ok, "TournamentsLeftReminderFlag=1");
+    std::filesystem::create_directories("reference/traces");
+    std::filesystem::copy_file(app.save_path(),
+        "reference/traces/native_quest_zone7_denom_fightenter_save.xml",
+        std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "native Denomination_FightEnter save snapshot written for quest-layer diff");
+    restore_raw();
+    const bool all = checks == passed;
+    std::fprintf(stdout, "[qoracle7d] %d passed, %d failed\n", passed, checks - passed);
+    std::fprintf(stdout, "[qoracle7d] RESULT %s\n", all ? "PASS" : "FAIL");
+    std::fflush(stdout);
+    return all;
+}
+
+// `--quest-oracle-denom-shop-probe`: oracle-backed differential for Zone 7
+// `Zone7_Denomination_Shop` on a real OracleShell ChangeTab Dojo->Shop from
+// the real fightsleft save (Shroud_Loss=1, Zone7_Denomination absent):
+// Denomination 7/credit, ToggleItems locks (incl. Donate7Switch ->
+// ZONE_7_DONATE_CASKET), promo_FirstPayment_Image/Zone7_Denomination vars,
+// Kali zone7_denomination1 dialog, ChangeScene Shop; after dialog dismiss +
+// menu->Dojo flush the save matches reference/traces/ui/oracle_quest_zone7_denom_shop_save.xml.
+static bool quest_oracle_denom_shop_probe_run(App& app) {
+    glfwHideWindow(app.renderer().window());
+    int checks = 0, passed = 0;
+    auto check = [&](bool ok, const std::string& what) {
+        ++checks;
+        if (ok) ++passed;
+        std::fprintf(stdout, "[qoracle7s] %s %s\n", ok ? "PASS" : "FAIL", what.c_str());
+        std::fflush(stdout);
+    };
+    std::string raw_orig;
+    {
+        std::ifstream in(app.save_path(), std::ios::binary);
+        raw_orig.assign(std::istreambuf_iterator<char>(in),
+                        std::istreambuf_iterator<char>());
+    }
+    const auto restore_raw = [&]() {
+        if (!raw_orig.empty()) {
+            std::ofstream out(app.save_path(), std::ios::binary);
+            out.write(raw_orig.data(), static_cast<std::streamsize>(raw_orig.size()));
+        }
+    };
+    const char* seed_path =
+        "reference/traces/ui/oracle_quest_zone7_denom_shop_seed.xml";
+    std::error_code ec;
+    std::filesystem::copy_file(seed_path, app.save_path(),
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "oracle Denomination_Shop seed XML copied to save path");
+    app.set_headless_frames(0);
+    QuestEngine& q = app.quest_engine();
+    q.clear_dialogs();
+    q.unlock_nav();
+    q.unlock_controls();
+    q.reset_session_for_reload();
+    q.load_persisted_save_state(app);
+    oracle_probe_boot_events(app, q);
+    const auto var_get = [&](const char* name) -> std::string {
+        try {
+            const sf2::app::WarriorSave w = app.save().load();
+            const auto it = w.variables.find(name);
+            if (it != w.variables.end()) return it->second;
+        } catch (const std::exception&) {
+        }
+        return std::string();
+    };
+    const auto title = [&]() -> std::string {
+        const EngineDialog* d = q.modal_top();
+        return d != nullptr ? d->title : std::string();
+    };
+    const auto has = [](const std::vector<std::string>& v, const char* n) {
+        return std::find(v.begin(), v.end(), n) != v.end();
+    };
+    QuestJournal j;
+    j.scene_from = "Dojo";
+    j.scene_to = "Shop";
+    j.player_level = 1;
+    std::vector<std::string> fired = q.fire(app, "ChangeTab", j);
+    check(has(fired, "Zone7_Denomination_Shop"),
+          "ChangeTab Dojo->Shop fires Zone7_Denomination_Shop");
+    check(q.has_modal() && title() == "characterKali",
+          "Denomination_Shop parks Kali dialog");
+    q.press_dialog(app, 1);
+    check(!q.has_modal(), "Kali dialog OK completes Denomination_Shop");
+    check(var_get("promo_FirstPayment_Image") == "pile_coins_platinum" &&
+              var_get("Zone7_Denomination") == "1",
+          "promo_FirstPayment_Image=pile_coins_platinum + Zone7_Denomination=1");
+    bool denom_ok = false, focus_ok = false, locks_ok = false;
+    bool quests_cleared = true, offers_ok = false;
+    try {
+        const sf2::app::WarriorSave w = app.save().load();
+        denom_ok = w.denomination_digits == 7 && w.coin_icon == "credit";
+        focus_ok = w.map_focus == "ZONE_7|Tournament";
+        locks_ok = w.shop_lock_contains("ZONE_7_DONATE") &&
+                   w.shop_lock_contains("ZONE_7_DONATE_CASKET");
+        for (const sf2::app::WarriorSave::QuestState& qs : w.quests) {
+            if (qs.name != "StoryTutorialWelcome") quests_cleared = false;
+        }
+        const auto oit = w.offers.find("DailyOffer_3_4");
+        offers_ok = oit != w.offers.end() && oit->second.state == "JustStarted";
+    } catch (const std::exception&) {
+    }
+    check(denom_ok, "DenominationDigits=7 CoinIcon=credit saved");
+    check(focus_ok, "MapFocus ZONE_7|Tournament preserved");
+    check(locks_ok, "ToggleItems writes ZONE_7_DONATE + Donate7Switch ZONE_7_DONATE_CASKET shop locks");
+    check(quests_cleared, "all completed quest checkpoints cleared (only seed row left)");
+    check(offers_ok, "Offer DailyOffer_3_4 JustStarted preserved");
+    std::filesystem::create_directories("reference/traces");
+    std::filesystem::copy_file(app.save_path(),
+        "reference/traces/native_quest_zone7_denom_shop_save.xml",
+        std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "native Denomination_Shop save snapshot written for quest-layer diff");
+    restore_raw();
+    const bool all = checks == passed;
+    std::fprintf(stdout, "[qoracle7s] %d passed, %d failed\n", passed, checks - passed);
+    std::fprintf(stdout, "[qoracle7s] RESULT %s\n", all ? "PASS" : "FAIL");
+    std::fflush(stdout);
+    return all;
+}
+
 static bool quest_oracle_cypher_probe_run(App& app) {
     glfwHideWindow(app.renderer().window());
     int checks = 0, passed = 0;
@@ -7604,6 +7844,8 @@ bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     bool quest_oracle_lynx_beaten_mode = false;  // --quest-oracle-lynxbeaten-probe
     bool quest_oracle_duel_mode = false;  // --quest-oracle-duel-probe
     bool quest_oracle_cypher_mode = false;  // --quest-oracle-cypher-probe
+    bool quest_oracle_denom_fightenter_mode = false;  // --quest-oracle-denom-fightenter-probe
+    bool quest_oracle_denom_shop_mode = false;  // --quest-oracle-denom-shop-probe
     bool quest_oracle_cypher2_mode = false;  // --quest-oracle-cypher2-probe
     bool quest_oracle_challenge_mode = false;  // --quest-oracle-challenge-probe
     bool quest_oracle_loss_mode = false;  // --quest-oracle-loss-probe
@@ -8029,6 +8271,8 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         {"--quest-oracle-lynxbeaten-probe", &quest_oracle_lynx_beaten_mode},
         {"--quest-oracle-duel-probe", &quest_oracle_duel_mode},
         {"--quest-oracle-cypher-probe", &quest_oracle_cypher_mode},
+        {"--quest-oracle-denom-fightenter-probe", &quest_oracle_denom_fightenter_mode},
+        {"--quest-oracle-denom-shop-probe", &quest_oracle_denom_shop_mode},
         {"--quest-oracle-cypher2-probe", &quest_oracle_cypher2_mode},
         {"--quest-oracle-challenge-probe", &quest_oracle_challenge_mode},
         {"--quest-oracle-loss-probe", &quest_oracle_loss_mode},
@@ -9997,6 +10241,16 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     }
     if (quest_oracle_duel_mode) {
         const bool ok = quest_oracle_duel_probe_run(app);
+        app.shutdown();
+        return ok ? 0 : 1;
+    }
+    if (quest_oracle_denom_fightenter_mode) {
+        const bool ok = quest_oracle_denom_fightenter_probe_run(app);
+        app.shutdown();
+        return ok ? 0 : 1;
+    }
+    if (quest_oracle_denom_shop_mode) {
+        const bool ok = quest_oracle_denom_shop_probe_run(app);
         app.shutdown();
         return ok ? 0 : 1;
     }

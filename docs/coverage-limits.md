@@ -576,6 +576,41 @@ Native probe verifies 22 checks and equals the OracleShell save on all 59
 canonical rows, delta 0, OfferTimer 0 s; `Money=815625` (806250 reward),
 `Power=4`, `FightIDS=ZONE_6|BOSS_SAMURAI|5` also match.
 
+`quest-oracle-denom-fightenter` (`--quest-oracle-denom-fightenter-probe`)
+covers the Zone 7 `Zone7_Denomination_FightEnter` chain on a real OracleShell
+map entry of `ZONE_7|Tournament|2` (custom seed = real `fightsleft` Oracle
+save with `Shroud_Loss=1`, Tournament battle override and `Tournament|1`
+record so the map resumes at fight 2 and `Zone7_Tournament_Enter` does not
+match): `ApplicationStart` `AttachScripts_Zone7` restores the zone 7 story
+and battles + `FightsLeftReminder` flag; `FightEnter` fires the priority-999
+`Zone7_Denomination_FightEnter` (`Denomination` 7/credit, `ToggleItems`
+`IM_DONATE_6`/`COMMON_RUBY_DONATE*` off, dynamic
+`?Item[_preSale_Item].PackLabel`/`?Item[_sale_Item].PackLabel`, `ZONE_7_DONATE`
+on, `Activate Donate7Switch` -> `ZONE_7_DONATE_CASKET` lock on,
+`SetVariable promo_FirstPayment_Image=pile_coins_platinum`,
+`Zone7_Denomination=1`, Kali `zone7_denomination1` dialog); OK completes and
+the Dojo flush saves. Native probe verifies 15 checks and equals the
+OracleShell save on all 29 canonical rows, delta 0, OfferTimer 0 s; save
+details also match (`DenominationDigits=7 CoinIcon=credit`, `FightIDS
+ZONE_7|Tournament|2`, `TournamentsLeftReminderFlag=1`, all completed quest
+checkpoint rows cleared).
+
+`quest-oracle-denom-shop` (`--quest-oracle-denom-shop-probe`) covers the
+`Zone7_Denomination_Shop` ChangeTab branch on a real OracleShell Dojo->Shop
+navigation from the real `fightsleft` Oracle save (`Shroud_Loss=1`,
+`Zone7_Denomination` absent): `ChangeTab` fires `Zone7_Denomination_Shop`
+(`Denomination` 7/credit, `ToggleItems` `IM_DONATE_6`/`COMMON_RUBY_DONATE*`
+off, `ZONE_7_DONATE` on, `Activate Donate7Switch` -> `ZONE_7_DONATE_CASKET`
+lock on, `promo_FirstPayment_Image=pile_coins_platinum`,
+`Zone7_Denomination=1`, `ChangeScene Destination="Shop"`, Kali
+`zone7_denomination1` dialog); OK completes and the menu->Dojo flush saves.
+Native probe verifies 11 checks and equals the OracleShell save on all 30
+canonical rows, delta 0, OfferTimer 0 s; `DenominationDigits=7
+CoinIcon=credit`, locks and `MapFocus=ZONE_7|Tournament` also match. (The real
+Shop screenshot `oracle_ds2.png` shows 50 for `WEAPON_KNIVES` because the
+ShopScreen snapshots its list before the ChangeTab action mutates the catalog,
+matching the port's constructor-before-quest_nav order.)
+
 ## Transition tick timing (measured and equated)
 
 `ui-boot-nav` gates the 15-transition state/active/depth sequence **and** the
