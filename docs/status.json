@@ -9,17 +9,17 @@
     "velocity_over_tolerance": 0
   },
   "file_loc": {
-    "measured_lines": 154371,
+    "measured_lines": 154619,
     "missing_lines": 7375,
     "missing_pct": 5,
-    "ported_lines": 74185,
+    "ported_lines": 74230,
     "ported_pct": 48,
-    "verified_lines": 72811,
+    "verified_lines": 73014,
     "verified_pct": 47
   },
-  "gates_at_zero": 266,
+  "gates_at_zero": 267,
   "gates_known_nonzero": 0,
-  "gates_total": 266,
+  "gates_total": 267,
   "generated_by": "harness/readme_status.py (called by harness/gates.py --full)",
   "known_nonzero_gates": [],
   "known_nonzero_groups": {
@@ -60,6 +60,14 @@
     "oracle_save": "reference/traces/ui/oracle_quest_zone3_butcher_beaten_save.xml",
     "result": "native rows == oracle rows; deltas add Zone2/Zone3/Zone4 battle rows (Zone4 WASP/Tournament/Survival unlocked, Duel/Challenge locked; Zone3 HARDMODE shown + BOSS_BUTCHER removed, Duel unlocked, Challenge locked; Zone2 restored), MapFocus ZONE_4|BOSS_WASP, vars CurrentZone/globZoneToCheck ZONE_4, CurrentDuel ZONE_3|Duel|1, Zone3ButcherGreetings=1, StrangerTriggerLevel (range checked), Offer DailyOffer_3_4 JustStarted; all completed quest checkpoint rows cleared (only seed StoryTutorialWelcome remains); OfferTimer delta 0s",
     "seed": "reference/traces/ui/oracle_quest_zone3_butcher_beaten_seed.xml"
+  },
+  "quest_oracle_c2_duel_unlock": {
+    "chain": "Zone7 Chapter2_Duel_Unlock (map entry ZONE_7|Tournament|2, custom seed = fightsleft save + Zone7_Denomination=1 + records Tournament|1/24 and Challenge|1): FightEnter -> Cypher dialog -> CurrentDuel=ZONE_7|Duel|1, DoNotShowDuelNotify=1, ResetDuelTimer, HideBattle Tournament, ShowBattle Duel Locked=0, SetMapFocus ZONE_7|Duel, Notification common_duel_unlock; Dojo flush",
+    "compares": "canonical Variable/Battle/Quest/Offer/MapFocus rows + deltas vs shared seed (31 rows) + offer Timer (<=5s) + 14 periodic Duel fight rows TimeLeft/RandomizeTimeLeft (<=5s) + profile FightIDS/notification checks",
+    "gate": "quest-oracle-c2-duel-unlock",
+    "oracle_save": "reference/traces/ui/oracle_quest_zone7_duel_unlock_save.xml",
+    "result": "native rows == oracle rows; deltas add Battle Duel unlocked, MapFocus ZONE_7|Duel, CurrentDuel=ZONE_7|Duel|1, DoNotShowDuelNotify=1, remove Tournament battle + seed MapFocus; ResetDuelTimer now updates all 14 periodic Duel/Duel_INTERMISSION/C3_Duel fight rows TimeLeft=0 RandomizeTimeLeft=now (oracle 1720000002 vs native 1720000000, max_dt=2s); all completed quest checkpoints cleared; OfferTimer delta 0s; common_duel_unlock notification posted",
+    "seed": "reference/traces/ui/oracle_quest_zone7_duel_unlock_seed.xml"
   },
   "quest_oracle_challenge": {
     "chain": "Zone2 ChallengeUnlock + Guard1Greetings (FightEnter ZONE_2|BOSS_HERMIT|1, two parked Regular dialogs then Right-button dismiss; Dojo SceneLoaded offer start)",

@@ -4363,6 +4363,151 @@ static bool quest_oracle_shroud_ambush_probe_run(App& app) {
     return all;
 }
 
+// `--quest-oracle-c2-duel-unlock-probe`: oracle-backed differential for Zone 7
+// `Zone7_Chapter2_Duel_Unlock` on a real OracleShell map entry of
+// ZONE_7|Tournament|2 (custom seed = fightsleft oracle save with
+// Zone7_Denomination=1 + records Tournament|1, Tournament|24 and Challenge|1):
+// FightEnter fires Zone7_Chapter2_Duel_Unlock (Cypher dialog -> CurrentDuel
+// ZONE_7|Duel|1, DoNotShowDuelNotify=1, ResetDuelTimer, HideBattle Tournament,
+// ShowBattle Duel Locked=0, SetMapFocus ZONE_7|Duel, Notification
+// common_duel_unlock); Dojo flush. Also verifies JS Gb.reset(false): all 14
+// periodic Duel/Duel_INTERMISSION/C3_Duel fight rows get TimeLeft=0 and
+// RandomizeTimeLeft=now (oracle 1720000002, T0+2s; probe compares to its
+// pinned clock).
+static bool quest_oracle_c2_duel_unlock_probe_run(App& app) {
+    glfwHideWindow(app.renderer().window());
+    int checks = 0, passed = 0;
+    auto check = [&](bool ok, const std::string& what) {
+        ++checks;
+        if (ok) ++passed;
+        std::fprintf(stdout, "[qoracle7u] %s %s\n", ok ? "PASS" : "FAIL", what.c_str());
+        std::fflush(stdout);
+    };
+    std::string raw_orig;
+    {
+        std::ifstream in(app.save_path(), std::ios::binary);
+        raw_orig.assign(std::istreambuf_iterator<char>(in),
+                        std::istreambuf_iterator<char>());
+    }
+    const auto restore_raw = [&]() {
+        if (!raw_orig.empty()) {
+            std::ofstream out(app.save_path(), std::ios::binary);
+            out.write(raw_orig.data(), static_cast<std::streamsize>(raw_orig.size()));
+        }
+    };
+    const char* seed_path =
+        "reference/traces/ui/oracle_quest_zone7_duel_unlock_seed.xml";
+    std::error_code ec;
+    std::filesystem::copy_file(seed_path, app.save_path(),
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "oracle Duel_Unlock seed XML copied to save path");
+    app.set_headless_frames(0);
+    QuestEngine& q = app.quest_engine();
+    q.clear_dialogs();
+    q.unlock_nav();
+    q.unlock_controls();
+    q.reset_session_for_reload();
+    q.load_persisted_save_state(app);
+    oracle_probe_boot_events(app, q);
+    try {
+        sf2::app::WarriorSave w = app.save().load();
+        w.fight_ids = "ZONE_7|Tournament|2";
+        w.fight_record_or_create("ZONE_7|Tournament|2");
+        app.save().save(w);
+    } catch (const std::exception&) {
+    }
+    const auto var_get = [&](const char* name) -> std::string {
+        try {
+            const sf2::app::WarriorSave w = app.save().load();
+            const auto it = w.variables.find(name);
+            if (it != w.variables.end()) return it->second;
+        } catch (const std::exception&) {
+        }
+        return std::string();
+    };
+    const auto title = [&]() -> std::string {
+        const EngineDialog* d = q.modal_top();
+        return d != nullptr ? d->title : std::string();
+    };
+    const auto has = [](const std::vector<std::string>& v, const char* n) {
+        return std::find(v.begin(), v.end(), n) != v.end();
+    };
+    QuestJournal j;
+    j.fight = "ZONE_7|Tournament|2";
+    j.player_level = 1;
+    std::vector<std::string> fired = q.fire(app, "FightEnter", j);
+    check(has(fired, "Zone7_Chapter2_Duel_Unlock"),
+          "FightEnter ZONE_7|Tournament|2 fires Zone7_Chapter2_Duel_Unlock");
+    check(!has(fired, "Zone7_Denomination_FightEnter"),
+          "Zone7_Denomination=1 suppresses Denomination_FightEnter");
+    check(q.has_modal() && title() == "characterCypher",
+          "Duel_Unlock parks Cypher dialog");
+    q.press_dialog(app, 1);
+    const bool notif = q.has_notification();
+    std::fprintf(stdout, "[qoracle7u] after OK: modal=%d notification=%d\n",
+                 q.has_modal() ? 1 : 0, notif ? 1 : 0);
+    if (notif) q.press_notification(app, 1);
+    bool duel_ok = false, tour_ok = false, focus_ok = false;
+    bool vars_ok = false, quests_cleared = true, offer_ok = false;
+    bool ids_ok = false, timer_ok = false;
+    int periodic_n = 0;
+    try {
+        const sf2::app::WarriorSave w = app.save().load();
+        const auto* du = w.find_battle("ZONE_7", "Duel");
+        const auto* tn = w.find_battle("ZONE_7", "Tournament");
+        duel_ok = du != nullptr && !du->locked && !du->hidden;
+        tour_ok = tn == nullptr;
+        focus_ok = w.map_focus == "ZONE_7|Duel";
+        vars_ok = var_get("CurrentDuel") == "ZONE_7|Duel|1" &&
+                  var_get("DoNotShowDuelNotify") == "1";
+        bool rec_ok = false;
+        for (const sf2::app::WarriorSave::FightWins& fw : w.fights) {
+            if (fw.name == "ZONE_7|Tournament|2") rec_ok = true;
+        }
+        ids_ok = w.fight_ids == "ZONE_7|Tournament|2" && rec_ok;
+        for (const sf2::app::WarriorSave::QuestState& qs : w.quests) {
+            if (qs.name != "StoryTutorialWelcome") quests_cleared = false;
+        }
+        const auto oit = w.offers.find("DailyOffer_3_4");
+        offer_ok = oit != w.offers.end() && oit->second.state == "JustStarted";
+        const int now_sec = static_cast<int>(std::llround(QuestEngine::now_seconds()));
+        bool all_ok = true;
+        for (const sf2::app::WarriorSave::FightWins& fw : w.fights) {
+            const std::size_t b1 = fw.name.find('|');
+            const std::size_t b2 = fw.name.rfind('|');
+            if (b1 == std::string::npos || b2 == std::string::npos || b2 <= b1)
+                continue;
+            const std::string bn = fw.name.substr(b1 + 1, b2 - b1 - 1);
+            if (bn != "Duel" && bn != "Duel_INTERMISSION" && bn != "C3_Duel")
+                continue;
+            ++periodic_n;
+            if (fw.time_left != 0 || fw.randomize_time_left != now_sec) all_ok = false;
+        }
+        timer_ok = all_ok && periodic_n == 14;
+    } catch (const std::exception&) {
+    }
+    check(duel_ok, "ShowBattle Duel writes visible/unlocked row");
+    check(tour_ok, "HideBattle Tournament removes its battle row");
+    check(focus_ok, "SetMapFocus ZONE_7|Duel");
+    check(vars_ok, "CurrentDuel=ZONE_7|Duel|1 + DoNotShowDuelNotify=1");
+    check(notif, "Notification common_duel_unlock posted");
+    check(timer_ok, "ResetDuelTimer updates all 14 periodic Duel records TimeLeft=0 RandomizeTimeLeft=now");
+    check(quests_cleared, "all completed quest checkpoints cleared (only seed row left)");
+    check(offer_ok, "Offer DailyOffer_3_4 JustStarted preserved");
+    check(ids_ok, "FightIDS ZONE_7|Tournament|2 + fight record created");
+    std::filesystem::create_directories("reference/traces");
+    std::filesystem::copy_file(app.save_path(),
+        "reference/traces/native_quest_zone7_duel_unlock_save.xml",
+        std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "native Duel_Unlock save snapshot written for quest-layer diff");
+    restore_raw();
+    const bool all = checks == passed;
+    std::fprintf(stdout, "[qoracle7u] %d passed, %d failed\n", passed, checks - passed);
+    std::fprintf(stdout, "[qoracle7u] RESULT %s\n", all ? "PASS" : "FAIL");
+    std::fflush(stdout);
+    return all;
+}
+
 static bool quest_oracle_cypher_probe_run(App& app) {
     glfwHideWindow(app.renderer().window());
     int checks = 0, passed = 0;
@@ -7978,6 +8123,7 @@ bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     bool quest_oracle_denom_fightenter_mode = false;  // --quest-oracle-denom-fightenter-probe
     bool quest_oracle_denom_shop_mode = false;  // --quest-oracle-denom-shop-probe
     bool quest_oracle_shroud_ambush_mode = false;  // --quest-oracle-shroud-ambush-probe
+    bool quest_oracle_c2_duel_unlock_mode = false;  // --quest-oracle-c2-duel-unlock-probe
     bool quest_oracle_cypher2_mode = false;  // --quest-oracle-cypher2-probe
     bool quest_oracle_challenge_mode = false;  // --quest-oracle-challenge-probe
     bool quest_oracle_loss_mode = false;  // --quest-oracle-loss-probe
@@ -8406,6 +8552,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         {"--quest-oracle-denom-fightenter-probe", &quest_oracle_denom_fightenter_mode},
         {"--quest-oracle-denom-shop-probe", &quest_oracle_denom_shop_mode},
         {"--quest-oracle-shroud-ambush-probe", &quest_oracle_shroud_ambush_mode},
+        {"--quest-oracle-c2-duel-unlock-probe", &quest_oracle_c2_duel_unlock_mode},
         {"--quest-oracle-cypher2-probe", &quest_oracle_cypher2_mode},
         {"--quest-oracle-challenge-probe", &quest_oracle_challenge_mode},
         {"--quest-oracle-loss-probe", &quest_oracle_loss_mode},
@@ -10362,8 +10509,8 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         app.shutdown();
         return ok ? 0 : 1;
     }
-    if (quest_oracle_duel_unlock_mode) {
-        const bool ok = quest_oracle_duel_unlock_probe_run(app);
+    if (quest_oracle_c2_duel_unlock_mode) {
+        const bool ok = quest_oracle_c2_duel_unlock_probe_run(app);
         app.shutdown();
         return ok ? 0 : 1;
     }
@@ -10389,6 +10536,11 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     }
     if (quest_oracle_shroud_ambush_mode) {
         const bool ok = quest_oracle_shroud_ambush_probe_run(app);
+        app.shutdown();
+        return ok ? 0 : 1;
+    }
+    if (quest_oracle_duel_unlock_mode) {
+        const bool ok = quest_oracle_duel_unlock_probe_run(app);
         app.shutdown();
         return ok ? 0 : 1;
     }

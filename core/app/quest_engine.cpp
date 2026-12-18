@@ -5762,6 +5762,43 @@ void QuestEngine::apply_effects(App& app, const QuestSideEffects& fx) {
                          bw.hidden ? 1 : 0);
             dirty = true;
         }
+        // `ho` (`EResetDuelTimer`, L35099) -> `Gb.reset(!1)` (L46110): for
+        // every loaded FightPeriodic battle controller, `sob(false)` sets
+        // TimeLeft=0 and `xla(0)`, then `setTime(now)` -> `gub(now)` yields
+        // r$=-1 -> `i_a` -> `cea()` -> `xla(p.Dc)` -> RandomizeTimeLeft =
+        // current game clock (seconds). Oracle ResetDuelTimer save diff:
+        // all 14 ZONE_*|Duel / Duel_INTERMISSION / C3_Duel rows changed
+        // TimeLeft=0, RandomizeTimeLeft=1720000002 at T0+2s (seeds stayed
+        // the same in the shipped values).
+        for (const std::string& dr : fx.duel_timer_resets) {
+            (void)dr;
+            const int now_sec =
+                static_cast<int>(std::llround(now_seconds()));
+            int updated = 0;
+            for (WarriorSave::FightWins& fw : w.fights) {
+                const std::size_t b1 = fw.name.find('|');
+                const std::size_t b2 = fw.name.rfind('|');
+                if (b1 == std::string::npos || b2 == std::string::npos ||
+                    b2 <= b1) {
+                    continue;
+                }
+                const std::string bname =
+                    fw.name.substr(b1 + 1, b2 - b1 - 1);
+                const auto bt = battle_type_.find(bname);
+                if (bt == battle_type_.end() || bt->second != "PERIODIC") {
+                    continue;
+                }
+                fw.time_left = 0;             // `Cla(0)`
+                fw.randomize_time_left = now_sec;  // `xla(p.Dc)` via cea
+                ++updated;
+                dirty = true;
+            }
+            std::fprintf(stdout,
+                         "[quest] ResetDuelTimer: %d periodic fight record(s) "
+                         "TimeLeft=0 RandomizeTimeLeft=%d\n",
+                         updated, now_sec);
+            std::fflush(stdout);
+        }
         // `Yn` GiveItem -> `Pa.W$a` (L631756) -> `bDa`: the item lands in the
         // inventory (`Pa.Kua`); `PutOn` equips it. The shipped promo forms are
         // `Name="ITEM|count"` with no `Quantity`, whose JS net is an UNEQUIPPED

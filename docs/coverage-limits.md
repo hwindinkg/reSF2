@@ -626,6 +626,22 @@ the Dojo flush leaves only `StoryTutorialWelcome`. Native probe verifies 18
 checks and equals the OracleShell save on all 31 canonical rows, delta 0,
 OfferTimer 0 s.
 
+`quest-oracle-c2-duel-unlock` (`--quest-oracle-c2-duel-unlock-probe`) covers
+`Zone7_Chapter2_Duel_Unlock` on a real OracleShell map entry of
+`ZONE_7|Tournament|2` (custom seed = real `fightsleft` save with
+`Zone7_Denomination=1` and seeded `Tournament|1`/`Tournament|24`/`Challenge|1`
+records): `FightEnter` runs the Cypher dialog, writes `CurrentDuel
+ZONE_7|Duel|1` + `DoNotShowDuelNotify=1`, runs `ResetDuelTimer`, `HideBattle
+Tournament`, `ShowBattle Duel Locked=0`, `SetMapFocus ZONE_7|Duel` and posts
+the `common_duel_unlock` Notification; the Dojo flush leaves only
+`StoryTutorialWelcome`. The oracle save diff exposed that `ResetDuelTimer`
+(`Gb.reset(false)`) was previously port-only; the port now writes
+`TimeLeft=0` and `RandomizeTimeLeft=now` on all 14 existing `PERIODIC` battle
+records (`Duel`, `Duel_INTERMISSION`, `C3_Duel`); oracle value `1720000002`
+vs native pinned clock `1720000000` (max delta 2 s, tolerance 5 s). Native
+probe verifies 14 checks and equals all 31 canonical rows, delta 0,
+OfferTimer 0 s.
+
 ## Transition tick timing (measured and equated)
 
 `ui-boot-nav` gates the 15-transition state/active/depth sequence **and** the
