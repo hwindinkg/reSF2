@@ -1,13 +1,20 @@
 # Coverage limits (measured, 2026-12-16)
 
-Location pixel gates cover **38 of 45** stage locations (`loc-pixel-*` gates in
-`harness/gates.baseline.json`). Seven locations remain ungated:
+Location pixel gates cover **39 of 45** stage locations (`loc-pixel-*` gates in
+`harness/gates.baseline.json`). Six locations remain ungated:
 
 | Location | Blocker | Evidence | Unblock |
 |---|---|---|---|
 | `dojo` | Training/dojo is covered by state/pose/UI/audio gates (`challenge`, `dojo-demo`, `dojo-move`), not by the `loc-pixel-*` capture harness (`--capture-idle-fight-at` is a fight-boot path). | `tutorial-real-verify` 6/0, `pose:dojo-move` 0/702, `diff:dojo-move` 0. | Add a dedicated dojo capture verb if pixel-level dojo art regression coverage is required. |
 | `sakura`, `pink_lake`, `heaven`, `snowy_peak`, `waterfall` | Duel/Stranger ZONE_2..6 are not enterable offline: the Duel `В БОЙ!` button opens a frozen parchment loading screen (Duel/ZONE_2..6 shots are identical 605-621 KB parchment frames); `Stranger_INTERMISSION` crashes the JS map on a missing hidden-battle texture (`TypeError: Cannot read properties of undefined (reading 'width')`). Only Duel/ZONE_1 (`mountain`) enters. | `.harness/tmp/shot_duel_*.txt`, `.harness/tmp/oracle_sakura_test.out`, BUGS.md "Duel async zones". | Server/network-backed Duel entry, or an oracle seed/direct-fight hook for Duel zones 2..6 / hidden intermission fights. |
-| `shadow_gate` | `FINAL_BATTLE/ZONE_6` (`stages.xml`) stalls on the frozen parchment loading screen across 8 OK taps. | `oracle_finalstep_0..7` all 607968 bytes; BUGS.md. | A story-state/seed path that unlocks FINAL_BATTLE beyond `postTutorial=1`. |
+
+`shadow_gate` is now gated (`loc-pixel-shadow_gate`) using a real OracleShell
+FINAL_BATTLE in-fight frame (`oracle_fight_shadow_gate.png` from
+`oracle_fv10.png`) captured with the story-state seed that reaches
+`FINAL_BATTLE` (Shogun final save + six `BOSS_HARDMODE` wins + `Power=10`).
+Native `--capture-idle-fight-at` `FINAL_BATTLE`/`ZONE_6`/`shadow_gate` matches
+the oracle background patches (left-mid 13.5, sky-left 1.5, ground-right
+13.9, bound 150).
 
 The four Fight-level overrides (`flying_rocks_small`, `stone_forest_thorny`,
 `spaceship_thorny`, `neural_network`) were closed on 2026-12-16 using the
