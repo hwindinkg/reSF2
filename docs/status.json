@@ -9,17 +9,17 @@
     "velocity_over_tolerance": 0
   },
   "file_loc": {
-    "measured_lines": 152900,
+    "measured_lines": 153121,
     "missing_lines": 7604,
     "missing_pct": 5,
-    "ported_lines": 73988,
+    "ported_lines": 73996,
     "ported_pct": 48,
-    "verified_lines": 71308,
+    "verified_lines": 71521,
     "verified_pct": 47
   },
-  "gates_at_zero": 258,
+  "gates_at_zero": 259,
   "gates_known_nonzero": 0,
-  "gates_total": 258,
+  "gates_total": 259,
   "generated_by": "harness/readme_status.py (called by harness/gates.py --full)",
   "known_nonzero_gates": [],
   "known_nonzero_groups": {
@@ -204,6 +204,14 @@
     "oracle_save": "reference/traces/ui/oracle_quest_zone2_secondduel_save.xml",
     "result": "native rows == oracle rows; both deltas add 5 Zone2 Battle records, MapFocus=ZONE_2|Duel, Offer/Timer, vars CurrentDuel=ZONE_2|Duel|1 + DoNotShowDuelNotify=1 and active-quest checkpoint row <Quest FileName=quest_extensions/zone_2/story.xml Name=SecondDuelUnlock>; fixed JS auto-checkpoint semantics (Qaa/jLa/iLa/WO create, clearParameters on completion, xnb drop on save)",
     "seed": "reference/traces/ui/oracle_quest_zone2_secondduel_seed.xml"
+  },
+  "quest_oracle_shogun_beaten": {
+    "chain": "Zone6 boss Shogun_beaten (FightEnd ZONE_6|BOSS_SAMURAI|6 Win, custom seed = Huntress final save + BOSS_SAMURAI 1..5 fight records, MapFocus ZONE_6|BOSS_SAMURAI|1): FightEnter Zone6DuelUnlock (Duel Locked=0, CurrentDuel=ZONE_6|Duel|1) + ShogunGreetings 2 NAME_SHOGUN dialogs (<Fight> -> ShogunGreetings=1); FightEnd Win Shogun_beaten ClearQuestQueue + Run Shogun_Beaten_Dialog (ShowBattle ZONE_6|FINAL_BATTLE, SetMapFocus, ToggleItems ZONE_6_1, NAME_SHOGUN/NAME_SHOGUN/drop_name_jadeseal GiveItem/Sensei dialogs); UnlockHardmode (ShowBattle ZONE_6|BOSS_HARDMODE, HideBattle ZONE_6|BOSS_SAMURAI), CheckOffersStartOnFightEnd, SurvivalCounterReset; Dojo flush",
+    "compares": "canonical Variable/Battle/Quest/Offer/MapFocus rows + deltas vs shared seed (61 rows) + offer Timer (<=5s clock tolerance) + profile Money 39375/Experience 280000/Tutorial END/CurrentZone ZONE_6/Fight record checks",
+    "gate": "quest-oracle-shogunbeaten",
+    "oracle_save": "reference/traces/ui/oracle_quest_zone6_shogun_beaten_save.xml",
+    "result": "native rows == oracle rows; deltas add ZONE_6|FINAL_BATTLE + ZONE_6|BOSS_HARDMODE, remove ZONE_6|BOSS_SAMURAI, unlock ZONE_6|Duel, MapFocus ZONE_6|FINAL_BATTLE, vars ShogunGreetings=1, CurrentDuel ZONE_6|Duel|1, Offer DailyOffer_3_4 JustStarted; all completed quest checkpoint rows cleared; OfferTimer delta 0s; fixed Run action to execute target in the enclosing quest context so nested dialog completion completes outer Shogun_beaten and pumps queued matched quests (UnlockHardmode/offers/SurvivalCounterReset)",
+    "seed": "reference/traces/ui/oracle_quest_zone6_shogun_beaten_seed.xml"
   },
   "quest_oracle_showupgrades": {
     "chain": "Zone1 Tournament fight 1 Win ShowUpgrades + FirstZoneBundle (assistvars seed without ShowUpgrades guard var, level=52/trident/mantle): FightEnd Win -> FirstZoneBundle ShowBattle five BOSS_*_LOCKED rows (ZONE_2..6), ShowUpgrades (<ShowUpgrades/> sets Warrior ShowUpgrades=1, May upgrades_unlocked dialog Left dlgLaterBtn/Right dlgStoryBtnStore, oracle Left -> Users ShowUpgrades=1), CheckOffersStartOnFightEnd (Offer DailyOffer_3_4 JustStarted), SurvivalCounterReset; zone_1/story.xml detached; Dojo flush",

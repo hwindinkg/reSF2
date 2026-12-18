@@ -3030,6 +3030,185 @@ static bool quest_oracle_huntress_beaten_probe_run(App& app) {
     return all;
 }
 
+// `--quest-oracle-shogunbeaten-probe`: oracle-backed differential for the
+// Zone 6 boss `Shogun_beaten` chain on a real OracleShell fight Win of
+// `ZONE_6|BOSS_SAMURAI|6` (custom seed = Huntress_beaten final save with
+// MapFocus/CurrentZone set to ZONE_6|BOSS_SAMURAI|1 and BOSS_SAMURAI fights
+// 1..5 records added; no battle override so existing battles stay):
+// FightEnter fires Zone6DuelUnlock (Duel Locked=0, SetMapFocus,
+// CurrentDuel=ZONE_6|Duel|1, duel Notification) and ShogunGreetings (two
+// NAME_SHOGUN dialogs, second <Fight> -> ShogunGreetings=1); FightEnd Win
+// runs Shogun_beaten (ClearQuestQueue Zone6_FinalBattleExeption + Run
+// Shogun_Beaten_Dialog: ShowBattle ZONE_6|FINAL_BATTLE, SetMapFocus,
+// ToggleItems ZONE_6_1, dialogs NAME_SHOGUN, NAME_SHOGUN,
+// drop_name_jadeseal GiveItem, Sensei; PvP unlock If skipped) plus
+// UnlockHardmode (ShowBattle ZONE_6|BOSS_HARDMODE, HideBattle
+// ZONE_6|BOSS_SAMURAI), CheckOffersStartOnFightEnd, SurvivalCounterReset;
+// Dojo flush leaves only seed StoryTutorialWelcome.
+static bool quest_oracle_shogun_beaten_probe_run(App& app) {
+    glfwHideWindow(app.renderer().window());
+    int checks = 0, passed = 0;
+    auto check = [&](bool ok, const std::string& what) {
+        ++checks;
+        if (ok) ++passed;
+        std::fprintf(stdout, "[qoracle6sb] %s %s\n", ok ? "PASS" : "FAIL", what.c_str());
+        std::fflush(stdout);
+    };
+    std::string raw_orig;
+    {
+        std::ifstream in(app.save_path(), std::ios::binary);
+        raw_orig.assign(std::istreambuf_iterator<char>(in),
+                        std::istreambuf_iterator<char>());
+    }
+    const auto restore_raw = [&]() {
+        if (!raw_orig.empty()) {
+            std::ofstream out(app.save_path(), std::ios::binary);
+            out.write(raw_orig.data(), static_cast<std::streamsize>(raw_orig.size()));
+        }
+    };
+    const char* seed_path = "reference/traces/ui/oracle_quest_zone6_shogun_beaten_seed.xml";
+    std::error_code ec;
+    std::filesystem::copy_file(seed_path, app.save_path(),
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "oracle Shogun_beaten seed XML copied to save path");
+    app.set_headless_frames(0);
+    QuestEngine& q = app.quest_engine();
+    q.clear_dialogs();
+    q.unlock_nav();
+    q.unlock_controls();
+    q.reset_session_for_reload();
+    q.load_persisted_save_state(app);
+    oracle_probe_boot_events(app, q);
+    const auto var_get = [&](const char* name) -> std::string {
+        try {
+            const sf2::app::WarriorSave w = app.save().load();
+            const auto it = w.variables.find(name);
+            if (it != w.variables.end()) return it->second;
+        } catch (const std::exception&) {
+        }
+        return std::string();
+    };
+    const auto title = [&]() -> std::string {
+        const EngineDialog* d = q.modal_top();
+        return d != nullptr ? d->title : std::string();
+    };
+    const auto has = [](const std::vector<std::string>& v, const char* n) {
+        return std::find(v.begin(), v.end(), n) != v.end();
+    };
+    QuestJournal j;
+    j.fight = "ZONE_6|BOSS_SAMURAI|6";
+    j.player_level = 52;
+    std::vector<std::string> fired_enter = q.fire(app, "FightEnter", j);
+    check(has(fired_enter, "Zone6DuelUnlock") &&
+              has(fired_enter, "ShogunGreetings"),
+          "FightEnter fight6 matches Zone6DuelUnlock + ShogunGreetings");
+    check(q.has_modal() && title() == "NAME_SHOGUN",
+          "ShogunGreetings parks first NAME_SHOGUN greeting dialog");
+    q.press_dialog(app, 1);  // zone6_shogun_greetings_2 <Fight>
+    check(q.has_modal() && title() == "NAME_SHOGUN",
+          "second NAME_SHOGUN <Fight> dialog queued");
+    std::vector<std::string> fights = q.press_dialog(app, 1);
+    check(!fights.empty() && fights.front() == "ZONE_6|BOSS_SAMURAI|6",
+          "second NAME_SHOGUN dialog <Fight> launches ZONE_6|BOSS_SAMURAI|6");
+    check(var_get("ShogunGreetings") == "1",
+          "Shogun greeting sets ShogunGreetings=1");
+    check(var_get("CurrentDuel") == "ZONE_6|Duel|1",
+          "Zone6DuelUnlock sets CurrentDuel=ZONE_6|Duel|1");
+    try {
+        sf2::app::WarriorSave w = app.save().load();
+        sf2::app::WarriorSave::FightWins& fr =
+            w.fight_record_or_create("ZONE_6|BOSS_SAMURAI|6");
+        fr.wins = 1;
+        w.money = 39375;
+        w.experience = 280000;
+        app.save().save(w);
+    } catch (const std::exception&) {
+    }
+    QuestJournal wj;
+    wj.fight = "ZONE_6|BOSS_SAMURAI|6";
+    wj.fight_result = "Win";
+    wj.player_level = 52;
+    std::vector<std::string> fired_win = q.fire(app, "FightEnd", wj);
+    check(has(fired_win, "Shogun_beaten"),
+          "FightEnd Win matches Shogun_beaten");
+    check(has(fired_win, "UnlockHardmode"),
+          "FightEnd Win fight6 matches UnlockHardmode");
+    check(has(fired_win, "CheckOffersStartOnFightEnd"),
+          "FightEnd Win matches CheckOffersStartOnFightEnd");
+    check(has(fired_win, "SurvivalCounterReset"),
+          "FightEnd Win matches SurvivalCounterReset");
+    check(q.has_modal() && title() == "NAME_SHOGUN",
+          "Shogun_beaten Run Shogun_Beaten_Dialog parks first NAME_SHOGUN dialog");
+    q.press_dialog(app, 1);  // zone6_shogun_defeated_1
+    check(q.has_modal() && title() == "NAME_SHOGUN",
+          "second NAME_SHOGUN defeated dialog queued");
+    q.press_dialog(app, 1);  // zone6_shogun_defeated_2
+    check(q.has_modal() && title() == "drop_name_jadeseal",
+          "drop_name_jadeseal seal dialog queued");
+    q.press_dialog(app, 1);  // seal + GiveItem
+    check(q.has_modal() && title() == "characterSensei",
+          "GiveItem button resumes to Sensei dialog");
+    q.press_dialog(app, 1);  // zone6_shogun_defeated_3 OK
+    check(!q.has_modal(),
+          "Sensei OK completes Shogun_Beaten_Dialog + pumped offer quest");
+    bool focus_ok = false, battles_ok = false, vars_ok = false;
+    bool quests_cleared = true, profile_ok = false, fight_ok = false;
+    bool offer_ok = false;
+    try {
+        const sf2::app::WarriorSave w = app.save().load();
+        focus_ok = w.map_focus == "ZONE_6|FINAL_BATTLE";
+        const auto* fb = w.find_battle("ZONE_6", "FINAL_BATTLE");
+        const auto* h6 = w.find_battle("ZONE_6", "BOSS_HARDMODE");
+        const auto* b6 = w.find_battle("ZONE_6", "BOSS_SAMURAI");
+        const auto* d6 = w.find_battle("ZONE_6", "Duel");
+        const auto* t6 = w.find_battle("ZONE_6", "Tournament");
+        const auto* s6 = w.find_battle("ZONE_6", "Survival");
+        const auto* c6 = w.find_battle("ZONE_6", "Challenge");
+        battles_ok = fb != nullptr && !fb->locked && !fb->hidden &&
+                    fb->replay_count == 0 &&
+                    h6 != nullptr && !h6->locked && !h6->hidden &&
+                    b6 == nullptr &&
+                    d6 != nullptr && !d6->locked &&
+                    t6 != nullptr && !t6->locked &&
+                    s6 != nullptr && !s6->locked &&
+                    c6 != nullptr && c6->locked;
+        const auto sg = w.variables.find("ShogunGreetings");
+        const auto cd = w.variables.find("CurrentDuel");
+        vars_ok = sg != w.variables.end() && sg->second == "1" &&
+                  cd != w.variables.end() && cd->second == "ZONE_6|Duel|1";
+        profile_ok = w.money == 39375 && w.experience == 280000 &&
+                     w.story_step() == "END" && w.current_zone == "ZONE_6";
+        bool fr_ok = false;
+        for (const sf2::app::WarriorSave::FightWins& fw : w.fights) {
+            if (fw.name == "ZONE_6|BOSS_SAMURAI|6" && fw.wins == 1) fr_ok = true;
+        }
+        fight_ok = fr_ok;
+        for (const sf2::app::WarriorSave::QuestState& qs : w.quests) {
+            if (qs.name != "StoryTutorialWelcome") quests_cleared = false;
+        }
+        const auto oit = w.offers.find("DailyOffer_3_4");
+        offer_ok = oit != w.offers.end() && oit->second.state == "JustStarted";
+    } catch (const std::exception&) {
+    }
+    check(focus_ok, "MapFocus ZONE_6|FINAL_BATTLE");
+    check(battles_ok, "Zone6 FINAL_BATTLE + BOSS_HARDMODE shown, BOSS_SAMURAI hidden, Duel unlocked, Challenge locked");
+    check(vars_ok, "ShogunGreetings=1, CurrentDuel ZONE_6|Duel|1");
+    check(profile_ok, "Money 39375, Experience 280000, Tutorial END, CurrentZone ZONE_6");
+    check(fight_ok, "ZONE_6|BOSS_SAMURAI|6 fight record CompletedCount=1");
+    check(quests_cleared, "all completed quest checkpoints cleared (only seed row left)");
+    check(offer_ok, "Offer DailyOffer_3_4 JustStarted");
+    std::filesystem::create_directories("reference/traces");
+    std::filesystem::copy_file(app.save_path(), "reference/traces/native_quest_zone6_shogun_beaten_save.xml",
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "native Shogun_beaten save snapshot written for quest-layer diff");
+    restore_raw();
+    const bool all = checks == passed;
+    std::fprintf(stdout, "[qoracle6sb] %d passed, %d failed\n", passed, checks - passed);
+    std::fprintf(stdout, "[qoracle6sb] RESULT %s\n", all ? "PASS" : "FAIL");
+    std::fflush(stdout);
+    return all;
+}
+
 // `--quest-oracle-duel-probe`: oracle-backed differential for the shipped
 // Zone 2 SecondDuelUnlock chain (FightEnter with Fight[ZONE_2|BOSS_HERMIT|2]
 // WinCount>=1 and Duel Locked=1/Available=1): ShowBattle Duel Locked=0,
@@ -6809,6 +6988,7 @@ bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     bool quest_oracle_guard1_win_mode = false;  // --quest-oracle-g1win-probe
     bool quest_oracle_hermit_mode = false;  // --quest-oracle-hermit-probe
     bool quest_oracle_lynx_win_mode = false;  // --quest-oracle-lynxwin-probe
+    bool quest_oracle_shogun_beaten_mode = false;  // --quest-oracle-shogunbeaten-probe
     bool quest_oracle_huntress_beaten_mode = false;  // --quest-oracle-huntressbeaten-probe
     bool quest_oracle_wasp_beaten_mode = false;  // --quest-oracle-waspbeaten-probe
     bool quest_oracle_butcher_beaten_mode = false;  // --quest-oracle-butcherbeaten-probe
@@ -7230,6 +7410,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         {"--quest-oracle-g1win-probe", &quest_oracle_guard1_win_mode},
         {"--quest-oracle-hermit-probe", &quest_oracle_hermit_mode},
         {"--quest-oracle-lynxwin-probe", &quest_oracle_lynx_win_mode},
+        {"--quest-oracle-shogunbeaten-probe", &quest_oracle_shogun_beaten_mode},
         {"--quest-oracle-huntressbeaten-probe", &quest_oracle_huntress_beaten_mode},
         {"--quest-oracle-waspbeaten-probe", &quest_oracle_wasp_beaten_mode},
         {"--quest-oracle-butcherbeaten-probe", &quest_oracle_butcher_beaten_mode},
@@ -9143,6 +9324,11 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     }
     if (quest_oracle_lynx_win_mode) {
         const bool ok = quest_oracle_lynx_win_probe_run(app);
+        app.shutdown();
+        return ok ? 0 : 1;
+    }
+    if (quest_oracle_shogun_beaten_mode) {
+        const bool ok = quest_oracle_shogun_beaten_probe_run(app);
         app.shutdown();
         return ok ? 0 : 1;
     }

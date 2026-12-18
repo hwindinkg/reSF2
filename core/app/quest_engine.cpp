@@ -5028,7 +5028,7 @@ QuestEngine::ActionRest QuestEngine::run_actions(
                              rname.c_str(), rsub->actions.size());
                 std::fflush(stdout);
                 ActionRest rs = run_actions(app, rsub->actions, journal, fx,
-                                            locals, rsub->name, depth + 1,
+                                            locals, quest, depth + 1,
                                             iterator);
                 if (rs.suspended) {
                     rs.rest.insert(rs.rest.end(), acts.begin() + i + 1, acts.end());

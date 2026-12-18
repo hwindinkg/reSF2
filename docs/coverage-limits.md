@@ -457,6 +457,36 @@ post-passes `clear_quest_queue`, `attach_files` loading and chained
 `<Activate ActionID="FightsLeftReminder"/>` never fired. `resume_run` now runs
 the same post-passes as `run_chain_effects`.
 
+`quest-oracle-shogunbeaten` (`--quest-oracle-shogunbeaten-probe`) covers the
+Zone 6 boss `Shogun_beaten` chain on a real OracleShell fight Win of
+`ZONE_6|BOSS_SAMURAI|6` (custom seed = `Huntress_beaten` final save with
+`MapFocus`/`CurrentZone` set to `ZONE_6|BOSS_SAMURAI|1` and recorded
+`BOSS_SAMURAI` fights 1..5; existing battles stay): `FightEnter` fires
+`Zone6DuelUnlock` (`ShowBattle Duel Locked=0`, `CurrentDuel=ZONE_6|Duel|1`,
+duel Notification) and `ShogunGreetings` (two `NAME_SHOGUN` dialogs, second
+with `<Fight>` -> `ShogunGreetings=1`); `FightEnd Win` runs `Shogun_beaten`
+(`ClearQuestQueue Zone6_FinalBattleExeption` + `<Run
+Name="Shogun_Beaten_Dialog"/>`: `ShowBattle ZONE_6|FINAL_BATTLE`,
+`SetMapFocus`, `ToggleItems ZONE_6_1`, dialogs `NAME_SHOGUN`, `NAME_SHOGUN`,
+`drop_name_jadeseal` `<GiveItem>`, Sensei; PvP unlock `If` skipped) plus
+`UnlockHardmode` (`ShowBattle ZONE_6|BOSS_HARDMODE`, `HideBattle
+ZONE_6|BOSS_SAMURAI`), `CheckOffersStartOnFightEnd` (Offer
+`DailyOffer_3_4` JustStarted) and `SurvivalCounterReset`. The Dojo
+`SceneLoaded` flush leaves only the seed `StoryTutorialWelcome` quest row.
+Native probe verifies 24 checks (dialog order, `<Fight>` launch, Run target
+dialogs, Money 39375, Experience 280000, Tutorial END, CurrentZone ZONE_6,
+battles, vars, offer, cleared checkpoints) and equals the OracleShell save on
+all 61 canonical rows (Variable/Battle/Quest/Offer/MapFocus), delta 0,
+OfferTimer 0 s. This capture exposed and fixed a port divergence: a `<Run>`
+target that parks on a dialog attributed the parked dialogs to the target
+quest name, so pressing the final dialog completed only the target quest and
+left the outer `Shogun_beaten` active in the sequential queue (subsequent
+matched FightEnd quests `UnlockHardmode` / `CheckOffersStartOnFightEnd` /
+`EnableCheckItemsFromPurchasedOffers` / `SurvivalCounterReset` never ran, and
+their checkpoint rows persisted). `Run` now executes the target actions in
+the enclosing quest context; all shipped `<Run>` targets have no events and
+no `Checkpoint`, so the observable quest rows and dialog ownership match JS.
+
 ## Transition tick timing (measured and equated)
 
 `ui-boot-nav` gates the 15-transition state/active/depth sequence **and** the
