@@ -3209,6 +3209,267 @@ static bool quest_oracle_shogun_beaten_probe_run(App& app) {
     return all;
 }
 
+// `--quest-oracle-finalbattle-probe`: oracle-backed differential for the
+// Final Battle + Intermission chain on a real OracleShell fight Win of
+// `ZONE_6|FINAL_BATTLE|1` (custom seed = Shogun_beaten final save with
+// Power=10, the six ZONE_1..6|BOSS_HARDMODE|1 fight records so
+// HardmodeReminder_GatesOfShadows allows entry, and MapFocus
+// ZONE_6|FINAL_BATTLE|1): FightEnter FinalBattleGreetings (3 dialogs Lynx/
+// Wasp/Butcher <Fight> -> FinalBattleGreetings=1); FightEnd Win runs
+// Final_Battle_beaten (ClearQuestQueue Zone6_IntermissionStartExeption + Run
+// Final_Battle_beaten_Dialog: 8 dialogs Shogun/Hermit/Widow/Sensei/Sensei/
+// Thief/May/May, promo/StrangerTriggerLevel random 40..42, ShowVideo
+// shadow_gate.mp4, Thief assistant vars, negative GiveItem six seals,
+// ShowBattle ZONE_7|BOSS_TITAN_LOCKED, SetCurrentZone ZONE_IM,
+// SetMapFocus, Wait 200, Attach intermission/story.xml, Activate
+// ImStartDialog + IntermissionStart); ImStartDialog dialogs Sensei/Thief
+// (2 pages)/Sensei/Thief; Intermission_Beginning Wait 100, ActScreen
+// Interlude, Activate Intermission_Denomination (Wait 80, Denomination
+// 4/platinum, ToggleItems, promo image, 2 Assistant dialogs, SetMapFocus
+// ZONE_1|BOSS_LYNX_INTERMISSION). StrangerTriggerLevel is random 40..42
+// (oracle 40), excluded from row diff and range-checked 40..42.
+static bool quest_oracle_final_battle_probe_run(App& app) {
+    glfwHideWindow(app.renderer().window());
+    int checks = 0, passed = 0;
+    auto check = [&](bool ok, const std::string& what) {
+        ++checks;
+        if (ok) ++passed;
+        std::fprintf(stdout, "[qoraclefin] %s %s\n", ok ? "PASS" : "FAIL", what.c_str());
+        std::fflush(stdout);
+    };
+    std::string raw_orig;
+    {
+        std::ifstream in(app.save_path(), std::ios::binary);
+        raw_orig.assign(std::istreambuf_iterator<char>(in),
+                        std::istreambuf_iterator<char>());
+    }
+    const auto restore_raw = [&]() {
+        if (!raw_orig.empty()) {
+            std::ofstream out(app.save_path(), std::ios::binary);
+            out.write(raw_orig.data(), static_cast<std::streamsize>(raw_orig.size()));
+        }
+    };
+    const char* seed_path = "reference/traces/ui/oracle_quest_zone6_final_battle_seed.xml";
+    std::error_code ec;
+    std::filesystem::copy_file(seed_path, app.save_path(),
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "oracle Final Battle seed XML copied to save path");
+    app.set_headless_frames(0);
+    QuestEngine& q = app.quest_engine();
+    q.clear_dialogs();
+    q.unlock_nav();
+    q.unlock_controls();
+    q.reset_session_for_reload();
+    q.load_persisted_save_state(app);
+    oracle_probe_boot_events(app, q);
+    const auto var_get = [&](const char* name) -> std::string {
+        try {
+            const sf2::app::WarriorSave w = app.save().load();
+            const auto it = w.variables.find(name);
+            if (it != w.variables.end()) return it->second;
+        } catch (const std::exception&) {
+        }
+        return std::string();
+    };
+    const auto title = [&]() -> std::string {
+        const EngineDialog* d = q.modal_top();
+        return d != nullptr ? d->title : std::string();
+    };
+    const auto has = [](const std::vector<std::string>& v, const char* n) {
+        return std::find(v.begin(), v.end(), n) != v.end();
+    };
+    QuestJournal j;
+    j.fight = "ZONE_6|FINAL_BATTLE|1";
+    j.player_level = 52;
+    std::vector<std::string> fired_enter = q.fire(app, "FightEnter", j);
+    check(has(fired_enter, "FinalBattleGreetings"),
+          "FightEnter FINAL_BATTLE matches FinalBattleGreetings");
+    check(!has(fired_enter, "HardmodeReminder_GatesOfShadows"),
+          "six BOSS_HARDMODE wins suppress GatesOfShadows block dialog");
+    check(q.has_modal() && title() == "NAME_LYNX",
+          "FinalBattleGreetings parks NAME_LYNX dialog");
+    q.press_dialog(app, 1);
+    check(q.has_modal() && title() == "NAME_WASP",
+          "NAME_WASP dialog queued");
+    q.press_dialog(app, 1);
+    check(q.has_modal() && title() == "NAME_BUTCHER",
+          "NAME_BUTCHER <Fight> dialog queued");
+    std::vector<std::string> fights = q.press_dialog(app, 1);
+    check(!fights.empty() && fights.front() == "ZONE_6|FINAL_BATTLE|1",
+          "NAME_BUTCHER dialog <Fight> launches ZONE_6|FINAL_BATTLE|1");
+    check(var_get("FinalBattleGreetings") == "1",
+          "FinalBattleGreetings Users var = 1");
+    try {
+        sf2::app::WarriorSave w = app.save().load();
+        sf2::app::WarriorSave::FightWins& fr =
+            w.fight_record_or_create("ZONE_6|FINAL_BATTLE|1");
+        fr.wins = 1;
+        w.money = 8214375;
+        w.bonus = 355;
+        w.experience = 280000;
+        app.save().save(w);
+    } catch (const std::exception&) {
+    }
+    QuestJournal wj;
+    wj.fight = "ZONE_6|FINAL_BATTLE|1";
+    wj.fight_result = "Win";
+    wj.player_level = 52;
+    std::vector<std::string> fired_win = q.fire(app, "FightEnd", wj);
+    check(has(fired_win, "Final_Battle_beaten"),
+          "FightEnd Win matches Final_Battle_beaten");
+    check(has(fired_win, "CheckOffersStartOnFightEnd"),
+          "FightEnd Win matches CheckOffersStartOnFightEnd");
+    check(has(fired_win, "SurvivalCounterReset"),
+          "FightEnd Win matches SurvivalCounterReset");
+    check(q.has_modal() && title() == "NAME_SHOGUN",
+          "Final_Battle_beaten Run Final_Battle_beaten_Dialog parks NAME_SHOGUN dialog");
+    q.press_dialog(app, 1);
+    check(q.has_modal() && title() == "NAME_HERMIT",
+          "NAME_HERMIT dialog queued");
+    q.press_dialog(app, 1);
+    check(q.has_modal() && title() == "NAME_WIDOW",
+          "NAME_WIDOW dialog queued");
+    q.press_dialog(app, 1);
+    check(q.has_modal() && title() == "characterSensei",
+          "Sensei dialog 1 queued");
+    q.press_dialog(app, 1);
+    check(q.has_modal() && title() == "characterSensei",
+          "Sensei dialog 2 queued");
+    q.press_dialog(app, 1);
+    check(q.has_modal() && title() == "characterThief",
+          "Thief dialog queued");
+    q.press_dialog(app, 1);
+    check(q.has_modal() && title() == "characterMay",
+          "May dialog 1 queued");
+    q.press_dialog(app, 1);
+    check(q.has_modal() && title() == "characterMay",
+          "May dialog 2 queued");
+    q.press_dialog(app, 1);
+    check(q.pending_run_count() == 1,
+          "post-dialog chain reaches Wait 200 after ShowVideo/GiveItems/SetCurrentZone");
+    check(var_get("CurrentZone") == "ZONE_IM",
+          "pre-Wait SetVariable CurrentZone ZONE_IM");
+    for (int i = 0; i < 200; ++i) q.tick(app);
+    check(q.has_modal() && title() == "characterSensei",
+          "Wait 200 elapsed -> intermission attached, ImStartDialog Sensei dialog queued");
+    q.press_dialog(app, 1);  // im_begin_1 Sensei
+    check(q.has_modal() && title() == "characterThief" && q.dialog_has_next_page(),
+          "ImStartDialog Thief 2-page dialog page 1/2");
+    q.advance_dialog_page();
+    check(q.has_modal() && title() == "characterThief" && !q.dialog_has_next_page(),
+          "ImStartDialog Thief page 2/2");
+    q.press_dialog(app, 1);  // close Thief
+    check(q.has_modal() && title() == "characterSensei",
+          "ImStartDialog Sensei second dialog queued");
+    q.press_dialog(app, 1);
+    check(q.has_modal() && title() == "characterThief",
+          "ImStartDialog Thief final dialog queued");
+    q.press_dialog(app, 1);
+    check(!q.has_modal(),
+          "ImStartDialog completes");
+    // Intermission_Beginning Wait 100 (may already be pending concurrently).
+    if (q.pending_run_count() > 0) {
+        for (int i = 0; i < 100; ++i) q.tick(app);
+    }
+    if (q.pending_run_count() > 0) {
+        for (int i = 0; i < 80; ++i) q.tick(app);
+    }
+    check(q.has_modal() && title() == "characterThief",
+          "Intermission_Beginning Wait 100 + ActScreen Interlude + Intermission_Denomination Wait 80 queues Assistant dialog");
+    check(var_get("promo_FirstPayment_Image") == "pile_coins_platinum",
+          "Intermission_Denomination sets promo_FirstPayment_Image pile_coins_platinum");
+    q.press_dialog(app, 1);
+    check(q.has_modal() && title() == "characterThief",
+          "second Intermission_Denomination dialog queued");
+    q.press_dialog(app, 1);
+    check(!q.has_modal(),
+          "Intermission_Denomination completes + pumped offer quests");
+    bool focus_ok = false, battles_ok = false, vars_ok = false;
+    bool quests_cleared = true, profile_ok = false, fight_ok = false;
+    bool offer_ok = false;
+    try {
+        const sf2::app::WarriorSave w = app.save().load();
+        focus_ok = w.map_focus == "ZONE_1|BOSS_LYNX_INTERMISSION";
+        std::vector<std::string> names;
+        bool attrs_ok = true;
+        for (const sf2::app::WarriorSave::BattleRecord& b : w.battle_records) {
+            names.push_back(b.zone + "|" + b.name + "|");
+            if (b.hidden || b.replay_count != 0) attrs_ok = false;
+            const bool should_lock = b.name == "Challenge";
+            if (b.locked != should_lock) attrs_ok = false;
+            if (b.name.find("_LOCKED") != std::string::npos && b.locked) attrs_ok = false;
+        }
+        std::sort(names.begin(), names.end());
+        const char* expected[] = {
+            "ZONE_1|BOSS_LYNX_INTERMISSION|", "ZONE_1|Duel_INTERMISSION|",
+            "ZONE_1|Survival_INTERMISSION|", "ZONE_2|BOSS_HERMIT_LOCKED|",
+            "ZONE_2|Challenge|", "ZONE_2|Tournament|",
+            "ZONE_3|BOSS_BUTCHER_LOCKED|", "ZONE_3|Challenge|",
+            "ZONE_3|Tournament|", "ZONE_4|BOSS_WASP_LOCKED|",
+            "ZONE_4|Challenge|", "ZONE_4|Tournament|",
+            "ZONE_5|BOSS_HUNTRESS_LOCKED|", "ZONE_5|Challenge|",
+            "ZONE_5|Tournament|", "ZONE_6|BOSS_SAMURAI_LOCKED|",
+            "ZONE_6|Challenge|", "ZONE_6|FINAL_BATTLE|",
+            "ZONE_6|Tournament|", "ZONE_7|BOSS_TITAN_LOCKED|"};
+        std::vector<std::string> exp(std::begin(expected), std::end(expected));
+        battles_ok = attrs_ok && names == exp;
+        const auto cz = w.variables.find("CurrentZone");
+        const auto cd = w.variables.find("CurrentDuel");
+        const auto a1 = w.variables.find("Avatar_Assistant_1");
+        const auto a5 = w.variables.find("Avatar_Assistant_5");
+        const auto an = w.variables.find("Avatar_Notification");
+        const auto ta = w.variables.find("Title_Assistant");
+        const auto pi = w.variables.find("promo_FirstPayment_Image");
+        const auto st = w.variables.find("StrangerTriggerLevel");
+        vars_ok = cz != w.variables.end() && cz->second == "ZONE_IM" &&
+                  cd != w.variables.end() && cd->second == "ZONE_1|Duel_INTERMISSION|1" &&
+                  a1 != w.variables.end() && a1->second == "character_thief" &&
+                  a5 != w.variables.end() && a5->second == "character_thief" &&
+                  an != w.variables.end() && an->second == "character_thief_small" &&
+                  ta != w.variables.end() && ta->second == "characterThief" &&
+                  pi != w.variables.end() && pi->second == "pile_coins_platinum" &&
+                  st != w.variables.end() &&
+                  std::atoi(st->second.c_str()) >= 40 &&
+                  std::atoi(st->second.c_str()) <= 42;
+        // JS `Bya` rescales in-memory `Tb` by 10^(4-0) (ceil) to 822 but does
+        // not rewrite the XML `Money` attr until a later `Fr`; the port keeps
+        // the display-scaled internal `money` (822). `Money` is not part of
+        // the canonical row diff (Variable/Battle/Quest/Offer/MapFocus).
+        profile_ok = w.money == 822 && w.bonus == 355 &&
+                     w.experience == 280000 &&
+                     w.story_step() == "END" && w.current_zone == "ZONE_IM" &&
+                     w.denomination_digits == 4 && w.coin_icon == "platinum";
+        bool fr_ok = false;
+        for (const sf2::app::WarriorSave::FightWins& fw : w.fights) {
+            if (fw.name == "ZONE_6|FINAL_BATTLE|1" && fw.wins == 1) fr_ok = true;
+        }
+        fight_ok = fr_ok;
+        for (const sf2::app::WarriorSave::QuestState& qs : w.quests) {
+            if (qs.name != "StoryTutorialWelcome") quests_cleared = false;
+        }
+        const auto oit = w.offers.find("DailyOffer_3_4");
+        offer_ok = oit != w.offers.end() && oit->second.state == "JustStarted";
+    } catch (const std::exception&) {
+    }
+    check(focus_ok, "MapFocus ZONE_1|BOSS_LYNX_INTERMISSION");
+    check(battles_ok, "Intermission battle table matches oracle exactly (20 rows, Challenge locked only)");
+    check(vars_ok, "CurrentZone ZONE_IM, CurrentDuel ZONE_1|Duel_INTERMISSION|1, thief assistant vars, promo image, StrangerTriggerLevel 40..42");
+    check(profile_ok, "Bonus 355, Experience 280000, Tutorial END, CurrentZone ZONE_IM, Denomination 4/platinum, internal display money 822");
+    check(fight_ok, "ZONE_6|FINAL_BATTLE|1 fight record CompletedCount=1");
+    check(quests_cleared, "all completed quest checkpoints cleared (only seed row left)");
+    check(offer_ok, "Offer DailyOffer_3_4 JustStarted");
+    std::filesystem::create_directories("reference/traces");
+    std::filesystem::copy_file(app.save_path(), "reference/traces/native_quest_zone6_final_battle_save.xml",
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "native Final Battle save snapshot written for quest-layer diff");
+    restore_raw();
+    const bool all = checks == passed;
+    std::fprintf(stdout, "[qoraclefin] %d passed, %d failed\n", passed, checks - passed);
+    std::fprintf(stdout, "[qoraclefin] RESULT %s\n", all ? "PASS" : "FAIL");
+    std::fflush(stdout);
+    return all;
+}
+
 // `--quest-oracle-duel-probe`: oracle-backed differential for the shipped
 // Zone 2 SecondDuelUnlock chain (FightEnter with Fight[ZONE_2|BOSS_HERMIT|2]
 // WinCount>=1 and Duel Locked=1/Available=1): ShowBattle Duel Locked=0,
@@ -6988,6 +7249,7 @@ bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     bool quest_oracle_guard1_win_mode = false;  // --quest-oracle-g1win-probe
     bool quest_oracle_hermit_mode = false;  // --quest-oracle-hermit-probe
     bool quest_oracle_lynx_win_mode = false;  // --quest-oracle-lynxwin-probe
+    bool quest_oracle_final_battle_mode = false;  // --quest-oracle-finalbattle-probe
     bool quest_oracle_shogun_beaten_mode = false;  // --quest-oracle-shogunbeaten-probe
     bool quest_oracle_huntress_beaten_mode = false;  // --quest-oracle-huntressbeaten-probe
     bool quest_oracle_wasp_beaten_mode = false;  // --quest-oracle-waspbeaten-probe
@@ -7410,6 +7672,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         {"--quest-oracle-g1win-probe", &quest_oracle_guard1_win_mode},
         {"--quest-oracle-hermit-probe", &quest_oracle_hermit_mode},
         {"--quest-oracle-lynxwin-probe", &quest_oracle_lynx_win_mode},
+        {"--quest-oracle-finalbattle-probe", &quest_oracle_final_battle_mode},
         {"--quest-oracle-shogunbeaten-probe", &quest_oracle_shogun_beaten_mode},
         {"--quest-oracle-huntressbeaten-probe", &quest_oracle_huntress_beaten_mode},
         {"--quest-oracle-waspbeaten-probe", &quest_oracle_wasp_beaten_mode},
@@ -9324,6 +9587,11 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     }
     if (quest_oracle_lynx_win_mode) {
         const bool ok = quest_oracle_lynx_win_probe_run(app);
+        app.shutdown();
+        return ok ? 0 : 1;
+    }
+    if (quest_oracle_final_battle_mode) {
+        const bool ok = quest_oracle_final_battle_probe_run(app);
         app.shutdown();
         return ok ? 0 : 1;
     }

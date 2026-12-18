@@ -487,6 +487,37 @@ their checkpoint rows persisted). `Run` now executes the target actions in
 the enclosing quest context; all shipped `<Run>` targets have no events and
 no `Checkpoint`, so the observable quest rows and dialog ownership match JS.
 
+`quest-oracle-finalbattle` (`--quest-oracle-finalbattle-probe`) covers the
+Final Battle and full Intermission entry on a real OracleShell fight Win of
+`ZONE_6|FINAL_BATTLE|1` (custom seed = `Shogun_beaten` final save with
+`Power=10`, six `ZONE_1..6|BOSS_HARDMODE|1` win records so
+`HardmodeReminder_GatesOfShadows` allows entry, and `MapFocus
+ZONE_6|FINAL_BATTLE|1`): `FightEnter` runs `FinalBattleGreetings`
+(Lynx/Wasp/Butcher, third `<Fight>`); `FightEnd Win` runs
+`Final_Battle_beaten` (`ClearQuestQueue Zone6_IntermissionStartExeption` +
+`<Run Name="Final_Battle_beaten_Dialog"/>`: eight dialogs
+`NAME_SHOGUN`/`NAME_HERMIT`/`NAME_WIDOW`/Sensei/Sensei/Thief/May/May, promo
+variable, `StrangerTriggerLevel=?UniformIntRandom[40,42]`, Thief assistant
+vars, `ShowVideo shadow_gate.mp4`, negative-Quantity `GiveItem` for six
+seals, `ShowBattle ZONE_7|BOSS_TITAN_LOCKED`, `SetCurrentZone ZONE_IM`,
+`SetMapFocus`, `Wait 200`, `AttachQuestFile intermission/story.xml`,
+`Activate ImStartDialog` + `Activate IntermissionStart`). `ImStartDialog`
+runs Sensei/Thief (2 pages)/Sensei/Thief; `Intermission_Beginning` runs
+`Wait 100`, `ActScreen Interlude` and `Activate
+Intermission_Denomination` (`Denomination` 4/platinum, `Wait 80`, two
+Assistant dialogs, `SetMapFocus ZONE_1|BOSS_LYNX_INTERMISSION`). The Dojo
+`SceneLoaded` flush leaves only the seed `StoryTutorialWelcome` quest row.
+Native probe verifies 39 checks and equals the OracleShell save on all 56
+canonical rows (Variable/Battle/Quest/Offer/MapFocus), including the exact
+20-row battle table, delta 0, OfferTimer 0 s. `StrangerTriggerLevel=
+?UniformIntRandom[40,42]` is excluded as a single nondeterministic RNG draw
+(oracle 40; probe checks 40..42). Known measured nuance outside the canonical
+rows: JS `Bya` rescales in-memory `Tb` from the 8,214,375 gold balance to 822
+platinum units (ceil) but does not rewrite the XML `Money` attribute until a
+later `Fr`; the port keeps the display-scaled internal `money=822` and writes
+it raw, so Warrior `Money`/`FightIDS` (the port also never persists
+`FightIDS`) differ from the oracle XML while all compared rows match.
+
 ## Transition tick timing (measured and equated)
 
 `ui-boot-nav` gates the 15-transition state/active/depth sequence **and** the

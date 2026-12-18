@@ -9,17 +9,17 @@
     "velocity_over_tolerance": 0
   },
   "file_loc": {
-    "measured_lines": 153121,
+    "measured_lines": 153425,
     "missing_lines": 7604,
     "missing_pct": 5,
-    "ported_lines": 73996,
+    "ported_lines": 74004,
     "ported_pct": 48,
-    "verified_lines": 71521,
+    "verified_lines": 71817,
     "verified_pct": 47
   },
-  "gates_at_zero": 259,
+  "gates_at_zero": 260,
   "gates_known_nonzero": 0,
-  "gates_total": 259,
+  "gates_total": 260,
   "generated_by": "harness/readme_status.py (called by harness/gates.py --full)",
   "known_nonzero_gates": [],
   "known_nonzero_groups": {
@@ -108,6 +108,14 @@
     "oracle_save": "reference/traces/ui/oracle_quest_zone7_fightsleft_save.xml",
     "result": "native rows == oracle rows; both deltas add Shroud_Loss 10 Users vars + reminder flags 0 + 3 Zone7 Battle records + Offer/Timer + MapFocus=ZONE_7|Tournament",
     "seed": "reference/traces/ui/oracle_quest_zone7_shroud_loss_seed.xml"
+  },
+  "quest_oracle_final_battle": {
+    "chain": "Final Battle + Intermission (FightEnd ZONE_6|FINAL_BATTLE|1 Win, custom Shogun-final-save seed + hardmode wins + Power=10): FightEnter FinalBattleGreetings Lynx/Wasp/Butcher <Fight>; FightEnd Win Final_Battle_beaten ClearQuestQueue + Run Final_Battle_beaten_Dialog (8 dialogs Shogun/Hermit/Widow/Sensei/Sensei/Thief/May/May, promo/StrangerTriggerLevel random 40..42, ShowVideo shadow_gate.mp4, thief assistant vars, negative GiveItem six seals, ShowBattle ZONE_7|BOSS_TITAN_LOCKED, SetCurrentZone ZONE_IM, Wait 200, attach intermission/story.xml, Activate ImStartDialog + IntermissionStart); ImStartDialog Sensei/Thief(2 pages)/Sensei/Thief; Intermission_Beginning Wait 100 + ActScreen Interlude + Activate Intermission_Denomination (Wait 80, Denomination 4/platinum, ToggleItems, promo image, 2 Assistant dialogs, SetMapFocus ZONE_1|BOSS_LYNX_INTERMISSION); Dojo flush",
+    "compares": "canonical Variable/Battle/Quest/Offer/MapFocus rows + deltas vs shared seed (56 rows; StrangerTriggerLevel random draw excluded, probe checks range 40..42) + offer Timer (<=5s clock tolerance) + profile Bonus/Experience/Tutorial/CurrentZone/Denomination + battle table + Fight record checks",
+    "gate": "quest-oracle-finalbattle",
+    "oracle_save": "reference/traces/ui/oracle_quest_zone6_final_battle_save.xml",
+    "result": "native rows == oracle rows; deltas replace regular Zone1..6 battle rows with ZONE_1 BOSS_LYNX_INTERMISSION/Duel_INTERMISSION/Survival_INTERMISSION, ZONE_2..6 BOSS_*_LOCKED placeholders and ZONE_7|BOSS_TITAN_LOCKED, keep Tournaments/Challenges (Challenge locked), MapFocus ZONE_1|BOSS_LYNX_INTERMISSION, CurrentZone ZONE_IM, CurrentDuel ZONE_1|Duel_INTERMISSION|1, thief assistant/avatar vars, promo_FirstPayment_Image pile_coins_platinum, StrangerTriggerLevel (range checked); all completed quest checkpoint rows cleared; OfferTimer delta 0s. Known nuance: JS Bya rescales in-memory Tb to 822 but leaves raw XML Money=8214375 until a later Fr; port keeps display-scaled internal money=822 and canonical rows exclude Warrior Money",
+    "seed": "reference/traces/ui/oracle_quest_zone6_final_battle_seed.xml"
   },
   "quest_oracle_first_tournament": {
     "chain": "Zone1 Tournament fight 1 Win sequential FirstTournamentWon + ShowUpgrades (wins=ZONE_1|BOSS_LYNX|1:1 so zone_1/story.xml attached; assistvars seed w/o ShowUpgrades guard var, level=52/trident/mantle): FightEnd Win -> priority 0 FirstTournamentWon May tutorial_girl_winn_tournament_1 dialog, then priority -10 ShowUpgrades May upgrades_unlocked dialog Left dlgLaterBtn (oracle Left) -> Users ShowUpgrades=1; FirstZoneBundle five locked BOSS_*_LOCKED rows; CheckOffersStartOnFightEnd (Offer DailyOffer_3_4), SurvivalCounterReset; Dojo flush",
