@@ -4508,6 +4508,89 @@ static bool quest_oracle_c2_duel_unlock_probe_run(App& app) {
     return all;
 }
 
+// `--quest-oracle-progresschecker-probe`: oracle-backed differential for the
+// first Zone7_ProgressChecker SessionStart If block: custom seed = fightsleft
+// oracle save with Zone7_Cypher_beaten=0 + MINIBOSS_CYPHER|1 WinCount=1 +
+// Tournament Hidden=1; boot SessionStart runs ToggleBattle Tournament on
+// (Hidden=0), HideBattle MINIBOSS_CYPHER, ShowBattle MINIBOSS_HYPERION
+// Locked=0, ToggleBattle Survival off (Hidden=1), SetMapFocus
+// ZONE_7|MINIBOSS_HYPERION, Zone7_Cypher_beaten=1.
+static bool quest_oracle_progresschecker_probe_run(App& app) {
+    glfwHideWindow(app.renderer().window());
+    int checks = 0, passed = 0;
+    auto check = [&](bool ok, const std::string& what) {
+        ++checks;
+        if (ok) ++passed;
+        std::fprintf(stdout, "[qoracle7p] %s %s\n", ok ? "PASS" : "FAIL", what.c_str());
+        std::fflush(stdout);
+    };
+    std::string raw_orig;
+    {
+        std::ifstream in(app.save_path(), std::ios::binary);
+        raw_orig.assign(std::istreambuf_iterator<char>(in),
+                        std::istreambuf_iterator<char>());
+    }
+    const auto restore_raw = [&]() {
+        if (!raw_orig.empty()) {
+            std::ofstream out(app.save_path(), std::ios::binary);
+            out.write(raw_orig.data(), static_cast<std::streamsize>(raw_orig.size()));
+        }
+    };
+    const char* seed_path =
+        "reference/traces/ui/oracle_quest_zone7_progresschecker_seed.xml";
+    std::error_code ec;
+    std::filesystem::copy_file(seed_path, app.save_path(),
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "oracle ProgressChecker seed XML copied to save path");
+    app.set_headless_frames(0);
+    QuestEngine& q = app.quest_engine();
+    q.clear_dialogs();
+    q.unlock_nav();
+    q.unlock_controls();
+    q.reset_session_for_reload();
+    q.load_persisted_save_state(app);
+    oracle_probe_boot_events(app, q);
+    const auto var_get = [&](const char* name) -> std::string {
+        try {
+            const sf2::app::WarriorSave w = app.save().load();
+            const auto it = w.variables.find(name);
+            if (it != w.variables.end()) return it->second;
+        } catch (const std::exception&) {
+        }
+        return std::string();
+    };
+    bool hyper_ok = false, tour_ok = false, surv_ok = false;
+    bool focus_ok = false, cypher_ok = false;
+    try {
+        const sf2::app::WarriorSave w = app.save().load();
+        const auto* hy = w.find_battle("ZONE_7", "MINIBOSS_HYPERION");
+        const auto* tn = w.find_battle("ZONE_7", "Tournament");
+        const auto* sv = w.find_battle("ZONE_7", "Survival");
+        hyper_ok = hy != nullptr && !hy->locked && !hy->hidden;
+        tour_ok = tn != nullptr && !tn->locked && !tn->hidden;
+        surv_ok = sv != nullptr && !sv->locked && sv->hidden;
+        focus_ok = w.map_focus == "ZONE_7|MINIBOSS_HYPERION";
+        cypher_ok = var_get("Zone7_Cypher_beaten") == "1";
+    } catch (const std::exception&) {
+    }
+    check(hyper_ok, "ShowBattle MINIBOSS_HYPERION Locked=0 writes visible/unlocked row");
+    check(tour_ok, "ToggleBattle Tournament on clears Hidden=1 -> Hidden=0");
+    check(surv_ok, "ToggleBattle Survival off sets Hidden=1");
+    check(focus_ok, "SetMapFocus ZONE_7|MINIBOSS_HYPERION");
+    check(cypher_ok, "Zone7_Cypher_beaten=1");
+    std::filesystem::create_directories("reference/traces");
+    std::filesystem::copy_file(app.save_path(),
+        "reference/traces/native_quest_zone7_progresschecker_save.xml",
+        std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "native ProgressChecker save snapshot written for quest-layer diff");
+    restore_raw();
+    const bool all = checks == passed;
+    std::fprintf(stdout, "[qoracle7p] %d passed, %d failed\n", passed, checks - passed);
+    std::fprintf(stdout, "[qoracle7p] RESULT %s\n", all ? "PASS" : "FAIL");
+    std::fflush(stdout);
+    return all;
+}
+
 static bool quest_oracle_cypher_probe_run(App& app) {
     glfwHideWindow(app.renderer().window());
     int checks = 0, passed = 0;
@@ -8124,6 +8207,7 @@ bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     bool quest_oracle_denom_shop_mode = false;  // --quest-oracle-denom-shop-probe
     bool quest_oracle_shroud_ambush_mode = false;  // --quest-oracle-shroud-ambush-probe
     bool quest_oracle_c2_duel_unlock_mode = false;  // --quest-oracle-c2-duel-unlock-probe
+    bool quest_oracle_progresschecker_mode = false;  // --quest-oracle-progresschecker-probe
     bool quest_oracle_cypher2_mode = false;  // --quest-oracle-cypher2-probe
     bool quest_oracle_challenge_mode = false;  // --quest-oracle-challenge-probe
     bool quest_oracle_loss_mode = false;  // --quest-oracle-loss-probe
@@ -8553,6 +8637,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         {"--quest-oracle-denom-shop-probe", &quest_oracle_denom_shop_mode},
         {"--quest-oracle-shroud-ambush-probe", &quest_oracle_shroud_ambush_mode},
         {"--quest-oracle-c2-duel-unlock-probe", &quest_oracle_c2_duel_unlock_mode},
+        {"--quest-oracle-progresschecker-probe", &quest_oracle_progresschecker_mode},
         {"--quest-oracle-cypher2-probe", &quest_oracle_cypher2_mode},
         {"--quest-oracle-challenge-probe", &quest_oracle_challenge_mode},
         {"--quest-oracle-loss-probe", &quest_oracle_loss_mode},
@@ -10511,6 +10596,11 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     }
     if (quest_oracle_c2_duel_unlock_mode) {
         const bool ok = quest_oracle_c2_duel_unlock_probe_run(app);
+        app.shutdown();
+        return ok ? 0 : 1;
+    }
+    if (quest_oracle_progresschecker_mode) {
+        const bool ok = quest_oracle_progresschecker_probe_run(app);
         app.shutdown();
         return ok ? 0 : 1;
     }

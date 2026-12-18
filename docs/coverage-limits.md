@@ -642,6 +642,17 @@ vs native pinned clock `1720000000` (max delta 2 s, tolerance 5 s). Native
 probe verifies 14 checks and equals all 31 canonical rows, delta 0,
 OfferTimer 0 s.
 
+`quest-oracle-progresschecker` (`--quest-oracle-progresschecker-probe`) covers
+the first `Zone7_ProgressChecker` `SessionStart` `If` block on a real
+OracleShell boot with custom seed = real `fightsleft` save +
+`Zone7_Cypher_beaten=0` + `Tournament Hidden=1` + `MINIBOSS_CYPHER|1 WinCount=1`:
+`ToggleBattle Tournament on` (`Hidden=1 -> 0`), `HideBattle MINIBOSS_CYPHER`,
+`ShowBattle MINIBOSS_HYPERION Locked=0`, `ToggleBattle Survival off`
+(`Hidden=0 -> 1`), `SetMapFocus ZONE_7|MINIBOSS_HYPERION`,
+`Zone7_Cypher_beaten=1`; Dojo->Map->Dojo flush clears checkpoints. Native
+probe verifies 7 checks and equals the OracleShell save on all 31 canonical
+rows, delta 0, OfferTimer 0 s.
+
 ## Transition tick timing (measured and equated)
 
 `ui-boot-nav` gates the 15-transition state/active/depth sequence **and** the
