@@ -2357,6 +2357,11 @@ std::vector<CatalogItem> load_catalog(App& app);
 // subtype of every owned item, not just the shop-visible ones. Loaded once
 // and cached.
 std::vector<CatalogItem> load_full_catalog(App& app);
+const std::vector<UpgradeTemplate>& load_upgrade_templates(App& app);
+// JS `On.S`/`it.hz`: rescale the process-global item catalog and its
+// `<UpgradeList>` templates from `old_digits` to `new_digits` when a
+// Denomination action runs (`p.items.hz(old)`).
+void apply_world_denomination_scale(App& app, int old_digits, int new_digits);
 
 // Child-model resolution for the `--ranged-probe` driver (thin wrapper over
 // the file-local child_model_for in screens.cpp).

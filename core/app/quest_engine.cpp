@@ -5647,10 +5647,12 @@ void QuestEngine::apply_effects(App& app, const QuestSideEffects& fx) {
                          owned->enchantments.back().sets.size());
         }
         // `On` `Denomination` (`S` L534501): `xtb`/`mtb` write the save attrs
-        // (`DenominationDigits`/`CoinIcon`), then `Bya(old)` (L137565) rescales
-        // `Tb`/`hC` by `10^(new-old)`. Both currencies are rescaled: `Tb`
-        // (`money`) and `hC` (`paid_money`, the JS `PaidMoney`). `p.items.hz`
-        // (item price propagation) has no port-side denomination model.
+        // (`DenominationDigits`/`CoinIcon`), then `this.hz(old)` runs
+        // `p.items.hz(old)` and `Bya(old)` (L137565). `p.items.hz` rescales
+        // every item's `mi` (Price), inline/global `<Upgrade>` rows' `Sg`
+        // (Price), RealMoneyItem `Mn` (`RecieveGold`), and each live offer
+        // (`Wca`/`D2a`/`E2a`: `Aw` NewAmount and `KA` price). `Bya` rescales
+        // `Tb` and `hC` (`PaidMoney`) by `10^(new-old)`.
         for (const QuestSideEffects::DenominationWrite& dw : fx.denominations) {
             const int old_kq = w.denomination_digits;
             const int new_kq = dw.digits;
@@ -5661,6 +5663,41 @@ void QuestEngine::apply_effects(App& app, const QuestSideEffects& fx) {
                     : static_cast<std::int64_t>(
                           static_cast<double>(w.money) *
                           std::pow(10.0, old_kq));
+            // JS `On.S`: `p.o.kq` is updated by `xtb` before `this.hz(old)`;
+            // `p.items.hz(old)` then uses the NEW digit count via `v.Vk`.
+            apply_world_denomination_scale(app, old_kq, new_kq);
+            // The catalog copies held by the engine must observe the mutated
+            // process-global catalog (`p.items` is a singleton in JS).
+            catalog_ready_ = false;
+            catalog_cache_.clear();
+            offer_defs_ready_ = false;
+            offer_defs_.clear();
+            // `D2a`/`E2a` -> `Wca(Fv/Gp)` and `Wca(lB.values())`:
+            //   if (a.Aw > 0 && this.Mn > 0) a.Aw = Vk(a.Aw, old);
+            //   if (!Hfa() && QCa() && type != "RealMoneyItem")
+            //     a.KA = K.T(Vk(trunc(kc(a.KA)), old));
+            // Hfa/QCa are the item's own BonusPrice/Price positivity; the
+            // catalog price was already scaled above (positivity is preserved
+            // for non-negative values).
+            const auto scale_offer = [&](EngineItemOffer& o) {
+                const CatalogItem* ci = catalog_find(app, o.item);
+                if (ci == nullptr) return;
+                if (o.new_amount > 0 && ci->recieve_gold > 0) {
+                    o.new_amount = static_cast<int>(denomination_vk(
+                        o.new_amount, new_kq, old_kq));
+                }
+                if (ci->bonus_price <= 0 && ci->price > 0 &&
+                    ci->type != "RealMoneyItem") {
+                    const double ka =
+                        std::trunc(static_cast<double>(o.price));
+                    o.price = static_cast<std::int64_t>(
+                        denomination_vk_double(ka, new_kq, old_kq));
+                }
+            };
+            for (auto& kv : offers_) scale_offer(kv.second);
+            for (auto& kv : upgrade_offers_) {
+                for (auto& lv : kv.second) scale_offer(lv.second);
+            }
             w.denomination_digits = new_kq;
             w.coin_icon = dw.icon;
             if (new_kq != old_kq) {

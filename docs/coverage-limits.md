@@ -514,7 +514,7 @@ runs Sensei/Thief (2 pages)/Sensei/Thief; `Intermission_Beginning` runs
 Intermission_Denomination` (`Denomination` 4/platinum, `Wait 80`, two
 Assistant dialogs, `SetMapFocus ZONE_1|BOSS_LYNX_INTERMISSION`). The Dojo
 `SceneLoaded` flush leaves only the seed `StoryTutorialWelcome` quest row.
-Native probe verifies 40 checks and equals the OracleShell save on all 56
+Native probe verifies 41 checks and equals the OracleShell save on all 56
 canonical rows (Variable/Battle/Quest/Offer/MapFocus), including the exact
 20-row battle table, delta 0, OfferTimer 0 s. `StrangerTriggerLevel=
 ?UniformIntRandom[40,42]` is excluded as a single nondeterministic RNG draw
@@ -525,11 +525,20 @@ tracks a raw-attribute override for that state and rescales on reload from
 `Money=8214375, DenominationDigits=4` back to internal `822` (probe checks raw
 XML too). `FightIDS` persistence is now ported too (`WarriorSave::fight_ids`,
 `<Warrior FightIDS>` parse/write, `MapScreen`/quest fight launch records the
-`hb` triple before entering the Fight screen like JS `Qtb`); remaining
-port-vs-oracle Warrior/item differences outside the canonical rows: the port
-does not model Denomination item price propagation (`Pile_Coins_Platinum`
-etc.), and the synthetic probe does not deduct fight energy (`Power` stays 10
-vs oracle 4).
+`hb` triple before entering the Fight screen like JS `Qtb`). Denomination item
+price propagation (`p.items.hz(old)` on `On.S`, plus the boot `Edb` `hz()`
+over the saved `DenominationDigits`) is now ported: item `Price` (`mi`),
+inline `<Upgrades>` and global `<UpgradeList>` row `Price` (`Sg`) and
+RealMoneyItem `RecieveGold` (`Mn`) rescale by `ceil(v / 10^(new-old))`, and
+live offers rescale `Aw` (`NewAmount`) / `KA` (`Price`) per `Wca` (`D2a`/
+`E2a`). A real OracleShell boot with the oracle post-Intermission save
+(`DenominationDigits=4`) logged `[DENOMHZ] a=0 kq=4 coins=350,0
+kusa=13,70 magic2720=8 wb1400=2`, matching the native probe (`Pile_Coins_
+Platinum` RecieveGold 350, `WEAPON_KUSARIGAMA` Price 13 with BonusPrice 70
+untouched, inline magic upgrade 78000->8, `Weapon_Bonus` row 12790->2); the
+probe also checks live offers after 0->4 (`WEAPON_KNIVES` KA 37->1,
+`Pile_Coins_Platinum` Aw 3500000->350). Remaining outside canonical rows: the
+synthetic probe does not deduct fight energy (`Power` stays 10 vs oracle 4).
 
 `quest-oracle-hardblock` (`--quest-oracle-hardblock-probe`) covers the Final
 Battle entry block `HardmodeReminder_GatesOfShadows` on a real OracleShell map

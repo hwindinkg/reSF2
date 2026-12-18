@@ -304,6 +304,22 @@ const std::vector<ShopAttributeDef>& shop_attribute_defs();
 // is the same list.xml document `parse_item_catalog` consumes.
 std::vector<UpgradeTemplate> parse_upgrade_list(const std::string& xml_text);
 
+// JS `On.S` / `it.hz` (`On` EDenomination L534501): when the denomination
+// changes from `old_digits` to `new_digits`, `p.items.hz(old_digits)` scales
+// every catalog item's `mi` (`Price`), the inline `<Upgrades><Upgrade>` and
+// global `<UpgradeList>` row `values.Sg` (`Price`), and a RealMoneyItem's
+// `Mn` (`RecieveGold`). `v.Vk(a,b)` is `ceil(a / 10^(new_digits - old_digits))`
+// evaluated in JS float64. `it.parse`/`Edb` also call `hz()` with old=0 on
+// boot, scaling the raw list.xml values to the saved `DenominationDigits`.
+std::int64_t denomination_vk(std::int64_t value, int new_digits, int old_digits);
+double denomination_vk_double(double value, int new_digits, int old_digits);
+void apply_item_denomination_scale(CatalogItem& item, int old_digits,
+                                   int new_digits);
+void apply_catalog_denomination_scale(std::vector<CatalogItem>& items,
+                                      int old_digits, int new_digits);
+void apply_upgrade_list_denomination_scale(std::vector<UpgradeTemplate>& templates,
+                                           int old_digits, int new_digits);
+
 // `it.S7a(item)` L165: the `<Upgrades>` block named by the item's
 // `<Upgrades Template>` (`CatalogItem::upgrade_template`); null when none.
 const UpgradeTemplate* find_upgrade_template(const std::vector<UpgradeTemplate>& templates,

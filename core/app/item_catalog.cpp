@@ -569,6 +569,57 @@ std::vector<UpgradeTemplate> parse_upgrade_list(const std::string& xml_text) {
     return out;
 }
 
+// `v.Vk(a,b)` (L39564): `Math.ceil(a / Math.pow(10, p.o.kq - b))`. During
+// `On.S` (`EDenomination`) the world's `p.o.kq` is already the NEW digit count,
+// while `b` is the OLD digit count passed through `p.items.hz(old)`. On boot
+// `Edb` calls `p.items.hz()` with b=0 to scale the raw list.xml values to the
+// saved `DenominationDigits`.
+double denomination_vk_double(double value, int new_digits, int old_digits) {
+    return std::ceil(value / std::pow(10.0, static_cast<double>(new_digits - old_digits)));
+}
+
+std::int64_t denomination_vk(std::int64_t value, int new_digits, int old_digits) {
+    return static_cast<std::int64_t>(
+        denomination_vk_double(static_cast<double>(value), new_digits, old_digits));
+}
+
+// JS `I.hz(a)` (class `I`, L10061):
+//   this.mi = v.Vk(this.mi, a);
+//   this.D2a(a); this.E2a(a);
+//   for (d of this.eB) d.values.Sg = v.Vk(d.values.Sg, a);
+//   this.g_(a);   // type == I.wk (RealMoneyItem) -> this.Mn = v.Vk(this.Mn, a)
+// The offer-object scaling in D2a/E2a belongs to QuestEngine's live offers
+// (`offers_` = Gp, `upgrade_offers_` = lB) and is applied there.
+void apply_item_denomination_scale(CatalogItem& item, int old_digits,
+                                   int new_digits) {
+    item.price = denomination_vk(item.price, new_digits, old_digits);
+    for (UpgradeRow& r : item.upgrades) {
+        r.price = denomination_vk(r.price, new_digits, old_digits);
+    }
+    if (item.type == "RealMoneyItem") {  // `I.wk`
+        item.recieve_gold = static_cast<int>(
+            denomination_vk(item.recieve_gold, new_digits, old_digits));
+    }
+}
+
+void apply_catalog_denomination_scale(std::vector<CatalogItem>& items,
+                                      int old_digits, int new_digits) {
+    for (CatalogItem& item : items) {
+        apply_item_denomination_scale(item, old_digits, new_digits);
+    }
+}
+
+// JS `lt.hz(a)` (L10734): every global `<UpgradeList>` row's `values.Sg`
+// (`Price`) is scaled by `v.Vk(d.values.Sg, a)`.
+void apply_upgrade_list_denomination_scale(std::vector<UpgradeTemplate>& templates,
+                                           int old_digits, int new_digits) {
+    for (UpgradeTemplate& t : templates) {
+        for (UpgradeRow& r : t.rows) {
+            r.price = denomination_vk(r.price, new_digits, old_digits);
+        }
+    }
+}
+
 // `it.S7a(item)` L165: `for(d of Eia) if(d.type == a.D6) return d; return null`.
 const UpgradeTemplate* find_upgrade_template(const std::vector<UpgradeTemplate>& templates,
                                              const CatalogItem& item) {

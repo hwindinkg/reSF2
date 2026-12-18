@@ -8404,8 +8404,11 @@ std::vector<CatalogItem> load_catalog(App& app) {
     return shop_visible_items(load_full_catalog(app), w);
 }
 
-// The FULL catalog (all items incl. the ShopHide/Hidden base items).
-std::vector<CatalogItem> load_full_catalog(App& app) {
+// The FULL catalog (all items incl. the ShopHide/Hidden base items). Storage
+// is process-global because JS `p.items` is parsed once per boot; the initial
+// `p.items.hz()` in `Edb` scales the raw list.xml prices to the saved
+// `<Warrior DenominationDigits>` (`Denomination` 4/platinum -> /10^4 ceil).
+std::vector<CatalogItem>& full_catalog_storage(App& app) {
     static std::vector<CatalogItem> cached;
     static bool loaded = false;
     if (!loaded) {
@@ -8417,13 +8420,24 @@ std::vector<CatalogItem> load_full_catalog(App& app) {
                 std::vector<char> data((std::istreambuf_iterator<char>(in)),
                                        std::istreambuf_iterator<char>());
                 cached = parse_item_catalog(std::string(data.begin(), data.end()));
+                int digits = 0;
+                try {
+                    digits = app.save().load().denomination_digits;
+                } catch (const std::exception&) {
+                }
+                if (digits != 0) {
+                    apply_catalog_denomination_scale(cached, 0, digits);
+                }
             }
         } catch (const std::exception& e) {
             std::fprintf(stderr, "full item catalog load failed: %s\n", e.what());
         }
     }
-    (void)app;
     return cached;
+}
+
+std::vector<CatalogItem> load_full_catalog(App& app) {
+    return full_catalog_storage(app);
 }
 
 // JS `v.lAa()` (L39631-39643): the cached `Ne.EUa` list — the GOLD
@@ -24253,8 +24267,9 @@ bool ShopScreen::purchase_gem_price_plate(App& app, const CatalogItem& bit) {
 // ---------------------------------------------------------------------------
 
 // `it.qkb` L164: the global list.xml `<UpgradeList>` templates the per-item
-// `<Upgrades Template>` (`D6`) keys into (`S7a` L165). Loaded once.
-const std::vector<UpgradeTemplate>& load_upgrade_templates(App& app) {
+// `<Upgrades Template>` (`D6`) keys into (`S7a` L165). Loaded once; initial
+// `p.items.hz()` scales the rows to the saved `DenominationDigits`.
+std::vector<UpgradeTemplate>& upgrade_templates_storage(App& app) {
     static std::vector<UpgradeTemplate> cached;
     static bool loaded = false;
     if (!loaded) {
@@ -24265,13 +24280,36 @@ const std::vector<UpgradeTemplate>& load_upgrade_templates(App& app) {
                 std::vector<char> data((std::istreambuf_iterator<char>(in)),
                                        std::istreambuf_iterator<char>());
                 cached = parse_upgrade_list(std::string(data.begin(), data.end()));
+                int digits = 0;
+                try {
+                    digits = app.save().load().denomination_digits;
+                } catch (const std::exception&) {
+                }
+                if (digits != 0) {
+                    apply_upgrade_list_denomination_scale(cached, 0, digits);
+                }
             }
         } catch (const std::exception& e) {
             std::fprintf(stderr, "upgrade list load failed: %s\n", e.what());
         }
     }
-    (void)app;
     return cached;
+}
+
+const std::vector<UpgradeTemplate>& load_upgrade_templates(App& app) {
+    return upgrade_templates_storage(app);
+}
+
+// JS `On.S` / `p.items.hz(a)`: called on a Denomination action with `a` = the
+// OLD digit count after `p.o.kq` already holds the new one. Both the catalog
+// items (`it.Xm` incl. inline upgrades) and the global `<UpgradeList>`
+// templates (`it.Eia` -> `lt.hz`) rescale their prices; live offers are
+// rescaled by QuestEngine::apply_effects (`Wca`/`D2a`/`E2a`).
+void apply_world_denomination_scale(App& app, int old_digits, int new_digits) {
+    apply_catalog_denomination_scale(full_catalog_storage(app), old_digits,
+                                     new_digits);
+    apply_upgrade_list_denomination_scale(upgrade_templates_storage(app),
+                                          old_digits, new_digits);
 }
 
 // JS `p.o.qC` (world ctor L247): `u.ka(a.attributes.get("ShowUpgrades"),false)`

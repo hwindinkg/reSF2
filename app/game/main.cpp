@@ -3475,6 +3475,40 @@ static bool quest_oracle_final_battle_probe_run(App& app) {
             raw.find("FightIDS=\"ZONE_6|FINAL_BATTLE|1\"") != std::string::npos;
         check(raw_ok, "native save raw XML Money=8214375 + DenominationDigits=4 CoinIcon=platinum + FightIDS FINAL_BATTLE");
     }
+    // JS `On.S` -> `p.items.hz(old=0)` after `p.o.kq=4`: the catalog item
+    // prices, inline/global upgrade prices and RealMoneyItem RecieveGold are
+    // scaled by `v.Vk(v, 0) = ceil(v / 10^(4-0))`; BonusPrice is untouched.
+    {
+        const std::vector<CatalogItem> cat = load_full_catalog(app);
+        const CatalogItem* coins = nullptr;
+        const CatalogItem* kusa = nullptr;
+        const CatalogItem* magic = nullptr;
+        for (const CatalogItem& ci : cat) {
+            if (ci.name == "Pile_Coins_Platinum") coins = &ci;
+            else if (ci.name == "WEAPON_KUSARIGAMA") kusa = &ci;
+            else if (ci.name == "MAGIC_EARTH_STRIKE") magic = &ci;
+        }
+        bool inline_ok = false;
+        if (magic != nullptr) {
+            for (const UpgradeRow& r : magic->upgrades) {
+                if (r.tc == 2720) inline_ok = (r.price == 8);  // 78000 -> ceil 7.8
+            }
+        }
+        bool tpl_ok = false;
+        for (const UpgradeTemplate& t : load_upgrade_templates(app)) {
+            if (t.name != "Weapon_Bonus") continue;
+            for (const UpgradeRow& r : t.rows) {
+                if (r.tc == 1400) tpl_ok = (r.price == 2);  // 12790 -> ceil 1.279
+            }
+        }
+        const bool scale_ok =
+            coins != nullptr && coins->recieve_gold == 350 &&
+            coins->price == 0 && coins->bonus_price == 0 &&
+            kusa != nullptr && kusa->price == 13 &&  // 125950 -> ceil 12.595
+            kusa->bonus_price == 70 && inline_ok && tpl_ok;
+        check(scale_ok,
+              "Denomination item price propagation: Pile_Coins_Platinum RecieveGold 350, WEAPON_KUSARIGAMA Price 13, inline upgrade 8, Weapon_Bonus template row 2 (ceil /10^4)");
+    }
     restore_raw();
     const bool all = checks == passed;
     std::fprintf(stdout, "[qoraclefin] %d passed, %d failed\n", passed, checks - passed);
@@ -14402,6 +14436,17 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         // --- `On` Denomination (`EDenomination` g="1E2" L534501) ------------
         {
             const int d0 = app.save().load().denomination_digits;
+            // Live offers before the denomination change: `Pn.S` -> `Wca` in
+            // `D2a` scales `Aw` (NewAmount) for a RealMoneyItem with
+            // RecieveGold > 0, and scales `KA` (Price) for a non-RealMoney
+            // item with Price > 0 and no BonusPrice.
+            fire_action("Discount", {{"Item", "WEAPON_KNIVES"}, {"Percent", "25"},
+                                     {"Toggle", "1"}, {"NewAmount", "7"},
+                                     {"NewPrice", "99"}});
+            fire_action("Discount", {{"Item", "Pile_Coins_Platinum"},
+                                     {"Percent", "0"}, {"Toggle", "1"},
+                                     {"NewAmount", "3500000"},
+                                     {"Period", "600"}});
             fire_action("Denomination", {{"DenominationDigits", "4"},
                                          {"CoinIcon", "MiscSprites.platinum"}});
             const sf2::app::WarriorSave w = app.save().load();
@@ -14414,6 +14459,20 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                       !unknown_has("Denomination"),
                   "Denomination -> <Warrior DenominationDigits=4 "
                   "CoinIcon=platinum>");
+            const sf2::app::EngineItemOffer* okn =
+                app.quest_engine().offer_for("WEAPON_KNIVES");
+            const sf2::app::EngineItemOffer* opl =
+                app.quest_engine().offer_for("Pile_Coins_Platinum");
+            const bool offer_scale_ok =
+                d0 == 0 && okn != nullptr && okn->price == 1 &&
+                okn->new_amount == 7 && opl != nullptr &&
+                opl->price == 0 && opl->new_amount == 350;
+            check(offer_scale_ok,
+                  "Denomination offer propagation: WEAPON_KNIVES KA 37->1 "
+                  "(Aw 7 unchanged), Pile_Coins_Platinum Aw 3500000->350");
+            fire_action("Discount", {{"Item", "WEAPON_KNIVES"}, {"Toggle", "0"}});
+            fire_action("Discount", {{"Item", "Pile_Coins_Platinum"},
+                                     {"Toggle", "0"}});
         }
         // --- `Gf` Deliver (`EDeliver` g="1E1" L534002) ----------------------
         {
