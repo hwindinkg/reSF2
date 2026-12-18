@@ -318,6 +318,27 @@ battle row, MapFocus, offer, dialog, cleared checkpoints) and equals the
 OracleShell save on all 22 canonical rows (Variable/Battle/Quest/Offer/
 MapFocus), delta 0, OfferTimer 1 s.
 
+`quest-oracle-showupgrades` (`--quest-oracle-showupgrades-probe`) covers the
+Zone 1 `ShowUpgrades` + `FirstZoneBundle` FightEnd branch on a real
+OracleShell fight Win of `ZONE_1|Tournament|1` (`assistvars=1` seed without the
+ShowUpgrades guard variable, level=52/trident/mantle + `forceWin`):
+`FirstZoneBundle` (priority 9999) shows the five locked `ZONE_2..6|
+BOSS_*_LOCKED` battle rows; `ShowUpgrades` runs `<ShowUpgrades/>` (sets
+Warrior `ShowUpgrades=1`), parks the May `upgrades_unlocked` dialog
+(`Left=dlgLaterBtn` / `Right=dlgStoryBtnStore`; the oracle and probe take
+Left), then sets the Users variable `ShowUpgrades=1`; plus
+`CheckOffersStartOnFightEnd` (Offer `DailyOffer_3_4` JustStarted) and
+`SurvivalCounterReset`. `zone_1/story.xml` stays detached so
+`FirstTournamentWon` does not fire. The Dojo `SceneLoaded` flush leaves only
+the seed `StoryTutorialWelcome` quest row. Native probe verifies 18 checks
+(Money 80, Experience 280000, Warrior `ShowUpgrades=1`, Tutorial END,
+CurrentZone ZONE_1, five locked bosses, MapFocus, offer, dialog, cleared
+checkpoints) and equals the OracleShell save on all 26 canonical rows
+(Variable/Battle/Quest/Offer/MapFocus), delta 0, OfferTimer 1 s. This gate
+exposed and fixed a port divergence: `SaveSystem` now normalizes the loaded
+`MapFocus` attr by dropping the fight index (`ZONE_1|Tournament|1` ->
+`ZONE_1|Tournament`), matching JS `m5`/`hb.jCa` save semantics.
+
 ## Transition tick timing (measured and equated)
 
 `ui-boot-nav` gates the 15-transition state/active/depth sequence **and** the

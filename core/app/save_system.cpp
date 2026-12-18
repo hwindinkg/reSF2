@@ -453,9 +453,18 @@ WarriorSave parse_save_text(const std::string& text_in, const std::string& path)
         }
     }
 
-    // MapFocus (`ys` attr; absent in seed -> "").
+    // MapFocus (`ys` attr; absent in seed -> ""). JS `m5` persists `hb.jCa()`
+    // = `zone|battle` (the fight index is dropped): a seeded raw attr
+    // `ZONE_1|BOSS_LYNX|1` loads and re-saves as `ZONE_1|BOSS_LYNX`.
     out.map_focus.clear();
-    if (warrior.attribute("MapFocus")) out.map_focus = warrior.attribute("MapFocus").value();
+    if (warrior.attribute("MapFocus")) {
+        std::string mf = warrior.attribute("MapFocus").value();
+        const std::size_t p1 = mf.find('|');
+        const std::size_t p2 =
+            p1 == std::string::npos ? std::string::npos : mf.find('|', p1 + 1);
+        if (p2 != std::string::npos) mf.resize(p2);
+        out.map_focus = std::move(mf);
+    }
 
     // Currencies (`pG`): ATTRIBUTES on `<Currencies>` keyed by currency name
     // (`xf.Jia` L139448 reads `a.attributes.get(d.name)`); no child elements.

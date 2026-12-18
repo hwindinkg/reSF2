@@ -1817,6 +1817,171 @@ static bool quest_oracle_duel_unlock_probe_run(App& app) {
     return all;
 }
 
+// `--quest-oracle-showupgrades-probe`: oracle-backed differential for the
+// `ShowUpgrades` + `FirstZoneBundle` FightEnd branch on a real OracleShell
+// fight Win of `ZONE_1|Tournament|1` (assistvars=1 seed without the
+// ShowUpgrades guard variable; level=52/trident/mantle + forceWin):
+// FirstZoneBundle (priority 9999) ShowBattle locked boss rows
+// ZONE_2..6|BOSS_*_LOCKED Locked=1; ShowUpgrades (<ShowUpgrades/> sets
+// Warrior ShowUpgrades=1 before the dialog, May `upgrades_unlocked` dialog
+// with Left dlgLaterBtn / Right dlgStoryBtnStore; oracle taps Left, then
+// SetVariable Users ShowUpgrades=1); CheckOffersStartOnFightEnd (Offer
+// DailyOffer_3_4 JustStarted) + SurvivalCounterReset; Dojo flush leaves
+// only seed StoryTutorialWelcome. Oracle save: Money 80, Experience 280000,
+// MapFocus ZONE_1|Tournament (normalized from seed ZONE_1|Tournament|1).
+static bool quest_oracle_showupgrades_probe_run(App& app) {
+    glfwHideWindow(app.renderer().window());
+    int checks = 0, passed = 0;
+    auto check = [&](bool ok, const std::string& what) {
+        ++checks;
+        if (ok) ++passed;
+        std::fprintf(stdout, "[qoracleup] %s %s\n", ok ? "PASS" : "FAIL", what.c_str());
+        std::fflush(stdout);
+    };
+    std::string raw_orig;
+    {
+        std::ifstream in(app.save_path(), std::ios::binary);
+        raw_orig.assign(std::istreambuf_iterator<char>(in),
+                        std::istreambuf_iterator<char>());
+    }
+    const auto restore_raw = [&]() {
+        if (!raw_orig.empty()) {
+            std::ofstream out(app.save_path(), std::ios::binary);
+            out.write(raw_orig.data(), static_cast<std::streamsize>(raw_orig.size()));
+        }
+    };
+    const char* seed_path = "reference/traces/ui/oracle_quest_showupgrades_seed.xml";
+    std::error_code ec;
+    std::filesystem::copy_file(seed_path, app.save_path(),
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "oracle ShowUpgrades seed XML copied to save path");
+    app.set_headless_frames(0);
+    QuestEngine& q = app.quest_engine();
+    q.clear_dialogs();
+    q.unlock_nav();
+    q.unlock_controls();
+    q.reset_session_for_reload();
+    q.load_persisted_save_state(app);
+    oracle_probe_boot_events(app, q);
+    const auto var_get = [&](const char* name) -> std::string {
+        try {
+            const sf2::app::WarriorSave w = app.save().load();
+            const auto it = w.variables.find(name);
+            if (it != w.variables.end()) return it->second;
+        } catch (const std::exception&) {
+        }
+        return std::string();
+    };
+    const auto title = [&]() -> std::string {
+        const EngineDialog* d = q.modal_top();
+        return d != nullptr ? d->title : std::string();
+    };
+    const auto has = [](const std::vector<std::string>& v, const char* n) {
+        return std::find(v.begin(), v.end(), n) != v.end();
+    };
+    QuestJournal j;
+    j.fight = "ZONE_1|Tournament|1";
+    j.player_level = 52;
+    std::vector<std::string> fired_enter = q.fire(app, "FightEnter", j);
+    check(!q.has_modal() && !q.has_modal(),
+          "FightEnter Tournament fight1 opens no dialog");
+    // Real fight Win side effects: Tournament|1 record completed + reward
+    // (oracle save Money=80, Experience=280000).
+    try {
+        sf2::app::WarriorSave w = app.save().load();
+        sf2::app::WarriorSave::FightWins& fr =
+            w.fight_record_or_create("ZONE_1|Tournament|1");
+        fr.wins = 1;
+        w.money = 80;
+        w.experience = 280000;
+        app.save().save(w);
+    } catch (const std::exception&) {
+    }
+    QuestJournal wj;
+    wj.fight = "ZONE_1|Tournament|1";
+    wj.fight_result = "Win";
+    wj.player_level = 52;
+    std::vector<std::string> fired_win = q.fire(app, "FightEnd", wj);
+    check(has(fired_win, "ShowUpgrades"),
+          "FightEnd Win Tournament fight1 matches ShowUpgrades");
+    check(has(fired_win, "FirstZoneBundle"),
+          "FightEnd Win Tournament fight1 matches FirstZoneBundle (priority 9999)");
+    check(has(fired_win, "CheckOffersStartOnFightEnd"),
+          "FightEnd Win matches CheckOffersStartOnFightEnd");
+    check(has(fired_win, "SurvivalCounterReset"),
+          "FightEnd Win matches SurvivalCounterReset");
+    check(!has(fired_win, "FirstTournamentWon"),
+          "FirstTournamentWon stays detached (zone_1/story.xml not attached)");
+    check(q.has_modal() && title() == "characterMay",
+          "ShowUpgrades parks May upgrades_unlocked dialog");
+    q.press_dialog(app, 0);  // Left dlgLaterBtn (oracle 'ПОЗЖЕ'; Right opens Shop)
+    check(!q.has_modal() && !q.has_notification(),
+          "Left dlgLaterBtn completes ShowUpgrades + pumped offer quest");
+    check(var_get("ShowUpgrades") == "1",
+          "SetVariable Users ShowUpgrades=1 after dialog");
+    bool focus_ok = false, battles_ok = false, vars_ok = false;
+    bool quests_cleared = true, profile_ok = false, fight_ok = false;
+    bool offer_ok = false;
+    try {
+        const sf2::app::WarriorSave w = app.save().load();
+        focus_ok = w.map_focus == "ZONE_1|Tournament";
+        const auto* tn = w.find_battle("ZONE_1", "Tournament");
+        bool locked_ok = true;
+        for (const char* nm : {"BOSS_HERMIT_LOCKED", "BOSS_BUTCHER_LOCKED",
+                               "BOSS_WASP_LOCKED", "BOSS_HUNTRESS_LOCKED",
+                               "BOSS_SAMURAI_LOCKED"}) {
+            const std::string zn = std::string("ZONE_") +
+                (nm == std::string("BOSS_HERMIT_LOCKED") ? "2" :
+                 nm == std::string("BOSS_BUTCHER_LOCKED") ? "3" :
+                 nm == std::string("BOSS_WASP_LOCKED") ? "4" :
+                 nm == std::string("BOSS_HUNTRESS_LOCKED") ? "5" : "6");
+            const auto* b = w.find_battle(zn, nm);
+            if (b == nullptr || !b->locked || b->hidden || b->replay_count != 0) {
+                locked_ok = false;
+            }
+        }
+        battles_ok = tn != nullptr && !tn->locked && !tn->hidden && locked_ok;
+        const auto su = w.variables.find("ShowUpgrades");
+        const auto sv = w.variables.find("SurvivalsInARowCount");
+        const auto av = w.variables.find("Avatar_Assistant_1");
+        const auto ta = w.variables.find("Title_Assistant");
+        vars_ok = su != w.variables.end() && su->second == "1" &&
+                  sv != w.variables.end() && sv->second == "0" &&
+                  av != w.variables.end() && av->second == "character_may_1" &&
+                  ta != w.variables.end() && ta->second == "characterMay";
+        profile_ok = w.show_upgrades && w.money == 80 && w.experience == 280000 &&
+                     w.story_step() == "END" && w.current_zone == "ZONE_1";
+        bool fr_ok = false;
+        for (const sf2::app::WarriorSave::FightWins& fw : w.fights) {
+            if (fw.name == "ZONE_1|Tournament|1" && fw.wins == 1) fr_ok = true;
+        }
+        fight_ok = fr_ok;
+        for (const sf2::app::WarriorSave::QuestState& qs : w.quests) {
+            if (qs.name != "StoryTutorialWelcome") quests_cleared = false;
+        }
+        const auto oit = w.offers.find("DailyOffer_3_4");
+        offer_ok = oit != w.offers.end() && oit->second.state == "JustStarted";
+    } catch (const std::exception&) {
+    }
+    check(focus_ok, "MapFocus ZONE_1|Tournament");
+    check(battles_ok, "FirstZoneBundle shows five locked BOSS_*_LOCKED rows; Tournament stays unlocked");
+    check(vars_ok, "Variable ShowUpgrades=1, SurvivalsInARowCount=0, assistant vars intact");
+    check(profile_ok, "Warrior ShowUpgrades=1, Money 80, Experience 280000, Tutorial END, CurrentZone ZONE_1");
+    check(fight_ok, "ZONE_1|Tournament|1 fight record CompletedCount=1");
+    check(quests_cleared, "all completed quest checkpoints cleared (only seed row left)");
+    check(offer_ok, "Offer DailyOffer_3_4 JustStarted");
+    std::filesystem::create_directories("reference/traces");
+    std::filesystem::copy_file(app.save_path(), "reference/traces/native_quest_showupgrades_save.xml",
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "native ShowUpgrades save snapshot written for quest-layer diff");
+    restore_raw();
+    const bool all = checks == passed;
+    std::fprintf(stdout, "[qoracleup] %d passed, %d failed\n", passed, checks - passed);
+    std::fprintf(stdout, "[qoracleup] RESULT %s\n", all ? "PASS" : "FAIL");
+    std::fflush(stdout);
+    return all;
+}
+
 // `--quest-oracle-duel-probe`: oracle-backed differential for the shipped
 // Zone 2 SecondDuelUnlock chain (FightEnter with Fight[ZONE_2|BOSS_HERMIT|2]
 // WinCount>=1 and Duel Locked=1/Available=1): ShowBattle Duel Locked=0,
@@ -5596,6 +5761,7 @@ bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     bool quest_oracle_guard1_win_mode = false;  // --quest-oracle-g1win-probe
     bool quest_oracle_hermit_mode = false;  // --quest-oracle-hermit-probe
     bool quest_oracle_lynx_win_mode = false;  // --quest-oracle-lynxwin-probe
+    bool quest_oracle_showupgrades_mode = false;  // --quest-oracle-showupgrades-probe
     bool quest_oracle_duel_unlock_mode = false;  // --quest-oracle-duelunlock-probe
     bool quest_oracle_lynx_beaten_mode = false;  // --quest-oracle-lynxbeaten-probe
     bool quest_oracle_duel_mode = false;  // --quest-oracle-duel-probe
@@ -6011,6 +6177,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         {"--quest-oracle-g1win-probe", &quest_oracle_guard1_win_mode},
         {"--quest-oracle-hermit-probe", &quest_oracle_hermit_mode},
         {"--quest-oracle-lynxwin-probe", &quest_oracle_lynx_win_mode},
+        {"--quest-oracle-showupgrades-probe", &quest_oracle_showupgrades_mode},
         {"--quest-oracle-duelunlock-probe", &quest_oracle_duel_unlock_mode},
         {"--quest-oracle-lynxbeaten-probe", &quest_oracle_lynx_beaten_mode},
         {"--quest-oracle-duel-probe", &quest_oracle_duel_mode},
@@ -7918,6 +8085,11 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     }
     if (quest_oracle_lynx_win_mode) {
         const bool ok = quest_oracle_lynx_win_probe_run(app);
+        app.shutdown();
+        return ok ? 0 : 1;
+    }
+    if (quest_oracle_showupgrades_mode) {
+        const bool ok = quest_oracle_showupgrades_probe_run(app);
         app.shutdown();
         return ok ? 0 : 1;
     }
