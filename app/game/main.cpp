@@ -3433,8 +3433,8 @@ static bool quest_oracle_final_battle_probe_run(App& app) {
                   std::atoi(st->second.c_str()) <= 42;
         // JS `Bya` rescales in-memory `Tb` by 10^(4-0) (ceil) to 822 but does
         // not rewrite the XML `Money` attr until a later `Fr`; the port keeps
-        // the display-scaled internal `money` (822). `Money` is not part of
-        // the canonical row diff (Variable/Battle/Quest/Offer/MapFocus).
+        // internal display money 822 while the save writer preserves raw
+        // XML Money=8214375 (also after reload scaling).
         profile_ok = w.money == 822 && w.bonus == 355 &&
                      w.experience == 280000 &&
                      w.story_step() == "END" && w.current_zone == "ZONE_IM" &&
@@ -3462,6 +3462,17 @@ static bool quest_oracle_final_battle_probe_run(App& app) {
     std::filesystem::copy_file(app.save_path(), "reference/traces/native_quest_zone6_final_battle_save.xml",
                                std::filesystem::copy_options::overwrite_existing, ec);
     check(!ec, "native Final Battle save snapshot written for quest-layer diff");
+    {
+        std::ifstream snap("reference/traces/native_quest_zone6_final_battle_save.xml",
+                           std::ios::binary);
+        std::string raw((std::istreambuf_iterator<char>(snap)),
+                        std::istreambuf_iterator<char>());
+        const bool raw_ok =
+            raw.find("Money=\"8214375\"") != std::string::npos &&
+            raw.find("DenominationDigits=\"4\"") != std::string::npos &&
+            raw.find("CoinIcon=\"platinum\"") != std::string::npos;
+        check(raw_ok, "native save raw XML Money=8214375 with DenominationDigits=4 CoinIcon=platinum");
+    }
     restore_raw();
     const bool all = checks == passed;
     std::fprintf(stdout, "[qoraclefin] %d passed, %d failed\n", passed, checks - passed);

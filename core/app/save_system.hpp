@@ -52,6 +52,14 @@ struct WarriorSave {
     // prices reach 1.9e13, so a 32-bit int (2.147e9) cannot represent them.
     // int64 is exact for every JS integer magnitude here (< 2^53).
     std::int64_t money = 0;
+    // JS keeps two views of money: internal display units `Tb` (rescaled by
+    // `Bya` with 10^DenominationDigits) and the persisted XML `<Warrior
+    // Money>` attribute, which `Fr` writes as `Tb * 10^digits`. `Bya` alone
+    // does not rewrite XML Money, so after a Denomination action the raw attr
+    // can legitimately differ from `money`; keep the raw attr override while
+    // `money` still equals `money_override_internal`.
+    std::int64_t money_raw_override = -1;
+    std::int64_t money_override_internal = 0;
     // `p.o.fd` (the Ruby/Bonus balance). The fight reward's `Uo` is granted
     // here (`Ewa(Uo,3)` -> `vl(fd+Uo,3)`); int64 to match the JS number and
     // the int64 reward flow. JS default 0: `this.vl(xb(a.attributes.get(

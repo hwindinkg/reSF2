@@ -198,6 +198,17 @@ WarriorSave parse_save_text(const std::string& text_in, const std::string& path)
     // save attrs (`On` -> `xtb`/`mtb`). Absent in the seed -> 0/"".
     out.denomination_digits = warrior.attribute("DenominationDigits").as_int(0);
     out.coin_icon = warrior.attribute("CoinIcon").as_string("");
+    // JS world ctor reads `Money` then `DenominationDigits` then calls `Bya()`
+    // (ceil divide by 10^digits) to get the in-memory `Tb`; the raw XML attr
+    // stays in base units until `Fr` rewrites it.
+    if (out.denomination_digits > 0 && out.money > 0) {
+        const double scale = std::pow(10.0, out.denomination_digits);
+        const std::int64_t raw = out.money;
+        out.money = static_cast<std::int64_t>(
+            std::ceil(static_cast<double>(raw) / scale));
+        out.money_raw_override = raw;
+        out.money_override_internal = out.money;
+    }
     // NOTE: there is no `GameClock` save attribute in the JS (the clock is
     // derived from `Date.now()` each boot, see `live_clock`). Nothing to read.
 
@@ -797,7 +808,19 @@ void SaveSystem::save(const WarriorSave& w) {
         throw std::runtime_error("SaveSystem: cannot save — no <Warrior>");
     }
 
-    warrior.attribute("Money").set_value(w.money);
+    {
+        pugi::xml_attribute m = warrior.attribute("Money");
+        if (!m) m = warrior.append_attribute("Money");
+        if (w.money_raw_override >= 0 && w.money == w.money_override_internal) {
+            m.set_value(w.money_raw_override);
+        } else {
+            long long scale = 1;
+            for (int i = 0; i < w.denomination_digits && scale < 1000000000000LL; ++i) {
+                scale *= 10;
+            }
+            m.set_value(w.money * scale);
+        }
+    }
     // `IMa` (L127907) writes `PaidMoney` via `hL`; the seed carries no attr, so
     // append only when the field is set (a present-but-zero attr is preserved).
     {

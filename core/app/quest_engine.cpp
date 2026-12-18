@@ -5642,6 +5642,13 @@ void QuestEngine::apply_effects(App& app, const QuestSideEffects& fx) {
         for (const QuestSideEffects::DenominationWrite& dw : fx.denominations) {
             const int old_kq = w.denomination_digits;
             const int new_kq = dw.digits;
+            const std::int64_t persisted_before =
+                (w.money_raw_override >= 0 &&
+                 w.money == w.money_override_internal)
+                    ? w.money_raw_override
+                    : static_cast<std::int64_t>(
+                          static_cast<double>(w.money) *
+                          std::pow(10.0, old_kq));
             w.denomination_digits = new_kq;
             w.coin_icon = dw.icon;
             if (new_kq != old_kq) {
@@ -5662,6 +5669,9 @@ void QuestEngine::apply_effects(App& app, const QuestSideEffects& fx) {
                 };
                 rescale(w.money);
                 rescale(w.paid_money);
+                // `Bya` updates in-memory `Tb` but not the XML `Money` attr.
+                w.money_raw_override = persisted_before;
+                w.money_override_internal = w.money;
             }
             dirty = true;
             std::fprintf(stdout,

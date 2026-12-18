@@ -507,16 +507,19 @@ runs Sensei/Thief (2 pages)/Sensei/Thief; `Intermission_Beginning` runs
 Intermission_Denomination` (`Denomination` 4/platinum, `Wait 80`, two
 Assistant dialogs, `SetMapFocus ZONE_1|BOSS_LYNX_INTERMISSION`). The Dojo
 `SceneLoaded` flush leaves only the seed `StoryTutorialWelcome` quest row.
-Native probe verifies 39 checks and equals the OracleShell save on all 56
+Native probe verifies 40 checks and equals the OracleShell save on all 56
 canonical rows (Variable/Battle/Quest/Offer/MapFocus), including the exact
 20-row battle table, delta 0, OfferTimer 0 s. `StrangerTriggerLevel=
 ?UniformIntRandom[40,42]` is excluded as a single nondeterministic RNG draw
-(oracle 40; probe checks 40..42). Known measured nuance outside the canonical
-rows: JS `Bya` rescales in-memory `Tb` from the 8,214,375 gold balance to 822
-platinum units (ceil) but does not rewrite the XML `Money` attribute until a
-later `Fr`; the port keeps the display-scaled internal `money=822` and writes
-it raw, so Warrior `Money`/`FightIDS` (the port also never persists
-`FightIDS`) differ from the oracle XML while all compared rows match.
+(oracle 40; probe checks 40..42). Denomination persistence now matches JS:
+`Bya` rescales the in-memory `Tb` to 822 platinum units (ceil) while the raw
+XML `<Warrior Money>` attribute stays `8214375` until a later `Fr`; the port
+tracks a raw-attribute override for that state and rescales on reload from
+`Money=8214375, DenominationDigits=4` back to internal `822` (probe checks raw
+XML too). Remaining port-vs-oracle Warrior XML differences outside the
+canonical rows: the port never persists `FightIDS`, does not model Denomination
+item price propagation (`Pile_Coins_Platinum` etc.), and the synthetic probe
+does not deduct fight energy (`Power` stays 10 vs oracle 4).
 
 ## Transition tick timing (measured and equated)
 
