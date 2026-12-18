@@ -543,6 +543,23 @@ Group.split("|")` in JS `lcb`). The shipped group targets include
 `DuelService|FightEnter`; the port now parses groups and matches them for
 pending/queued/deferred matches and control-lock ownership.
 
+`quest-oracle-questbattle` (`--quest-oracle-questbattle-probe`) covers the
+Zone 6 `Zone6FightBefore5Guardian` quest-fight redirect on a real OracleShell
+map click on `ZONE_6|BOSS_SAMURAI|5` (custom seed = `Huntress_beaten` final
+save with `BOSS_SAMURAI` fights 1..4 records, `Power=10`, `MapFocus
+ZONE_6|BOSS_SAMURAI|5`): `FightEnter BOSS_SAMURAI|5` fires
+`Zone6DuelUnlock` (`ShowBattle Duel Locked=0`, `CurrentDuel=ZONE_6|Duel|1`,
+`MapFocus ZONE_6|Duel`) and `Zone6FightBefore5Guardian`
+(`ClearQuestQueue Zone6Guard5Greetings` + `<Fight ZONE_6|QuestBattle|1/>`);
+the QuestBattle entry fires `Zone6FightBefore5GuardianDialog` (`NAME_SHOGUN`
+then `NAME_GENERAL` `<Fight>`); `QuestBattle|1` Win runs
+`Zone6FightBefore5GuardianWon` (May `zone_6_quest_fight_won` dialog),
+`CheckOffersStartOnFightEnd` and `SurvivalCounterReset`. The Dojo
+`SceneLoaded` flush leaves only the seed `StoryTutorialWelcome` quest row.
+Native probe verifies 22 checks and equals the OracleShell save on all 59
+canonical rows, delta 0, OfferTimer 0 s; `Money=815625` (806250 reward),
+`Power=4`, `FightIDS=ZONE_6|BOSS_SAMURAI|5` also match.
+
 ## Transition tick timing (measured and equated)
 
 `ui-boot-nav` gates the 15-transition state/active/depth sequence **and** the
