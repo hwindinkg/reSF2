@@ -376,6 +376,30 @@ CurrentZone ZONE_2, battles, vars, offer, cleared checkpoints) and equals the
 OracleShell save on all 31 canonical rows (Variable/Battle/Quest/Offer/
 MapFocus), delta 0, OfferTimer 1 s.
 
+`quest-oracle-butcherbeaten` (`--quest-oracle-butcherbeaten-probe`) covers the
+Zone 3 finale `Butcher_beaten` chain on a real OracleShell fight Win of
+`ZONE_3|BOSS_BUTCHER|6` (custom seed = `Hermit_beaten` final save with its
+`MapFocus` attr stripped, then the normal `battle=BOSS_BUTCHER`/`fight=6`/
+`equip`/`armor`/`level` query transforms + `forceWin`): `FightEnter` fires
+`SecondDuelUnlock` (May `tutorial_girl_duel_2` dialog + notification) and
+`Zone3DuelUnlock` before `Butcher_greetings` (`NAME_BUTCHER` `<Fight>` dialog
+-> `Zone3ButcherGreetings=1`); `FightEnd Win` runs `Butcher_beaten` (five
+dialogs: `NAME_BUTCHER`, `drop_name_redseal` `<GiveItem>`, Sensei, May,
+Thief), then Zone 4 attach/ToggleItems/battle visibility/`SetCurrentZone`/
+`SetMapFocus`, `Wait 95`, Zone 4 Tournament/Duel/Survival/Challenge
+`ShowBattle`, `Checkpoint`, `Wait 60`, `ActScreen Act_4`, Sensei/Thief/Thief/
+May/Thief `zone4_begin` dialogs and `FightsLeftReminder`; same-pass
+`UnlockHardmode` (`ShowBattle ZONE_3|BOSS_HARDMODE`, `HideBattle
+ZONE_3|BOSS_BUTCHER`), `CheckOffersStartOnFightEnd` (Offer
+`DailyOffer_3_4` JustStarted) and `SurvivalCounterReset`. The Dojo
+`SceneLoaded` flush leaves only the seed `StoryTutorialWelcome` quest row.
+Native probe verifies 33 checks (dialog order, `<Fight>` launch, wait frames,
+Money 375, Experience 280000, Tutorial END, CurrentZone ZONE_4, battles,
+vars, offer, cleared checkpoints) and equals the OracleShell save on all 45
+canonical rows (Variable/Battle/Quest/Offer/MapFocus), delta 0, OfferTimer
+0 s. `StrangerTriggerLevel=?UniformIntRandom[20,23]` is excluded as a single
+nondeterministic RNG draw (oracle 23; probe checks 20..23).
+
 ## Transition tick timing (measured and equated)
 
 `ui-boot-nav` gates the 15-transition state/active/depth sequence **and** the

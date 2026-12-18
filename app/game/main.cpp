@@ -2327,6 +2327,233 @@ static bool quest_oracle_guard3_win_probe_run(App& app) {
     return all;
 }
 
+// `--quest-oracle-butcherbeaten-probe`: oracle-backed differential for the
+// Zone 3 finale `Butcher_beaten` chain on a real OracleShell fight Win of
+// `ZONE_3|BOSS_BUTCHER|6` (custom seed = Hermit_beaten final save with
+// MapFocus stripped + battle=BOSS_BUTCHER/fight=6/equip/armor/level query
+// transforms; forceWin): FightEnter fires SecondDuelUnlock (May
+// tutorial_girl_duel_2 dialog + notification) and Zone3DuelUnlock before
+// Butcher_greetings (NAME_BUTCHER <Fight> dialog -> Zone3ButcherGreetings=1);
+// FightEnd Win -> Butcher_beaten (NAME_BUTCHER, drop_name_redseal GiveItem,
+// Sensei, May, Thief) -> Wait 95 -> Zone4 battle visibility/SetCurrentZone/
+// SetMapFocus -> Checkpoint -> Wait 60 -> ActScreen Act_4 -> zone4_begin
+// Sensei/Thief/Thief/May/Thief dialogs -> FightsLeftReminder; plus
+// UnlockHardmode (ShowBattle ZONE_3|BOSS_HARDMODE, HideBattle
+// ZONE_3|BOSS_BUTCHER), CheckOffersStartOnFightEnd, SurvivalCounterReset.
+// StrangerTriggerLevel is `?UniformIntRandom[20,23]` (oracle 23), excluded
+// from row diff and range-checked 20..23 by the probe.
+static bool quest_oracle_butcher_beaten_probe_run(App& app) {
+    glfwHideWindow(app.renderer().window());
+    int checks = 0, passed = 0;
+    auto check = [&](bool ok, const std::string& what) {
+        ++checks;
+        if (ok) ++passed;
+        std::fprintf(stdout, "[qoracle3bb] %s %s\n", ok ? "PASS" : "FAIL", what.c_str());
+        std::fflush(stdout);
+    };
+    std::string raw_orig;
+    {
+        std::ifstream in(app.save_path(), std::ios::binary);
+        raw_orig.assign(std::istreambuf_iterator<char>(in),
+                        std::istreambuf_iterator<char>());
+    }
+    const auto restore_raw = [&]() {
+        if (!raw_orig.empty()) {
+            std::ofstream out(app.save_path(), std::ios::binary);
+            out.write(raw_orig.data(), static_cast<std::streamsize>(raw_orig.size()));
+        }
+    };
+    const char* seed_path = "reference/traces/ui/oracle_quest_zone3_butcher_beaten_seed.xml";
+    std::error_code ec;
+    std::filesystem::copy_file(seed_path, app.save_path(),
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "oracle Butcher_beaten seed XML copied to save path");
+    app.set_headless_frames(0);
+    QuestEngine& q = app.quest_engine();
+    q.clear_dialogs();
+    q.unlock_nav();
+    q.unlock_controls();
+    q.reset_session_for_reload();
+    q.load_persisted_save_state(app);
+    oracle_probe_boot_events(app, q);
+    const auto var_get = [&](const char* name) -> std::string {
+        try {
+            const sf2::app::WarriorSave w = app.save().load();
+            const auto it = w.variables.find(name);
+            if (it != w.variables.end()) return it->second;
+        } catch (const std::exception&) {
+        }
+        return std::string();
+    };
+    const auto title = [&]() -> std::string {
+        const EngineDialog* d = q.modal_top();
+        return d != nullptr ? d->title : std::string();
+    };
+    const auto has = [](const std::vector<std::string>& v, const char* n) {
+        return std::find(v.begin(), v.end(), n) != v.end();
+    };
+    QuestJournal j;
+    j.fight = "ZONE_3|BOSS_BUTCHER|6";
+    j.player_level = 52;
+    std::vector<std::string> fired_enter = q.fire(app, "FightEnter", j);
+    check(has(fired_enter, "SecondDuelUnlock") &&
+              has(fired_enter, "Zone3DuelUnlock") &&
+              has(fired_enter, "Butcher_greetings"),
+          "FightEnter fight6 matches SecondDuelUnlock + Zone3DuelUnlock + Butcher_greetings");
+    check(q.has_modal() && title() == "characterMay",
+          "SecondDuelUnlock parks May tutorial_girl_duel_2 dialog first");
+    q.press_dialog(app, 1);  // May OK -> SecondDuelUnlock/Zone3DuelUnlock notifications
+    check(q.has_modal() && title() == "NAME_BUTCHER",
+          "pumped Butcher_greetings parks NAME_BUTCHER <Fight> dialog");
+    std::vector<std::string> fights = q.press_dialog(app, 1);
+    check(!fights.empty() && fights.front() == "ZONE_3|BOSS_BUTCHER|6",
+          "NAME_BUTCHER dialog <Fight> launches ZONE_3|BOSS_BUTCHER|6");
+    check(var_get("Zone3ButcherGreetings") == "1",
+          "Butcher greeting sets Zone3ButcherGreetings=1");
+    check(var_get("CurrentDuel") == "ZONE_3|Duel|1",
+          "Zone3DuelUnlock sets CurrentDuel=ZONE_3|Duel|1");
+    try {
+        sf2::app::WarriorSave w = app.save().load();
+        sf2::app::WarriorSave::FightWins& fr =
+            w.fight_record_or_create("ZONE_3|BOSS_BUTCHER|6");
+        fr.wins = 1;
+        w.money = 375;
+        w.experience = 280000;
+        app.save().save(w);
+    } catch (const std::exception&) {
+    }
+    QuestJournal wj;
+    wj.fight = "ZONE_3|BOSS_BUTCHER|6";
+    wj.fight_result = "Win";
+    wj.player_level = 52;
+    std::vector<std::string> fired_win = q.fire(app, "FightEnd", wj);
+    check(has(fired_win, "Butcher_beaten"),
+          "FightEnd Win matches Butcher_beaten");
+    check(has(fired_win, "UnlockHardmode"),
+          "FightEnd Win fight6 matches UnlockHardmode");
+    check(has(fired_win, "CheckOffersStartOnFightEnd"),
+          "FightEnd Win matches CheckOffersStartOnFightEnd");
+    check(has(fired_win, "SurvivalCounterReset"),
+          "FightEnd Win matches SurvivalCounterReset");
+    check(q.has_modal() && title() == "NAME_BUTCHER",
+          "Butcher_beaten parks NAME_BUTCHER dialog");
+    q.press_dialog(app, 1);  // butcher_beaten_1
+    check(q.has_modal() && title() == "drop_name_redseal",
+          "drop_name_redseal seal dialog queued");
+    q.press_dialog(app, 1);  // seal + GiveItem
+    check(q.has_modal() && title() == "characterSensei",
+          "GiveItem button resumes to Sensei dialog");
+    q.press_dialog(app, 1);  // butcher_beaten_2
+    check(q.has_modal() && title() == "characterMay",
+          "May dialog queued");
+    q.press_dialog(app, 1);  // butcher_beaten_3
+    check(q.has_modal() && title() == "characterThief",
+          "Thief dialog queued");
+    q.press_dialog(app, 1);  // butcher_beaten_4 -> post-dialog actions -> Wait95
+    check(q.pending_run_count() == 1,
+          "post-dialog chain suspends on Wait 95 frames");
+    check(var_get("CurrentZone") == "ZONE_4" &&
+              var_get("globZoneToCheck") == "ZONE_4" &&
+              var_get("ShopDownloadOffer") == "0" &&
+              var_get("promo_FirstPayment_Flag") == "0",
+          "pre-Wait actions set Zone4 users vars");
+    for (int i = 0; i < 95; ++i) q.tick(app);
+    check(q.pending_run_count() == 1,
+          "Wait 95 elapsed -> post-Wait chain hits Wait 60");
+    for (int i = 0; i < 60; ++i) q.tick(app);
+    check(q.has_modal() && title() == "characterSensei",
+          "Wait 60 + ActScreen(Act_4) reaches zone4_begin_1 Sensei dialog");
+    q.press_dialog(app, 1);  // zone4_begin_1
+    check(q.has_modal() && title() == "characterThief",
+          "zone4_begin_2 Thief dialog queued");
+    q.press_dialog(app, 1);  // zone4_begin_2
+    check(q.has_modal() && title() == "characterThief",
+          "zone4_begin_3 Thief dialog queued");
+    q.press_dialog(app, 1);  // zone4_begin_3
+    check(q.has_modal() && title() == "characterMay",
+          "zone4_begin_4 May dialog queued");
+    q.press_dialog(app, 1);  // zone4_begin_4
+    check(q.has_modal() && title() == "characterThief",
+          "zone4_begin_5 Thief dialog queued");
+    q.press_dialog(app, 1);  // zone4_begin_5 OK -> FightsLeftReminder
+    check(!q.has_modal(),
+          "zone4_begin_5 OK completes Butcher_beaten + pumped offer quest");
+    bool focus_ok = false, battles_ok = false, vars_ok = false;
+    bool quests_cleared = true, profile_ok = false, fight_ok = false;
+    bool offer_ok = false;
+    try {
+        const sf2::app::WarriorSave w = app.save().load();
+        focus_ok = w.map_focus == "ZONE_4|BOSS_WASP";
+        const auto* z4b = w.find_battle("ZONE_4", "BOSS_WASP");
+        const auto* z4t = w.find_battle("ZONE_4", "Tournament");
+        const auto* z4d = w.find_battle("ZONE_4", "Duel");
+        const auto* z4s = w.find_battle("ZONE_4", "Survival");
+        const auto* z4c = w.find_battle("ZONE_4", "Challenge");
+        const auto* z3h = w.find_battle("ZONE_3", "BOSS_HARDMODE");
+        const auto* z3b = w.find_battle("ZONE_3", "BOSS_BUTCHER");
+        const auto* z3d = w.find_battle("ZONE_3", "Duel");
+        const auto* z3c = w.find_battle("ZONE_3", "Challenge");
+        const auto* z2b = w.find_battle("ZONE_2", "BOSS_HERMIT");
+        const auto* z2d = w.find_battle("ZONE_2", "Duel");
+        const auto* z2c = w.find_battle("ZONE_2", "Challenge");
+        battles_ok = z4b != nullptr && !z4b->locked && !z4b->hidden &&
+                    z4b->replay_count == 0 &&
+                    z4t != nullptr && !z4t->locked &&
+                    z4d != nullptr && z4d->locked &&
+                    z4s != nullptr && !z4s->locked &&
+                    z4c != nullptr && z4c->locked &&
+                    z3h != nullptr && !z3h->locked && !z3h->hidden &&
+                    z3b == nullptr &&
+                    z3d != nullptr && !z3d->locked &&
+                    z3c != nullptr && z3c->locked &&
+                    z2b != nullptr && !z2b->locked &&
+                    z2d != nullptr && !z2d->locked &&
+                    z2c != nullptr && z2c->locked;
+        const auto cz = w.variables.find("CurrentZone");
+        const auto gz = w.variables.find("globZoneToCheck");
+        const auto cd = w.variables.find("CurrentDuel");
+        const auto b3 = w.variables.find("Zone3ButcherGreetings");
+        const auto st = w.variables.find("StrangerTriggerLevel");
+        vars_ok = cz != w.variables.end() && cz->second == "ZONE_4" &&
+                  gz != w.variables.end() && gz->second == "ZONE_4" &&
+                  cd != w.variables.end() && cd->second == "ZONE_3|Duel|1" &&
+                  b3 != w.variables.end() && b3->second == "1" &&
+                  st != w.variables.end() &&
+                  std::atoi(st->second.c_str()) >= 20 &&
+                  std::atoi(st->second.c_str()) <= 23;
+        profile_ok = w.money == 375 && w.experience == 280000 &&
+                     w.story_step() == "END" && w.current_zone == "ZONE_4";
+        bool fr_ok = false;
+        for (const sf2::app::WarriorSave::FightWins& fw : w.fights) {
+            if (fw.name == "ZONE_3|BOSS_BUTCHER|6" && fw.wins == 1) fr_ok = true;
+        }
+        fight_ok = fr_ok;
+        for (const sf2::app::WarriorSave::QuestState& qs : w.quests) {
+            if (qs.name != "StoryTutorialWelcome") quests_cleared = false;
+        }
+        const auto oit = w.offers.find("DailyOffer_3_4");
+        offer_ok = oit != w.offers.end() && oit->second.state == "JustStarted";
+    } catch (const std::exception&) {
+    }
+    check(focus_ok, "MapFocus ZONE_4|BOSS_WASP");
+    check(battles_ok, "Zone4 + Zone3 hardmode/Duel + Zone2 battles shown/locked as authored; BOSS_BUTCHER hidden");
+    check(vars_ok, "CurrentZone/globZoneToCheck ZONE_4, CurrentDuel ZONE_3|Duel|1, Zone3ButcherGreetings=1, StrangerTriggerLevel 20..23");
+    check(profile_ok, "Money 375, Experience 280000, Tutorial END, CurrentZone ZONE_4");
+    check(fight_ok, "ZONE_3|BOSS_BUTCHER|6 fight record CompletedCount=1");
+    check(quests_cleared, "all completed quest checkpoints cleared (only seed row left)");
+    check(offer_ok, "Offer DailyOffer_3_4 JustStarted");
+    std::filesystem::create_directories("reference/traces");
+    std::filesystem::copy_file(app.save_path(), "reference/traces/native_quest_zone3_butcher_beaten_save.xml",
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "native Butcher_beaten save snapshot written for quest-layer diff");
+    restore_raw();
+    const bool all = checks == passed;
+    std::fprintf(stdout, "[qoracle3bb] %d passed, %d failed\n", passed, checks - passed);
+    std::fprintf(stdout, "[qoracle3bb] RESULT %s\n", all ? "PASS" : "FAIL");
+    std::fflush(stdout);
+    return all;
+}
+
 // `--quest-oracle-duel-probe`: oracle-backed differential for the shipped
 // Zone 2 SecondDuelUnlock chain (FightEnter with Fight[ZONE_2|BOSS_HERMIT|2]
 // WinCount>=1 and Duel Locked=1/Available=1): ShowBattle Duel Locked=0,
@@ -6106,6 +6333,7 @@ bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     bool quest_oracle_guard1_win_mode = false;  // --quest-oracle-g1win-probe
     bool quest_oracle_hermit_mode = false;  // --quest-oracle-hermit-probe
     bool quest_oracle_lynx_win_mode = false;  // --quest-oracle-lynxwin-probe
+    bool quest_oracle_butcher_beaten_mode = false;  // --quest-oracle-butcherbeaten-probe
     bool quest_oracle_guard3_win_mode = false;  // --quest-oracle-g3win-probe
     bool quest_oracle_firsttournament_mode = false;  // --quest-oracle-firsttournament-probe
     bool quest_oracle_showupgrades_mode = false;  // --quest-oracle-showupgrades-probe
@@ -6524,6 +6752,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         {"--quest-oracle-g1win-probe", &quest_oracle_guard1_win_mode},
         {"--quest-oracle-hermit-probe", &quest_oracle_hermit_mode},
         {"--quest-oracle-lynxwin-probe", &quest_oracle_lynx_win_mode},
+        {"--quest-oracle-butcherbeaten-probe", &quest_oracle_butcher_beaten_mode},
         {"--quest-oracle-g3win-probe", &quest_oracle_guard3_win_mode},
         {"--quest-oracle-firsttournament-probe", &quest_oracle_firsttournament_mode},
         {"--quest-oracle-showupgrades-probe", &quest_oracle_showupgrades_mode},
@@ -8434,6 +8663,11 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     }
     if (quest_oracle_lynx_win_mode) {
         const bool ok = quest_oracle_lynx_win_probe_run(app);
+        app.shutdown();
+        return ok ? 0 : 1;
+    }
+    if (quest_oracle_butcher_beaten_mode) {
+        const bool ok = quest_oracle_butcher_beaten_probe_run(app);
         app.shutdown();
         return ok ? 0 : 1;
     }
