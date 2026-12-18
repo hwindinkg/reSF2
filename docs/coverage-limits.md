@@ -339,6 +339,43 @@ exposed and fixed a port divergence: `SaveSystem` now normalizes the loaded
 `MapFocus` attr by dropping the fight index (`ZONE_1|Tournament|1` ->
 `ZONE_1|Tournament`), matching JS `m5`/`hb.jCa` save semantics.
 
+`quest-oracle-firsttournament` (`--quest-oracle-firsttournament-probe`) covers
+the Zone 1 Tournament fight 1 Win branch with `zone_1/story.xml` attached
+(`wins=ZONE_1|BOSS_LYNX|1:1`) and `ShowUpgrades` enabled (`assistvars=1` seed
+without the ShowUpgrades guard variable, level=52/trident/mantle +
+`forceWin`): `FightEnd Win` matches both `FirstTournamentWon` (default
+priority 0) and `ShowUpgrades` (priority -10), and the sequential matched-quest
+queue parks the May `tutorial_girl_winn_tournament_1` dialog first; after OK
+it pumps the May `upgrades_unlocked` dialog (Left `dlgLaterBtn` chosen as in
+the oracle -> Users `ShowUpgrades=1`, Warrior `ShowUpgrades=1`), while
+`FirstZoneBundle` shows the five locked `ZONE_2..6|BOSS_*_LOCKED` battle rows
+and `CheckOffersStartOnFightEnd`/`SurvivalCounterReset` run. The Dojo
+`SceneLoaded` flush leaves only the seed `StoryTutorialWelcome` quest row and
+normalizes `MapFocus` to `ZONE_1|Tournament`. Native probe verifies 19 checks
+(order of dialogs, Money 80, Experience 280000, Warrior `ShowUpgrades=1`,
+Tutorial END, CurrentZone ZONE_1, locked bosses, offer, cleared checkpoints)
+and equals the OracleShell save on all 26 canonical rows (Variable/Battle/
+Quest/Offer/MapFocus), delta 0, OfferTimer 2 s.
+
+`quest-oracle-guard3-win` (`--quest-oracle-g3win-probe`) covers the Zone 2
+Guard3 WIN branch on a real OracleShell fight Win of `ZONE_2|BOSS_HERMIT|3`
+(fight=3 + `wins=ZONE_1|BOSS_LYNX|6:1` + `guard1vars=1`,
+level=52/trident/mantle + `forceWin`): boot `ZONE_2_unlock_exception` shows
+the Zone 2 battle rows; `FightEnter` fires `SecondDuelUnlock` (priority 998:
+May `tutorial_girl_duel_2` dialog then duel Notification bar, `ShowBattle`
+Duel `Locked=0`, `SetMapFocus ZONE_2|Duel`, `CurrentDuel`/
+`DoNotShowDuelNotify`) and then pumps `Zone2Guard3Greetings`
+(`NAME_MANTIS` `<Fight>` dialog -> `Zone2Guard3Greetings=1`);
+`FightEnd Win` runs `Zone2Guard3Defeated` (three dialogs: `NAME_MANTIS`,
+Sensei, May; `SecondDuelUnlock` does not re-fire), plus
+`CheckOffersStartOnFightEnd` (Offer `DailyOffer_3_4` JustStarted) and
+`SurvivalCounterReset`. The Dojo `SceneLoaded` flush leaves only the seed
+`StoryTutorialWelcome` quest row. Native probe verifies 23 checks (dialog
+order, `<Fight>` launch, money 2545, experience 280000, Tutorial END,
+CurrentZone ZONE_2, battles, vars, offer, cleared checkpoints) and equals the
+OracleShell save on all 31 canonical rows (Variable/Battle/Quest/Offer/
+MapFocus), delta 0, OfferTimer 1 s.
+
 ## Transition tick timing (measured and equated)
 
 `ui-boot-nav` gates the 15-transition state/active/depth sequence **and** the

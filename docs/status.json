@@ -9,17 +9,17 @@
     "velocity_over_tolerance": 0
   },
   "file_loc": {
-    "measured_lines": 151626,
+    "measured_lines": 152047,
     "missing_lines": 7604,
     "missing_pct": 5,
-    "ported_lines": 73923,
+    "ported_lines": 73939,
     "ported_pct": 49,
-    "verified_lines": 70099,
+    "verified_lines": 70504,
     "verified_pct": 46
   },
-  "gates_at_zero": 253,
+  "gates_at_zero": 255,
   "gates_known_nonzero": 0,
-  "gates_total": 253,
+  "gates_total": 255,
   "generated_by": "harness/readme_status.py (called by harness/gates.py --full)",
   "known_nonzero_gates": [],
   "known_nonzero_groups": {
@@ -101,6 +101,14 @@
     "result": "native rows == oracle rows; both deltas add Shroud_Loss 10 Users vars + reminder flags 0 + 3 Zone7 Battle records + Offer/Timer + MapFocus=ZONE_7|Tournament",
     "seed": "reference/traces/ui/oracle_quest_zone7_shroud_loss_seed.xml"
   },
+  "quest_oracle_first_tournament": {
+    "chain": "Zone1 Tournament fight 1 Win sequential FirstTournamentWon + ShowUpgrades (wins=ZONE_1|BOSS_LYNX|1:1 so zone_1/story.xml attached; assistvars seed w/o ShowUpgrades guard var, level=52/trident/mantle): FightEnd Win -> priority 0 FirstTournamentWon May tutorial_girl_winn_tournament_1 dialog, then priority -10 ShowUpgrades May upgrades_unlocked dialog Left dlgLaterBtn (oracle Left) -> Users ShowUpgrades=1; FirstZoneBundle five locked BOSS_*_LOCKED rows; CheckOffersStartOnFightEnd (Offer DailyOffer_3_4), SurvivalCounterReset; Dojo flush",
+    "compares": "canonical Variable/Battle/Quest/Offer/MapFocus rows + deltas vs shared seed (26 rows) + offer Timer (<=5s clock tolerance) + profile Money 80/Experience 280000/Warrior ShowUpgrades=1/Tutorial END/Fight record checks",
+    "gate": "quest-oracle-firsttournament",
+    "oracle_save": "reference/traces/ui/oracle_quest_firsttournament_save.xml",
+    "result": "native rows == oracle rows; both deltas add five locked ZONE_2..6|BOSS_*_LOCKED Battle rows, MapFocus ZONE_1|Tournament, Offer DailyOffer_3_4 JustStarted, vars ShowUpgrades=1 + SurvivalsInARowCount=0; all completed quest checkpoint rows cleared; OfferTimer delta 2s; verifies sequential matched-quest dialog ordering FirstTournamentWon before ShowUpgrades",
+    "seed": "reference/traces/ui/oracle_quest_firsttournament_seed.xml"
+  },
   "quest_oracle_guard1_win": {
     "chain": "Zone2 Guard1Defeated WIN branch: real OracleShell fight Win on ZONE_2|BOSS_HERMIT|1 fight 1 (harness forceWin KO injection on level=52 trident/mantle seed + FirstGuardBeaten Users vars + persisted ShowUpgrades=1) -> FightEnter NAME_DRAGON greeting (<Fight>) sets Zone2Guard1Greetings=1; FightEnd Win NAME_DRAGON MORE/OK dialogs -> CheckOffersStartOnFightEnd -> Dojo SceneLoaded flush",
     "compares": "canonical Variable/Battle/Quest/Offer/MapFocus rows + deltas vs shared seed (29 rows) + offer Timer (<=5s clock tolerance)",
@@ -132,6 +140,14 @@
     "oracle_save": "reference/traces/ui/oracle_quest_zone2_guard2_win_save.xml",
     "result": "native rows == oracle rows; both deltas add 5 Zone2 Battle records, MapFocus=ZONE_2|Duel, Offer/Timer, vars CurrentDuel=ZONE_2|Duel|1 + DoNotShowDuelNotify=1 + Zone2Guard2Greetings=1 + boot vars; all completed quest checkpoint rows cleared (only seed StoryTutorialWelcome remains); OracleTimer delta 1s. Drove JS sequential matched-quest queue (one quest runs at a time; SC=0 matches wait behind a parked dialog) and bar Notification exclusion from active-quest checks",
     "seed": "reference/traces/ui/oracle_quest_zone2_guard2_win_seed.xml"
+  },
+  "quest_oracle_guard3_win": {
+    "chain": "Zone2 Guard3 WIN branch (FightEnd ZONE_2|BOSS_HERMIT|3 Win, fight=3 seed + wins ZONE_1|BOSS_LYNX|6:1 + guard1vars): boot ZONE_2_unlock_exception Zone2 battles; FightEnter SecondDuelUnlock May tutorial_girl_duel_2 dialog + Notification bar + ShowBattle Duel Locked=0 + SetMapFocus ZONE_2|Duel; pumped Zone2Guard3Greetings NAME_MANTIS <Fight> dialog -> Zone2Guard3Greetings=1; FightEnd Win Zone2Guard3Defeated dialogs (NAME_MANTIS, Sensei, May) + CheckOffersStartOnFightEnd (Offer DailyOffer_3_4 JustStarted) + SurvivalCounterReset; Dojo flush",
+    "compares": "canonical Variable/Battle/Quest/Offer/MapFocus rows + deltas vs shared seed (31 rows) + offer Timer (<=5s clock tolerance) + profile Money 2545/Experience 280000/Tutorial END/CurrentZone ZONE_2/Fight record checks",
+    "gate": "quest-oracle-guard3-win",
+    "oracle_save": "reference/traces/ui/oracle_quest_zone2_guard3_win_save.xml",
+    "result": "native rows == oracle rows; both deltas add Zone2 battles (BOSS_HERMIT materialized Hidden/Locked/Replay attrs, Duel unlocked, Survival/Tournament unlocked, Challenge locked), MapFocus ZONE_2|Duel, Offer DailyOffer_3_4 JustStarted, vars CurrentDuel=ZONE_2|Duel|1, DoNotShowDuelNotify=1, Zone2Guard3Greetings=1, TournamentsLeftReminderFlag=1, promo_FirstPayment_Flag=0, SurvivalsInARowCount/AZoneCount=0; all completed quest checkpoint rows cleared; OfferTimer delta 1s",
+    "seed": "reference/traces/ui/oracle_quest_zone2_guard3_win_seed.xml"
   },
   "quest_oracle_hermit": {
     "chain": "Zone2 Hermit_beaten WIN branch (FightEnd ZONE_2|BOSS_HERMIT|6 Win, fight=6 seed): FightEnter SecondDuelUnlock May dialog + Hermit_greetings NAME_HERMIT dialog; FightEnd Hermit_beaten 6 dialogs (3 Hermit, greenseal GiveItem, Sensei, May) -> Wait 95 -> Checkpoint -> Wait 60 -> ActScreen Act_3 -> Checkpoint -> Bird/Sensei/May dialogs -> NewShopTabAvailable Notification WaitNotificationClose bar -> CheckOffersStartOnFightEnd + EnableCheckItems + UnlockHardmode -> Dojo SceneLoaded flush",
