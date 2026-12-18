@@ -9,17 +9,17 @@
     "velocity_over_tolerance": 0
   },
   "file_loc": {
-    "measured_lines": 152315,
+    "measured_lines": 152593,
     "missing_lines": 7604,
     "missing_pct": 5,
-    "ported_lines": 73947,
-    "ported_pct": 49,
-    "verified_lines": 70764,
-    "verified_pct": 46
+    "ported_lines": 73955,
+    "ported_pct": 48,
+    "verified_lines": 71034,
+    "verified_pct": 47
   },
-  "gates_at_zero": 256,
+  "gates_at_zero": 257,
   "gates_known_nonzero": 0,
-  "gates_total": 256,
+  "gates_total": 257,
   "generated_by": "harness/readme_status.py (called by harness/gates.py --full)",
   "known_nonzero_gates": [],
   "known_nonzero_groups": {
@@ -204,6 +204,14 @@
     "oracle_save": "reference/traces/ui/oracle_quest_showupgrades_save.xml",
     "result": "native rows == oracle rows; both deltas add five locked ZONE_2..6|BOSS_*_LOCKED Battle rows, MapFocus ZONE_1|Tournament (seed ZONE_1|Tournament|1 normalized by save load), Offer DailyOffer_3_4 JustStarted, vars ShowUpgrades=1 + SurvivalsInARowCount=0; all completed quest checkpoint rows cleared; OfferTimer delta 1s; fixed native MapFocus load normalization (drop fight index like JS m5/hb.jCa)",
     "seed": "reference/traces/ui/oracle_quest_showupgrades_seed.xml"
+  },
+  "quest_oracle_wasp_beaten": {
+    "chain": "Zone4 finale Wasp_beaten (FightEnd ZONE_4|BOSS_WASP|6 Win, custom seed = Butcher final save w/ MapFocus stripped + battle=BOSS_WASP/fight=6 transforms): FightEnter SecondDuelUnlock May dialog + Zone3/Zone4 Duel unlocks before Zone4waspGreetings two NAME_WASP dialogs (<Fight>); FightEnd Win Wasp_beaten (2 NAME_WASP, drop_name_purpleseal GiveItem, Sensei, May) -> Wait 95 -> Zone5 battle visibility/SetCurrentZone/SetMapFocus -> Checkpoint -> Wait 60 -> ActScreen Act_5 -> zone5_begin Widow/Widow/May/Sensei/May dialogs -> FightsLeftReminder; UnlockHardmode (ShowBattle ZONE_4|BOSS_HARDMODE, HideBattle ZONE_4|BOSS_WASP), CheckOffersStartOnFightEnd, SurvivalCounterReset; Dojo flush",
+    "compares": "canonical Variable/Battle/Quest/Offer/MapFocus rows + deltas vs shared seed (51 rows; StrangerTriggerLevel random draw excluded, probe checks range 26..29) + offer Timer (<=5s clock tolerance) + profile Money 1875/Experience 280000/Tutorial END/CurrentZone ZONE_5/Fight record checks",
+    "gate": "quest-oracle-waspbeaten",
+    "oracle_save": "reference/traces/ui/oracle_quest_zone4_wasp_beaten_save.xml",
+    "result": "native rows == oracle rows; deltas add Zone2/3/4/5 battle rows (Zone5 BOSS_HUNTRESS/Tournament/Survival unlocked, Duel/Challenge locked; Zone4 HARDMODE/Duel/Tournament/Survival unlocked, BOSS_WASP removed, Challenge locked; Zone3 BOSS_BUTCHER restored + Challenge locked; Zone2 restored), MapFocus ZONE_5|BOSS_HUNTRESS, vars CurrentZone/globZoneToCheck ZONE_5, CurrentDuel ZONE_4|Duel|1, Zone4waspGreetings=1, StrangerTriggerLevel (range checked), Offer DailyOffer_3_4 JustStarted; all completed quest checkpoint rows cleared (only seed StoryTutorialWelcome remains); OfferTimer delta 0s",
+    "seed": "reference/traces/ui/oracle_quest_zone4_wasp_beaten_seed.xml"
   },
   "quest_surface_gate": {
     "checks": 78,

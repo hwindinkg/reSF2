@@ -400,6 +400,31 @@ canonical rows (Variable/Battle/Quest/Offer/MapFocus), delta 0, OfferTimer
 0 s. `StrangerTriggerLevel=?UniformIntRandom[20,23]` is excluded as a single
 nondeterministic RNG draw (oracle 23; probe checks 20..23).
 
+`quest-oracle-waspbeaten` (`--quest-oracle-waspbeaten-probe`) covers the Zone 4
+finale `Wasp_beaten` chain on a real OracleShell fight Win of
+`ZONE_4|BOSS_WASP|6` (custom seed = `Butcher_beaten` final save with its
+`MapFocus` attr stripped, then the normal `battle=BOSS_WASP`/`fight=6`/
+`equip`/`armor`/`level` query transforms + `forceWin`): `FightEnter` fires
+`SecondDuelUnlock` (May dialog) plus the Zone 3/Zone 4 Duel unlock
+notifications before `Zone4waspGreetings` (two `NAME_WASP` dialogs, the
+second with `<Fight>` -> `Zone4waspGreetings=1`); `FightEnd Win` runs
+`Wasp_beaten` (two `NAME_WASP` dialogs, `drop_name_purpleseal`
+`<GiveItem>`, Sensei, May), then Zone 5 attach/ToggleItems/battle
+visibility/`SetCurrentZone`/`SetMapFocus`, `Wait 95`, Zone 5
+Tournament/Duel/Survival/Challenge `ShowBattle`, `Checkpoint`, `Wait 60`,
+`ActScreen Act_5`, Widow/Widow/May/Sensei/May `zone5_begin` dialogs and
+`FightsLeftReminder`; same-pass `UnlockHardmode` (`ShowBattle
+ZONE_4|BOSS_HARDMODE`, `HideBattle ZONE_4|BOSS_WASP`),
+`CheckOffersStartOnFightEnd` (Offer `DailyOffer_3_4` JustStarted) and
+`SurvivalCounterReset`. The Dojo `SceneLoaded` flush leaves only the seed
+`StoryTutorialWelcome` quest row. Native probe verifies 34 checks (dialog
+order, `<Fight>` launch, wait frames, Money 1875, Experience 280000, Tutorial
+END, CurrentZone ZONE_5, battles, vars, offer, cleared checkpoints) and
+equals the OracleShell save on all 51 canonical rows (Variable/Battle/Quest/
+Offer/MapFocus), delta 0, OfferTimer 0 s. `StrangerTriggerLevel=
+?UniformIntRandom[26,29]` is excluded as a single nondeterministic RNG draw
+(oracle 27; probe checks 26..29).
+
 ## Transition tick timing (measured and equated)
 
 `ui-boot-nav` gates the 15-transition state/active/depth sequence **and** the
