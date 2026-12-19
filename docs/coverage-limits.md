@@ -726,6 +726,17 @@ only `StoryTutorialWelcome`. Native probe verifies 29 checks and equals the
 OracleShell save on all 39 canonical rows (delta 0, `rnd100` excluded and
 range-checked), OfferTimer 0 s.
 
+`quest-oracle-shroud-wins` (`--quest-oracle-shroud-wins-probe`) covers
+`Zone7_Shroud_wins` on a real OracleShell fight Loss of
+`ZONE_7|MINIBOSS_SHROUD2|1` (effective seed = `fightsleft` save + Zone7 vars
+with `Shroud_Ambush=0`, `Shroud_wins=0`, `Zone7AncientChallenges=1` + runner
+`?battle=MINIBOSS_SHROUD2&battleZone=ZONE_7` override): `ApplicationStart`
+`ZONE_7_unlock_exception` shows Survival/BOSS_TITAN/Tournament and sets
+`TournamentsLeftReminderFlag=1`; `FightEnd Loss` fires `Zone7_Shroud_wins`
+(two Justice dialogs -> `Zone7_Shroud_wins=1`) and `LastBattleLost=1`; Dojo
+flush leaves only `StoryTutorialWelcome`. Native probe verifies 15 checks and
+equals the OracleShell save on all 36 canonical rows, delta 0, OfferTimer 0 s.
+
 ## Transition tick timing (measured and equated)
 
 `ui-boot-nav` gates the 15-transition state/active/depth sequence **and** the

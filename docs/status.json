@@ -9,17 +9,17 @@
     "velocity_over_tolerance": 0
   },
   "file_loc": {
-    "measured_lines": 155739,
+    "measured_lines": 155940,
     "missing_lines": 7375,
     "missing_pct": 5,
-    "ported_lines": 74356,
+    "ported_lines": 74364,
     "ported_pct": 48,
-    "verified_lines": 74008,
+    "verified_lines": 74201,
     "verified_pct": 48
   },
-  "gates_at_zero": 273,
+  "gates_at_zero": 274,
   "gates_known_nonzero": 0,
-  "gates_total": 273,
+  "gates_total": 274,
   "generated_by": "harness/readme_status.py (called by harness/gates.py --full)",
   "known_nonzero_gates": [],
   "known_nonzero_groups": {
@@ -324,6 +324,14 @@
     "oracle_save": "reference/traces/ui/oracle_quest_zone7_shroud_ambush_save.xml",
     "result": "native rows == oracle rows; deltas add Zone7_Shroud_Ambush=1, Battle ZONE_7|Challenge + ZONE_7|Survival2 unlocked/visible, MapFocus ZONE_7|Challenge, remove CLIFFHANGER_STONE_FOREST + Survival battle rows; all completed quest checkpoints cleared; OfferTimer delta 0s",
     "seed": "reference/traces/ui/oracle_quest_zone7_shroud_ambush_seed.xml"
+  },
+  "quest_oracle_shroud_wins": {
+    "chain": "Zone7_Shroud_wins FightEnd Loss on ZONE_7|MINIBOSS_SHROUD2|1 (real OracleShell fight Loss, effective seed fightsleft + Zone7 vars + ?battle override): ApplicationStart ZONE_7_unlock_exception shows Survival/BOSS_TITAN/Tournament + TournamentsLeftReminderFlag=1; FightEnd Loss fires Zone7_Shroud_wins (two Justice dialogs -> Zone7_Shroud_wins=1) + LastBattleLost=1",
+    "compares": "canonical Variable/Battle/Quest/Offer/MapFocus rows + deltas vs effective seed (36 rows) + offer Timer (<=5s) + battle/vars/dialog/profile checks",
+    "gate": "quest-oracle-shroud-wins",
+    "oracle_save": "reference/traces/ui/oracle_quest_zone7_shroud_wins_save.xml",
+    "result": "native rows == oracle rows; deltas add Battle Survival/BOSS_TITAN/Tournament visible, MapFocus ZONE_7|MINIBOSS_SHROUD2, Zone7_Shroud_wins=1, LastBattleLost=1, TournamentsLeftReminderFlag=1; SHROUD2 fight LossCount=1 Level=1; all completed quest checkpoints cleared; OfferTimer delta 0s",
+    "seed": "reference/traces/ui/oracle_quest_zone7_shroud_wins_seed.xml"
   },
   "quest_oracle_wasp_beaten": {
     "chain": "Zone4 finale Wasp_beaten (FightEnd ZONE_4|BOSS_WASP|6 Win, custom seed = Butcher final save w/ MapFocus stripped + battle=BOSS_WASP/fight=6 transforms): FightEnter SecondDuelUnlock May dialog + Zone3/Zone4 Duel unlocks before Zone4waspGreetings two NAME_WASP dialogs (<Fight>); FightEnd Win Wasp_beaten (2 NAME_WASP, drop_name_purpleseal GiveItem, Sensei, May) -> Wait 95 -> Zone5 battle visibility/SetCurrentZone/SetMapFocus -> Checkpoint -> Wait 60 -> ActScreen Act_5 -> zone5_begin Widow/Widow/May/Sensei/May dialogs -> FightsLeftReminder; UnlockHardmode (ShowBattle ZONE_4|BOSS_HARDMODE, HideBattle ZONE_4|BOSS_WASP), CheckOffersStartOnFightEnd, SurvivalCounterReset; Dojo flush",
