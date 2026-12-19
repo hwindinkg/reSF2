@@ -9,17 +9,17 @@
     "velocity_over_tolerance": 0
   },
   "file_loc": {
-    "measured_lines": 155940,
+    "measured_lines": 156194,
     "missing_lines": 7375,
     "missing_pct": 5,
-    "ported_lines": 74364,
+    "ported_lines": 74396,
     "ported_pct": 48,
-    "verified_lines": 74201,
+    "verified_lines": 74423,
     "verified_pct": 48
   },
-  "gates_at_zero": 274,
+  "gates_at_zero": 275,
   "gates_known_nonzero": 0,
-  "gates_total": 274,
+  "gates_total": 275,
   "generated_by": "harness/readme_status.py (called by harness/gates.py --full)",
   "known_nonzero_gates": [],
   "known_nonzero_groups": {
@@ -324,6 +324,14 @@
     "oracle_save": "reference/traces/ui/oracle_quest_zone7_shroud_ambush_save.xml",
     "result": "native rows == oracle rows; deltas add Zone7_Shroud_Ambush=1, Battle ZONE_7|Challenge + ZONE_7|Survival2 unlocked/visible, MapFocus ZONE_7|Challenge, remove CLIFFHANGER_STONE_FOREST + Survival battle rows; all completed quest checkpoints cleared; OfferTimer delta 0s",
     "seed": "reference/traces/ui/oracle_quest_zone7_shroud_ambush_seed.xml"
+  },
+  "quest_oracle_shroud_beaten": {
+    "chain": "Zone7_Shroud_beaten FightEnd Win on ZONE_7|MINIBOSS_SHROUD2|1 (real OracleShell fight Win, effective seed fightsleft + Zone7 vars + Tournament|24 win + ?battle override): 4 Shroud/Justice dialogs -> Hide SHROUD2, Toggle Duel, MapFocus Duel, Activate zone7_c3_greetings -> 8 Chapter3 May/Kali/Cypher dialogs -> C3_Survival/Duel/Challenge shown, C3_BOSS_TITAN locked; MapFocus C3_Challenge, Zone7_Chapter3_greetings=1, Zone7_Shroud2_beaten=1; LevelUp Left -> ShowUpgrades Left; CheckOffers + SurvivalCounterReset",
+    "compares": "canonical Variable/Battle/Quest/Offer/MapFocus rows + deltas vs effective seed (45 rows, rnd100 excluded and range-checked 1..100) + offer Timer (<=5s) + dialog-order/battles/vars/profile checks",
+    "gate": "quest-oracle-shroud-beaten",
+    "oracle_save": "reference/traces/ui/oracle_quest_zone7_shroud_beaten_save.xml",
+    "result": "native rows == oracle rows; fixed pump_queued_matches to wait for nested live Chapter3 dialogs before pumping LevelUp (was LevelUp modal over Chapter3 May dialog 1); final battles C3_Survival/C3_Duel/C3_BOSS_TITAN(locked)/C3_Challenge + Survival/Tournament, SHROUD2/BOSS_TITAN/Duel hidden; MapFocus C3_Challenge; all completed quest checkpoints cleared; OfferTimer delta 0s",
+    "seed": "reference/traces/ui/oracle_quest_zone7_shroud_beaten_seed.xml"
   },
   "quest_oracle_shroud_wins": {
     "chain": "Zone7_Shroud_wins FightEnd Loss on ZONE_7|MINIBOSS_SHROUD2|1 (real OracleShell fight Loss, effective seed fightsleft + Zone7 vars + ?battle override): ApplicationStart ZONE_7_unlock_exception shows Survival/BOSS_TITAN/Tournament + TournamentsLeftReminderFlag=1; FightEnd Loss fires Zone7_Shroud_wins (two Justice dialogs -> Zone7_Shroud_wins=1) + LastBattleLost=1",

@@ -5439,6 +5439,197 @@ static bool quest_oracle_shroud_wins_probe_run(App& app) {
     return all;
 }
 
+// `--quest-oracle-shroud-beaten-probe`: oracle-backed differential for
+// Zone7_Shroud_beaten FightEnd Win on ZONE_7|MINIBOSS_SHROUD2|1 (effective
+// seed = fightsleft + Zone7 vars with Shroud_Ambush=0/Shroud_wins=0/
+// Zone7AncientChallenges=1 + Tournament|24 win record + runner
+// ?battle=MINIBOSS_SHROUD2&battleZone=ZONE_7 override; oracle was a real
+// OracleShell fight Win with forceWin restored): 4 Shroud/Justice dialogs ->
+// HideBattle SHROUD2, ToggleBattle Duel on, MapFocus Duel, Activate
+// zone7_c3_greetings -> Zone7_Chapter3_greetings 8 May/Kali/Cypher dialogs
+// (Tournament|24 win guard) -> C3_Survival/Duel/Challenge shown,
+// C3_BOSS_TITAN locked, hide Duel/BOSS_TITAN; MapFocus C3_Challenge,
+// Zone7_Chapter3_greetings=1, Zone7_Shroud2_beaten=1; LevelUp Left ->
+// ShowUpgrades Left; CheckOffers + SurvivalCounterReset; Dojo flush.
+static bool quest_oracle_shroud_beaten_probe_run(App& app) {
+    glfwHideWindow(app.renderer().window());
+    int checks = 0, passed = 0;
+    auto check = [&](bool ok, const std::string& what) {
+        ++checks;
+        if (ok) ++passed;
+        std::fprintf(stdout, "[qoracle7sb] %s %s\n", ok ? "PASS" : "FAIL", what.c_str());
+        std::fflush(stdout);
+    };
+    std::string raw_orig;
+    {
+        std::ifstream in(app.save_path(), std::ios::binary);
+        raw_orig.assign(std::istreambuf_iterator<char>(in),
+                        std::istreambuf_iterator<char>());
+    }
+    const auto restore_raw = [&]() {
+        if (!raw_orig.empty()) {
+            std::ofstream out(app.save_path(), std::ios::binary);
+            out.write(raw_orig.data(), static_cast<std::streamsize>(raw_orig.size()));
+        }
+    };
+    const char* seed_path =
+        "reference/traces/ui/oracle_quest_zone7_shroud_beaten_seed.xml";
+    std::error_code ec;
+    std::filesystem::copy_file(seed_path, app.save_path(),
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "oracle Shroud_beaten seed XML copied to save path");
+    app.set_headless_frames(0);
+    QuestEngine& q = app.quest_engine();
+    q.clear_dialogs();
+    q.unlock_nav();
+    q.unlock_controls();
+    q.reset_session_for_reload();
+    q.load_persisted_save_state(app);
+    oracle_probe_boot_events(app, q);
+    const auto var_get = [&](const char* name) -> std::string {
+        try {
+            const sf2::app::WarriorSave w = app.save().load();
+            const auto it = w.variables.find(name);
+            if (it != w.variables.end()) return it->second;
+        } catch (const std::exception&) {
+        }
+        return std::string();
+    };
+    const auto title = [&]() -> std::string {
+        const EngineDialog* d = q.modal_top();
+        return d != nullptr ? d->title : std::string();
+    };
+    const auto has = [](const std::vector<std::string>& v, const char* n) {
+        return std::find(v.begin(), v.end(), n) != v.end();
+    };
+    QuestJournal j;
+    j.fight = "ZONE_7|MINIBOSS_SHROUD2|1";
+    j.player_level = 1;
+    q.fire(app, "FightEnter", j);
+    try {
+        sf2::app::WarriorSave w = app.save().load();
+        sf2::app::WarriorSave::FightWins& fr =
+            w.fight_record_or_create("ZONE_7|MINIBOSS_SHROUD2|1");
+        fr.wins = 1;
+        fr.level = 1;
+        fr.time_left = 1720000002;
+        w.level = 16;
+        w.experience = 1410;
+        w.money = 7500000000LL;
+        w.power = 4;
+        w.fight_ids = "ZONE_7|MINIBOSS_SHROUD2|1";
+        w.map_focus = "ZONE_7|MINIBOSS_SHROUD2";
+        app.save().save(w);
+    } catch (const std::exception&) {
+    }
+    QuestJournal wj;
+    wj.fight = "ZONE_7|MINIBOSS_SHROUD2|1";
+    wj.fight_result = "Win";
+    wj.player_level = 16;
+    wj.level_up = 1;
+    std::vector<std::string> fired = q.fire(app, "FightEnd", wj);
+    check(has(fired, "Zone7_Shroud_beaten"), "FightEnd Win matches Zone7_Shroud_beaten");
+    check(has(fired, "LevelUp"), "FightEnd Win matches LevelUp");
+    check(has(fired, "ShowUpgrades"), "FightEnd Win matches ShowUpgrades");
+    check(has(fired, "CheckOffersStartOnFightEnd"), "FightEnd Win matches CheckOffersStartOnFightEnd");
+    check(has(fired, "SurvivalCounterReset"), "FightEnd Win matches SurvivalCounterReset");
+    check(q.has_modal() && title() == "characterShroud",
+          "Shroud_beaten parks first characterShroud dialog");
+    q.press_dialog(app, 1);
+    check(q.has_modal() && title() == "characterShroud", "second characterShroud dialog queued");
+    q.press_dialog(app, 1);
+    check(q.has_modal() && title() == "characterJustice", "first characterJustice dialog queued");
+    q.press_dialog(app, 1);
+    check(q.has_modal() && title() == "characterJustice", "second characterJustice dialog queued");
+    q.press_dialog(app, 1);  // activates zone7_c3_greetings
+    check(q.has_modal() && title() == "characterMay",
+          "post-Shroud Activate zone7_c3_greetings parks Chapter3 May dialog 1");
+    const char* const ch3_titles[8] = {
+        "characterMay", "characterMay", "characterKali", "characterMay",
+        "characterCypher", "characterMay", "characterCypher", "characterKali"};
+    bool ch3_ok = true;
+    for (int i = 0; i < 8; ++i) {
+        if (!(q.has_modal() && title() == ch3_titles[i])) ch3_ok = false;
+        if (q.has_modal()) q.press_dialog(app, 1);
+    }
+    check(ch3_ok, "Chapter3 8 dialogs May/May/Kali/May/Cypher/May/Cypher/Kali");
+    check(q.has_modal() && title() == "characterCypher",
+          "Chapter3 OK completes chain and parks LevelUp assistant dialog");
+    q.press_dialog(app, 0);  // LevelUp Left Later
+    check(q.has_modal() && title() == "characterKali",
+          "LevelUp Left queues ShowUpgrades assistant dialog");
+    q.press_dialog(app, 0);  // ShowUpgrades Left Later
+    check(!q.has_modal(), "ShowUpgrades Left completes all FightEnd dialogs");
+    bool focus_ok = false, battles_ok = false, vars_ok = false;
+    bool quests_cleared = true, profile_ok = false, fight_ok = false, offer_ok = false;
+    try {
+        const sf2::app::WarriorSave w = app.save().load();
+        focus_ok = w.map_focus == "ZONE_7|C3_Challenge";
+        const auto* cs = w.find_battle("ZONE_7", "C3_Survival");
+        const auto* cd = w.find_battle("ZONE_7", "C3_Duel");
+        const auto* ct = w.find_battle("ZONE_7", "C3_BOSS_TITAN");
+        const auto* cc = w.find_battle("ZONE_7", "C3_Challenge");
+        const auto* sv = w.find_battle("ZONE_7", "Survival");
+        const auto* tn = w.find_battle("ZONE_7", "Tournament");
+        const auto* sh = w.find_battle("ZONE_7", "MINIBOSS_SHROUD2");
+        const auto* bt = w.find_battle("ZONE_7", "BOSS_TITAN");
+        const auto* du = w.find_battle("ZONE_7", "Duel");
+        battles_ok = cs != nullptr && !cs->locked && !cs->hidden &&
+                     cd != nullptr && !cd->locked && !cd->hidden &&
+                     ct != nullptr && ct->locked && !ct->hidden &&
+                     cc != nullptr && !cc->locked && !cc->hidden &&
+                     sv != nullptr && !sv->locked && !sv->hidden &&
+                     tn != nullptr && !tn->locked && !tn->hidden &&
+                     sh == nullptr && bt == nullptr && du == nullptr;
+        const auto r100 = w.variables.find("rnd100");
+        vars_ok = var_get("Zone7_Shroud2_beaten") == "1" &&
+                  var_get("Zone7_Chapter3_greetings") == "1" &&
+                  var_get("ShowUpgrades") == "1" &&
+                  var_get("LevelUpProfileFlag") == "0" &&
+                  var_get("ShopAdviceOnCurrentLevel") == "0" &&
+                  var_get("WorseWeaponEquippedReminderFlag") == "0" &&
+                  var_get("WorseArmorEquippedReminderFlag") == "0" &&
+                  var_get("WorseHelmEquippedReminderFlag") == "0" &&
+                  var_get("TournamentsLeftReminderFlag") == "1" &&
+                  r100 != w.variables.end() &&
+                  std::atoi(r100->second.c_str()) >= 1 &&
+                  std::atoi(r100->second.c_str()) <= 100;
+        profile_ok = w.level == 16 && w.experience == 1410 &&
+                     w.money == 7500000000LL && w.show_upgrades &&
+                     w.story_step() == "END" && w.current_zone == "ZONE_7" &&
+                     w.power == 4 && w.fight_ids == "ZONE_7|MINIBOSS_SHROUD2|1";
+        bool fr_ok = false;
+        for (const sf2::app::WarriorSave::FightWins& fw : w.fights) {
+            if (fw.name == "ZONE_7|MINIBOSS_SHROUD2|1" && fw.wins == 1) fr_ok = true;
+        }
+        fight_ok = fr_ok;
+        for (const sf2::app::WarriorSave::QuestState& qs : w.quests) {
+            if (qs.name != "StoryTutorialWelcome") quests_cleared = false;
+        }
+        const auto oit = w.offers.find("DailyOffer_3_4");
+        offer_ok = oit != w.offers.end() && oit->second.state == "JustStarted";
+    } catch (const std::exception&) {
+    }
+    check(focus_ok, "MapFocus ZONE_7|C3_Challenge");
+    check(battles_ok, "C3_Survival/Duel/Challenge + Survival/Tournament shown; C3_BOSS_TITAN locked; SHROUD2/BOSS_TITAN/Duel hidden");
+    check(vars_ok, "Zone7_Shroud2_beaten=1, Zone7_Chapter3_greetings=1, ShowUpgrades=1, LevelUp flags 0, rnd100 1..100");
+    check(profile_ok, "Level 16, Experience 1410, Money 7500000000, Power 4, FightIDS SHROUD2|1");
+    check(fight_ok, "ZONE_7|MINIBOSS_SHROUD2|1 fight record CompletedCount=1");
+    check(quests_cleared, "all completed quest checkpoints cleared (only seed row left)");
+    check(offer_ok, "Offer DailyOffer_3_4 JustStarted preserved");
+    std::filesystem::create_directories("reference/traces");
+    std::filesystem::copy_file(app.save_path(),
+        "reference/traces/native_quest_zone7_shroud_beaten_save.xml",
+        std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "native Shroud_beaten save snapshot written for quest-layer diff");
+    restore_raw();
+    const bool all = checks == passed;
+    std::fprintf(stdout, "[qoracle7sb] %d passed, %d failed\n", passed, checks - passed);
+    std::fprintf(stdout, "[qoracle7sb] RESULT %s\n", all ? "PASS" : "FAIL");
+    std::fflush(stdout);
+    return all;
+}
+
 static bool quest_oracle_cypher_probe_run(App& app) {
     glfwHideWindow(app.renderer().window());
     int checks = 0, passed = 0;
@@ -9062,6 +9253,7 @@ bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     bool quest_oracle_progresschecker_ancient_mode = false;  // --quest-oracle-progresschecker-ancient-probe
     bool quest_oracle_ancient_beaten_mode = false;  // --quest-oracle-ancient-beaten-probe
     bool quest_oracle_shroud_wins_mode = false;  // --quest-oracle-shroud-wins-probe
+    bool quest_oracle_shroud_beaten_mode = false;  // --quest-oracle-shroud-beaten-probe
     bool quest_oracle_cypher2_mode = false;  // --quest-oracle-cypher2-probe
     bool quest_oracle_challenge_mode = false;  // --quest-oracle-challenge-probe
     bool quest_oracle_loss_mode = false;  // --quest-oracle-loss-probe
@@ -9498,6 +9690,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         {"--quest-oracle-progresschecker-ancient-probe", &quest_oracle_progresschecker_ancient_mode},
         {"--quest-oracle-ancient-beaten-probe", &quest_oracle_ancient_beaten_mode},
         {"--quest-oracle-shroud-wins-probe", &quest_oracle_shroud_wins_mode},
+        {"--quest-oracle-shroud-beaten-probe", &quest_oracle_shroud_beaten_mode},
         {"--quest-oracle-cypher2-probe", &quest_oracle_cypher2_mode},
         {"--quest-oracle-challenge-probe", &quest_oracle_challenge_mode},
         {"--quest-oracle-loss-probe", &quest_oracle_loss_mode},
@@ -11491,6 +11684,11 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     }
     if (quest_oracle_shroud_wins_mode) {
         const bool ok = quest_oracle_shroud_wins_probe_run(app);
+        app.shutdown();
+        return ok ? 0 : 1;
+    }
+    if (quest_oracle_shroud_beaten_mode) {
+        const bool ok = quest_oracle_shroud_beaten_probe_run(app);
         app.shutdown();
         return ok ? 0 : 1;
     }

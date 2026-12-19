@@ -7040,12 +7040,34 @@ void QuestEngine::notify_quest_done(App& app, const std::string& name) {
 
 void QuestEngine::pump_queued_matches(App& app, const std::string& blocker) {
     for (;;) {
+        // JS `eLa` runs ONE quest from `Dh` at a time: while any nested
+        // dialog/notification chain or Wait is still live, the next queued
+        // match must stay in `Dh` until that live run completes. Measured:
+        // `Zone7_Shroud_beaten` resumes from its last dialog, `Activate
+        // zone7_c3_greetings` parks Chapter3's first dialog, and the port
+        // otherwise pumped LevelUp on top of it (LevelUp became modal_top
+        // instead of Chapter3 May dialog 1). Wait for the nested run.
+        for (const EngineDialog& live : dialogs_) {
+            if (is_bar_notification(live) && !live.wait_notification_close &&
+                live.continuation.empty()) {
+                continue;
+            }
+            return;
+        }
+        if (!pending_.empty()) return;
+        if (tutorial_gate_.active) return;
         std::size_t k = queued_matches_.size();
         for (std::size_t i = 0; i < queued_matches_.size(); ++i) {
             if (queued_matches_[i].blocker == blocker) { k = i; break; }
         }
-        if (k >= queued_matches_.size()) return;
+        if (k >= queued_matches_.size()) {
+            if (queued_matches_.empty()) return;
+            // The original blocker already completed while a nested quest
+            // was live; its queued remainder is now at the front.
+            k = 0;
+        }
         QueuedMatch item = std::move(queued_matches_[k]);
+        const std::string item_blocker = item.blocker;
         queued_matches_.erase(queued_matches_.begin() + static_cast<std::ptrdiff_t>(k));
         if (item.index >= quests_.size()) continue;
         const std::string qname = quests_[item.index].name;
@@ -7071,7 +7093,9 @@ void QuestEngine::pump_queued_matches(App& app, const std::string& blocker) {
         }
         if (parked) {
             for (QueuedMatch& qm : queued_matches_) {
-                if (qm.blocker == blocker) qm.blocker = qname;
+                if (qm.blocker == item_blocker || qm.blocker == blocker) {
+                    qm.blocker = qname;
+                }
             }
             return;
         }
