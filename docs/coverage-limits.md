@@ -653,6 +653,21 @@ OracleShell boot with custom seed = real `fightsleft` save +
 probe verifies 7 checks and equals the OracleShell save on all 31 canonical
 rows, delta 0, OfferTimer 0 s.
 
+`quest-oracle-chapter3` (`--quest-oracle-chapter3-probe`) covers the Zone 7
+`Zone7_ProgressChecker` Chapter 3 block -> `Zone7_Chapter3_greetings` on a
+real OracleShell boot (custom seed = real `fightsleft` save + seeded
+`Tournament|24` and `MINIBOSS_SHROUD2|1` wins + state vars):
+`ZONE_7_3_unlock_exception` shows `C3_Survival`/`C3_Duel`/
+`C3_BOSS_TITAN` (Locked=1)/`C3_Challenge`, sets `MapFocus C3_Challenge` and
+`FightsLeftReminder` flag; `SessionStart` `Zone7_ProgressChecker` activates
+`zone7_c3_greetings`, running `ActScreen Act_7_Chapter_3` + 8 dialogs
+(May/May/Kali/May/Cypher/May/Cypher/Kali), then hides
+`Duel`/`BOSS_TITAN`/`Survival2`/`Tournament`, shows `C3_*`, sets
+`MapFocus ZONE_7|C3_Challenge`, `Zone7_Chapter3_greetings=1`,
+`Zone7_Shroud_beaten=1`; Dojo->Map->Dojo flush leaves only
+`StoryTutorialWelcome`. Native probe verifies 16 checks and equals the
+OracleShell save on all 38 canonical rows, delta 0, OfferTimer 0 s.
+
 ## Transition tick timing (measured and equated)
 
 `ui-boot-nav` gates the 15-transition state/active/depth sequence **and** the

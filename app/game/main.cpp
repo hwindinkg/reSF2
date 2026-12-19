@@ -4591,6 +4591,136 @@ static bool quest_oracle_progresschecker_probe_run(App& app) {
     return all;
 }
 
+// `--quest-oracle-chapter3-probe`: oracle-backed differential for the Zone7
+// ProgressChecker Chapter3 block -> Zone7_Chapter3_greetings on a real
+// OracleShell boot (seed fightsleft + seeded Tournament|24 and
+// MINIBOSS_SHROUD2|1 wins + state vars): ApplicationStart
+// ZONE_7_3_unlock_exception shows C3_Survival/Duel/BOSS_TITAN(Locked=1)/Challenge
+// + MapFocus C3_Challenge + FightsLeftReminder flag; SessionStart
+// Zone7_ProgressChecker activates zone7_c3_greetings -> ActScreen
+// Act_7_Chapter_3 + 8 dialogs (May/May/Kali/May/Cypher/May/Cypher/Kali),
+// HideBattle Duel/BOSS_TITAN/BOSS_TITAN_LOCKED/Survival2/Tournament2 +
+// ShowBattle C3_* + SetMapFocus C3_Challenge; Dojo->Map->Dojo flush.
+static bool quest_oracle_chapter3_probe_run(App& app) {
+    glfwHideWindow(app.renderer().window());
+    int checks = 0, passed = 0;
+    auto check = [&](bool ok, const std::string& what) {
+        ++checks;
+        if (ok) ++passed;
+        std::fprintf(stdout, "[qoracle7c3] %s %s\n", ok ? "PASS" : "FAIL", what.c_str());
+        std::fflush(stdout);
+    };
+    std::string raw_orig;
+    {
+        std::ifstream in(app.save_path(), std::ios::binary);
+        raw_orig.assign(std::istreambuf_iterator<char>(in),
+                        std::istreambuf_iterator<char>());
+    }
+    const auto restore_raw = [&]() {
+        if (!raw_orig.empty()) {
+            std::ofstream out(app.save_path(), std::ios::binary);
+            out.write(raw_orig.data(), static_cast<std::streamsize>(raw_orig.size()));
+        }
+    };
+    const char* seed_path =
+        "reference/traces/ui/oracle_quest_zone7_chapter3_seed.xml";
+    std::error_code ec;
+    std::filesystem::copy_file(seed_path, app.save_path(),
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "oracle Chapter3 seed XML copied to save path");
+    app.set_headless_frames(0);
+    QuestEngine& q = app.quest_engine();
+    q.clear_dialogs();
+    q.unlock_nav();
+    q.unlock_controls();
+    q.reset_session_for_reload();
+    q.load_persisted_save_state(app);
+    // Same boot edges as oracle_probe_boot_events, but keep the boot-time
+    // Chapter3 dialogs instead of discarding them.
+    {
+        QuestJournal aj;
+        aj.player_level = 1;
+        q.fire(app, "ApplicationStart", aj);
+        q.fire(app, "SessionStart", aj);
+    }
+    sf2::app::WarriorSave::live_clock() = 1720000000.0;
+    q.set_current_scene("Dojo");
+    {
+        QuestJournal sj;
+        sj.scene_from = "None";
+        sj.scene_to = "Dojo";
+        q.fire(app, "SceneLoaded", sj);
+    }
+    for (int i = 0; i < 3; ++i) q.tick(app);
+    const auto var_get = [&](const char* name) -> std::string {
+        try {
+            const sf2::app::WarriorSave w = app.save().load();
+            const auto it = w.variables.find(name);
+            if (it != w.variables.end()) return it->second;
+        } catch (const std::exception&) {
+        }
+        return std::string();
+    };
+    const auto title = [&]() -> std::string {
+        const EngineDialog* d = q.modal_top();
+        return d != nullptr ? d->title : std::string();
+    };
+    const char* const expected_dialogs[8] = {
+        "characterMay", "characterMay", "characterKali", "characterMay",
+        "characterCypher", "characterMay", "characterCypher", "characterKali"};
+    for (int i = 0; i < 8; ++i) {
+        const bool ok = q.has_modal() && title() == expected_dialogs[i];
+        std::fprintf(stdout, "[qoracle7c3] dialog %d title=%s expect=%s\n",
+                     i + 1, title().c_str(), expected_dialogs[i]);
+        check(ok, (std::string("Chapter3 dialog ") + std::to_string(i + 1) +
+                   " " + expected_dialogs[i]).c_str());
+        if (q.has_modal()) q.press_dialog(app, 1);
+    }
+    check(!q.has_modal(), "Chapter3 8th OK completes chain");
+    bool battles_ok = false, focus_ok = false, vars_ok = false;
+    bool quests_cleared = true, offer_ok = false;
+    try {
+        const sf2::app::WarriorSave w = app.save().load();
+        const auto* cs = w.find_battle("ZONE_7", "C3_Survival");
+        const auto* cd = w.find_battle("ZONE_7", "C3_Duel");
+        const auto* ct = w.find_battle("ZONE_7", "C3_BOSS_TITAN");
+        const auto* cc = w.find_battle("ZONE_7", "C3_Challenge");
+        const auto* bt = w.find_battle("ZONE_7", "BOSS_TITAN");
+        const auto* tn = w.find_battle("ZONE_7", "Tournament");
+        battles_ok = cs != nullptr && !cs->locked && !cs->hidden &&
+                     cd != nullptr && !cd->locked && !cd->hidden &&
+                     ct != nullptr && ct->locked && !ct->hidden &&
+                     cc != nullptr && !cc->locked && !cc->hidden &&
+                     bt == nullptr && tn == nullptr;
+        focus_ok = w.map_focus == "ZONE_7|C3_Challenge";
+        vars_ok = var_get("Zone7_Chapter3_greetings") == "1" &&
+                  var_get("Zone7_Shroud_beaten") == "1" &&
+                  var_get("TournamentsLeftReminderFlag") == "1";
+        for (const sf2::app::WarriorSave::QuestState& qs : w.quests) {
+            if (qs.name != "StoryTutorialWelcome") quests_cleared = false;
+        }
+        const auto oit = w.offers.find("DailyOffer_3_4");
+        offer_ok = oit != w.offers.end() && oit->second.state == "JustStarted";
+    } catch (const std::exception&) {
+    }
+    check(battles_ok, "C3_Survival/Duel/Challenge unlocked, C3_BOSS_TITAN locked visible, BOSS_TITAN/Tournament hidden");
+    check(focus_ok, "MapFocus ZONE_7|C3_Challenge");
+    check(vars_ok, "Zone7_Chapter3_greetings=1, Zone7_Shroud_beaten=1, TournamentsLeftReminderFlag=1");
+    check(quests_cleared, "all completed quest checkpoints cleared (only seed row left)");
+    check(offer_ok, "Offer DailyOffer_3_4 JustStarted preserved");
+    std::filesystem::create_directories("reference/traces");
+    std::filesystem::copy_file(app.save_path(),
+        "reference/traces/native_quest_zone7_chapter3_save.xml",
+        std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "native Chapter3 save snapshot written for quest-layer diff");
+    restore_raw();
+    const bool all = checks == passed;
+    std::fprintf(stdout, "[qoracle7c3] %d passed, %d failed\n", passed, checks - passed);
+    std::fprintf(stdout, "[qoracle7c3] RESULT %s\n", all ? "PASS" : "FAIL");
+    std::fflush(stdout);
+    return all;
+}
+
 static bool quest_oracle_cypher_probe_run(App& app) {
     glfwHideWindow(app.renderer().window());
     int checks = 0, passed = 0;
@@ -8208,6 +8338,7 @@ bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     bool quest_oracle_shroud_ambush_mode = false;  // --quest-oracle-shroud-ambush-probe
     bool quest_oracle_c2_duel_unlock_mode = false;  // --quest-oracle-c2-duel-unlock-probe
     bool quest_oracle_progresschecker_mode = false;  // --quest-oracle-progresschecker-probe
+    bool quest_oracle_chapter3_mode = false;  // --quest-oracle-chapter3-probe
     bool quest_oracle_cypher2_mode = false;  // --quest-oracle-cypher2-probe
     bool quest_oracle_challenge_mode = false;  // --quest-oracle-challenge-probe
     bool quest_oracle_loss_mode = false;  // --quest-oracle-loss-probe
@@ -8638,6 +8769,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         {"--quest-oracle-shroud-ambush-probe", &quest_oracle_shroud_ambush_mode},
         {"--quest-oracle-c2-duel-unlock-probe", &quest_oracle_c2_duel_unlock_mode},
         {"--quest-oracle-progresschecker-probe", &quest_oracle_progresschecker_mode},
+        {"--quest-oracle-chapter3-probe", &quest_oracle_chapter3_mode},
         {"--quest-oracle-cypher2-probe", &quest_oracle_cypher2_mode},
         {"--quest-oracle-challenge-probe", &quest_oracle_challenge_mode},
         {"--quest-oracle-loss-probe", &quest_oracle_loss_mode},
@@ -10601,6 +10733,11 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     }
     if (quest_oracle_progresschecker_mode) {
         const bool ok = quest_oracle_progresschecker_probe_run(app);
+        app.shutdown();
+        return ok ? 0 : 1;
+    }
+    if (quest_oracle_chapter3_mode) {
+        const bool ok = quest_oracle_chapter3_probe_run(app);
         app.shutdown();
         return ok ? 0 : 1;
     }
