@@ -824,8 +824,18 @@ bool QuestEngine::ensure_loaded(App& app) {
 void QuestEngine::load_persisted_save_state(App& app) {
     timers_.clear();
     offer_states_.clear();
+    map_buttons_.clear();
     try {
         const WarriorSave w = app.save().load();
+        for (const WarriorSave::MapButton& mb : w.map_buttons) {
+            EngineMapButton e;
+            e.name = mb.attr("Name");
+            e.image = mb.attr("Image");
+            e.timer = mb.attr("Timer");
+            e.show_type = mb.attr("ShowType");
+            if (e.show_type.empty()) e.show_type = "Both";
+            map_buttons_.push_back(std::move(e));
+        }
         for (const auto& kv : w.timers) {
             timers_[kv.first] = static_cast<double>(kv.second);
         }
@@ -4010,10 +4020,29 @@ QuestEngine::ActionRest QuestEngine::run_actions(
             if (!exists && !bname.empty()) {
                 EngineMapButton mb;
                 mb.name = bname;
-                mb.image = quest_var(app, locals, attr_or(a.attrs, "Image"));
+                // JS `wo.S` `ba.Pc` resolves Image/Timer/ShowType; `Lua` runs
+                // `ez.WZa(image)` (Payment-prefixed refs -> map button path).
+                std::string img = quest_var(app, locals, attr_or(a.attrs, "Image"));
+                if (img != "starter_pack" && img.rfind("Payment", 0) == 0) {
+                    const std::size_t dot = img.find('.');
+                    std::string tail = dot == std::string::npos ? std::string() : img.substr(dot + 1);
+                    const std::size_t us = tail.find('_');
+                    tail = us == std::string::npos ? std::string() : tail.substr(us + 1);
+                    img = "Textures/buttons/map/" + tail;
+                }
+                mb.image = img;
                 mb.timer = quest_var(app, locals, attr_or(a.attrs, "Timer"));
-                mb.show_type = attr_or(a.attrs, "ShowType", "Both");
+                mb.show_type = quest_var(app, locals, attr_or(a.attrs, "ShowType", "Both"));
+                if (mb.show_type.empty()) mb.show_type = "Both";
                 map_buttons_.push_back(mb);
+                QuestSideEffects::MapButtonAdd add;
+                add.name = mb.name;
+                add.image = mb.image;
+                add.timer = mb.timer;
+                add.show_type = mb.show_type;
+                add.image_path = quest_var(app, locals,
+                    attr_or(a.attrs, "ImagePath", "Textures/buttons/map/"));
+                fx.map_button_adds.push_back(std::move(add));
                 std::fprintf(stdout, "[quest] map button show %s image=%s timer=%s\n",
                              mb.name.c_str(), mb.image.c_str(), mb.timer.c_str());
                 std::fflush(stdout);
@@ -5798,6 +5827,44 @@ void QuestEngine::apply_effects(App& app, const QuestSideEffects& fx) {
                          "TimeLeft=0 RandomizeTimeLeft=%d\n",
                          updated, now_sec);
             std::fflush(stdout);
+        }
+        // `Vb.Ipb` (L69736): `ShowMapButton` appends `<Button Name Image Type
+        // ImagePath Timer ShowType>` to `<MapButtons>` (the JS save happens
+        // inside `Lua`/`Ipb`; port apply_effects writes the same XML rows).
+        for (const QuestSideEffects::MapButtonAdd& add : fx.map_button_adds) {
+            if (add.name.empty()) continue;
+            bool exists = false;
+            for (const WarriorSave::MapButton& mb : w.map_buttons) {
+                if (mb.attr("Name") == add.name) { exists = true; break; }
+            }
+            if (exists) continue;
+            WarriorSave::MapButton mb;
+            mb.attrs.emplace_back("Name", add.name);
+            mb.attrs.emplace_back("Image", add.image);
+            mb.attrs.emplace_back("Type", "Image");  // JS `Ipb`: always Image
+            if (!add.image_path.empty()) {
+                mb.attrs.emplace_back("ImagePath", add.image_path);
+            }
+            if (!add.timer.empty()) mb.attrs.emplace_back("Timer", add.timer);
+            mb.attrs.emplace_back("ShowType", add.show_type);
+            w.map_buttons.push_back(std::move(mb));
+            dirty = true;
+            std::fprintf(stdout, "[quest] MapButtons append %s\n", add.name.c_str());
+            std::fflush(stdout);
+        }
+        // `Vb.enb` (L69763): `HideMapButton` removes the named `<Button>`.
+        for (const std::string& hn : fx.map_button_hides) {
+            if (hn.empty()) continue;
+            for (std::size_t i = 0; i < w.map_buttons.size(); ++i) {
+                if (w.map_buttons[i].attr("Name") == hn) {
+                    w.map_buttons.erase(w.map_buttons.begin() +
+                                        static_cast<std::ptrdiff_t>(i));
+                    dirty = true;
+                    std::fprintf(stdout, "[quest] MapButtons remove %s\n", hn.c_str());
+                    std::fflush(stdout);
+                    break;
+                }
+            }
         }
         // `Yn` GiveItem -> `Pa.W$a` (L631756) -> `bDa`: the item lands in the
         // inventory (`Pa.Kua`); `PutOn` equips it. The shipped promo forms are

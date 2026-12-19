@@ -452,6 +452,17 @@ struct QuestSideEffects {
     // map-button manager add (`hg`) / remove (`oKa`). No manager -> record.
     std::vector<std::string> map_button_shows;
     std::vector<std::string> map_button_hides;
+    // `wo` L35386 / `bo` queue: ShowMapButton/HideMapButton writes. Existing
+    // `map_button_shows`/`hides` stay as action log strings; the structured
+    // adds carry the exact `<Button>` attrs JS `Ipb` writes.
+    struct MapButtonAdd {
+        std::string name;
+        std::string image;
+        std::string timer;
+        std::string show_type;
+        std::string image_path;
+    };
+    std::vector<MapButtonAdd> map_button_adds;
     // `ho` L1090 (`EResetDuelTimer`): `Gb.reset(!1)` on the fight controller.
     std::vector<std::string> duel_timer_resets;
     // `yj` L1024 (`ETimer`/`EActivateTimer`): `p.o.yl.Uaa(name, value)`.

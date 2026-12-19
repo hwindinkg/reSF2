@@ -555,6 +555,22 @@ struct BattleRecord {
     };
     std::map<std::string, OfferSave> offers;
 
+    // Map buttons (`Vb.parse` L69689 / `Ipb` L69736 / `enb` L69763):
+    // `<MapButtons><Button .../></MapButtons>` persisted as an ordered
+    // attribute list per Button. `ShowMapButton` appends a `<Button>` and
+    // `HideMapButton` removes it by `Name`; existing rows keep their original
+    // attribute order/values.
+    struct MapButton {
+        std::vector<std::pair<std::string, std::string>> attrs;
+        std::string attr(const std::string& key) const {
+            for (const auto& kv : attrs) {
+                if (kv.first == key) return kv.second;
+            }
+            return std::string();
+        }
+    };
+    std::vector<MapButton> map_buttons;
+
     // Delivery countdowns (JS `yl`/`Ct` timers: `Uaa/BXa/bva` set, `gJ`
     // get, `H4` clear, persisted under save `<Timers>`, L250/291; `Gb`
     // setTime/Tma stamps Cla(now) + save): item name -> wall-clock due

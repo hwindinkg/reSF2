@@ -4721,6 +4721,160 @@ static bool quest_oracle_chapter3_probe_run(App& app) {
     return all;
 }
 
+// `--quest-oracle-premiumpack-probe`: oracle-backed differential for
+// PremiumPackZone1Launch on a real OracleShell fight Win of
+// ZONE_1|Tournament|9 (custom seed = fightsleft save with Zone1 Tournament
+// battle row + fights 1..8 records + Zone7_Denomination=1 to suppress the
+// Zone7 Denomination dialog): map click triggers DifficultyAlert dialog ->
+// right button (Fight) sets DifficultyAlert=1; FightEnd Win runs
+// PremiumPackZone1Launch: ActivateTimer Timer_PremiumPackZone1=86400,
+// ShowMapButton Button_PremiumPackZone1 (Image premium_pack_zone1,
+// ImagePath Textures/buttons/map/, ShowType Story, Timer, Type Image),
+// Activate PremiumPackZone1Dialog -> Later (left) + nested OK -> Dojo flush.
+static bool quest_oracle_premiumpack_probe_run(App& app) {
+    glfwHideWindow(app.renderer().window());
+    int checks = 0, passed = 0;
+    auto check = [&](bool ok, const std::string& what) {
+        ++checks;
+        if (ok) ++passed;
+        std::fprintf(stdout, "[qoraclepp] %s %s\n", ok ? "PASS" : "FAIL", what.c_str());
+        std::fflush(stdout);
+    };
+    std::string raw_orig;
+    {
+        std::ifstream in(app.save_path(), std::ios::binary);
+        raw_orig.assign(std::istreambuf_iterator<char>(in),
+                        std::istreambuf_iterator<char>());
+    }
+    const auto restore_raw = [&]() {
+        if (!raw_orig.empty()) {
+            std::ofstream out(app.save_path(), std::ios::binary);
+            out.write(raw_orig.data(), static_cast<std::streamsize>(raw_orig.size()));
+        }
+    };
+    const char* seed_path =
+        "reference/traces/ui/oracle_quest_premiumpack_zone1_seed.xml";
+    std::error_code ec;
+    std::filesystem::copy_file(seed_path, app.save_path(),
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "oracle PremiumPack seed XML copied to save path");
+    app.set_headless_frames(0);
+    QuestEngine& q = app.quest_engine();
+    q.clear_dialogs();
+    q.unlock_nav();
+    q.unlock_controls();
+    q.reset_session_for_reload();
+    q.load_persisted_save_state(app);
+    oracle_probe_boot_events(app, q);
+    // Map click `Am` Qtb: writes FightIDS + Fight record before FightEnter.
+    try {
+        sf2::app::WarriorSave w = app.save().load();
+        w.fight_ids = "ZONE_1|Tournament|9";
+        w.fight_record_or_create("ZONE_1|Tournament|9");
+        app.save().save(w);
+    } catch (const std::exception&) {
+    }
+    const auto var_get = [&](const char* name) -> std::string {
+        try {
+            const sf2::app::WarriorSave w = app.save().load();
+            const auto it = w.variables.find(name);
+            if (it != w.variables.end()) return it->second;
+        } catch (const std::exception&) {
+        }
+        return std::string();
+    };
+    const auto title = [&]() -> std::string {
+        const EngineDialog* d = q.modal_top();
+        return d != nullptr ? d->title : std::string();
+    };
+    const auto has = [](const std::vector<std::string>& v, const char* n) {
+        return std::find(v.begin(), v.end(), n) != v.end();
+    };
+    QuestJournal j;
+    j.fight = "ZONE_1|Tournament|9";
+    j.player_level = 1;
+    std::vector<std::string> fired_enter = q.fire(app, "FightEnter", j);
+    check(has(fired_enter, "DifficultyAlert"),
+          "FightEnter ZONE_1|Tournament|9 matches DifficultyAlert");
+    check(q.has_modal(), "DifficultyAlert dialog parked");
+    q.press_dialog(app, 1);  // Right: dlgStoryBtnFight + SetVariable
+    check(var_get("DifficultyAlert") == "1",
+          "DifficultyAlert right button sets DifficultyAlert=1");
+    // Simulate real fight Win reward/profile (oracle Money 435, Exp 50, fight9 win).
+    try {
+        sf2::app::WarriorSave w = app.save().load();
+        sf2::app::WarriorSave::FightWins& fr =
+            w.fight_record_or_create("ZONE_1|Tournament|9");
+        fr.wins = 1;
+        fr.level = 1;
+        fr.time_left = 1720000003;
+        w.money = 435;
+        w.experience = 50;
+        w.fight_ids = "ZONE_1|Tournament|9";
+        app.save().save(w);
+    } catch (const std::exception&) {
+    }
+    QuestJournal wj;
+    wj.fight = "ZONE_1|Tournament|9";
+    wj.fight_result = "Win";
+    wj.player_level = 1;
+    std::vector<std::string> fired_win = q.fire(app, "FightEnd", wj);
+    check(has(fired_win, "PremiumPackZone1Launch"),
+          "FightEnd Win fires PremiumPackZone1Launch");
+    check(q.has_modal(), "PremiumPackZone1Dialog parked");
+    q.press_dialog(app, 0);  // Left: dlgLaterBtn -> nested refund dialog
+    check(q.has_modal(), "Later button queues nested refund dialog");
+    q.press_dialog(app, 1);  // OK
+    check(!q.has_modal(), "nested OK completes PremiumPack dialog chain");
+    bool mapbtn_ok = false, timer_ok = false, profile_ok = false;
+    bool quests_cleared = true, offer_ok = false, ids_ok = false;
+    try {
+        const sf2::app::WarriorSave w = app.save().load();
+        bool daily = false, promo = false;
+        for (const sf2::app::WarriorSave::MapButton& b : w.map_buttons) {
+            const std::string nm = b.attr("Name");
+            if (nm == "DailyOffer_3_4") daily = true;
+            if (nm == "Button_PremiumPackZone1") {
+                promo = b.attr("Image") == "premium_pack_zone1" &&
+                        b.attr("ImagePath") == "Textures/buttons/map/" &&
+                        b.attr("ShowType") == "Story" &&
+                        b.attr("Timer") == "Timer_PremiumPackZone1" &&
+                        b.attr("Type") == "Image";
+            }
+        }
+        mapbtn_ok = daily && promo && w.map_buttons.size() == 2;
+        const auto ti = w.timers.find("Timer_PremiumPackZone1");
+        const long long now = static_cast<long long>(std::llround(QuestEngine::now_seconds()));
+        timer_ok = ti != w.timers.end() &&
+                   ti->second >= now + 86400 - 5 && ti->second <= now + 86400 + 5;
+        profile_ok = w.money == 435 && w.experience == 50;
+        ids_ok = w.fight_ids == "ZONE_1|Tournament|9";
+        for (const sf2::app::WarriorSave::QuestState& qs : w.quests) {
+            if (qs.name != "StoryTutorialWelcome") quests_cleared = false;
+        }
+        const auto oit = w.offers.find("DailyOffer_3_4");
+        offer_ok = oit != w.offers.end() && oit->second.state == "JustStarted";
+    } catch (const std::exception&) {
+    }
+    check(mapbtn_ok, "Save <MapButtons> preserves DailyOffer + appends Button_PremiumPackZone1 attrs");
+    check(timer_ok, "Timer_PremiumPackZone1 EndTime=now+86400 persisted");
+    check(profile_ok, "Money 435 Experience 50");
+    check(ids_ok, "FightIDS ZONE_1|Tournament|9");
+    check(quests_cleared, "all completed quest checkpoints cleared (only seed row left)");
+    check(offer_ok, "Offer DailyOffer_3_4 JustStarted preserved");
+    std::filesystem::create_directories("reference/traces");
+    std::filesystem::copy_file(app.save_path(),
+        "reference/traces/native_quest_premiumpack_zone1_save.xml",
+        std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "native PremiumPack save snapshot written for quest-layer diff");
+    restore_raw();
+    const bool all = checks == passed;
+    std::fprintf(stdout, "[qoraclepp] %d passed, %d failed\n", passed, checks - passed);
+    std::fprintf(stdout, "[qoraclepp] RESULT %s\n", all ? "PASS" : "FAIL");
+    std::fflush(stdout);
+    return all;
+}
+
 static bool quest_oracle_cypher_probe_run(App& app) {
     glfwHideWindow(app.renderer().window());
     int checks = 0, passed = 0;
@@ -8339,6 +8493,7 @@ bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     bool quest_oracle_c2_duel_unlock_mode = false;  // --quest-oracle-c2-duel-unlock-probe
     bool quest_oracle_progresschecker_mode = false;  // --quest-oracle-progresschecker-probe
     bool quest_oracle_chapter3_mode = false;  // --quest-oracle-chapter3-probe
+    bool quest_oracle_premiumpack_mode = false;  // --quest-oracle-premiumpack-probe
     bool quest_oracle_cypher2_mode = false;  // --quest-oracle-cypher2-probe
     bool quest_oracle_challenge_mode = false;  // --quest-oracle-challenge-probe
     bool quest_oracle_loss_mode = false;  // --quest-oracle-loss-probe
@@ -8770,6 +8925,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         {"--quest-oracle-c2-duel-unlock-probe", &quest_oracle_c2_duel_unlock_mode},
         {"--quest-oracle-progresschecker-probe", &quest_oracle_progresschecker_mode},
         {"--quest-oracle-chapter3-probe", &quest_oracle_chapter3_mode},
+        {"--quest-oracle-premiumpack-probe", &quest_oracle_premiumpack_mode},
         {"--quest-oracle-cypher2-probe", &quest_oracle_cypher2_mode},
         {"--quest-oracle-challenge-probe", &quest_oracle_challenge_mode},
         {"--quest-oracle-loss-probe", &quest_oracle_loss_mode},
@@ -10738,6 +10894,11 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     }
     if (quest_oracle_chapter3_mode) {
         const bool ok = quest_oracle_chapter3_probe_run(app);
+        app.shutdown();
+        return ok ? 0 : 1;
+    }
+    if (quest_oracle_premiumpack_mode) {
+        const bool ok = quest_oracle_premiumpack_probe_run(app);
         app.shutdown();
         return ok ? 0 : 1;
     }

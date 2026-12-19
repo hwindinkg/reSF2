@@ -643,6 +643,19 @@ WarriorSave parse_save_text(const std::string& text_in, const std::string& path)
         }
     }
 
+    // Map buttons (`Vb.parse` L69689): preserve every `<Button>`'s raw
+    // attributes in file order (existing seed offers carry ImagePath/Item).
+    out.map_buttons.clear();
+    if (pugi::xml_node mbs = warrior.child("MapButtons")) {
+        for (pugi::xml_node btn : mbs.children("Button")) {
+            WarriorSave::MapButton mb;
+            for (pugi::xml_attribute at : btn.attributes()) {
+                mb.attrs.emplace_back(at.name(), at.value());
+            }
+            out.map_buttons.push_back(std::move(mb));
+        }
+    }
+
     // Seed the live `p.Dc` on the FIRST load only (a later `load` must not
     // rewind the tick-advanced clock). The JS RE-DERIVES `p.Dc` from
     // `Date.now()` every boot (`Hb.khb` L2351 -> `N$=ed.rfa()` with
@@ -1344,6 +1357,25 @@ void SaveSystem::save(const WarriorSave& w) {
             }
             if (rec.start_count > 0) {
                 o.append_attribute("StartCount").set_value(rec.start_count);
+            }
+        }
+    }
+
+    // Map buttons (`Vb.Ipb` L69736 / `enb` L69763): rewrite `<MapButtons>`
+    // children from the parsed + action-mutated list, preserving attr order
+    // for existing rows and JS `Ipb` append order for new ShowMapButton rows.
+    {
+        pugi::xml_node mbs = warrior.child("MapButtons");
+        if (!mbs && !w.map_buttons.empty()) mbs = warrior.append_child("MapButtons");
+        if (mbs) {
+            std::vector<pugi::xml_node> old;
+            for (pugi::xml_node b : mbs.children("Button")) old.push_back(b);
+            for (const pugi::xml_node& b : old) mbs.remove_child(b);
+            for (const WarriorSave::MapButton& mb : w.map_buttons) {
+                pugi::xml_node b = mbs.append_child("Button");
+                for (const auto& kv : mb.attrs) {
+                    b.append_attribute(kv.first.c_str()).set_value(kv.second.c_str());
+                }
             }
         }
     }

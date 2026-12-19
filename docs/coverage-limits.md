@@ -668,6 +668,24 @@ real OracleShell boot (custom seed = real `fightsleft` save + seeded
 `StoryTutorialWelcome`. Native probe verifies 16 checks and equals the
 OracleShell save on all 38 canonical rows, delta 0, OfferTimer 0 s.
 
+`quest-oracle-premiumpack` (`--quest-oracle-premiumpack-probe`) covers
+`PremiumPackZone1Launch` on a real OracleShell fight Win of
+`ZONE_1|Tournament|9` (custom seed = real `fightsleft` save + Zone1
+Tournament battle row + fights 1..8 win records +
+`Zone7_Denomination=1`; temporary `forceWin` harness patch restored): the
+map entry `DifficultyAlert` right button sets `DifficultyAlert=1`; `FightEnd
+Win` runs `PremiumPackZone1Launch` -> `ActivateTimer
+Timer_PremiumPackZone1=86400`, `ShowMapButton Button_PremiumPackZone1`
+(`Image=premium_pack_zone1`, `ImagePath=Textures/buttons/map/`,
+`ShowType=Story`, `Timer=Timer_PremiumPackZone1`, `Type=Image`),
+`Activate PremiumPackZone1Dialog` (Later + nested OK); Dojo flush leaves
+only `StoryTutorialWelcome`. The port now models `<MapButtons>` in
+`WarriorSave`/`SaveSystem` (`Vb.Ipb`/`enb`): existing rows round-trip and
+`ShowMapButton`/`HideMapButton` append/remove the exact `<Button>` attrs and
+persist with the save. Native probe verifies 15 checks and equals the
+OracleShell save on all 31 canonical rows, delta 0, timers max 3 s, and
+`MapButtons` 2/2 exact (DailyOffer + Button_PremiumPackZone1).
+
 ## Transition tick timing (measured and equated)
 
 `ui-boot-nav` gates the 15-transition state/active/depth sequence **and** the
