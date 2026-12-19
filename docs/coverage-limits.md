@@ -686,6 +686,19 @@ persist with the save. Native probe verifies 15 checks and equals the
 OracleShell save on all 31 canonical rows, delta 0, timers max 3 s, and
 `MapButtons` 2/2 exact (DailyOffer + Button_PremiumPackZone1).
 
+`quest-oracle-progresschecker-hyperion`
+(`--quest-oracle-progresschecker-hyperion-probe`) covers the second
+`Zone7_ProgressChecker` `SessionStart` `If` block on a real OracleShell boot
+(custom seed = real `fightsleft` save + `Zone7_Cypher_beaten=1` +
+`Zone7_Hyperion_beaten=0` + `Zone7_Shroud_Ambush=0` +
+`MINIBOSS_HYPERION|1 WinCount=1` + `Survival Hidden=1`): `ToggleBattle
+Survival on` (`Hidden 0`), `HideBattle MINIBOSS_HYPERION`, `ShowBattle
+CLIFFHANGER_STONE_FOREST Locked=0`, `ToggleBattle CLIFFHANGER_STONE_FOREST
+on`, `SetMapFocus ZONE_7|CLIFFHANGER_STONE_FOREST`,
+`Zone7_Hyperion_beaten=1`; Dojo->Map->Dojo flush leaves only
+`StoryTutorialWelcome`. Native probe verifies 9 checks and equals the
+OracleShell save on all 33 canonical rows, delta 0, OfferTimer 0 s.
+
 ## Transition tick timing (measured and equated)
 
 `ui-boot-nav` gates the 15-transition state/active/depth sequence **and** the

@@ -9,17 +9,17 @@
     "velocity_over_tolerance": 0
   },
   "file_loc": {
-    "measured_lines": 155233,
+    "measured_lines": 155360,
     "missing_lines": 7375,
     "missing_pct": 5,
-    "ported_lines": 74332,
+    "ported_lines": 74340,
     "ported_pct": 48,
-    "verified_lines": 73526,
+    "verified_lines": 73645,
     "verified_pct": 47
   },
-  "gates_at_zero": 270,
+  "gates_at_zero": 271,
   "gates_known_nonzero": 0,
-  "gates_total": 270,
+  "gates_total": 271,
   "generated_by": "harness/readme_status.py (called by harness/gates.py --full)",
   "known_nonzero_gates": [],
   "known_nonzero_groups": {
@@ -260,6 +260,14 @@
     "oracle_save": "reference/traces/ui/oracle_quest_zone7_progresschecker_save.xml",
     "result": "native rows == oracle rows; deltas add Zone7_Cypher_beaten=1, ShowBattle MINIBOSS_HYPERION unlocked/visible, Tournament Hidden 1->0, Survival Hidden 0->1, MapFocus ZONE_7|MINIBOSS_HYPERION; HideBattle Cypher absent; all completed quest checkpoints cleared; OfferTimer delta 0s",
     "seed": "reference/traces/ui/oracle_quest_zone7_progresschecker_seed.xml"
+  },
+  "quest_oracle_progresschecker_hyperion": {
+    "chain": "Zone7_ProgressChecker second If block (Hyperion_beaten, boot seed fightsleft + Zone7_Cypher_beaten=1 + Zone7_Hyperion_beaten=0 + Zone7_Shroud_Ambush=0 + MINIBOSS_HYPERION|1 WinCount=1 + Survival Hidden=1): ToggleBattle Survival on (Hidden 0), HideBattle MINIBOSS_HYPERION, ShowBattle CLIFFHANGER_STONE_FOREST Locked=0, ToggleBattle CLIFFHANGER on, SetMapFocus CLIFFHANGER, Zone7_Hyperion_beaten=1; Dojo->Map->Dojo flush",
+    "compares": "canonical Variable/Battle/Quest/Offer/MapFocus rows + deltas vs shared seed (33 rows) + offer Timer (<=5s) + battle/vars/MapFocus checks",
+    "gate": "quest-oracle-progresschecker-hyperion",
+    "oracle_save": "reference/traces/ui/oracle_quest_zone7_progresschecker_hyperion_save.xml",
+    "result": "native rows == oracle rows; deltas add Battle CLIFFHANGER_STONE_FOREST unlocked + visible, Survival Hidden 1->0, MapFocus ZONE_7|CLIFFHANGER_STONE_FOREST, Zone7_Hyperion_beaten=1; MINIBOSS_HYPERION absent; all completed quest checkpoints cleared; OfferTimer delta 0s",
+    "seed": "reference/traces/ui/oracle_quest_zone7_progresschecker_hyperion_seed.xml"
   },
   "quest_oracle_questbattle": {
     "chain": "Zone6 FightBefore5Guardian redirect (map click ZONE_6|BOSS_SAMURAI|5, custom seed = Huntress final save + BOSS_SAMURAI fights 1..4 + Power=10): FightEnter Zone6DuelUnlock (Duel unlocked, CurrentDuel ZONE_6|Duel|1, MapFocus ZONE_6|Duel) + Zone6FightBefore5Guardian (ClearQuestQueue Zone6Guard5Greetings + Fight ZONE_6|QuestBattle|1); QuestBattle FightEnter Zone6FightBefore5GuardianDialog (NAME_SHOGUN/NAME_GENERAL <Fight>); QuestBattle|1 Win -> Zone6FightBefore5GuardianWon May zone_6_quest_fight_won dialog + CheckOffersStartOnFightEnd + SurvivalCounterReset; Dojo flush",

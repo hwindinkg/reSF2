@@ -4875,6 +4875,98 @@ static bool quest_oracle_premiumpack_probe_run(App& app) {
     return all;
 }
 
+// `--quest-oracle-progresschecker-hyperion-probe`: oracle-backed differential
+// for the second Zone7_ProgressChecker SessionStart If block (Hyperion_beaten):
+// seed fightsleft + Zone7_Cypher_beaten=1 + Zone7_Hyperion_beaten=0 +
+// Zone7_Shroud_Ambush=0 + MINIBOSS_HYPERION|1 WinCount=1 + Survival Hidden=1
+// (CLIFFHANGER absent): ToggleBattle Survival on (Hidden=0), HideBattle
+// MINIBOSS_HYPERION, ShowBattle CLIFFHANGER_STONE_FOREST Locked=0,
+// ToggleBattle CLIFFHANGER on, SetMapFocus CLIFFHANGER,
+// Zone7_Hyperion_beaten=1; Dojo->Map->Dojo flush.
+static bool quest_oracle_progresschecker_hyperion_probe_run(App& app) {
+    glfwHideWindow(app.renderer().window());
+    int checks = 0, passed = 0;
+    auto check = [&](bool ok, const std::string& what) {
+        ++checks;
+        if (ok) ++passed;
+        std::fprintf(stdout, "[qoracle7ph] %s %s\n", ok ? "PASS" : "FAIL", what.c_str());
+        std::fflush(stdout);
+    };
+    std::string raw_orig;
+    {
+        std::ifstream in(app.save_path(), std::ios::binary);
+        raw_orig.assign(std::istreambuf_iterator<char>(in),
+                        std::istreambuf_iterator<char>());
+    }
+    const auto restore_raw = [&]() {
+        if (!raw_orig.empty()) {
+            std::ofstream out(app.save_path(), std::ios::binary);
+            out.write(raw_orig.data(), static_cast<std::streamsize>(raw_orig.size()));
+        }
+    };
+    const char* seed_path =
+        "reference/traces/ui/oracle_quest_zone7_progresschecker_hyperion_seed.xml";
+    std::error_code ec;
+    std::filesystem::copy_file(seed_path, app.save_path(),
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "oracle ProgressChecker Hyperion seed XML copied to save path");
+    app.set_headless_frames(0);
+    QuestEngine& q = app.quest_engine();
+    q.clear_dialogs();
+    q.unlock_nav();
+    q.unlock_controls();
+    q.reset_session_for_reload();
+    q.load_persisted_save_state(app);
+    oracle_probe_boot_events(app, q);
+    const auto var_get = [&](const char* name) -> std::string {
+        try {
+            const sf2::app::WarriorSave w = app.save().load();
+            const auto it = w.variables.find(name);
+            if (it != w.variables.end()) return it->second;
+        } catch (const std::exception&) {
+        }
+        return std::string();
+    };
+    bool cliff_ok = false, surv_ok = false, hyper_gone = false;
+    bool focus_ok = false, var_ok = false, quests_cleared = true;
+    bool offer_ok = false;
+    try {
+        const sf2::app::WarriorSave w = app.save().load();
+        const auto* cl = w.find_battle("ZONE_7", "CLIFFHANGER_STONE_FOREST");
+        const auto* sv = w.find_battle("ZONE_7", "Survival");
+        const auto* hy = w.find_battle("ZONE_7", "MINIBOSS_HYPERION");
+        cliff_ok = cl != nullptr && !cl->locked && !cl->hidden;
+        surv_ok = sv != nullptr && !sv->locked && !sv->hidden;
+        hyper_gone = hy == nullptr;
+        focus_ok = w.map_focus == "ZONE_7|CLIFFHANGER_STONE_FOREST";
+        var_ok = var_get("Zone7_Hyperion_beaten") == "1";
+        for (const sf2::app::WarriorSave::QuestState& qs : w.quests) {
+            if (qs.name != "StoryTutorialWelcome") quests_cleared = false;
+        }
+        const auto oit = w.offers.find("DailyOffer_3_4");
+        offer_ok = oit != w.offers.end() && oit->second.state == "JustStarted";
+    } catch (const std::exception&) {
+    }
+    check(cliff_ok, "ShowBattle CLIFFHANGER_STONE_FOREST Locked=0 writes visible/unlocked row");
+    check(surv_ok, "ToggleBattle Survival on clears Hidden=1 -> Hidden=0");
+    check(hyper_gone, "HideBattle MINIBOSS_HYPERION leaves no row");
+    check(focus_ok, "SetMapFocus ZONE_7|CLIFFHANGER_STONE_FOREST");
+    check(var_ok, "Zone7_Hyperion_beaten=1");
+    check(quests_cleared, "all completed quest checkpoints cleared (only seed row left)");
+    check(offer_ok, "Offer DailyOffer_3_4 JustStarted preserved");
+    std::filesystem::create_directories("reference/traces");
+    std::filesystem::copy_file(app.save_path(),
+        "reference/traces/native_quest_zone7_progresschecker_hyperion_save.xml",
+        std::filesystem::copy_options::overwrite_existing, ec);
+    check(!ec, "native ProgressChecker Hyperion save snapshot written for quest-layer diff");
+    restore_raw();
+    const bool all = checks == passed;
+    std::fprintf(stdout, "[qoracle7ph] %d passed, %d failed\n", passed, checks - passed);
+    std::fprintf(stdout, "[qoracle7ph] RESULT %s\n", all ? "PASS" : "FAIL");
+    std::fflush(stdout);
+    return all;
+}
+
 static bool quest_oracle_cypher_probe_run(App& app) {
     glfwHideWindow(app.renderer().window());
     int checks = 0, passed = 0;
@@ -8494,6 +8586,7 @@ bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     bool quest_oracle_progresschecker_mode = false;  // --quest-oracle-progresschecker-probe
     bool quest_oracle_chapter3_mode = false;  // --quest-oracle-chapter3-probe
     bool quest_oracle_premiumpack_mode = false;  // --quest-oracle-premiumpack-probe
+    bool quest_oracle_progresschecker_hyperion_mode = false;  // --quest-oracle-progresschecker-hyperion-probe
     bool quest_oracle_cypher2_mode = false;  // --quest-oracle-cypher2-probe
     bool quest_oracle_challenge_mode = false;  // --quest-oracle-challenge-probe
     bool quest_oracle_loss_mode = false;  // --quest-oracle-loss-probe
@@ -8926,6 +9019,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         {"--quest-oracle-progresschecker-probe", &quest_oracle_progresschecker_mode},
         {"--quest-oracle-chapter3-probe", &quest_oracle_chapter3_mode},
         {"--quest-oracle-premiumpack-probe", &quest_oracle_premiumpack_mode},
+        {"--quest-oracle-progresschecker-hyperion-probe", &quest_oracle_progresschecker_hyperion_mode},
         {"--quest-oracle-cypher2-probe", &quest_oracle_cypher2_mode},
         {"--quest-oracle-challenge-probe", &quest_oracle_challenge_mode},
         {"--quest-oracle-loss-probe", &quest_oracle_loss_mode},
@@ -10899,6 +10993,11 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     }
     if (quest_oracle_premiumpack_mode) {
         const bool ok = quest_oracle_premiumpack_probe_run(app);
+        app.shutdown();
+        return ok ? 0 : 1;
+    }
+    if (quest_oracle_progresschecker_hyperion_mode) {
+        const bool ok = quest_oracle_progresschecker_hyperion_probe_run(app);
         app.shutdown();
         return ok ? 0 : 1;
     }
