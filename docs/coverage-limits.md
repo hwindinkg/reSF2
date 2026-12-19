@@ -699,6 +699,19 @@ on`, `SetMapFocus ZONE_7|CLIFFHANGER_STONE_FOREST`,
 `StoryTutorialWelcome`. Native probe verifies 9 checks and equals the
 OracleShell save on all 33 canonical rows, delta 0, OfferTimer 0 s.
 
+`quest-oracle-progresschecker-ancient`
+(`--quest-oracle-progresschecker-ancient-probe`) covers the third
+`Zone7_ProgressChecker` `SessionStart` `If` block on a real OracleShell boot
+(custom seed = real `fightsleft` save + `Zone7_Cypher_beaten=1` +
+`Zone7_Hyperion_beaten=1` + `Zone7_Ancient_beaten=0` +
+`Zone7_Shroud_Ambush=0` + `MINIBOSS_ANCIENT|1 WinCount=1`; `Challenge1_1`
+absent): `ToggleBattle Challenge on` (absent battle creates no row),
+`HideBattle MINIBOSS_ANCIENT`, `SetMapFocus` Challenge then
+`ZONE_7|Tournament2`, `ShowBattle Tournament2`/`Challenge1_1` `Locked=0`,
+`Zone7_Ancient_beaten=1`; Dojo->Map->Dojo flush leaves only
+`StoryTutorialWelcome`. Native probe verifies 10 checks and equals the
+OracleShell save on all 35 canonical rows, delta 0, OfferTimer 0 s.
+
 ## Transition tick timing (measured and equated)
 
 `ui-boot-nav` gates the 15-transition state/active/depth sequence **and** the
