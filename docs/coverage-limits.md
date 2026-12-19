@@ -712,6 +712,20 @@ absent): `ToggleBattle Challenge on` (absent battle creates no row),
 `StoryTutorialWelcome`. Native probe verifies 10 checks and equals the
 OracleShell save on all 35 canonical rows, delta 0, OfferTimer 0 s.
 
+`quest-oracle-ancient-beaten` (`--quest-oracle-ancient-beaten-probe`)
+covers `Zone7_Ancient_beaten` on a real OracleShell fight Win of
+`ZONE_7|MINIBOSS_ANCIENT|1` (effective seed = `fightsleft` save + `Zone7` vars
++ runner `?battle=MINIBOSS_ANCIENT&battleZone=ZONE_7` override, `forceWin`
+harness patch restored): five Ancient/Kali dialogs -> `Wait 120` -> four
+Cypher/Kali dialogs -> `ToggleBattle Challenge on`, `HideBattle Ancient`,
+`ShowBattle Tournament2`/`Challenge1_1`, `SetMapFocus Tournament2`,
+`Zone7_Ancient_beaten=1`; `LevelUp` Left (`LevelUpProfileFlag=0`, `rnd100`
+1..100) -> `ShowUpgrades` Left (`ShowUpgrades=1`);
+`CheckOffersStartOnFightEnd` + `SurvivalCounterReset`; Map->Dojo flush leaves
+only `StoryTutorialWelcome`. Native probe verifies 29 checks and equals the
+OracleShell save on all 39 canonical rows (delta 0, `rnd100` excluded and
+range-checked), OfferTimer 0 s.
+
 ## Transition tick timing (measured and equated)
 
 `ui-boot-nav` gates the 15-transition state/active/depth sequence **and** the

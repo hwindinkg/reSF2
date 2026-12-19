@@ -9,17 +9,17 @@
     "velocity_over_tolerance": 0
   },
   "file_loc": {
-    "measured_lines": 155492,
+    "measured_lines": 155739,
     "missing_lines": 7375,
     "missing_pct": 5,
-    "ported_lines": 74348,
+    "ported_lines": 74356,
     "ported_pct": 48,
-    "verified_lines": 73769,
-    "verified_pct": 47
+    "verified_lines": 74008,
+    "verified_pct": 48
   },
-  "gates_at_zero": 272,
+  "gates_at_zero": 273,
   "gates_known_nonzero": 0,
-  "gates_total": 272,
+  "gates_total": 273,
   "generated_by": "harness/readme_status.py (called by harness/gates.py --full)",
   "known_nonzero_gates": [],
   "known_nonzero_groups": {
@@ -52,6 +52,14 @@
     ],
     "raid_tree_loaded": false,
     "unblock_path": "docs/data-blockers.md"
+  },
+  "quest_oracle_ancient_beaten": {
+    "chain": "Zone7_Ancient_beaten FightEnd Win on ZONE_7|MINIBOSS_ANCIENT|1 (real OracleShell fight Win, effective seed fightsleft + Zone7 vars + ?battle override): 5 Ancient/Kali dialogs -> Wait120 -> 4 Cypher/Kali dialogs -> ToggleBattle Challenge on, HideBattle Ancient, ShowBattle Tournament2/Challenge1_1, MapFocus Tournament2, Zone7_Ancient_beaten=1; LevelUp Left (LevelUpProfileFlag=0, rnd100 1..100) -> ShowUpgrades Left (ShowUpgrades=1); CheckOffersStartOnFightEnd + SurvivalCounterReset",
+    "compares": "canonical Variable/Battle/Quest/Offer/MapFocus rows + deltas vs effective seed (39 rows, rnd100 excluded and range-checked 1..100) + offer Timer (<=5s) + battles/vars/dialog/profile checks",
+    "gate": "quest-oracle-ancient-beaten",
+    "oracle_save": "reference/traces/ui/oracle_quest_zone7_ancient_beaten_save.xml",
+    "result": "native rows == oracle rows; deltas show Battle Challenge/Survival2/Tournament2/Challenge1_1 visible/unlocked, MapFocus ZONE_7|Tournament2, Zone7_Ancient_beaten=1, ShowUpgrades=1, LevelUp flags=0, TournamentsLeftReminderFlag=1; MINIBOSS_ANCIENT hidden; all completed quest checkpoints cleared; OfferTimer delta 0s",
+    "seed": "reference/traces/ui/oracle_quest_zone7_ancient_beaten_seed.xml"
   },
   "quest_oracle_butcher_beaten": {
     "chain": "Zone3 finale Butcher_beaten (FightEnd ZONE_3|BOSS_BUTCHER|6 Win, custom seed = Hermit final save w/ MapFocus stripped + battle=BOSS_BUTCHER/fight=6 transforms): FightEnter SecondDuelUnlock May tutorial_girl_duel_2 dialog + Zone3DuelUnlock before Butcher_greetings NAME_BUTCHER <Fight> dialog -> Zone3ButcherGreetings=1; FightEnd Win Butcher_beaten (NAME_BUTCHER, drop_name_redseal GiveItem, Sensei, May, Thief) -> Wait 95 -> Zone4 battle visibility/SetCurrentZone/SetMapFocus -> Checkpoint -> Wait 60 -> ActScreen Act_4 -> zone4_begin Sensei/Thief/Thief/May/Thief dialogs -> FightsLeftReminder; UnlockHardmode (ShowBattle ZONE_3|BOSS_HARDMODE, HideBattle ZONE_3|BOSS_BUTCHER), CheckOffersStartOnFightEnd, SurvivalCounterReset; Dojo flush",
