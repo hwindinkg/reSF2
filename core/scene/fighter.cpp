@@ -5429,6 +5429,11 @@ int Fighter::mirror_swap_src(int i, std::size_t zclip) const {
 // keep the pivot bone where the previous pose left it.
 void Fighter::compute_align(const MoveDef& move) {
     align_x_ = align_y_ = align_z_ = 0.0f;
+    // JS `Te.Mqb` sets `currentNode` from the new move's `align.UE` (null when
+    // there is no pivot node). Reset first so a no-align clip cannot leave the
+    // previous clip's pivot node live for a `Position Player="Parent"
+    // Object="Pivot"` child.
+    align_node_ = -1;
     // JS `Te.Skb` L551 bails before `Gub` when no clip is loaded, so `Fk`
     // PERSISTS. With a clip but NO `<Align>`, `Gub` still runs on the default
     // `Ui` (`VE`/`JK` = EObjectNone), which writes `Fk = e - d = 0`.
@@ -5480,6 +5485,7 @@ void Fighter::compute_align(const MoveDef& move) {
         if (j >= 0) align_idx = j;
     }
     align_ref_u_ = align_idx;
+    if (ve == 1 || ve == 4) align_node_ = align_idx;
     // `<Align ShiftModelNode="X">` (JS `Gub`'s `Fla` block, L23410-23430): the
     // clip names the MODEL NODE whose space it was authored against. The
     // shipped `Knives/Daggers/Clown StartStanceIdle` clips continue the stance
@@ -6063,6 +6069,16 @@ void Fighter::prepare_child_clip(const MoveDef& move,
     clip_hold_clip_ = current_clip_;
     clamp_prev_world_valid_ = false;
     move_base_ = std::max(0, move.first_frame);
+    // JS `jc.Lj` (`Vlb`/`Cdb`): a child clip's interval windows clamp a
+    // no-`End` interval finish to the loaded clip length, exactly like a top
+    // fighter's `start_move_impl`. Left at 0, `interval_last` returned
+    // `0 + 2 = 2`, so `hit_test` stopped testing Attack intervals after child
+    // clip frame 2 - one-frame hits only; projectiles with `<Velocity>`
+    // (FireballMiddle, RifleShotMiddle, ...) travelled past the victim after
+    // frame 2 and landed NO hit in battle.
+    move_end_frame_ = move.end_frame != 0
+                          ? move.end_frame
+                          : static_cast<int>(clip.frames.size());
     sub_ = std::max(1, move.mid_frames + 1);
     // `play_child_clip` already sets the child's world/base to the `<Align
     // Position Parent>` `Fk`; the port's buffer shift (`align_*`) is ZERO.

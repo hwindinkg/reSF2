@@ -8065,7 +8065,8 @@ std::vector<std::string> fighter_model_names(
 // Returns "" when neither resolves (the part is simply not worn).
 std::string child_item_model(const std::vector<CatalogItem>& catalog,
                              const sf2::scene::MoveAction::ChildItem& item,
-                             const std::vector<std::string>& spawner_items) {
+                             const std::vector<std::string>& spawner_items,
+                             std::string* out_type = nullptr) {
     const auto find = [&catalog](const std::string& name) -> const CatalogItem* {
         if (name.empty()) return nullptr;
         for (const CatalogItem& ci : catalog) {
@@ -8090,7 +8091,9 @@ std::string child_item_model(const std::vector<CatalogItem>& catalog,
             ci = s;
         }
     }
-    return ci != nullptr ? ci->model : std::string();
+    if (ci == nullptr) return std::string();
+    if (out_type != nullptr) *out_type = ci->type;
+    return ci->model;
 }
 
 // JS `wd.fya` (L535-536): `e == null -> (b = a.h7a(a.items), e = new ih(b))`
@@ -8105,10 +8108,36 @@ const sf2::scene::Model* child_model_for(
     // the same `<CreatePlayer>` action spawns with a different copied weapon
     // in a later wave (Lynx round 2 carries RANGED_SHURIKENS), and the cached
     // skeleton-only model must not be reused.
-    std::vector<std::string> parts;
+    // JS `cM()` (L25770) builds the child's body list in FIXED slot order:
+    // Skeleton (`Of`), Weapon (`Hd`), Armor (`hg`), Helm (`Lg`), then
+    // decorate extras - NOT the `<CreatePlayer>` XML item order. The
+    // Assistant summon ships Weapon, Armor, Helm, Skeleton; merging the
+    // skeleton last appended its body bones AFTER the armor/helm/weapon
+    // bones while clip tracks address the canonical skeleton-first indices,
+    // so the mesh skinned to the wrong bones and the assistant drew as
+    // stretched models. Bucket by slot (last wins per slot, like `xc.hk`)
+    // and emit skeleton, weapon, armor, helm, extras.
+    std::map<std::string, std::string> slots;
+    std::vector<std::string> extras;
     for (const sf2::scene::MoveAction::ChildItem& item : act.child_items) {
-        const std::string m = child_item_model(catalog, item, spawner_items);
-        if (!m.empty()) parts.push_back(m);
+        std::string ctype;
+        const std::string m =
+            child_item_model(catalog, item, spawner_items, &ctype);
+        if (m.empty()) continue;
+        const std::string t = !item.type.empty() ? item.type : ctype;
+        if (t == "Skeleton" || t == "Weapon" || t == "Armor" || t == "Helm") {
+            slots[t] = m;
+        } else {
+            extras.push_back(m);
+        }
+    }
+    std::vector<std::string> parts;
+    for (const char* slot : {"Skeleton", "Weapon", "Armor", "Helm"}) {
+        const auto si = slots.find(slot);
+        if (si != slots.end() && !si->second.empty()) parts.push_back(si->second);
+    }
+    for (const std::string& e : extras) {
+        if (!e.empty()) parts.push_back(e);
     }
     std::string key = std::string(is_player ? "P:" : "E:") + act.create_cache_key;
     for (const std::string& pn : parts) key += "|" + pn;
@@ -17260,6 +17289,9 @@ std::string FightScreen::enemy_wave_name() const {
 void FightScreen::probe_set_hp(float player_hp, float enemy_hp) {
     if (fight_ != nullptr) fight_->debug_set_hp(player_hp, enemy_hp);
 }
+int FightScreen::probe_enemy_bullets() const {
+    return fight_ != nullptr ? fight_->enemy().bullets : 0;
+}
 float FightScreen::player_hp() const {
     return fight_ != nullptr ? fight_->player().hp : 0.0f;
 }
@@ -23361,16 +23393,64 @@ void ShopScreen::preview_fx_tick(App& app) {
                         // hand (measured child pose x -62..-13 vs
                         // `NWrist_1 x=-108.6`); the fight path already uses the
                         // parent's fk, the shop did not.
-                        float child_x = 0.0f, child_y = 0.0f;
-                        {
-                            const int pv = preview_fighter_->model().bone_by_name("NPivot");
-                            const std::vector<float>& pp = preview_fighter_->positions();
-                            if (pv >= 0 &&
-                                static_cast<std::size_t>(pv) * 2 + 1 < pp.size()) {
-                                child_x = pp[static_cast<std::size_t>(pv) * 2];
-                                child_y = pp[static_cast<std::size_t>(pv) * 2 + 1];
+                        // JS `Gub`/`Fla` child placement. The child clip's
+                        // `<Align Position Player="Parent">` already resolves
+                        // `e` from the PARENT's `Fk` (Animation), posed part
+                        // (Nodes) or pivot (Pivot); `start_preview_clip` then
+                        // applies that as `align_x_`. Passing the parent's
+                        // NPivot as `node_x/y` ON TOP double-offset every
+                        // ranged/magic TryOn child (fireball model/effect sat
+                        // at x=-107,y=-247 instead of the hand at -57,-146).
+                        // For clips anchored on a pivot/ShiftModelNode the
+                        // buffer is re-seated on that node (`base`), exactly
+                        // like the fight `play_child_clip`; for Pivot
+                        // Animation without one the align itself places it
+                        // (node 0,0).
+                        const sf2::scene::Align& cal = mv->align;
+                        int pivot_bone = -1;
+                        if (cal.has_align) {
+                            if (!cal.shift_model_node.empty()) {
+                                pivot_bone = ch.fighter.model().bone_by_name(
+                                    cal.shift_model_node);
+                            } else if (cal.pivot_object == "Nodes" ||
+                                       cal.pivot_object == "Pivot") {
+                                pivot_bone = ch.fighter.model().bone_by_name(
+                                    cal.pivot_part);
                             }
                         }
+                        float base_x = 0.0f, base_y = 0.0f;
+                        if (cal.has_align && cal.pos_player == "Parent") {
+                            const std::vector<float>& pp =
+                                preview_fighter_->positions();
+                            if (cal.pos_object == "Animation") {
+                                base_x = preview_fighter_->fk_x();
+                                base_y = preview_fighter_->fk_y();
+                            } else if (cal.pos_object == "Nodes") {
+                                const int bi = preview_fighter_->model()
+                                                   .bone_by_name(cal.pos_part);
+                                if (bi >= 0 &&
+                                    static_cast<std::size_t>(bi) * 2 + 1 <
+                                        pp.size()) {
+                                    base_x = pp[static_cast<std::size_t>(bi) * 2];
+                                    base_y = pp[static_cast<std::size_t>(bi) * 2 + 1];
+                                }
+                            } else if (cal.pos_object == "Pivot") {
+                                const int bi = preview_fighter_->model()
+                                                   .bone_by_name(
+                                                       sf2::scene::fighter_pivot_bone());
+                                if (bi >= 0 &&
+                                    static_cast<std::size_t>(bi) * 2 + 1 <
+                                        pp.size()) {
+                                    base_x = pp[static_cast<std::size_t>(bi) * 2];
+                                    base_y = pp[static_cast<std::size_t>(bi) * 2 + 1];
+                                }
+                            }
+                            base_x += cal.shift_x *
+                                      static_cast<float>(preview_fighter_->clip_mirror());
+                            base_y += cal.shift_y;
+                        }
+                        const float child_x = pivot_bone >= 0 ? base_x : 0.0f;
+                        const float child_y = pivot_bone >= 0 ? base_y : 0.0f;
                         ch.fighter.start_preview_clip(*mv, cit2->second, child_x,
                                                       child_y);
                         // Do NOT advance here: `preview_fx_tick`'s child loop
@@ -25891,16 +25971,12 @@ void ShopScreen::render_impl(App& app) {
         // rows (JS `Pi.ia` runs the whole `Te.ia`): background effects first,
         // then the model + its spawned children, then the foreground effects.
         preview_fx_draw(app, ren, /*background=*/true);
-        float extra_dx = 0.0f;
-        if (preview_pin_valid_) {
-            float px = 0.0f, py = 0.0f;
-            if (preview_bone_pos("NPivot", px, py)) {
-                // Drawn x = pivot * scale + offset; keep it at the clip start.
-                extra_dx = -(px - preview_pin_x_) * kDestinationModelScale;
-            }
-        }
+        // JS `Pi.ia` draws the posed skeleton verbatim (it only zeroes the
+        // `Pi` node, `this.C(0)`): the TryOn clip's authored root motion moves
+        // the silhouette in X. The render-time pin that cancelled it made the
+        // character stand still and only bob in Y (reported).
         draw_pi_fighter(ren, *preview_fighter_, *preview_clip_, preview_frame_,
-                        extra_dx);
+                        0.0f);
         preview_children_draw(app, ren);
         preview_fx_draw(app, ren, /*background=*/false);
     } else {

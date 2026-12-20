@@ -818,6 +818,18 @@ bool AiController::v1(const MoveDef& m, const AiFightState& st,
     ctx.wall_min = st.my_wall_min;
     ctx.wall_max = st.my_wall_max;
     ctx.health_ratio = st.my_max_hp > 0.0f ? st.my_hp / st.my_max_hp : 1.0f;
+    // JS `de.V1` shares the fight's `Ae` context (`Gc.yma`): the magic
+    // bullet / raid bullet / charge fields back `<Bullets Type=... Min>`
+    // and `<MagicCharge>`. They were left at 0 here, so every AI candidate
+    // with `<Bullets Type="MagicBullet" Min="1">` (`FireballPlayer`,
+    // `FirePillarPlayer`, `LightningArrowPlayer`, ...) was rejected and the
+    // enemy never cast magic even with a charged magic item.
+    ctx.bullets_me = st.magic_bullets;
+    ctx.bullets_enemy = st.enemy_magic_bullets;
+    ctx.raid_me = st.raid_bullets;
+    ctx.raid_enemy = st.enemy_raid_bullets;
+    ctx.charge_me = st.magic_charge;
+    ctx.charge_enemy = st.enemy_magic_charge;
     ctx.candidate_moves = {m.name};
     for (const auto& iv : st.my_intervals) {
         ctx.intervals.push_back({iv.first, iv.second, true});
@@ -851,7 +863,20 @@ bool AiController::v1(const MoveDef& m, const AiFightState& st,
     // the AI (`ctx.keys_gm=false`, the same `gm=false` gate `NS` uses).
     if (mode != 2) {
         std::string ctrace;
-        if (!eval_move_conditions(m.conditions, ctx, &ctrace)) {
+        const bool cond_ok = eval_move_conditions(m.conditions, ctx, &ctrace);
+        if (const char* tmc = std::getenv("SF2_TRACE_MOVE_COND")) {
+            if (m.name == tmc && st.fight_frame >= 130) {
+                std::fprintf(stdout,
+                             "[v1cond] f=%d move=%s mode=%d ok=%d bullets=%d "
+                             "charge=%.3f dist=%.1f why=%s\n",
+                             st.fight_frame, m.name.c_str(), mode,
+                             cond_ok ? 1 : 0, ctx.bullets_me,
+                             static_cast<double>(ctx.charge_me), ctx.dist_x,
+                             ctrace.c_str());
+                std::fflush(stdout);
+            }
+        }
+        if (!cond_ok) {
             if (why != nullptr) *why = "conditions:" + ctrace;
             return false;
         }

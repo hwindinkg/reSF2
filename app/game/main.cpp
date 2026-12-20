@@ -9116,7 +9116,23 @@ static int run_ranged_probe(App& app) {
                              ctl.frame());
             }
             std::fflush(stdout);
-            for (int i = 0; i < kFrames; ++i) ctl.update(kDt);
+            const bool interrupt = std::getenv("SF2_RANGED_INTERRUPT") != nullptr;
+            for (int i = 0; i < kFrames; ++i) {
+                if (interrupt && i == 40) {
+                    // [probe] Interrupt the forced move with a real hit
+                    // reaction so a spawned child's Parent-state guard
+                    // (`ShogunSuperSlashHit`: Parent Hit -> Delete Frame 1)
+                    // is exercised: the wakidzashi must leave on the hit,
+                    // not keep swinging for its whole clip.
+                    const bool hit_ok = ctl.debug_force_player_move("HighHitShort");
+                    std::fprintf(stdout,
+                                 "[ranged] interrupt item=%s move=HighHitShort "
+                                 "ok=%d f=%d\n",
+                                 ci.name.c_str(), hit_ok ? 1 : 0, ctl.frame());
+                    std::fflush(stdout);
+                }
+                ctl.update(kDt);
+            }
             const sf2::scene::MoveDef* m = ctl.player().fighter.current_move();
             std::fprintf(stdout, "[ranged] end item=%s kind=%s move=%s live_move=%s\n",
                          ci.name.c_str(), via_key ? "key" : "force",
@@ -9452,6 +9468,9 @@ bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     // anchors. The input tape's 6-frame tap never charged the `<Bullets
     // Min="1">` condition.
     bool magic_cast_probe = false;
+    // `--enemy-magic-probe`: land player hits on a magic-equipped boss to
+    // charge its magic bullets, move away, and require an AI MagicPlayer cast.
+    bool enemy_magic_probe = false;
     // `--verify-place <me_x> <enemy_x>`: boot the direct fight, park the two
     // fighters at explicit world x, and run the mirror / throw / interval
     // proof probes. The caller must pass the enemy on the player's LEFT
@@ -10382,6 +10401,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             if (i + 1 < argc && argv[i + 1][0] != '-') {
                 act_probe_kind = argv[++i];
                 if (act_probe_kind == "magiccast") magic_cast_probe = true;
+                if (act_probe_kind == "enemymagic") { enemy_magic_probe = true; magic_cast_probe = true; }
             }
         } else if (arg == "--d3-probe-move" && i + 1 < argc) {
             d3_probe_move = argv[++i];
@@ -18021,6 +18041,110 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         app.shutdown();
         return 0;
     } else if (magic_cast_probe) {
+        if (enemy_magic_probe) {
+            // `--enemy-magic-probe`: real enemy-magic check. Boot a boss whose
+            // warrior carries a Magic item (default BOSS_HERMIT ZONE_2 fight 6:
+            // Hermit_Swords + MAGIC_LIGHTNING_ARROW, MagicDamageRecharge=10000),
+            // land player hits so the enemy receives a magic bullet through the
+            // normal recharge path, move to magic range (>=400) and require the AI
+            // to start a `MagicPlayer`-template attack (`LightningArrowPlayer`).
+            {
+                PendingBattle& pb = app.pending_battle();
+                pb.battle_name =
+                    fight_battle.empty() ? std::string("BOSS_HERMIT") : fight_battle;
+                pb.zone = fight_zone.empty() ? std::string("ZONE_2") : fight_zone;
+                pb.location = fight_location.empty() ? std::string("mountain")
+                                                     : fight_location;
+                pb.has_result = false;
+                pb.reward_money = 0;
+                pb.reward_exp = 0;
+                pb.owned = loadout_owned(loadout.empty() ? std::string("Fists") : loadout);
+                const int ord = fight_ordinal > 0 ? fight_ordinal : 6;
+                pb.fight_triple =
+                    pb.zone + "|" + pb.battle_name + "|" + std::to_string(ord);
+            }
+            app.screens().push_immediate(make_screen(app.screens(), kScreenFight));
+            app.set_headless_frames(1);
+            sf2::app::dev_flags().immortal_player = true;
+            auto* fs = static_cast<sf2::app::FightScreen*>(app.screens().top());
+            if (fs == nullptr) {
+                std::fprintf(stderr, "[enemymagic] no fight screen\n");
+                app.shutdown();
+                return 1;
+            }
+            int guard = 0;
+            while (guard < 20000 && !fs->battle_over() &&
+                   fs->probe_phase() != 2) {
+                glfwPollEvents();
+                app.run_one_frame();
+                ++guard;
+            }
+            int charged_at = -1;
+            for (int f = 0; f < 2600 && !fs->battle_over(); ++f) {
+                glfwPollEvents();
+                if ((f % 8) == 0) {
+                    const float px = fs->player_world_x();
+                    const float ex = fs->enemy_world_x();
+                    const float side = (ex >= px) ? 1.0f : -1.0f;
+                    if (std::fabs(ex - px) > 34.0f) {
+                        fs->place_fighters(px, px + side * 30.0f);
+                    }
+                    const std::string my = fs->player_current_move();
+                    const bool idle =
+                        my.empty() || my.find("StanceIdle") != std::string::npos;
+                    if (idle) {
+                        fs->inject_game_key(9, true);
+                        fs->inject_game_key(9, false);
+                    }
+                }
+                app.run_one_frame();
+                if (fs->probe_enemy_bullets() >= 1) {
+                    charged_at = f;
+                    break;
+                }
+            }
+            if (charged_at < 0) {
+                std::fprintf(stdout,
+                             "[enemymagic] enemy never charged (bullets=%d) -> FAIL\n",
+                             fs->probe_enemy_bullets());
+                std::fflush(stdout);
+                app.shutdown();
+                return 1;
+            }
+            std::string cast_move;
+            int cast_at = -1;
+            std::string prev = fs->enemy_current_move();
+            for (int f = 0; f < 1400 && !fs->battle_over(); ++f) {
+                glfwPollEvents();
+                // Hold the pair at magic range so Distance Min=400 holds while the
+                // enemy's AI decision can select the MagicPlayer tactic row.
+                fs->place_fighters(420.0f, 1070.0f);
+                app.run_one_frame();
+                const std::string cur = fs->enemy_current_move();
+                if (cur != prev) {
+                    if (app.has_fight_assets()) {
+                        const auto& mv = app.fight_assets().moves;
+                        const auto it = mv.find(cur);
+                        if (it != mv.end() &&
+                            (it->second.template_tags.count("MagicPlayer") != 0 ||
+                             it->second.name.find("Magic") != std::string::npos)) {
+                            cast_move = cur;
+                            cast_at = f;
+                            break;
+                        }
+                    }
+                    prev = cur;
+                }
+            }
+            std::fprintf(stdout,
+                         "[enemymagic] charged_at_f=%d bullets=%d cast='%s' at_f=%d "
+                         "-> %s\n",
+                         charged_at, fs->probe_enemy_bullets(), cast_move.c_str(),
+                         cast_at, cast_move.empty() ? "FAIL" : "PASS");
+            std::fflush(stdout);
+            app.shutdown();
+            return cast_move.empty() ? 1 : 0;
+        }
         // `--magic-cast-probe`: the charge test. Boot the dojo fight with the
         // save's MAGIC slot (`--equip-probe magic:MAGIC_ENERGY_BALL`), wait
         // until the magic charge reaches `bullets >= 1`, then press key 12.

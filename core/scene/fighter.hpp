@@ -1423,6 +1423,11 @@ public:
     // JS `Te.Fk` (the clip->world origin the child `<Align>` reads as
     // `Position Object="Animation"`).
     float fk_x() const { return fk_x_; }
+    // JS `Te.currentNode` (the align pivot node selected by `Mqb` from the
+    // current move's `align.UE`): -1 when the current move has no align pivot
+    // node. Child clips with `<Position Player="Parent" Object="Pivot">` read
+    // this node's posed `ma`, not the parent's `world_x` (NPivot).
+    int current_align_node() const { return align_node_; }
     float fk_y() const { return fk_y_; }
     // JS `Te.yaa`/`Te.Gla` (L284971/L279707): the persistent MODEL-ROOT offset
     // the `MoveModel` perk tween (`Ow`, L710...) writes — every posed node
@@ -2058,6 +2063,7 @@ private:
     // i.e. the mirror PARTNER of `<Align><Pivot Part>` when `rw`). Used by the
     // solver-state translation anchor too (F9).
     int align_ref_u_ = -1;
+    int align_node_ = -1;  // JS `Te.currentNode` (align pivot node; -1 = null)
     // [FIX root motion — JS `Te.j8.x` (L546, `eda` L556)] The authored
     // `<Velocity>` offset accumulated per frame (`Pab`/`Qab` L564:
     // `j8 += DM*sG`). JS adds `j8` to every posed bone, i.e. to the anchor.

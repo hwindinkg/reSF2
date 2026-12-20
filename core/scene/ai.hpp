@@ -594,8 +594,18 @@ struct AiFightState {
     // JS `wd.Cn` (`tu` L297387) — the model's strike memory; `mQ` L620
     // calls `Cn.d0(this.ds, c,d,e)` to fill `counter/Xb/tf`.
     sf2::scene::StrikeMemory* strike_memory = nullptr;
-    // Magic bullets (`bh`).
+    // Magic bullets (`bh`), raid bullets (`dO`) and magic charge (`my`) of
+    // BOTH sides: JS `mQ` (L19234) stamps `a.cl = this.model.bh` from MY
+    // fighter, and `de.V1` (L601-602) evaluates the candidate's `<Bullets>`
+    // / `<MagicCharge>` conditions against the shared `Ae` context filled
+    // by `yma` (`a.cl`/`a.Glb`/`a.my`). Without these the AI read 0/0 for
+    // every candidate and rejected every MagicPlayer move (`Min="1"`).
     int magic_bullets = 0;
+    int enemy_magic_bullets = 0;
+    int raid_bullets = 0;
+    int enemy_raid_bullets = 0;
+    double magic_charge = 0.0;
+    double enemy_magic_charge = 0.0;
     // Frame counter (`ca.frame` — the fight's frame).
     int fight_frame = 0;
     // JS `wd.Anb` (L499) gates the AI DECISION dispatch on `Je==2` (phase 2,

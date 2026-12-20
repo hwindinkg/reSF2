@@ -196,6 +196,16 @@ struct PerkDef {
 struct TrigVars {
     std::map<std::string, double> num;
     std::map<std::string, std::string> str;
+    // The event owner's animation-NAME list (JS `Ua.xl` / `anim_names_of`):
+    // `Hh.isEqual` (hit events) and `Km.compare` (AnimationStart/End/
+    // Interrupted) test the event's `Animation`/`Name` against `$k(name)` =
+    // move name + template tags (`Weapon`, `Unarmed`, `RangedMissilePerk`,
+    // `SummonAssistant`, `BossAbility`, ...). Comparing the bare move name
+    // missed every template-tag filter: Overheat enchantments (PostHit
+    // Animation="Weapon" / "RangedMissilePerk") never fired and PERK_
+    // ASSISTANTS' `AnimationStart Name="SummonAssistant"` cooldown never
+    // re-armed (boss summoned repeatedly).
+    std::vector<std::string> anim_names;
 };
 
 // Condition context for ONE side (`Ae` analog). `bullets`/`raid`/`charge`
@@ -713,7 +723,16 @@ inline bool match_hit_event(const TrigEvent& e, const TrigVars& v, int entry_sid
     if (!e.defense.empty() && e.defense != str("Defense")) return false;
     if (!e.animation.empty()) {
         const std::string a = str("Animation");
-        if (a.empty() || a != e.animation) return false;
+        bool m = !a.empty() && a == e.animation;
+        if (!m) {
+            for (const std::string& n : v.anim_names) {
+                if (n == e.animation) {
+                    m = true;
+                    break;
+                }
+            }
+        }
+        if (!m) return false;
     }
     if (e.critical > -1 && e.critical != (num("Critical", 0.0) != 0.0 ? 1 : 0)) return false;
     if (e.shock > -1 && e.shock != (num("Shock", 0.0) != 0.0 ? 1 : 0)) return false;
@@ -766,7 +785,16 @@ inline bool match_event(const TrigEvent& e, const TrigVars& v, int entry_side,
         else {
             const auto ai = v.str.find("Animation");
             const std::string iname = ai != v.str.end() ? ai->second : "";
-            r = e.animation.empty() || e.animation == iname;
+            bool m = e.animation.empty() || e.animation == iname;
+            if (!m) {
+                for (const std::string& n : v.anim_names) {
+                    if (n == e.animation) {
+                        m = true;
+                        break;
+                    }
+                }
+            }
+            r = m;
         }
     } else if (e.type == kEvModExpires) {
         // `Dp.isEqual`: empty Jd → name compare; else namespace compare.
@@ -1527,13 +1555,70 @@ inline bool perk_trigger_probe() {
     bus.fire(kEvHitPostCrit, v, true, 0, owner, foe, 0, 0);
     std::vector<std::pair<PerkTrigger, PerkAction>> pairs6;
     bus.drain(0, pairs6);
+    // Template-tag matching (`Km.compare` / `Hh.isEqual` `a.$k(name)`): the
+    // AnimationStart `Name` and Hit event `Animation` filters match the
+    // owner's animation-NAME list (move name + template chain), not only the
+    // bare move name. PERK_ASSISTANTS' `AnimationStart Name="SummonAssistant"`
+    // cooldown re-arm and Overheat's `PostHit Animation="Weapon"` both rely
+    // on this path.
+    const char* kTagXml =
+        "<Perks>"
+        "<Perk Name=\"ProbeSummon\"><Trigger>"
+        "<Events><AnimationStart Name=\"SummonAssistant\"/></Events>"
+        "<Actions><AddMagicCharge Value=\"1\"/></Actions>"
+        "</Trigger></Perk>"
+        "<Perk Name=\"ProbeOverheat\"><Trigger>"
+        "<Events><PostHit Animation=\"Weapon\"/></Events>"
+        "<Actions><AddMagicCharge Value=\"1\"/></Actions>"
+        "</Trigger></Perk>"
+        "</Perks>";
+    const std::map<std::string, PerkDef> tag_defs = parse_perks_xml(kTagXml);
+    int summon_pairs = 0, overheat_pairs = 0, overheat_miss = 0;
+    {
+        TrigBus b2;
+        b2.log = [](const std::string&) {};
+        std::vector<ItemPerkRef> r2{
+            ItemPerkRef{"ProbeSummon", {}, {}, false}};
+        b2.register_side(0, build_side_triggers(r2, tag_defs, b2.log), {});
+        TrigVars av;
+        av.str["Animation"] = "ProbeMove";
+        av.anim_names = {"ProbeMove", "SummonAssistant"};
+        b2.fire(kEvAnimStart, av, true, 0, owner, foe, 0, 0);
+        std::vector<std::pair<PerkTrigger, PerkAction>> pairs;
+        b2.drain(0, pairs);
+        summon_pairs = static_cast<int>(pairs.size());
+    }
+    {
+        TrigBus b2;
+        b2.log = [](const std::string&) {};
+        std::vector<ItemPerkRef> r2{
+            ItemPerkRef{"ProbeOverheat", {}, {}, false}};
+        b2.register_side(0, build_side_triggers(r2, tag_defs, b2.log), {});
+        TrigVars hv2 = v;
+        hv2.str["Animation"] = "KatanaSlash";
+        hv2.anim_names = {"KatanaSlash", "Weapon"};
+        b2.fire(kEvPostHit, hv2, true, 0, owner, foe, 0, 0);
+        std::vector<std::pair<PerkTrigger, PerkAction>> pairs;
+        b2.drain(0, pairs);
+        overheat_pairs = static_cast<int>(pairs.size());
+        TrigVars hv3 = v;
+        hv3.str["Animation"] = "FistPunch";
+        hv3.anim_names = {"FistPunch", "Unarmed"};
+        b2.fire(kEvPostHit, hv3, true, 0, owner, foe, 0, 0);
+        std::vector<std::pair<PerkTrigger, PerkAction>> pairs_b;
+        b2.drain(0, pairs_b);
+        overheat_miss = static_cast<int>(pairs_b.size());
+    }
+    const bool tag_ok = summon_pairs == 1 && overheat_pairs == 1 &&
+                        overheat_miss == 0;
     const bool ok = pairs5.size() == 1 && po.has_block && po.f_block == false &&
-                    pairs6.empty();
+                    pairs6.empty() && tag_ok;
     std::fprintf(stdout,
                  "[perk-trigger] HitPreCrit pairs=%zu -> SetHit Block 1->%d; "
-                 "HitPostCrit pairs=%zu; RESULT %s\n",
-                 pairs5.size(), after ? 1 : 0, pairs6.size(),
-                 ok ? "PASS" : "FAIL");
+                 "HitPostCrit pairs=%zu; animTag summon=%d overheat=%d "
+                 "unarmed_miss=%d; RESULT %s\n",
+                 pairs5.size(), after ? 1 : 0, pairs6.size(), summon_pairs,
+                 overheat_pairs, overheat_miss, ok ? "PASS" : "FAIL");
     std::fflush(stdout);
     return ok;
 }

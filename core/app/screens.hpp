@@ -955,6 +955,9 @@ public:
     std::string enemy_wave_name() const;
     // [probe] Force both fighters' live HP so the probe can KO a round.
     void probe_set_hp(float player_hp, float enemy_hp);
+    // [probe] The enemy's magic bullet count (`wd.bh`), used by the
+    // `--enemy-magic-probe` to wait for a landed-hit recharge.
+    int probe_enemy_bullets() const;
     // [probe] The fighters' live HP (`FightFighter::hp`, JS `parameters.gd`):
     // the `--doublesweep-verify` damage check reads the enemy's before/after.
     float player_hp() const;

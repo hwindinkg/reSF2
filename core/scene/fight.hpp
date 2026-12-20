@@ -1702,6 +1702,12 @@ struct ChildModel {
     bool active = true;      // false once deleted (the slot is recyclable)
     sf2::scene::Fighter fighter;                  // its own `wd`/`da` state
     std::vector<const sf2::scene::MoveDef*> hb;   // JS `me` (copied items)
+    // The child's own `<CreatePlayer>` item set (JS `a.h7a(items)`): the
+    // copied parent subtype item (e.g. Magic FireBall as Type=Weapon) plus
+    // its named parts. Action `<Item>` conditions on child clips
+    // (`FireballEnd` Strike effect: `<Item Type="Weapon" SubType="FireBall"/>`)
+    // evaluate against THIS list, not the spawner's six-slot kit.
+    std::vector<sf2::scene::OwnedItem> owned_items;
     const sf2::data::anim_clip* clip = nullptr;   // the playing clip (`Ua`)
     std::string clip_name;   // current animation name
     // The move whose clip is playing (`Gc.Nsb` resolved it): its `<Velocity>`
@@ -1717,6 +1723,9 @@ struct ChildModel {
   // and the shuriken spun 3x fast.
   int sub_tick = 0;        // ticks spent in the current clip frame
   int mid_frames = 0;      // `<Move MidFrames>` (JS `XJ`)
+  // Last clip frame whose `<Actions Frame=..>` were dispatched (JS `Te.vp`
+  // fires frame actions when `ip()` changes, not every sub-tick).
+  int last_action_frame = -1;
   // [FIX child velocity] JS `Te.DM`/`aV` (`Fa.ykb` L22583-96, `Qab`/`Oab`
   // L17385-413): `DM` is seeded from `<Velocity X/Y/Z>` (x * clip mirror), the
   // pose advances `j8 += DM` every tick and then `DM += aV`. The old port
@@ -3068,7 +3077,8 @@ private:
     void apply_hit(FightFighter& atk, FightFighter& def,
                    const sf2::scene::MoveDef& move, const sf2::scene::Interval& iv,
                    const sf2::scene::HitCapsule& hit_cap, const sf2::scene::CapsuleHit& ch,
-                   int frame, const sf2::scene::HitCapsule* atk_cap = nullptr);
+                   int frame, const sf2::scene::HitCapsule* atk_cap = nullptr,
+                   int child_index = -1);
     // --- move `<Actions>` dispatch (JS `wd.BNa` L523) ----------------------
     // The ported action kinds: `Sound` (`wd.dwb` L519 -> `fm.fka` L735 gate +
     // `ta.ak(name, looped, volume)` L1264), `RandomSound` (`wd.fwb` L519 ->
@@ -3267,7 +3277,8 @@ private:
     // conditions (CriticalEffect/BlockEffect/HitEffect) evaluate.
     void dispatch_global_triggers(const char* event_name, const char* why,
                                  const char* value = nullptr, int side = -1,
-                                 const sf2::scene::FightContext* hit = nullptr);
+                                 const sf2::scene::FightContext* hit = nullptr,
+                                 const std::vector<std::string>* anim_names = nullptr);
     // The `<Triggers>` EveryFrame publish is per-frame, so its
     // informational line is printed once per side+trigger (the dispatch
     // itself runs every frame — only the log is deduped).

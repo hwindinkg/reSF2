@@ -850,11 +850,20 @@ void FightController::dispatch_move_actions(
         // -> always true.
         if (!act->conditions.empty()) {
             sf2::scene::FightContext cctx = conds;
-            const bool owner_is_player = is_player_side();
-            fill_ctx_cond_state(cctx,
-                                owner_is_player ? player_ : enemy_,
-                                owner_is_player ? enemy_ : player_,
-                                owner_is_player ? 0 : 1);
+            if (child_owner != nullptr) {
+                // A child `ih` evaluates `<Item>` conditions against ITS OWN
+                // `<CreatePlayer>` item set (JS `b.parameters.jt()`).
+                const bool is_pl = child_owner->is_player;
+                fill_ctx_cond_state(cctx, owner,
+                                    is_pl ? enemy_ : player_,
+                                    is_pl ? 0 : 1);
+            } else {
+                const bool owner_is_player = is_player_side();
+                fill_ctx_cond_state(cctx,
+                                    owner_is_player ? player_ : enemy_,
+                                    owner_is_player ? enemy_ : player_,
+                                    owner_is_player ? 0 : 1);
+            }
             if (!sf2::scene::eval_move_conditions(act->conditions, cctx)) continue;
         }
         // --- ShakeScreen (`dm` L734 -> `wd.Wvb` L519 -> `Pi.uS` L424) -----
@@ -1151,6 +1160,29 @@ void FightController::dispatch_move_actions(
         }
         // `Xl.Uh(a){a.cwb(this)}` L728 -> `wd.cwb` L519.
         if (act->kind == "Delete") {
+            // A child model IS an `ih`; `ef(1)` (Me/Null default) resolves to
+            // the child ITSELF, so a child clip's `<Delete Player="Me"
+            // Event="Strike">` (FireballStart/Middle, missile impacts, ...
+            // plus ShogunSuperSlash child hit-delete) removes that child.
+            // Sending it through `delete_child_target` treated Me as the
+            // top-level fighter and made it a no-op, so hit projectiles
+            // survived their own impact and kept flying.
+            if (child_owner != nullptr &&
+                (act->player == 0 || act->player == 1)) {
+                const auto begin = children_.data();
+                const auto end = begin + children_.size();
+                if (child_owner >= begin && child_owner < end) {
+                    const std::size_t ci =
+                        static_cast<std::size_t>(child_owner - begin);
+                    std::fprintf(stdout,
+                                 "[child] F%d #%zu child '%s' Delete(Me) "
+                                 "at %s -> removed\n",
+                                 frame_, ci, children_[ci].name.c_str(), why);
+                    std::fflush(stdout);
+                    remove_child(ci);
+                }
+                continue;
+            }
             delete_child_target(owner, *act);
             continue;
         }
@@ -1347,6 +1379,7 @@ void FightController::spawn_child(FightFighter& owner,
                 }
                 if (!oi.type.empty()) citems.push_back(std::move(oi));
             }
+            c->owned_items = citems;
             if (!citems.empty()) {
                 c->fighter.build_move_list_locks(*moves_, citems,
                                                  /*include_universal=*/true, "");
@@ -1383,6 +1416,7 @@ void FightController::spawn_child(FightFighter& owner,
             }
         }
     }
+    if (c->owned_items.empty()) c->owned_items = owner.owned_items;
     // `e.cacheName=d; e.Kd(c)` — the child's identity.
     c->name = act.create_name;
     c->cache_key = act.create_cache_key;
@@ -1503,6 +1537,26 @@ void FightController::play_child_clip(sf2::scene::ChildModel& c,
         std::fflush(stdout);
         return;
     }
+    // JS `Te.Nnb`: a clip-less physics move (`PhysicalBullet` EveryFrame
+    // guards such as `ShogunSuperSlashHit` / `TonfaShotLowPlayerHit`: no
+    // `<FileName>`, `<Delete Player="Me" Frame="1"/>`) still becomes the
+    // current move and runs its frame actions. Without this the child that
+    // picked its parent-hit guard never installed it and kept swinging after
+    // the parent was interrupted.
+    if (mov->file_name.empty()) {
+        c.clip = nullptr;
+        c.clip_name = anim;
+        c.clip_frame = 0;
+        c.sub_tick = 0;
+        c.mid_frames = mov->mid_frames;
+        c.last_action_frame = -1;
+        c.move = mov;
+        std::fprintf(stdout,
+                     "[child] F%d %s child '%s' PlayMove '%s' (no clip)\n",
+                     frame_, owner.name.c_str(), c.name.c_str(), anim.c_str());
+        std::fflush(stdout);
+        return;
+    }
     // `jc.uja` L693: the clip key is `FileName` minus ".bytes" (`Eza`).
     std::string key = mov->file_name;
     const std::string suffix = ".bytes";
@@ -1525,6 +1579,11 @@ void FightController::play_child_clip(sf2::scene::ChildModel& c,
         std::fflush(stdout);
         return;
     }
+    // JS `Skb`/`Gub` reads the CHILD's previous posed node (`currentNode.ma`
+    // / `L7a(TS).ma`) for `Position Player="Me"` clips; the clip-space base
+    // (`c.x/c.y`) is only the previous clip's origin, not that node's world
+    // position. Capture the old-pose flag before installing the new clip.
+    const bool had_prev_pose = (c.clip != nullptr);
     c.clip = clip;
     c.clip_name = anim;
     // JS `Skb` L16919-27: `Mq = a.qx` (<Move FirstFrame>), clamped to `Lj-1`;
@@ -1533,6 +1592,7 @@ void FightController::play_child_clip(sf2::scene::ChildModel& c,
                                         static_cast<int>(clip->frames.size()) - 1));
     c.sub_tick = 0;
     c.mid_frames = mov->mid_frames;
+    c.last_action_frame = -1;
     // JS `Gub` L17170-57: `Fk = e - d`, where `e` is the `<Position>` point
     // (`Player="Parent"` = the SPAWNER: `Object="Animation"` -> its `Fk`,
     // `"Nodes"` -> its posed Part, `"Pivot"` -> its pivot) and `d` is the
@@ -1558,31 +1618,64 @@ void FightController::play_child_clip(sf2::scene::ChildModel& c,
     }
     float base_x = c.x, base_y = c.y;
     bool parent_anchored = false;
-    if (al.has_align && al.pos_player == "Parent") {
-        parent_anchored = true;
-        const sf2::scene::Fighter& par = owner.fighter;
-        if (al.pos_object == "Animation") {
-            // JS `Gub` `Position Player="Parent" Object="Animation"`: `e` is
-            // the parent's `Fk`, which is already a BUFFER->WORLD origin
-            // (`Te.Gub` sets `Fk = posed_world - raw_clip`). The child is a
-            // node of the parent's container (`e.Naa(a.jb)`), so its world is
-            // exactly that `Fk` - adding `par.world` again put every
-            // magic/blaster/shot child at `2*world` (measured Blaster
-            // `x=1247` while `player.world=614`, muzzle 1494 instead of the
-            // hand). The old `world+fk` was added to "restore the dropped
-            // world"; the measurement shows `fk` already carries it.
-            base_x = par.fk_x();
-            base_y = par.fk_y();
-        } else if (al.pos_object == "Nodes") {
-            const int bi = par.model().bone_by_name(al.pos_part);
-            const std::vector<float>& pp = par.positions();
-            if (bi >= 0 && static_cast<std::size_t>(bi) * 2 + 1 < pp.size()) {
-                base_x = pp[static_cast<std::size_t>(bi) * 2];
-                base_y = pp[static_cast<std::size_t>(bi) * 2 + 1];
+    const bool pos_is_parent = (al.pos_player == "Parent");
+    if (al.has_align && (pos_is_parent || al.pos_player.empty() ||
+                         al.pos_player == "Me")) {
+        if (pos_is_parent) {
+            parent_anchored = true;
+            const sf2::scene::Fighter& par = owner.fighter;
+            if (al.pos_object == "Animation") {
+                // JS `Gub` `Position Player="Parent" Object="Animation"`:
+                // `e` is the parent's `Fk` (buffer->world origin).
+                base_x = par.fk_x();
+                base_y = par.fk_y();
+            } else if (al.pos_object == "Nodes") {
+                const int bi = par.model().bone_by_name(al.pos_part);
+                const std::vector<float>& pp = par.positions();
+                if (bi >= 0 && static_cast<std::size_t>(bi) * 2 + 1 < pp.size()) {
+                    base_x = pp[static_cast<std::size_t>(bi) * 2];
+                    base_y = pp[static_cast<std::size_t>(bi) * 2 + 1];
+                }
+            } else if (al.pos_object == "Pivot") {
+                // JS `Gub` Position Pivot reads `c.currentNode.ma` where c is
+                // the parent controller and `currentNode` is the parent's own
+                // align pivot node (`Mqb` -> align.UE). The port used
+                // `par.world_x()` (NPivot), which is a different bone.
+                const int bi = par.current_align_node();
+                const std::vector<float>& pp = par.positions();
+                if (bi >= 0 && static_cast<std::size_t>(bi) * 2 + 1 < pp.size()) {
+                    base_x = pp[static_cast<std::size_t>(bi) * 2];
+                    base_y = pp[static_cast<std::size_t>(bi) * 2 + 1];
+                } else {
+                    base_x = par.world_x();
+                    base_y = par.world_y();
+                }
             }
-        } else if (al.pos_object == "Pivot") {
-            base_x = par.world_x();
-            base_y = par.world_y();
+        } else {
+            // JS `Gub` Position Me:
+            //   Object="Nodes" -> previous posed `<Position Part>` node;
+            //   Object="Pivot" -> previous posed align pivot node
+            //                     (`currentNode.ma`, the move's Pivot Part).
+            // Using the old clip-origin `c.x` re-seated every self-loop
+            // clip (FireballMiddle, RifleShotMiddle, AssistantLongKatanaEnd,
+            // ...) on the origin instead of the child's actual posed node.
+            int bi = -1;
+            if (al.pos_object == "Nodes") {
+                bi = c.fighter.model().bone_by_name(al.pos_part);
+            } else if (al.pos_object == "Pivot") {
+                bi = c.fighter.model().bone_by_name(al.pivot_part);
+                if (bi < 0) {
+                    bi = c.fighter.model().bone_by_name(
+                        sf2::scene::fighter_pivot_bone());
+                }
+            }
+            if (had_prev_pose && bi >= 0) {
+                const std::vector<float>& pp = c.fighter.positions();
+                if (static_cast<std::size_t>(bi) * 2 + 1 < pp.size()) {
+                    base_x = pp[static_cast<std::size_t>(bi) * 2];
+                    base_y = pp[static_cast<std::size_t>(bi) * 2 + 1];
+                }
+            }
         }
         base_x += al.shift_x * static_cast<float>(c.mirror);
         base_y += al.shift_y;
@@ -1779,11 +1872,46 @@ void FightController::update_children() {
     for (std::size_t i = 0; i < children_.size(); ++i) {
         if (!children_[i].active) continue;
         if (children_[i].clip == nullptr) {
+            // Clip-less physics move (`PhysicalBullet` EveryFrame guards such
+            // as `ShogunSuperSlashHit`: `<Delete Player="Me" Frame="1"/>`
+            // with no `<FileName>`): `Te.Nnb` advances `fG` and dispatches
+            // frame actions without a clip. Without this a child that picked
+            // its parent-hit guard never ran the Delete and kept swinging
+            // after the parent was interrupted.
+            sf2::scene::ChildModel& nc = children_[i];
+            if (nc.move != nullptr && nc.move->file_name.empty()) {
+                const int f = nc.clip_frame;
+                const sf2::scene::MoveDef* mv = nc.move;
+                bool self_delete = false;
+                std::vector<const sf2::scene::MoveAction*> acts;
+                for (const sf2::scene::MoveAction& a : mv->actions) {
+                    if (!a.frame_trigger || a.frame != f) continue;
+                    if (a.kind == "Delete" &&
+                        (a.player == 0 || a.player == 1)) {
+                        self_delete = true;
+                        continue;
+                    }
+                    acts.push_back(&a);
+                }
+                if (self_delete) {
+                    std::fprintf(stdout,
+                                 "[child] F%d #%zu child '%s' Delete(Me) at "
+                                 "frame %d (no clip) -> removed\n",
+                                 frame_, i, children_[i].name.c_str(), f);
+                    std::fflush(stdout);
+                    remove_child(i);
+                    continue;
+                }
+                if (!acts.empty()) dispatch_child_actions(i, acts, "child-frame");
+                if (i < children_.size() && children_[i].active) {
+                    ++children_[i].clip_frame;
+                }
+                continue;
+            }
             // [safety F6] a Birth-less child (no clip ever picked) is
             // skipped by advance_child forever; retire it only once its
             // anchor leaves the arena band (in-arena frozen children are
             // JS-exact: EarthStrike's _UNUSED_ pack drops in the JS too).
-            const ChildModel& nc = children_[i];
             if (nc.x < wall_min_ - 400.0f || nc.x > wall_max_ + 400.0f) {
                 remove_child(i);
             }
@@ -1801,8 +1929,10 @@ void FightController::update_children() {
         // so a blaster shot spawned children that drew nothing and played no
         // sound — the reported "the plasma rifle fires with no muzzle effect
         // and no bullet at all".
-        if (children_[i].move != nullptr) {
+        if (children_[i].move != nullptr &&
+            children_[i].clip_frame != children_[i].last_action_frame) {
             const int f = children_[i].clip_frame;
+            children_[i].last_action_frame = f;
             std::vector<const sf2::scene::MoveAction*> acts;
             bool self_delete = false;
             for (const sf2::scene::MoveAction& a : children_[i].move->actions) {
@@ -1855,7 +1985,7 @@ void FightController::dispatch_child_actions(
     view.fighter = c.fighter;
     view.params = c.is_player ? player_.params : enemy_.params;
     view.is_player = c.is_player;
-    view.owned_items = (c.is_player ? player_ : enemy_).owned_items;
+    view.owned_items = c.owned_items;
     FightFighter& foe = c.is_player ? enemy_ : player_;
     sf2::scene::FightContext ctx;
     ctx.roll01 = [this]() { return draw01(); };
@@ -1886,6 +2016,15 @@ void FightController::dispatch_child_actions(
 void FightController::fill_child_pick_ctx(sf2::scene::FightContext& ctx,
                                           const ChildModel& c) const {
     const FightFighter& foe = c.is_player ? enemy_ : player_;
+    // JS `qm.he` child-context animation slots: `Player="Parent"` (slot 3)
+    // reads the SPAWNER's live animation names and `Player="Enemy"` (slot 2)
+    // reads the foe's. Only the Birth pick filled slot 3, so an EveryFrame
+    // child guard such as `ShogunSuperSlashHit` (`CurrentAnimation
+    // Player="Parent" Name="Hit"` + `<Delete Player="Me" Frame="1"/>`)
+    // never matched: after the katana super was interrupted the wakidzashi
+    // child kept swinging in the air for its whole 86-frame clip.
+    ctx.anims_other = anim_names_of((c.is_player ? player_ : enemy_).fighter);
+    ctx.anims_enemy = anim_names_of(foe.fighter);
     const bool posed = !c.fighter.positions().empty();
     ctx.me_x = posed ? c.fighter.world_x() : c.x;
     ctx.enemy_x = foe.fighter.world_x();
@@ -2093,7 +2232,7 @@ void FightController::advance_child(std::size_t i) {
         atk.body = c.body;
         atk.params = c.is_player ? player_.params : enemy_.params;
         atk.is_player = c.is_player;
-        atk.owned_items = (c.is_player ? player_ : enemy_).owned_items;
+        atk.owned_items = c.owned_items;
         // NO foe-bone fallback (nullptr): the child's body must carry only its
         // OWN capsules. With the fallback, y_name("RANGED-Edge1") resolved
         // the VICTIM's capsule and the edge-based test degenerated into a
@@ -2344,30 +2483,13 @@ void FightController::advance_child(std::size_t i) {
                 // captured as a pointer for the Delete check below.
                 const sf2::scene::ChildModel* const c_before = &c;
                 const sf2::scene::MoveDef* const cmove = c.move;
+                // `apply_hit` dispatches the attacker's `Strike` actions once
+                // with the child slot as owner: `Delete Player="Me"` removes
+                // this child and every `<Effect>/<Sound Event="Strike">`
+                // anchors to the child model (JS `wd.BNa` on the `ih`). The
+                // old second dispatch here doubled every impact effect/sound.
                 apply_hit(atk, victim, *cmove, *hit_iv, hit_cap, ch,
-                          c.clip_frame, atk_cap);
-                // Every `<Actions>` row of the missile whose trigger is the
-                // `Strike` EVENT (`cb.afb`: `Z5==1 && event=="Strike"`), not
-                // only the self-`Delete`: the blaster bolt's impact
-                // `<Effect Name="BlasterBlow" Sequence="mgc_tonfa_guns_end"
-                // Event="Strike">` and the missiles' `<RandomSound
-                // Event="Strike">` live here. `Delete Player="Me"` targets the
-                // CHILD (`ef(1)` on an `ih` is `this`), so it still removes it.
-                std::vector<const sf2::scene::MoveAction*> sacts;
-                bool self_delete = false;
-                for (const sf2::scene::MoveAction& a : cmove->actions) {
-                    if (a.frame_trigger || a.event != "Strike") continue;
-                    if (a.kind == "Delete" && (a.player == 0 || a.player == 1)) {
-                        self_delete = true;
-                        continue;
-                    }
-                    sacts.push_back(&a);
-                }
-                if (!sacts.empty()) dispatch_child_actions(i, sacts, "child-strike");
-                if (self_delete) {
-                    remove_child(i);
-                    return;
-                }
+                          c.clip_frame, atk_cap, static_cast<int>(i));
                 // [FIX F4 child HIT freeze] JS `Te.ia` advances the
                 // attacker clip regardless of hit connection. The old
                 // early return skipped the advance tail below on EVERY
@@ -2859,7 +2981,8 @@ void FightController::register_global_triggers(const sf2::scene::FightContext& m
 // subclasses whose `compare` filters on it; `side` -1 = both sides.
 void FightController::dispatch_global_triggers(const char* event_name, const char* why,
                                                const char* value, int side,
-                                               const sf2::scene::FightContext* hit) {
+                                               const sf2::scene::FightContext* hit,
+                                               const std::vector<std::string>* anim_names) {
     if (global_triggers_ == nullptr || (global_me_.empty() && global_enemy_.empty())) {
         return;
     }
@@ -2941,7 +3064,18 @@ void FightController::dispatch_global_triggers(const char* event_name, const cha
                 //      (`vQ(a.rb, this.Ob)`) — the port passes the started
                 //      move's name and the list holds exactly that name.
                 // A non-empty `Name` that does not match excludes the node.
-                if (value != nullptr && !e.name.empty() && e.name != value) continue;
+                if (value != nullptr && !e.name.empty() && e.name != value) {
+                    bool matched = false;
+                    if (anim_names != nullptr) {
+                        for (const std::string& n : *anim_names) {
+                            if (n == e.name) {
+                                matched = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (!matched) continue;
+                }
                 event_ok = true;
                 break;
             }
@@ -7199,6 +7333,15 @@ void FightController::reset_magic_fighter(FightFighter& f) {
     f.charge = sf2::scene::charge_add(
         0, 0.0, static_cast<double>(sf2::scene::magic_aq(
                          gfp.magic_initial_base, gfp.magic_initial_attr, f.params)));
+    // [probe, authorised] `SF2_ENEMY_MAGIC_CHARGE=<0..1>`: seed the AI
+    // fighter's charge after every reset (round rules reset the bot), used by
+    // `--enemy-move-audit` to exercise MagicPlayer candidates.
+    if (!f.is_player) {
+        if (const char* mc = std::getenv("SF2_ENEMY_MAGIC_CHARGE")) {
+            const double v = std::atof(mc);
+            f.charge = v < 0.0 ? 0.0 : (v > 1.0 ? 1.0 : v);
+        }
+    }
     la_normalize(f);
 }
 
@@ -8240,7 +8383,8 @@ void FightController::apply_hit(FightFighter& atk, FightFighter& def,
                                 const sf2::scene::Interval& iv,
                                 const sf2::scene::HitCapsule& hit_cap,
                                 const sf2::scene::CapsuleHit& ch, int frame,
-                                const sf2::scene::HitCapsule* atk_cap) {
+                                const sf2::scene::HitCapsule* atk_cap,
+                                int child_index) {
     sf2::scene::IntervalDamage idmg;
     idmg.base_damage = iv.damage;
     idmg.no_critical = iv.no_critical;
@@ -8289,6 +8433,7 @@ void FightController::apply_hit(FightFighter& atk, FightFighter& def,
         sf2::scene::TrigVars hv5;
         hv5.str["Defense"] = defense_attr;
         hv5.str["Animation"] = move.name;
+        hv5.anim_names = move.anim_names;
         hv5.num["Critical"] = 0.0;
         hv5.num["Shock"] = 0.0;
         hv5.num["Block"] = blocked ? 1.0 : 0.0;
@@ -8340,6 +8485,7 @@ void FightController::apply_hit(FightFighter& atk, FightFighter& def,
         sf2::scene::TrigVars hv6;
         hv6.str["Defense"] = defense_attr;
         hv6.str["Animation"] = move.name;
+        hv6.anim_names = move.anim_names;
         hv6.num["Critical"] = critical ? 1.0 : 0.0;
         hv6.num["Shock"] = 0.0;
         hv6.num["Block"] = blocked ? 1.0 : 0.0;
@@ -8516,6 +8662,7 @@ void FightController::apply_hit(FightFighter& atk, FightFighter& def,
         sf2::scene::TrigVars hv;
         hv.str["Defense"] = defense_attr;
         hv.str["Animation"] = move.name;
+        hv.anim_names = move.anim_names;
         hv.num["Critical"] = critical ? 1.0 : 0.0;
         hv.num["Shock"] = rec.shock ? 1.0 : 0.0;
         hv.num["Block"] = blocked ? 1.0 : 0.0;
@@ -9068,7 +9215,15 @@ void FightController::apply_hit(FightFighter& atk, FightFighter& def,
         for (const sf2::scene::MoveAction& a : move.actions) {
             if (!a.frame_trigger && a.event == "Strike") strike_acts.push_back(&a);
         }
-        dispatch_move_actions(strike_acts, atk, "Strike", ev);
+        // A child projectile's `<Delete Player="Me" Event="Strike"/>` etc
+        // resolves `Me` to the `ih` child itself (JS `ef(1)` on the child
+        // `wd`), so remember which child slot was the attacker.
+        const sf2::scene::ChildModel* strike_child = nullptr;
+        if (child_index >= 0 &&
+            static_cast<std::size_t>(child_index) < children_.size()) {
+            strike_child = &children_[static_cast<std::size_t>(child_index)];
+        }
+        dispatch_move_actions(strike_acts, atk, "Strike", ev, strike_child);
         // `CZa(6)` reads the defender's CURRENT move (`Vb.model`).
         dispatch_move_actions(def.fighter.move_actions_for_event("Hit"), def, "Hit", ev);
         // Root `<Triggers>` (JS `ra.Dm`, registered per model by `ra.yz`):
@@ -9644,13 +9799,15 @@ void FightController::update_fighter(FightFighter& me, FightFighter& foe, float 
             // list, which holds exactly this name).
             if (me.fighter.current_move() != nullptr) {
                 const int sd = &me == &player_ ? 0 : 1;
+                const sf2::scene::MoveDef* cm = me.fighter.current_move();
                 dispatch_global_triggers("AnimationStart", "AnimationStart",
-                                         me.fighter.current_move()->name.c_str(),
-                                         sd);
+                                         cm->name.c_str(), sd, nullptr,
+                                         &cm->anim_names);
                 // Perk-bus slot 9 (AnimationStart): JS `Gc.Pf` (L196661) ->
                 // `this.tb.mg.set("Animation",a.data); this.tb.Gj(a.model,9)`.
                 sf2::scene::TrigVars av;
-                av.str["Animation"] = me.fighter.current_move()->name;
+                av.str["Animation"] = cm->name;
+                av.anim_names = cm->anim_names;
                 fire_bus_slot(sf2::scene::kEvAnimStart, av, sd);
             }
             // Perk-bus slot 11 (AnimationInterrupted): JS `Gc.kK` (L197074) ->
@@ -9665,6 +9822,7 @@ void FightController::update_fighter(FightFighter& me, FightFighter& foe, float 
                 cl_intr_[me.name] = icur;
                 sf2::scene::TrigVars iv;
                 iv.str["Animation"] = me.fighter.current_move()->name;
+                iv.anim_names = me.fighter.current_move()->anim_names;
                 fire_bus_slot(sf2::scene::kEvAnimIntr, iv,
                               &me == &player_ ? 0 : 1);
             } else if (iit != cl_intr_.end() && iit->second != icur) {
@@ -10287,6 +10445,7 @@ void FightController::update_fighter(FightFighter& me, FightFighter& foe, float 
             {
                 sf2::scene::TrigVars ev;
                 ev.str["Animation"] = ended->name;
+                ev.anim_names = ended->anim_names;
                 fire_bus_slot(sf2::scene::kEvAnimEnd, ev,
                               &me == &player_ ? 0 : 1);
             }
@@ -10654,7 +10813,16 @@ void FightController::update_fighter(FightFighter& me, FightFighter& foe, float 
         st.enemy_playing = foe.fighter.playing() &&
                            !foe.fighter.ragdoll_active();
         st.my_reacting = me.fighter.ragdoll_active();  // JS `Nd.nk`
-        st.magic_bullets = 0;
+        // JS `mQ` (L19234): `a.cl = this.model.bh` — the AI's OWN magic
+        // bullet count (charged by landed hits / `MagicBullet` actions), not
+        // a constant 0. `de.V1` also reads the shared `Ae` context populated
+        // by `yma` for both sides, so pass the full pair here.
+        st.magic_bullets = me.bullets;
+        st.enemy_magic_bullets = foe.bullets;
+        st.raid_bullets = me.raid_bullets;
+        st.enemy_raid_bullets = foe.raid_bullets;
+        st.magic_charge = me.charge;
+        st.enemy_magic_charge = foe.charge;
         st.fight_frame = frame_;
         st.roll01 = [this]() { return draw01(); };  // shared fight stream (`Da.pg`)
         // JS `uf.sja` (L115: `floor(uf.OKa.RGa()*a)`, `uf.OKa.RGa() = Math.random`,
