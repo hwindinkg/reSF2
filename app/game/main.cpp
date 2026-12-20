@@ -8978,7 +8978,11 @@ static int run_ranged_probe(App& app) {
                 player_model = &player_model_storage;
             }
         }
-        const float kGap = 420.0f;
+        float kGap = 420.0f;
+        if (const char* gap_env = std::getenv("SF2_RANGED_GAP")) {
+            const float g = static_cast<float>(std::atof(gap_env));
+            if (g > 0.0f) kGap = g;
+        }
         const float kPx = 520.0f;
         const int kFrames = 320;
         const float kDt = 1.0f / 60.0f;
@@ -18356,6 +18360,20 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                     fight_frames = 0;
                 } else if (fight_seen) {
                     ++fight_frames;
+                    if (const char* fshot = std::getenv("SF2_FIGHT_SHOT")) {
+                        static bool fshot_done = false;
+                        const int want = [] {
+                            const char* e = std::getenv("SF2_FIGHT_SHOT_AT");
+                            return e != nullptr ? std::atoi(e) : 0;
+                        }();
+                        if (!fshot_done && want > 0 && fight_frames == want) {
+                            fshot_done = true;
+                            app.capture_png(fshot);
+                            std::fprintf(stdout, "[fight] shot %s at fight frame %d\n",
+                                         fshot, fight_frames);
+                            std::fflush(stdout);
+                        }
+                    }
                 }
             }
             std::filesystem::create_directories("reference/extracted/scene");
@@ -18866,6 +18884,42 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                 app.shutdown();
                 return 1;
             }
+            // `SF2_TRYON_REAL=1`: drive the real shop tab/selection/TRY path
+            // (`open_at` + `probe_press_try`, the same `press_try_plate` the
+            // pointer press runs) instead of arming the preview directly.
+            const bool real_tryon = [] {
+                const char* e = std::getenv("SF2_TRYON_REAL");
+                return e != nullptr && e[0] == '1';
+            }();
+            if (real_tryon) {
+                // The shipped profile opens the shop with a quest offer dialog
+                // queued; `ShopScreen::update_impl` returns early on the modal
+                // before reaching its preview tick. Drop it for this isolated
+                // UI probe so the real shop path runs past the modal.
+                app.quest_engine().clear_dialogs();
+                if (std::getenv("SF2_TRYON_SEED_LOCKS") != nullptr) {
+                    // Show the PackLabel-gated Ranged/Magic rows WITHOUT
+                    // granting ownership, so the real TRY branch runs on an
+                    // unowned item (dev row 11 grants everything -> EQUIP).
+                    try {
+                        sf2::app::WarriorSave sw = app.save().load();
+                        int maxlvl = sw.level;
+                        for (const auto& ci : sf2::app::load_full_catalog(app)) {
+                            if (!ci.pack_label.empty()) sw.shop_lock_add(ci.pack_label);
+                            if (ci.has_level && ci.level > maxlvl) maxlvl = ci.level;
+                        }
+                        sw.level = maxlvl;
+                        app.save().save(sw);
+                        shop->refresh_items();
+                        std::fprintf(stdout,
+                                     "[actprobe] tryon seed locks/level=%d items=%d\n",
+                                     maxlvl, static_cast<int>(shop->probe_row_count(3)));
+                        std::fflush(stdout);
+                    } catch (const std::exception& e) {
+                        std::fprintf(stderr, "[actprobe] seed failed: %s\n", e.what());
+                    }
+                }
+            }
             // [FIX B7 measurement] `preview_world_x()` is 0 for a display-only
             // preview, so the old probe could never see the reported "после
             // надевания ножей персонажа откидывает чуть назад". Measure the
@@ -18934,7 +18988,24 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                 std::fflush(stdout);
             };
             idle_log("before", -1);
-            const bool armed = shop->probe_arm_preview(app, *it);
+            bool armed = false;
+            if (real_tryon) {
+                std::string tab_name = "Weapon";
+                if (it->type == "Ranged") tab_name = "Ranged";
+                else if (it->type == "Magic") tab_name = "Magic";
+                else if (it->type == "Armor") tab_name = "Armor";
+                else if (it->type == "Helm") tab_name = "Helm";
+                const bool opened = shop->open_at(tab_name, it->name);
+                std::fprintf(stdout,
+                             "[actprobe] tryon real: tab=%s item=%s opened=%d sel=%d row='%s'\n",
+                             tab_name.c_str(), it->name.c_str(), opened ? 1 : 0,
+                             shop->probe_sel(),
+                             shop->probe_row_name(shop->tab(), shop->probe_sel()).c_str());
+                std::fflush(stdout);
+                armed = shop->probe_press_try(app);
+            } else {
+                armed = shop->probe_arm_preview(app, *it);
+            }
             const float x0 = shop->preview_world_x();
             std::fprintf(stdout,
                          "[tryon] item=%s armed=%d x_start=%.2f frame=%d\n",
@@ -18950,9 +19021,13 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                 // Clear the boot splash first (it covers the whole window at the
                 // start of every run), then tick the SHOP directly (the app loop
                 // only credits a fixed step every few fast frames), then render.
-                for (int i = 0; i < 120; ++i) {
-                    glfwPollEvents();
-                    app.run_one_frame();
+                // Real-flow TryOn is already live here: the 120 app frames
+                // would advance the preview past its end before the capture.
+                if (!real_tryon) {
+                    for (int i = 0; i < 120; ++i) {
+                        glfwPollEvents();
+                        app.run_one_frame();
+                    }
                 }
                 for (int i = 0; i < want; ++i) shop->update(1.0f / 60.0f);
                 glfwPollEvents();

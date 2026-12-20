@@ -1297,6 +1297,7 @@ void FightController::spawn_child(FightFighter& owner,
     }
     c->fighter.set_perks(owner.fighter.perks());
     c->fighter.set_other_perks(owner.fighter.other_perks());
+    c->serial = next_child_serial_++;
     {
         // `b = a.h7a(items)` -> the child's parameters (its item set is
         // COPIED from the spawner, so `ra.Hza` gives it the spawner's move
@@ -2184,34 +2185,20 @@ void FightController::advance_child(std::size_t i) {
                 static_cast<float>(c.mirror >= 0 ? 1 : -1);
         c.vy += c.move->velocity.ay;
     }
-    // [FIX follow-parent — the shogun's second blade] A child WITHOUT its own
-    // `<Velocity>` is not a projectile: it is a body part of the spawner (the
-    // shogun's second wakidzashi, the glaivebow arrow held in the bow), and
-    // the JS `ih` lives in the spawner's CONTAINER, so it travels WITH him.
-    // The port stamped it at the spawn point once and never moved it again:
-    // measured on the player's log (20261129_203532) the blade sat at
-    // `[child-tick] x=891` for 55 frames while the parent walked
-    // `[anchor] F751 wx=891.47 -> F804 wx=1006.21` (114.7 units) — the
-    // reported "the second sword hangs in the air". Ride the parent's frame
-    // delta whenever the current clip has no velocity of its own (a flight
-    // clip keeps velocity as its only motion source, so a missile still flies
-    // monotonically), and track the parent EVERY frame so a clip switch from
-    // a fly clip back to a held one never re-applies stale motion.
+    // [FIX child world placement] JS `wd.fya` -> `zWa` pushes the child into
+    // the fight's model list (`Ra`, see the `Fw` listener + `Khb`/`wg` drain
+    // in `ca.Hnb`), so after its birth it is an INDEPENDENT model: its own
+    // `Gub` align (`Position Parent`/`Me`/`Enemy`) and its own clip root
+    // motion place it, and the spawner's later world delta is NOT inherited.
+    // Adding that delta here double-counted parent travel on parent-anchored
+    // blades and dragged `Position Me` children (AssistantLongKatanaEnd)
+    // sideways with the spawner's back-roll / hit reaction ("assistants
+    // appear strangely and attack in the air"). Track the parent only for
+    // the trace line.
     {
         FightFighter& owner = c.is_player ? player_ : enemy_;
-        const float px = owner.fighter.world_x();
-        const float py = owner.fighter.world_y();
-        // A `Parent/Animation` child is a node of the parent's container, so it
-        // rides the parent's world delta even while `parent_anchored` (the
-        // wakidzashi / magic-in-hand / shot models). The old `!parent_anchored`
-        // gate left them hanging at the spawn point while the parent walked —
-        // the reported "the effect hangs in the air, then moves".
-        if (c.move == nullptr || !c.move->velocity.has_velocity) {
-            c.x += px - c.last_parent_x;
-            c.y += py - c.last_parent_y;
-        }
-        c.last_parent_x = px;
-        c.last_parent_y = py;
+        c.last_parent_x = owner.fighter.world_x();
+        c.last_parent_y = owner.fighter.world_y();
     }
     // [safety, documented] JS retires a missed missile with its own
     // <Move ...Wall> (<Distance Max="-250"><To Object="Wall" .../> +
@@ -2288,6 +2275,7 @@ void FightController::advance_child(std::size_t i) {
         FightFighter& victim = c.is_player ? enemy_ : player_;
         FightFighter atk;  // the `ih extends wd` view `hit_test` needs
         atk.name = c.name.empty() ? std::string("Child") : c.name;
+        atk.hit_serial = c.serial;
         atk.fighter = c.fighter;
         // [FIX projectile edges] the child's own posed capsule set, built in
         // `advance_child`; `hit_test` resolves `<AttackingParts>` on
@@ -8041,7 +8029,13 @@ bool FightController::hit_test(FightFighter& atk, FightFighter& def,
     // HZa position (hzaGate L500-501): the caller runs the yD(4)+invuln
     // gate FIRST; geometry here tests ONLY the first active Attack
     // interval (`da.yD(4)` — single-d semantics), not every interval.
-    auto& last = cl_last_[atk.name];
+    // Child projectiles (`ih`) each own ONE `dW`: two RifleShot bullets
+    // share the display name and MoveDef pointer, so key their spawn serial.
+    std::string latch_key = atk.name;
+    if (atk.hit_serial != 0) {
+        latch_key += "#" + std::to_string(atk.hit_serial);
+    }
+    auto& last = cl_last_[latch_key];
     const sf2::scene::Interval* d = nullptr;
     for (const sf2::scene::Interval& iv : move.intervals) {
         if (iv.type != 4) continue;  // Attack
@@ -8530,6 +8524,9 @@ void FightController::apply_hit(FightFighter& atk, FightFighter& def,
     const float a9 = sf2::scene::crit_chance(atk.params);
     bool critical =
         !blocked && !iv.no_critical && (a9 > 1.0f || draw01() < a9);
+    if (const char* fc = std::getenv("SF2_FORCE_CRIT")) {
+        if (fc[0] != '0' && fc[0] != '\0') critical = true;
+    }
     // JS `bCa` L510: `g *= a.Cea(f.parameters.qb?1:2).bp` — the ATTACKER's
     // side (`Cea(1)` = `k$` for the player, `Cea(2)` = `FV` for the bot).
     // The per-round `ERuleDamageFactor` pass filled `damage_bp_`.
@@ -8585,6 +8582,9 @@ void FightController::apply_hit(FightFighter& atk, FightFighter& def,
     // crit/head terms = `p8a` (L605976): `Base * attr` when the attribute is
     // present, else `Base` (NOT `Base + attr`).
     rec.head_hit = hit_cap.body_part == "Head";
+    if (const char* fh = std::getenv("SF2_FORCE_HEAD")) {
+        if (fh[0] != '0' && fh[0] != '\0') rec.head_hit = true;
+    }
     {
         const sf2::scene::FightParams& gfp = sf2::scene::FightParams::defaults();
         const float b = dmg;  // Zi/so with so=1.0 (OPEN)

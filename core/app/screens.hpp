@@ -1214,6 +1214,11 @@ private:
     // (JS `ca.mfb` -> `ca.tx` -> `Cr.wca` -> `Cr.lca` -> `jk`): armed on a wave
     // advance, then the VS plate follows when it completes (`qd` -> `ngb`).
     BossRosterScroll vs_roster_;
+    // The battle's mapped `<Battle Type>` (JS `Da.type`): the between-wave
+    // roster is disabled for the three `FightBosses*`/`FightFinalTitan` types
+    // (`ca.tx` L12409 sets `a.eE=false`), whose roster is the `<Fight>` ladder
+    // shown once on entry, not the enemy wave list.
+    std::string battle_type_;
 
     // --- Combo callout (JS `Gr` g="40E" + `Hx` g="40D" + `Ix` g="410") -----
     // The HUD consumer of the `iu` combo signal. The prior run ported the
@@ -1255,6 +1260,12 @@ private:
         // first `--count`, then `life-1`, then the 29 steps to the retract's
         // landing tick, which IS the removal).
         int born_f = 0;
+        // Visual-only slide clock used while a critical/shock hit-stop holds
+        // the logical clock (`tick_callouts`): a plate born during the freeze
+        // still slides to its HUD slot instead of sitting at the screen edge
+        // for the whole 30/60-frame pause. Logical `time`/`count` remain JS
+        // exact (state dump / lifetime unchanged).
+        float visual_time = 0.0f;
     };
     struct ComboTracker {
         int last_signal = 0;                  // `combos_announced` high-water
@@ -1693,6 +1704,7 @@ private:
         const sf2::data::anim_clip* clip = nullptr;
         int frame = 0;
         bool active = false;
+        std::string name;  // `<CreatePlayer Name>` (`aK`, used by child conditions)
         // The child's own resolved item set (`wd.h7a(items)`): `<CreatePlayer>`
         // copies the spawner's magic/ranged item into it. Action `<Conditions>`
         // (`<Item Type="Weapon" SubType="EnergyBall"/>` ...) are evaluated

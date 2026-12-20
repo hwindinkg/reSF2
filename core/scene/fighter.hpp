@@ -1419,6 +1419,11 @@ public:
         color_g_ = static_cast<float>((rgb >> 8) & 0xFF) / 255.0f;
         color_b_ = static_cast<float>(rgb & 0xFF) / 255.0f;
     }
+    void set_color_rgb(float r, float g, float b) {
+        color_r_ = r;
+        color_g_ = g;
+        color_b_ = b;
+    }
     float color_r() const { return color_r_; }
     float color_g() const { return color_g_; }
     float color_b() const { return color_b_; }

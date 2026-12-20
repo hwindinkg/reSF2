@@ -5329,12 +5329,9 @@ void Fighter::start_preview_clip(const MoveDef& move, const sf2::data::anim_clip
     // child at its raw authored offset (measured muzzle at 1468 vs hand 614).
     if (clip_space_) {
         int ab = clip_anchor_bone_;
-        if (!move.align.shift_model_node.empty()) {
-            const int sm = model_.bone_by_name(move.align.shift_model_node);
-            if (sm >= 0) ab = sm;
-        } else if (move.align.has_align &&
-                   (move.align.pivot_object == "Nodes" ||
-                    move.align.pivot_object == "Pivot")) {
+        if (move.align.has_align &&
+            (move.align.pivot_object == "Nodes" ||
+             move.align.pivot_object == "Pivot")) {
             const int pb = model_.bone_by_name(move.align.pivot_part);
             if (pb >= 0) ab = pb;
         }

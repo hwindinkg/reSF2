@@ -1198,6 +1198,7 @@ inline StyleTable style_table_from_params() {
 // fighter + its `parameters` + the AiController).
 struct FightFighter {
     std::string name;         // fighter display name ("Player"/"Enemy")
+    std::uint64_t hit_serial = 0;  // child instance id for the `dW` latch (0 = fighter)
     bool is_player = false;   // `parameters.qb`
     sf2::scene::Fighter fighter;
     sf2::scene::BodyState body;
@@ -1698,6 +1699,7 @@ struct PerkSetup {
 struct ChildModel {
     std::string name;        // JS `aK` (<CreatePlayer Name>)
     std::string cache_key;   // JS `cacheName` (`K.T(++mh.dUa)`)
+    std::uint64_t serial = 0;  // per-spawn unique id (hit_test `dW` latch)
     bool is_player = false;  // the spawner's side (`parameters.qb`)
     bool active = true;      // false once deleted (the slot is recyclable)
     sf2::scene::Fighter fighter;                  // its own `wd`/`da` state
@@ -2704,6 +2706,7 @@ private:
     // (unchanged pointer) also re-tests.
     std::map<std::string, std::pair<const void*, const void*>> cl_last_;
     std::map<std::string, int> cl_move_;
+    std::uint64_t next_child_serial_ = 1;
     // Per-move interrupt serial (`Fighter::interrupt_count()`), keyed like
     // `cl_move_`; a change publishes perk-bus slot 11 (AnimationInterrupted).
     std::map<std::string, int> cl_intr_;
