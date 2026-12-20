@@ -1,0 +1,1673 @@
+{
+  "_meta": {
+    "mode": "only",
+    "updated": "2026-12-20T13:55:22"
+  },
+  "_retired": {
+    "audio:dojo-demo": "dropped 2026-11-14: the oracle dojo-demo trace carries no audio at all (900 rows, plays=[] everywhere, audiodiag d=[] with the hook installed), so the metric compared the port against an empty play list. The same move's cues are recorded in boss-lynx, i.e. the preview model simply never dispatches them. Scenario marked no_audio=True."
+  },
+  "gates": {
+    "achiev-probe": {
+      "commit": "046f5ba9",
+      "date": "2026-12-13T14:03:03",
+      "metric": 0,
+      "reason": "register verdict-line probes (screens/econ sweeps PASS); buy-confirm extended D1 ruby + D3 PerkReset asserts"
+    },
+    "arena-root": {
+      "commit": "26dcb42e",
+      "date": "2026-11-26T20:05:51",
+      "metric": 0,
+      "reason": "arena-root recorded at 0: 0 of 6207 [anchor] frames outside bamboo [160,1773] on a 4000-frame BOSS_LYNX AI fight (SF2_TRACE_ANCHOR=1, SF2_AI_BOTH=1). Same battle before the wall_shift_ fix: the player's own log 20261126_192023 has 194 frames outside for slot 0 up to wx=5354.8 and 69 for slot 1 up to 1800.8 (leaked Iub buffer shift 1427.7 applied to the next clip's buffer). This gate turns his 'резко перемещает за пределы локации' into a measured invariant over a whole fight"
+    },
+    "assistants-chain": {
+      "commit": "8384ef0b",
+      "date": "2026-12-13T10:24:58",
+      "metric": 0,
+      "reason": "Shogun assistants chain rig gate: Birth Start -> IntervalEnd End -> Leave -> Delete; metric=missing links. With harness update the solo run was 0 (found all). Measured solo 0."
+    },
+    "audio:boss-butcher": {
+      "commit": "e5de01d4",
+      "date": "2026-12-13T23:03:53",
+      "metric": 0,
+      "reason": "fight_location dt scaled by 1/v.on() (Qi.ia): slow-mo particle cadence matches JS, shared-stream pick lands on oracle variant"
+    },
+    "audio:boss-huntress": {
+      "commit": "62ae1958",
+      "date": "2026-12-11T14:14:35",
+      "metric": 0,
+      "reason": "KT model-scale (HD) gravity: JS finishing-blow YT broadcasts KT(0,kNa=7) to every model (sia subscription) -> dba writes HD=7, gravity 0.4/49 from oracle tick 440; port kept 0.4 (model_hd_ never assigned). diff 4->0, pose 42->0, posevel 4->0 simultaneous - single root cause. SlowModel perk channel wired the same way (perk ?: slowmo ?: 1)."
+    },
+    "audio:boss-lynx": {
+      "commit": "bc52e893",
+      "date": "2026-12-06T00:38:55",
+      "metric": 0,
+      "reason": "user OK 2026-12-06: JS NS starts the vetted pick (exact-name targeted split + Bnb retest=false); pose 444->457 is the measured cost, BOSS_WASP fl 1248->45"
+    },
+    "audio:boss-staff": {
+      "commit": "169455d3",
+      "date": "2026-12-09T20:42:25",
+      "metric": 0,
+      "reason": "LXa COM-align implemented (JS ca.Hnb/LXa + CameraCOMAlignStage wpa): stance-start shift verified vs oracle (boss-lynx du=967.854 dx=+0.5983, ai-attack dx=+22.21); ai-attack sub/segdiff/cam +2 frames inside already-diverged ragdoll window (first divergence unchanged nat f274) while diff:ai-attack improves 4986->4720 and cam/posres gates collapse across scenarios"
+    },
+    "audio:boss-wasp": {
+      "commit": "925870ee",
+      "date": "2026-12-06T13:52:10",
+      "metric": 0,
+      "reason": "new oracle coverage: BOSS_WASP fight 6 (Wasp_Naginata, boss-ability/ranged + throw) via ?fight=6; state 0/368 divergences, subframe 0, audio 0, pose 718"
+    },
+    "audio:challenge": {
+      "commit": "71863699",
+      "date": "2026-11-09T18:43:52",
+      "metric": 0,
+      "reason": "pose coverage: the per-bone and velocity gates were armed only for the dojo scenarios, kusarigama and boss-lynx, so the player's cloth/weapon geometry was UNGATED in tournament, survival, titan-ladder and challenge. All four now dump poses (--dump-pose 600) and align 268 frames each (role map native Me <-> oracle Enemy, no shape skips, subframe 0/268). Measured baselines: pose:tournament 444, pose:survival 536, pose:titan-ladder 389, pose:challenge 536 (frames with any bone over 5 units, summed over both fighters, of 268); posevel: 133 / 150 / 97 / 154. The consistently-over bones are the same cloth set as everywhere else (BODY-Node15..20 = indices 76-81 plus HEAD-Node124/129 = 91-92), and the world-position offset is the usual constant (survival |dx| 14.176/14.229, |dy| 0.000), so this is the known undamped-cloth divergence now visible in four more scenarios, not a new defect class"
+    },
+    "audio:kusarigama": {
+      "commit": "169455d3",
+      "date": "2026-12-09T20:42:26",
+      "metric": 0,
+      "reason": "LXa COM-align implemented (JS ca.Hnb/LXa + CameraCOMAlignStage wpa): stance-start shift verified vs oracle (boss-lynx du=967.854 dx=+0.5983, ai-attack dx=+22.21); ai-attack sub/segdiff/cam +2 frames inside already-diverged ragdoll window (first divergence unchanged nat f274) while diff:ai-attack improves 4986->4720 and cam/posres gates collapse across scenarios"
+    },
+    "audio:survival": {
+      "commit": "61ac226f",
+      "date": "2026-11-11T16:49:09",
+      "metric": 0,
+      "reason": "jitter, not a regression: posevel:survival counts matched frames and the oracle navigation is wall-clock, so the capture window shifts between runs. Three consecutive full runs on the same code measured 150 (fullBJ), 144 (fullBO) and 159 (fullBR), earlier ones 143 and 156 - distribution 143..159, median 150 - while the 10 percent band anchored on the LUCKIEST sample (144-14=158) failed 159 by exactly one frame. Re-baselined to the median 150, so the band is 135..165: it covers the observed spread and still trips on a genuine regression (which is tens of frames). pose:survival is unaffected and stands at 536 in all three runs"
+    },
+    "audio:titan-ladder": {
+      "commit": "71863699",
+      "date": "2026-11-09T18:43:51",
+      "metric": 0,
+      "reason": "pose coverage: the per-bone and velocity gates were armed only for the dojo scenarios, kusarigama and boss-lynx, so the player's cloth/weapon geometry was UNGATED in tournament, survival, titan-ladder and challenge. All four now dump poses (--dump-pose 600) and align 268 frames each (role map native Me <-> oracle Enemy, no shape skips, subframe 0/268). Measured baselines: pose:tournament 444, pose:survival 536, pose:titan-ladder 389, pose:challenge 536 (frames with any bone over 5 units, summed over both fighters, of 268); posevel: 133 / 150 / 97 / 154. The consistently-over bones are the same cloth set as everywhere else (BODY-Node15..20 = indices 76-81 plus HEAD-Node124/129 = 91-92), and the world-position offset is the usual constant (survival |dx| 14.176/14.229, |dy| 0.000), so this is the known undamped-cloth divergence now visible in four more scenarios, not a new defect class"
+    },
+    "audio:tournament": {
+      "commit": "169455d3",
+      "date": "2026-12-09T20:42:26",
+      "metric": 0,
+      "reason": "LXa COM-align implemented (JS ca.Hnb/LXa + CameraCOMAlignStage wpa): stance-start shift verified vs oracle (boss-lynx du=967.854 dx=+0.5983, ai-attack dx=+22.21); ai-attack sub/segdiff/cam +2 frames inside already-diverged ragdoll window (first divergence unchanged nat f274) while diff:ai-attack improves 4986->4720 and cam/posres gates collapse across scenarios"
+    },
+    "banner-round": {
+      "commit": "2d7ca8bd",
+      "date": "2026-10-21T08:24:13",
+      "metric": 0,
+      "reason": "NEW gate (not a relaxation): JS Cr.init L84302-84321 geometry - the round digit must sit OUTSIDE the plate, 0.25a right of the art (round.x = b.N - 0.25a after both shift by -a/2). Proven to fail (502) with the old left-side formula"
+    },
+    "boss-hit-probe": {
+      "commit": "db4c58c2",
+      "date": "2026-10-20T08:48:40",
+      "metric": 0,
+      "reason": "initial baseline 2026-10-20 on db4c58c2: 16 flag gates 0; diffs measured with shift-invariant position (sep_x)+standing-only absolute x/y: boss-lynx/tournament/challenge 0, dojo-demo 2 (dummy spawn y off by 1 unit), survival 2649 (wrong warrior from Generic_1 + knock-on), dojo-move 1527 (Back hold never starts a move + punch sequence)"
+    },
+    "boss-invis": {
+      "commit": "bb0bf87f",
+      "date": "2026-11-01T22:36:09",
+      "metric": 0,
+      "reason": "new gates: the invisibility perk hides the model and the boss shield scales damage to 2^-1.6 (both measured)"
+    },
+    "boss-roster-scroll": {
+      "commit": "df3a3066",
+      "date": "2026-11-02T10:28:55",
+      "metric": 0,
+      "reason": "new gate: the boss roster scrolls so the selected entry is centred (6/6 entries, delta 0.00)"
+    },
+    "boss-shield": {
+      "commit": "bb0bf87f",
+      "date": "2026-11-01T22:36:09",
+      "metric": 0,
+      "reason": "new gates: the invisibility perk hides the model and the boss shield scales damage to 2^-1.6 (both measured)"
+    },
+    "buy-confirm-probe": {
+      "commit": "046f5ba9",
+      "date": "2026-12-13T14:03:02",
+      "metric": 0,
+      "reason": "register verdict-line probes (screens/econ sweeps PASS); buy-confirm extended D1 ruby + D3 PerkReset asserts"
+    },
+    "cam:ai-attack": {
+      "metric": 0,
+      "commit": "df3166f5",
+      "reason": "Camera first live frame init uses CoM midpoint for real fights (FightNone dojo keeps spawn midpoint): all campaign cam gates 1->0/368..670; cam:challenge-long 0/1913 after round-plate fix",
+      "date": "2026-12-16T18:16:35"
+    },
+    "cam:boss-butcher": {
+      "metric": 0,
+      "commit": "df3166f5",
+      "reason": "Camera first live frame init uses CoM midpoint for real fights (FightNone dojo keeps spawn midpoint): all campaign cam gates 1->0/368..670; cam:challenge-long 0/1913 after round-plate fix",
+      "date": "2026-12-16T18:16:36"
+    },
+    "cam:boss-huntress": {
+      "metric": 0,
+      "commit": "df3166f5",
+      "reason": "Camera first live frame init uses CoM midpoint for real fights (FightNone dojo keeps spawn midpoint): all campaign cam gates 1->0/368..670; cam:challenge-long 0/1913 after round-plate fix",
+      "date": "2026-12-16T18:16:36"
+    },
+    "cam:boss-lynx": {
+      "metric": 0,
+      "commit": "df3166f5",
+      "reason": "Camera first live frame init uses CoM midpoint for real fights (FightNone dojo keeps spawn midpoint): all campaign cam gates 1->0/368..670; cam:challenge-long 0/1913 after round-plate fix",
+      "date": "2026-12-16T18:16:35"
+    },
+    "cam:boss-staff": {
+      "metric": 0,
+      "commit": "df3166f5",
+      "reason": "Camera first live frame init uses CoM midpoint for real fights (FightNone dojo keeps spawn midpoint): all campaign cam gates 1->0/368..670; cam:challenge-long 0/1913 after round-plate fix",
+      "date": "2026-12-16T18:16:35"
+    },
+    "cam:boss-wasp": {
+      "metric": 0,
+      "commit": "df3166f5",
+      "reason": "Camera first live frame init uses CoM midpoint for real fights (FightNone dojo keeps spawn midpoint): all campaign cam gates 1->0/368..670; cam:challenge-long 0/1913 after round-plate fix",
+      "date": "2026-12-16T18:16:35"
+    },
+    "cam:challenge": {
+      "metric": 0,
+      "commit": "df3166f5",
+      "reason": "Camera first live frame init uses CoM midpoint for real fights (FightNone dojo keeps spawn midpoint): all campaign cam gates 1->0/368..670; cam:challenge-long 0/1913 after round-plate fix",
+      "date": "2026-12-16T18:16:36"
+    },
+    "cam:dojo-move": {
+      "commit": "pending",
+      "date": "2026-11-14T19:05:00",
+      "metric": 0,
+      "reason": "new gate cam:<scenario> - compare_pose.py printed the camera block from the first pose run and NOTHING gated it, so a camera/effect regression could not fail the build. The metric counts frames whose |dcx|/|dcy| exceeds the world tolerance (5 units) or |dzoom| > 0.02 AFTER removing the per-scenario constant arena-origin offset (the same offset posres baselines: 22.211 on challenge/tournament, 43.887 on kusarigama, -14.229 on survival, -78.984 on titan-ladder). Measured on the current tree: dojo-move 0/568 (exact), boss-lynx/challenge/survival/tournament 1/268 (the first phase-1 frame, where the camera has not settled), kusarigama 5/268, titan-ladder 16/268."
+    },
+    "cam:kusarigama": {
+      "metric": 0,
+      "commit": "df3166f5",
+      "reason": "Camera first live frame init uses CoM midpoint for real fights (FightNone dojo keeps spawn midpoint): all campaign cam gates 1->0/368..670; cam:challenge-long 0/1913 after round-plate fix",
+      "date": "2026-12-16T18:16:35"
+    },
+    "cam:survival": {
+      "metric": 0,
+      "commit": "df3166f5",
+      "reason": "Camera first live frame init uses CoM midpoint for real fights (FightNone dojo keeps spawn midpoint): all campaign cam gates 1->0/368..670; cam:challenge-long 0/1913 after round-plate fix",
+      "date": "2026-12-16T18:16:35"
+    },
+    "cam:titan-ladder": {
+      "metric": 0,
+      "commit": "df3166f5",
+      "reason": "Camera first live frame init uses CoM midpoint for real fights (FightNone dojo keeps spawn midpoint): all campaign cam gates 1->0/368..670; cam:challenge-long 0/1913 after round-plate fix",
+      "date": "2026-12-16T18:16:35"
+    },
+    "cam:tournament": {
+      "metric": 0,
+      "commit": "df3166f5",
+      "reason": "Camera first live frame init uses CoM midpoint for real fights (FightNone dojo keeps spawn midpoint): all campaign cam gates 1->0/368..670; cam:challenge-long 0/1913 after round-plate fix",
+      "date": "2026-12-16T18:16:35"
+    },
+    "changetab-probe": {
+      "commit": "046f5ba9",
+      "date": "2026-12-13T14:03:03",
+      "metric": 0,
+      "reason": "register verdict-line probes (screens/econ sweeps PASS); buy-confirm extended D1 ruby + D3 PerkReset asserts"
+    },
+    "cloth-hangs": {
+      "commit": "b65c69f6",
+      "date": "2026-10-22T08:45:34",
+      "metric": 0,
+      "reason": "NEW gate (not a relaxation): the preview cloth must stay near its rest length. The JS mass-weighted relax moves the movable side by its own mass share only, so with the shipped masses (macro 0.00112 vs cloth 0.1) the cloth node free-fell from its macro; a pinned partner is treated as a hard constraint for PREVIEWS only. Proven: +289.6 without the branch (metric 1), +77.0 with it (0)."
+    },
+    "cov:ai-attack": {
+      "commit": "8fa16525",
+      "date": "2026-12-11T12:26:54",
+      "metric": 0,
+      "reason": "double placement chain (world/render/COM-current/persist ragdoll seed): diff:ai-attack 5->0 (Enemy.y d~0.003 threshold crossings gone); pose/posevel ai-attack unchanged 1/1; dojo/survival/challenge/huntress at baseline (align/prepend double excluded: dojo pose reshuffled 210->274 in Stage C/D trials)"
+    },
+    "cov:boss-butcher": {
+      "commit": "72d900bb",
+      "date": "2026-12-06T16:42:41",
+      "metric": 0,
+      "reason": "lW timing: achievement_lost_round_ (JS ca.lW=!1) moved from rules_end_round (phase-3 entry) to the end-stance gate - the JS sets it in Ewb L12324, called when h4a L11805 (phase 3 AND both end clips ended) sets JJ. boss-butcher 25 -> 0 divergences (the whole ability-boss fight now matches the oracle state)"
+    },
+    "cov:boss-huntress": {
+      "commit": "62ae1958",
+      "date": "2026-12-11T14:14:35",
+      "metric": 0,
+      "reason": "KT model-scale (HD) gravity: JS finishing-blow YT broadcasts KT(0,kNa=7) to every model (sia subscription) -> dba writes HD=7, gravity 0.4/49 from oracle tick 440; port kept 0.4 (model_hd_ never assigned). diff 4->0, pose 42->0, posevel 4->0 simultaneous - single root cause. SlowModel perk channel wired the same way (perk ?: slowmo ?: 1)."
+    },
+    "cov:boss-lynx": {
+      "commit": "bc52e893",
+      "date": "2026-12-06T00:38:55",
+      "metric": 0,
+      "reason": "user OK 2026-12-06: JS NS starts the vetted pick (exact-name targeted split + Bnb retest=false); pose 444->457 is the measured cost, BOSS_WASP fl 1248->45"
+    },
+    "cov:boss-staff": {
+      "commit": "d50c78fa",
+      "date": "2026-12-05T21:47:55",
+      "metric": 0,
+      "reason": "new oracle coverage: BOSS_HERMIT fight 1 (Man_Staff boss + Kunai child); state 0/368, subframe 0, audio 2, pose 512"
+    },
+    "cov:boss-wasp": {
+      "commit": "925870ee",
+      "date": "2026-12-06T13:52:11",
+      "metric": 0,
+      "reason": "new oracle coverage: BOSS_WASP fight 6 (Wasp_Naginata, boss-ability/ranged + throw) via ?fight=6; state 0/368 divergences, subframe 0, audio 0, pose 718"
+    },
+    "cov:challenge": {
+      "commit": "71863699",
+      "date": "2026-11-09T18:43:52",
+      "metric": 0,
+      "reason": "pose coverage: the per-bone and velocity gates were armed only for the dojo scenarios, kusarigama and boss-lynx, so the player's cloth/weapon geometry was UNGATED in tournament, survival, titan-ladder and challenge. All four now dump poses (--dump-pose 600) and align 268 frames each (role map native Me <-> oracle Enemy, no shape skips, subframe 0/268). Measured baselines: pose:tournament 444, pose:survival 536, pose:titan-ladder 389, pose:challenge 536 (frames with any bone over 5 units, summed over both fighters, of 268); posevel: 133 / 150 / 97 / 154. The consistently-over bones are the same cloth set as everywhere else (BODY-Node15..20 = indices 76-81 plus HEAD-Node124/129 = 91-92), and the world-position offset is the usual constant (survival |dx| 14.176/14.229, |dy| 0.000), so this is the known undamped-cloth divergence now visible in four more scenarios, not a new defect class"
+    },
+    "cov:dojo-demo": {
+      "commit": "81ce6dda",
+      "date": "2026-11-09T00:03:24",
+      "metric": 0,
+      "reason": "audio:dojo-demo - the audio gate now also covers the dojo demo (it uses --fight, so the dump is armed). Measured 7 = 4 per-frame + 3 event-count: the port plays snd_swish5/6/7 on 4 frames where the JS plays nothing, and 3 events differ in total count. The 308-frame music_track difference (native names the menu track, the JS reports an EMPTY track because its field only knows the FIGHT music) is reported as structurally absent and not counted - same policy as compare_state demoting an always-null oracle field"
+    },
+    "cov:dojo-move": {
+      "commit": "381d043a",
+      "date": "2026-11-08T22:11:30",
+      "metric": 0,
+      "reason": "new gate posres:<scenario> - fighters.*.x/.y are emitted and were reported as INFORMATION ONLY, so a port walking to a different place could not fail a gate. Measured: the absolute offset is a CONSTANT per scenario and IDENTICAL for both fighters (boss-lynx -0.598, challenge/tournament -22.211, survival +14.229, kusarigama -43.887, titan-ladder +78.984) while fighters.sep_x matches 0/368 - i.e. the pair is placed at a different arena ORIGIN, not a gameplay divergence. The gate therefore measures the deviation from that constant: frames where the offset moves by more than 1.0 unit. Baselined 0 on the dojo and boss-lynx scenarios and 1 (a single frame at the live-fight transition) on challenge/kusarigama/survival/titan-ladder/tournament"
+    },
+    "cov:kusarigama": {
+      "commit": "f7d280ae",
+      "date": "2026-11-14T10:10:27",
+      "metric": 0,
+      "reason": "player Gc pump from the frame's model events (f=132 candidate FistsStartStanceIdle-Left is an AnimationEnd move) + verify-input probe draws re-pinned to the JS-aligned stream: audio boss-lynx 6->3, tournament 7->6, kusarigama 5->4, all diff:* 0, kick-ko WIN, verify-input 7/7"
+    },
+    "cov:survival": {
+      "commit": "61ac226f",
+      "date": "2026-11-11T16:49:09",
+      "metric": 0,
+      "reason": "jitter, not a regression: posevel:survival counts matched frames and the oracle navigation is wall-clock, so the capture window shifts between runs. Three consecutive full runs on the same code measured 150 (fullBJ), 144 (fullBO) and 159 (fullBR), earlier ones 143 and 156 - distribution 143..159, median 150 - while the 10 percent band anchored on the LUCKIEST sample (144-14=158) failed 159 by exactly one frame. Re-baselined to the median 150, so the band is 135..165: it covers the observed spread and still trips on a genuine regression (which is tens of frames). pose:survival is unaffected and stands at 536 in all three runs"
+    },
+    "cov:titan-ladder": {
+      "commit": "71863699",
+      "date": "2026-11-09T18:43:52",
+      "metric": 0,
+      "reason": "pose coverage: the per-bone and velocity gates were armed only for the dojo scenarios, kusarigama and boss-lynx, so the player's cloth/weapon geometry was UNGATED in tournament, survival, titan-ladder and challenge. All four now dump poses (--dump-pose 600) and align 268 frames each (role map native Me <-> oracle Enemy, no shape skips, subframe 0/268). Measured baselines: pose:tournament 444, pose:survival 536, pose:titan-ladder 389, pose:challenge 536 (frames with any bone over 5 units, summed over both fighters, of 268); posevel: 133 / 150 / 97 / 154. The consistently-over bones are the same cloth set as everywhere else (BODY-Node15..20 = indices 76-81 plus HEAD-Node124/129 = 91-92), and the world-position offset is the usual constant (survival |dx| 14.176/14.229, |dy| 0.000), so this is the known undamped-cloth divergence now visible in four more scenarios, not a new defect class"
+    },
+    "cov:tournament": {
+      "commit": "f7d280ae",
+      "date": "2026-11-14T10:10:26",
+      "metric": 0,
+      "reason": "player Gc pump from the frame's model events (f=132 candidate FistsStartStanceIdle-Left is an AnimationEnd move) + verify-input probe draws re-pinned to the JS-aligned stream: audio boss-lynx 6->3, tournament 7->6, kusarigama 5->4, all diff:* 0, kick-ko WIN, verify-input 7/7"
+    },
+    "credits-probe": {
+      "commit": "046f5ba9",
+      "date": "2026-12-13T14:03:03",
+      "metric": 0,
+      "reason": "register verdict-line probes (screens/econ sweeps PASS); buy-confirm extended D1 ruby + D3 PerkReset asserts"
+    },
+    "dialog-verify": {
+      "commit": "db4c58c2",
+      "date": "2026-10-20T08:48:41",
+      "metric": 0,
+      "reason": "initial baseline 2026-10-20 on db4c58c2: 16 flag gates 0; diffs measured with shift-invariant position (sep_x)+standing-only absolute x/y: boss-lynx/tournament/challenge 0, dojo-demo 2 (dummy spawn y off by 1 unit), survival 2649 (wrong warrior from Generic_1 + knock-on), dojo-move 1527 (Back hold never starts a move + punch sequence)"
+    },
+    "diff:ai-attack": {
+      "commit": "8fa16525",
+      "date": "2026-12-11T12:26:54",
+      "metric": 0,
+      "reason": "double placement chain (world/render/COM-current/persist ragdoll seed): diff:ai-attack 5->0 (Enemy.y d~0.003 threshold crossings gone); pose/posevel ai-attack unchanged 1/1; dojo/survival/challenge/huntress at baseline (align/prepend double excluded: dojo pose reshuffled 210->274 in Stage C/D trials)"
+    },
+    "diff:boss-butcher": {
+      "commit": "72d900bb",
+      "date": "2026-12-06T16:42:41",
+      "metric": 0,
+      "reason": "lW timing: achievement_lost_round_ (JS ca.lW=!1) moved from rules_end_round (phase-3 entry) to the end-stance gate - the JS sets it in Ewb L12324, called when h4a L11805 (phase 3 AND both end clips ended) sets JJ. boss-butcher 25 -> 0 divergences (the whole ability-boss fight now matches the oracle state)"
+    },
+    "diff:boss-huntress": {
+      "commit": "62ae1958",
+      "date": "2026-12-11T14:14:34",
+      "metric": 0,
+      "reason": "KT model-scale (HD) gravity: JS finishing-blow YT broadcasts KT(0,kNa=7) to every model (sia subscription) -> dba writes HD=7, gravity 0.4/49 from oracle tick 440; port kept 0.4 (model_hd_ never assigned). diff 4->0, pose 42->0, posevel 4->0 simultaneous - single root cause. SlowModel perk channel wired the same way (perk ?: slowmo ?: 1)."
+    },
+    "diff:boss-lynx": {
+      "commit": "bc52e893",
+      "date": "2026-12-06T00:38:55",
+      "metric": 0,
+      "reason": "user OK 2026-12-06: JS NS starts the vetted pick (exact-name targeted split + Bnb retest=false); pose 444->457 is the measured cost, BOSS_WASP fl 1248->45"
+    },
+    "diff:boss-staff": {
+      "commit": "d50c78fa",
+      "date": "2026-12-05T21:47:55",
+      "metric": 0,
+      "reason": "new oracle coverage: BOSS_HERMIT fight 1 (Man_Staff boss + Kunai child); state 0/368, subframe 0, audio 2, pose 512"
+    },
+    "diff:boss-wasp": {
+      "commit": "925870ee",
+      "date": "2026-12-06T13:52:10",
+      "metric": 0,
+      "reason": "new oracle coverage: BOSS_WASP fight 6 (Wasp_Naginata, boss-ability/ranged + throw) via ?fight=6; state 0/368 divergences, subframe 0, audio 0, pose 718"
+    },
+    "diff:challenge": {
+      "commit": "71863699",
+      "date": "2026-11-09T18:43:52",
+      "metric": 0,
+      "reason": "pose coverage: the per-bone and velocity gates were armed only for the dojo scenarios, kusarigama and boss-lynx, so the player's cloth/weapon geometry was UNGATED in tournament, survival, titan-ladder and challenge. All four now dump poses (--dump-pose 600) and align 268 frames each (role map native Me <-> oracle Enemy, no shape skips, subframe 0/268). Measured baselines: pose:tournament 444, pose:survival 536, pose:titan-ladder 389, pose:challenge 536 (frames with any bone over 5 units, summed over both fighters, of 268); posevel: 133 / 150 / 97 / 154. The consistently-over bones are the same cloth set as everywhere else (BODY-Node15..20 = indices 76-81 plus HEAD-Node124/129 = 91-92), and the world-position offset is the usual constant (survival |dx| 14.176/14.229, |dy| 0.000), so this is the known undamped-cloth divergence now visible in four more scenarios, not a new defect class"
+    },
+    "diff:dojo-demo": {
+      "commit": "81ce6dda",
+      "date": "2026-11-09T00:03:24",
+      "metric": 0,
+      "reason": "audio:dojo-demo - the audio gate now also covers the dojo demo (it uses --fight, so the dump is armed). Measured 7 = 4 per-frame + 3 event-count: the port plays snd_swish5/6/7 on 4 frames where the JS plays nothing, and 3 events differ in total count. The 308-frame music_track difference (native names the menu track, the JS reports an EMPTY track because its field only knows the FIGHT music) is reported as structurally absent and not counted - same policy as compare_state demoting an always-null oracle field"
+    },
+    "diff:dojo-move": {
+      "commit": "381d043a",
+      "date": "2026-11-08T22:11:30",
+      "metric": 0,
+      "reason": "new gate posres:<scenario> - fighters.*.x/.y are emitted and were reported as INFORMATION ONLY, so a port walking to a different place could not fail a gate. Measured: the absolute offset is a CONSTANT per scenario and IDENTICAL for both fighters (boss-lynx -0.598, challenge/tournament -22.211, survival +14.229, kusarigama -43.887, titan-ladder +78.984) while fighters.sep_x matches 0/368 - i.e. the pair is placed at a different arena ORIGIN, not a gameplay divergence. The gate therefore measures the deviation from that constant: frames where the offset moves by more than 1.0 unit. Baselined 0 on the dojo and boss-lynx scenarios and 1 (a single frame at the live-fight transition) on challenge/kusarigama/survival/titan-ladder/tournament"
+    },
+    "diff:kusarigama": {
+      "commit": "f7d280ae",
+      "date": "2026-11-14T10:10:27",
+      "metric": 0,
+      "reason": "player Gc pump from the frame's model events (f=132 candidate FistsStartStanceIdle-Left is an AnimationEnd move) + verify-input probe draws re-pinned to the JS-aligned stream: audio boss-lynx 6->3, tournament 7->6, kusarigama 5->4, all diff:* 0, kick-ko WIN, verify-input 7/7"
+    },
+    "diff:survival": {
+      "commit": "61ac226f",
+      "date": "2026-11-11T16:49:09",
+      "metric": 0,
+      "reason": "jitter, not a regression: posevel:survival counts matched frames and the oracle navigation is wall-clock, so the capture window shifts between runs. Three consecutive full runs on the same code measured 150 (fullBJ), 144 (fullBO) and 159 (fullBR), earlier ones 143 and 156 - distribution 143..159, median 150 - while the 10 percent band anchored on the LUCKIEST sample (144-14=158) failed 159 by exactly one frame. Re-baselined to the median 150, so the band is 135..165: it covers the observed spread and still trips on a genuine regression (which is tens of frames). pose:survival is unaffected and stands at 536 in all three runs"
+    },
+    "diff:titan-ladder": {
+      "commit": "71863699",
+      "date": "2026-11-09T18:43:51",
+      "metric": 0,
+      "reason": "pose coverage: the per-bone and velocity gates were armed only for the dojo scenarios, kusarigama and boss-lynx, so the player's cloth/weapon geometry was UNGATED in tournament, survival, titan-ladder and challenge. All four now dump poses (--dump-pose 600) and align 268 frames each (role map native Me <-> oracle Enemy, no shape skips, subframe 0/268). Measured baselines: pose:tournament 444, pose:survival 536, pose:titan-ladder 389, pose:challenge 536 (frames with any bone over 5 units, summed over both fighters, of 268); posevel: 133 / 150 / 97 / 154. The consistently-over bones are the same cloth set as everywhere else (BODY-Node15..20 = indices 76-81 plus HEAD-Node124/129 = 91-92), and the world-position offset is the usual constant (survival |dx| 14.176/14.229, |dy| 0.000), so this is the known undamped-cloth divergence now visible in four more scenarios, not a new defect class"
+    },
+    "diff:tournament": {
+      "commit": "f7d280ae",
+      "date": "2026-11-14T10:10:26",
+      "metric": 0,
+      "reason": "player Gc pump from the frame's model events (f=132 candidate FistsStartStanceIdle-Left is an AnimationEnd move) + verify-input probe draws re-pinned to the JS-aligned stream: audio boss-lynx 6->3, tournament 7->6, kusarigama 5->4, all diff:* 0, kick-ko WIN, verify-input 7/7"
+    },
+    "disarm-ai": {
+      "commit": "874b413c",
+      "date": "2026-10-20T22:47:33",
+      "metric": 0,
+      "reason": "NEW gate (not a relaxation): JS de.V1 L601-602 false-negative guard; metric 0 = no AI start of a move outside the fighter's own weapon-filtered list after a forced disarm (proven to fail at 1 with the filter disabled)"
+    },
+    "disciple-probe": {
+      "commit": "046f5ba9",
+      "date": "2026-12-13T14:03:03",
+      "metric": 0,
+      "reason": "register verdict-line probes (screens/econ sweeps PASS); buy-confirm extended D1 ruby + D3 PerkReset asserts"
+    },
+    "doublesweep-verify": {
+      "commit": "db4c58c2",
+      "date": "2026-10-20T08:48:41",
+      "metric": 0,
+      "reason": "initial baseline 2026-10-20 on db4c58c2: 16 flag gates 0; diffs measured with shift-invariant position (sep_x)+standing-only absolute x/y: boss-lynx/tournament/challenge 0, dojo-demo 2 (dummy spawn y off by 1 unit), survival 2649 (wrong warrior from Generic_1 + knock-on), dojo-move 1527 (Back hold never starts a move + punch sequence)"
+    },
+    "end-stance-win": {
+      "commit": "53840b3e",
+      "date": "2026-10-23T08:56:56",
+      "metric": 0,
+      "reason": "new gate (bug Q): the winner's EndStance Win_<weapon> must actually start. RED on the pre-fix log (0 '[stance] ... EndStance move=' lines), GREEN after the retry fix (Win_Fists/Win_Knives)."
+    },
+    "enemy-kit": {
+      "commit": "81d27665",
+      "date": "2026-10-21T18:23:33",
+      "metric": 0,
+      "reason": "NEW gate (not a relaxation): JS efa L7360 - a stage <Warrior><Groups> must resolve to a group member with its kit; proven to fail (items=0, weapon=Fists) with the group resolution disabled"
+    },
+    "enemy-move-audit": {
+      "commit": "db4c58c2",
+      "date": "2026-10-20T08:48:41",
+      "metric": 0,
+      "reason": "initial baseline 2026-10-20 on db4c58c2: 16 flag gates 0; diffs measured with shift-invariant position (sep_x)+standing-only absolute x/y: boss-lynx/tournament/challenge 0, dojo-demo 2 (dummy spawn y off by 1 unit), survival 2649 (wrong warrior from Generic_1 + knock-on), dojo-move 1527 (Back hold never starts a move + punch sequence)"
+    },
+    "energy-regen-probe": {
+      "commit": "046f5ba9",
+      "date": "2026-12-13T14:03:02",
+      "metric": 0,
+      "reason": "register verdict-line probes (screens/econ sweeps PASS); buy-confirm extended D1 ruby + D3 PerkReset asserts"
+    },
+    "energy-spend-probe": {
+      "metric": 0,
+      "commit": "74f0dcd7",
+      "reason": "solo-isolated now (Gate solo=True): 4/4 PASS stable across runs; the 3->0..3 swings were parallel-load artifacts of the wall-clock regen state",
+      "date": "2026-12-14T10:06:43"
+    },
+    "equip-fight": {
+      "commit": "c7c17fd9",
+      "date": "2026-10-23T09:41:54",
+      "metric": 0,
+      "reason": "new gate: the PLAYER's move-list subtype/stance must follow the equipped Weapon slot (JS ra.Hza L684-685 + Fd L808). RED before the fix: the subtype was the constant 'Fists' (137 fists moves even with WEAPON_KNIVES equipped, the reported bug); GREEN now: subtype=Knives, KnivesStartStance present, 140 moves."
+    },
+    "evade-ib": {
+      "commit": "53b62d4b",
+      "date": "2026-11-01T20:38:17",
+      "metric": 0,
+      "reason": "new gate: the AI's throw-evasion (IB -> fk=9) must fire with the gap held at 60 (16 firings measured)"
+    },
+    "fidelity-tour": {
+      "commit": "db4c58c2",
+      "date": "2026-10-20T08:48:40",
+      "metric": 0,
+      "reason": "initial baseline 2026-10-20 on db4c58c2: 16 flag gates 0; diffs measured with shift-invariant position (sep_x)+standing-only absolute x/y: boss-lynx/tournament/challenge 0, dojo-demo 2 (dummy spawn y off by 1 unit), survival 2649 (wrong warrior from Generic_1 + knock-on), dojo-move 1527 (Back hold never starts a move + punch sequence)"
+    },
+    "flow-verify": {
+      "commit": "db4c58c2",
+      "date": "2026-10-20T08:48:40",
+      "metric": 0,
+      "reason": "initial baseline 2026-10-20 on db4c58c2: 16 flag gates 0; diffs measured with shift-invariant position (sep_x)+standing-only absolute x/y: boss-lynx/tournament/challenge 0, dojo-demo 2 (dummy spawn y off by 1 unit), survival 2649 (wrong warrior from Generic_1 + knock-on), dojo-move 1527 (Back hold never starts a move + punch sequence)"
+    },
+    "headless-loop": {
+      "commit": "db4c58c2",
+      "date": "2026-10-20T08:48:40",
+      "metric": 0,
+      "reason": "initial baseline 2026-10-20 on db4c58c2: 16 flag gates 0; diffs measured with shift-invariant position (sep_x)+standing-only absolute x/y: boss-lynx/tournament/challenge 0, dojo-demo 2 (dummy spawn y off by 1 unit), survival 2649 (wrong warrior from Generic_1 + knock-on), dojo-move 1527 (Back hold never starts a move + punch sequence)"
+    },
+    "hermit-chain": {
+      "commit": "8384ef0b",
+      "date": "2026-12-13T10:24:56",
+      "metric": 0,
+      "reason": "HermitStorm child chain rig gate: Birth (Parent-perk ctx) -> Start -> Middle lightning fxp -> Delete; metric=missing links. Measured solo 0."
+    },
+    "hit-impulse": {
+      "commit": "11228487",
+      "date": "2026-11-25T21:23:04",
+      "metric": 0,
+      "reason": "hit-impulse recorded at 0: on the deterministic Survival fight (SF2_AI_BOTH=1, SF2_TRACE_WALLS=1) the one landed strike applies imp=(175.0,0.0,-350.0) - EXACTLY the authored <Impulse X=175 Z=-350> of Sweep in moves.xml - and displaces its endpoint node by 226.4 units through the JS Bl.strike split (b=1.000 w1=1.5459 w2=0.7729). This turns the player's 'удары отталкивающие к краю локации пропали' into a checked invariant: a landed hit that applies a zero impulse reddens the gate. The travel itself (209.6 units over 46 frames for SweepHit, 235.7/37 for HighHit) is the physics consequence of that authored impulse; an oracle reference for a landed AI punch still does not exist (4 battles tried - Punchbag/Training, Punchbag/Bosses, SENSEI_MEMORIES - produce 0 state rows under the tracer, and the bootable AI-vs-AI fights land no punches in 4400 frames because the defender blocks everything)"
+    },
+    "input-tape": {
+      "commit": "db4c58c2",
+      "date": "2026-10-20T08:48:40",
+      "metric": 0,
+      "reason": "initial baseline 2026-10-20 on db4c58c2: 16 flag gates 0; diffs measured with shift-invariant position (sep_x)+standing-only absolute x/y: boss-lynx/tournament/challenge 0, dojo-demo 2 (dummy spawn y off by 1 unit), survival 2649 (wrong warrior from Generic_1 + knock-on), dojo-move 1527 (Back hold never starts a move + punch sequence)"
+    },
+    "kick-ko": {
+      "commit": "3bf84242",
+      "date": "2026-12-12T19:11:05",
+      "metric": 0,
+      "reason": "wsolver default-on full bundle: kick-ko now 0 (WIN) in full gates exit0 runs x3 (ece06261 era 1->0 first seen b1a28b47 full run)."
+    },
+    "lottery-forge-probe": {
+      "commit": "046f5ba9",
+      "date": "2026-12-13T14:03:04",
+      "metric": 0,
+      "reason": "register verdict-line probes (screens/econ sweeps PASS); buy-confirm extended D1 ruby + D3 PerkReset asserts"
+    },
+    "map-button-probe": {
+      "commit": "046f5ba9",
+      "date": "2026-12-13T14:03:03",
+      "metric": 0,
+      "reason": "register verdict-line probes (screens/econ sweeps PASS); buy-confirm extended D1 ruby + D3 PerkReset asserts"
+    },
+    "menu-lock-verify": {
+      "commit": "84875555",
+      "date": "2026-11-28T21:27:21",
+      "metric": 0,
+      "reason": "new gate: --endgame-verify drives the SHIPPED end-of-story handoffs (tutorial ClickButton InfoBattle.FightButton arm -> FirstGuardBeaten->ClearQuestQueue release, then the Titan ending dialogs); 12/12 on 84875555"
+    },
+    "nav-probe-gate": {
+      "commit": "046f5ba9",
+      "date": "2026-12-13T14:03:03",
+      "metric": 0,
+      "reason": "register verdict-line probes (screens/econ sweeps PASS); buy-confirm extended D1 ruby + D3 PerkReset asserts"
+    },
+    "pause-probe": {
+      "commit": "046f5ba9",
+      "date": "2026-12-13T14:03:04",
+      "metric": 0,
+      "reason": "register verdict-line probes (screens/econ sweeps PASS); buy-confirm extended D1 ruby + D3 PerkReset asserts"
+    },
+    "pose:ai-attack": {
+      "commit": "02c0db27",
+      "date": "2026-12-11T17:24:36",
+      "metric": 0,
+      "reason": "Fub drawn-seb (variant C): JS wd.Fub tail recomputes macros via Qja seb after its jE; port com_align_pass refreshed drawn from sol (pass-1 seb values) leaving LXA-tick drawn macros stale by -w*(Fub-jE cloth move) (ai-attack f1 spike 14.622 exact). seb_drawn_once recomputes drawn macro positions from post-jE drawn children (pos_ only, solver untouched - sol-level seb regressed survival/challenge, interleaved LXA catastrophic on dx timing, both reverted). pose 1->0; posevel stays 1 (dump vel = solver ma-mf; sol macros remain pass-1 by design - same single frame, velocity form). Survival 28/challenge 0 held."
+    },
+    "pose:boss-butcher": {
+      "commit": "b427cca2",
+      "date": "2026-12-12T13:54:13",
+      "metric": 0,
+      "reason": "full double bundle landed: align/prepend/roy doubles, persist guard, double kGrav, JS wu.curve recurrence, Align shift double parse, prev_align solver-derived, pos_d_ sol_ma_d_ placement, seb current-tick T. Measured targeted jobs=2: survival 28->0, dojo-move 210->22, boss-butcher 8->0, posevel:dojo-move 40->1; all diff/sanity 0."
+    },
+    "pose:boss-huntress": {
+      "commit": "62ae1958",
+      "date": "2026-12-11T14:14:35",
+      "metric": 0,
+      "reason": "KT model-scale (HD) gravity: JS finishing-blow YT broadcasts KT(0,kNa=7) to every model (sia subscription) -> dba writes HD=7, gravity 0.4/49 from oracle tick 440; port kept 0.4 (model_hd_ never assigned). diff 4->0, pose 42->0, posevel 4->0 simultaneous - single root cause. SlowModel perk channel wired the same way (perk ?: slowmo ?: 1)."
+    },
+    "pose:boss-lynx": {
+      "commit": "30cfc6d1",
+      "date": "2026-12-10T14:40:03",
+      "metric": 0,
+      "reason": "Lead-in step alignment (oL reseed for fresh fighters, top-up 130 + expiry tick = 131 drawn steps and ia_ticks, capture-block spurious step removed): cloth state matches JS from frame 0 (nat0 err ~0.00, ai-attack nat273 <=0.23u), pose/diff improve across scenarios"
+    },
+    "pose:boss-staff": {
+      "commit": "246fc9cd",
+      "date": "2026-12-10T17:04:10",
+      "metric": 0,
+      "reason": "Per-battle lead-in top-up (boss captures are 130-step lead-ins): cloth spawn aligns per scenario, boss pose counts collapse (staff 213->0, titan 303->90)"
+    },
+    "pose:boss-wasp": {
+      "commit": "f7d47116",
+      "date": "2026-12-11T15:49:49",
+      "metric": 0,
+      "reason": "cloth-carry travel injection: px-anchor jump at absolute clip starts = space change + anchor world travel; JS cloth stays world-fixed (no travel term). Carry now translates by jump-(world_T-world_{T-1}) instead of full jump (variant B; render-offset variant regressed dojo/ai-attack, reverted). Wasp throw entry travel (+3.06,-1.45) no longer injected into cloth sk. pose 11->0; dojo/ai-attack/huntress/survival/challenge at baseline."
+    },
+    "pose:challenge": {
+      "commit": "078799c0",
+      "date": "2026-12-10T19:08:25",
+      "metric": 0,
+      "reason": "double solver path (078799c0+e2645361): pose survival 119->28, challenge 252->0, posevel challenge 19->0; diff:ai-attack 0->5 = Enemy.y d~0.003 crossing FLOAT_TOL=0.0025 on 5 frames (all other fields exact, pose/posevel ai-attack unchanged)"
+    },
+    "pose:dojo-move": {
+      "commit": "ece06261",
+      "date": "2026-12-12T17:57:22",
+      "metric": 0,
+      "reason": "SF2_WSOLVER default-on: full world-space solver transport (seed at creation/reseed, world clip-apply fq+j8, seb T=0, world placement/com/refresh, teleport sol-shift, local-pu captures, carry gated). Measured targeted jobs=2: dojo pose 22->0, posevel:boss-wasp 1->0, survival/butcher/ai-attack/challenge/huntress/wasp/tournament pose 0, diffs 0."
+    },
+    "pose:kusarigama": {
+      "commit": "30cfc6d1",
+      "date": "2026-12-10T14:40:05",
+      "metric": 0,
+      "reason": "Lead-in step alignment (oL reseed for fresh fighters, top-up 130 + expiry tick = 131 drawn steps and ia_ticks, capture-block spurious step removed): cloth state matches JS from frame 0 (nat0 err ~0.00, ai-attack nat273 <=0.23u), pose/diff improve across scenarios"
+    },
+    "pose:survival": {
+      "commit": "b427cca2",
+      "date": "2026-12-12T13:54:13",
+      "metric": 0,
+      "reason": "full double bundle landed: align/prepend/roy doubles, persist guard, double kGrav, JS wu.curve recurrence, Align shift double parse, prev_align solver-derived, pos_d_ sol_ma_d_ placement, seb current-tick T. Measured targeted jobs=2: survival 28->0, dojo-move 210->22, boss-butcher 8->0, posevel:dojo-move 40->1; all diff/sanity 0."
+    },
+    "pose:titan-ladder": {
+      "commit": "6602925e",
+      "date": "2026-12-11T16:00:57",
+      "metric": 0,
+      "reason": "cloth-carry travel injection (same root cause as boss-wasp): px-anchor jump at absolute clip starts included anchor world travel, injected into cloth sk. Carry now translates by space change only (jump - world travel). pose titan-ladder 90->0, posevel 29->0; full gate exit 0, no regressions."
+    },
+    "pose:tournament": {
+      "commit": "95a3f135",
+      "date": "2026-12-11T17:41:24",
+      "metric": 0,
+      "reason": "Fub drawn-seb variant C (same LXA-tick drawn macro staleness as ai-attack f1, fixed in pos_ only, solver untouched): pose tournament 1->0. Full gate exit 0, no regressions."
+    },
+    "posevel:ai-attack": {
+      "commit": "44ea2087",
+      "date": "2026-12-11T17:49:39",
+      "metric": 0,
+      "reason": "drawn-mf mirror readout: JS vel dump = ma-mf with mf following Fl.seb (mf:=ma pre-seb) and CKa (mf:=ma post-seb) updates; port sol macros stay pass-1 by design (variant C drawn-seb), so posed_vel for non-skeleton macros (idx>=67) now reads drawn velocity (pos_ - drawn_mf_) with drawn_mf_ mirroring those updates at sample seb + seb_drawn_once. posevel ai-attack 1->0 (f2 vel was -spike vs JS normal; f1 CKa-zero preserved). Survival 28/challenge 0 held; dojo posevel 40->41 within OK band (one LXA-tick drawn-vel frame). Solver state untouched."
+    },
+    "posevel:boss-butcher": {
+      "commit": "0157ceb1",
+      "date": "2026-12-10T14:02:26",
+      "metric": 0,
+      "reason": "LXa Fub jE+CKa completion (JS-exact stance snap, mf=ma after): cloth pose/posevel improve across scenarios (kusarigama pose 454->7, boss-staff posevel 26->0)"
+    },
+    "posevel:boss-huntress": {
+      "commit": "62ae1958",
+      "date": "2026-12-11T14:14:35",
+      "metric": 0,
+      "reason": "KT model-scale (HD) gravity: JS finishing-blow YT broadcasts KT(0,kNa=7) to every model (sia subscription) -> dba writes HD=7, gravity 0.4/49 from oracle tick 440; port kept 0.4 (model_hd_ never assigned). diff 4->0, pose 42->0, posevel 4->0 simultaneous - single root cause. SlowModel perk channel wired the same way (perk ?: slowmo ?: 1)."
+    },
+    "posevel:boss-lynx": {
+      "commit": "5afbc31c",
+      "date": "2026-12-11T11:51:46",
+      "metric": 0,
+      "reason": "seb double-compute fix (5afbc31c): nested macro vel was zeroed by second compute in dump/solver mf; boss-lynx posevel 88->0, tournament 78->1, kusarigama 34->0 (full gate jobs=2 exit 0)"
+    },
+    "posevel:boss-staff": {
+      "commit": "0157ceb1",
+      "date": "2026-12-10T14:02:25",
+      "metric": 0,
+      "reason": "LXa Fub jE+CKa completion (JS-exact stance snap, mf=ma after): cloth pose/posevel improve across scenarios (kusarigama pose 454->7, boss-staff posevel 26->0)"
+    },
+    "posevel:boss-wasp": {
+      "commit": "ece06261",
+      "date": "2026-12-12T17:57:21",
+      "metric": 0,
+      "reason": "SF2_WSOLVER default-on: full world-space solver transport (seed at creation/reseed, world clip-apply fq+j8, seb T=0, world placement/com/refresh, teleport sol-shift, local-pu captures, carry gated). Measured targeted jobs=2: dojo pose 22->0, posevel:boss-wasp 1->0, survival/butcher/ai-attack/challenge/huntress/wasp/tournament pose 0, diffs 0."
+    },
+    "posevel:challenge": {
+      "commit": "078799c0",
+      "date": "2026-12-10T19:08:24",
+      "metric": 0,
+      "reason": "double solver path (078799c0+e2645361): pose survival 119->28, challenge 252->0, posevel challenge 19->0; diff:ai-attack 0->5 = Enemy.y d~0.003 crossing FLOAT_TOL=0.0025 on 5 frames (all other fields exact, pose/posevel ai-attack unchanged)"
+    },
+    "posevel:dojo-move": {
+      "commit": "3bf84242",
+      "date": "2026-12-12T19:26:26",
+      "metric": 0,
+      "reason": "drawn_mf_ re-synced in refresh_drawn_from_sol (ctor idle sample left it at zero pos_; oL replay never re-synced - f0 vel readout artifact 709.497 on BODY-MacroNode2, sol vel was 0). Measured targeted jobs=2: posevel 1->0, pose/sanity unchanged 0."
+    },
+    "posevel:kusarigama": {
+      "commit": "5afbc31c",
+      "date": "2026-12-11T11:51:46",
+      "metric": 0,
+      "reason": "seb double-compute fix (5afbc31c): nested macro vel was zeroed by second compute in dump/solver mf; boss-lynx posevel 88->0, tournament 78->1, kusarigama 34->0 (full gate jobs=2 exit 0)"
+    },
+    "posevel:survival": {
+      "commit": "2ec3ef88",
+      "date": "2026-12-10T18:15:09",
+      "metric": 0,
+      "reason": "seb translation correction (world seb in translated sol space): survival pose 336->119 posevel 46->0, huntress pose 131->42 posevel 12->4, challenge pose 346->252 posevel 79->19 (targeted rerun 2ec3ef88)"
+    },
+    "posevel:titan-ladder": {
+      "commit": "6602925e",
+      "date": "2026-12-11T16:00:57",
+      "metric": 0,
+      "reason": "cloth-carry travel injection (same root cause as boss-wasp): px-anchor jump at absolute clip starts included anchor world travel, injected into cloth sk. Carry now translates by space change only (jump - world travel). pose titan-ladder 90->0, posevel 29->0; full gate exit 0, no regressions."
+    },
+    "posevel:tournament": {
+      "commit": "93fea51c",
+      "date": "2026-12-11T18:03:14",
+      "metric": 0,
+      "reason": "drawn-mf mirror readout (same LXA-tick macro vel mechanism as ai-attack): posevel tournament 1->0. Full gate otherwise exit 1 only from load-flaky probes (doublesweep-verify, settings-profile-shop-probe - both PASS solo, moved to solo lane locally)."
+    },
+    "posres:ai-attack": {
+      "commit": "8fa16525",
+      "date": "2026-12-11T12:26:54",
+      "metric": 0,
+      "reason": "double placement chain (world/render/COM-current/persist ragdoll seed): diff:ai-attack 5->0 (Enemy.y d~0.003 threshold crossings gone); pose/posevel ai-attack unchanged 1/1; dojo/survival/challenge/huntress at baseline (align/prepend double excluded: dojo pose reshuffled 210->274 in Stage C/D trials)"
+    },
+    "posres:boss-butcher": {
+      "commit": "169455d3",
+      "date": "2026-12-09T20:42:39",
+      "metric": 0,
+      "reason": "LXa COM-align implemented (JS ca.Hnb/LXa): stance-start constant shift now matches JS oracle in all scenarios (posres constant-offset drift collapsed to 0)"
+    },
+    "posres:boss-huntress": {
+      "commit": "62ae1958",
+      "date": "2026-12-11T14:14:35",
+      "metric": 0,
+      "reason": "KT model-scale (HD) gravity: JS finishing-blow YT broadcasts KT(0,kNa=7) to every model (sia subscription) -> dba writes HD=7, gravity 0.4/49 from oracle tick 440; port kept 0.4 (model_hd_ never assigned). diff 4->0, pose 42->0, posevel 4->0 simultaneous - single root cause. SlowModel perk channel wired the same way (perk ?: slowmo ?: 1)."
+    },
+    "posres:boss-lynx": {
+      "commit": "bc52e893",
+      "date": "2026-12-06T00:38:55",
+      "metric": 0,
+      "reason": "user OK 2026-12-06: JS NS starts the vetted pick (exact-name targeted split + Bnb retest=false); pose 444->457 is the measured cost, BOSS_WASP fl 1248->45"
+    },
+    "posres:boss-staff": {
+      "commit": "169455d3",
+      "date": "2026-12-09T20:42:39",
+      "metric": 0,
+      "reason": "LXa COM-align implemented (JS ca.Hnb/LXa): stance-start constant shift now matches JS oracle in all scenarios (posres constant-offset drift collapsed to 0)"
+    },
+    "posres:boss-wasp": {
+      "commit": "169455d3",
+      "date": "2026-12-09T20:42:39",
+      "metric": 0,
+      "reason": "LXa COM-align implemented (JS ca.Hnb/LXa): stance-start constant shift now matches JS oracle in all scenarios (posres constant-offset drift collapsed to 0)"
+    },
+    "posres:challenge": {
+      "commit": "169455d3",
+      "date": "2026-12-09T20:42:39",
+      "metric": 0,
+      "reason": "LXa COM-align implemented (JS ca.Hnb/LXa): stance-start constant shift now matches JS oracle in all scenarios (posres constant-offset drift collapsed to 0)"
+    },
+    "posres:dojo-demo": {
+      "commit": "81ce6dda",
+      "date": "2026-11-09T00:03:24",
+      "metric": 0,
+      "reason": "audio:dojo-demo - the audio gate now also covers the dojo demo (it uses --fight, so the dump is armed). Measured 7 = 4 per-frame + 3 event-count: the port plays snd_swish5/6/7 on 4 frames where the JS plays nothing, and 3 events differ in total count. The 308-frame music_track difference (native names the menu track, the JS reports an EMPTY track because its field only knows the FIGHT music) is reported as structurally absent and not counted - same policy as compare_state demoting an always-null oracle field"
+    },
+    "posres:dojo-move": {
+      "commit": "381d043a",
+      "date": "2026-11-08T22:11:30",
+      "metric": 0,
+      "reason": "new gate posres:<scenario> - fighters.*.x/.y are emitted and were reported as INFORMATION ONLY, so a port walking to a different place could not fail a gate. Measured: the absolute offset is a CONSTANT per scenario and IDENTICAL for both fighters (boss-lynx -0.598, challenge/tournament -22.211, survival +14.229, kusarigama -43.887, titan-ladder +78.984) while fighters.sep_x matches 0/368 - i.e. the pair is placed at a different arena ORIGIN, not a gameplay divergence. The gate therefore measures the deviation from that constant: frames where the offset moves by more than 1.0 unit. Baselined 0 on the dojo and boss-lynx scenarios and 1 (a single frame at the live-fight transition) on challenge/kusarigama/survival/titan-ladder/tournament"
+    },
+    "posres:kusarigama": {
+      "commit": "169455d3",
+      "date": "2026-12-09T20:42:39",
+      "metric": 0,
+      "reason": "LXa COM-align implemented (JS ca.Hnb/LXa): stance-start constant shift now matches JS oracle in all scenarios (posres constant-offset drift collapsed to 0)"
+    },
+    "posres:survival": {
+      "commit": "169455d3",
+      "date": "2026-12-09T20:43:11",
+      "metric": 0,
+      "reason": "LXa COM-align implemented (JS ca.Hnb/LXa): stance-start constant shift now matches JS oracle"
+    },
+    "posres:titan-ladder": {
+      "commit": "169455d3",
+      "date": "2026-12-09T20:42:39",
+      "metric": 0,
+      "reason": "LXa COM-align implemented (JS ca.Hnb/LXa): stance-start constant shift now matches JS oracle in all scenarios (posres constant-offset drift collapsed to 0)"
+    },
+    "posres:tournament": {
+      "commit": "169455d3",
+      "date": "2026-12-09T20:42:39",
+      "metric": 0,
+      "reason": "LXa COM-align implemented (JS ca.Hnb/LXa): stance-start constant shift now matches JS oracle in all scenarios (posres constant-offset drift collapsed to 0)"
+    },
+    "profile-tab-probe": {
+      "commit": "046f5ba9",
+      "date": "2026-12-13T14:03:03",
+      "metric": 0,
+      "reason": "register verdict-line probes (screens/econ sweeps PASS); buy-confirm extended D1 ruby + D3 PerkReset asserts"
+    },
+    "quest-action-probe": {
+      "commit": "046f5ba9",
+      "date": "2026-12-13T14:03:02",
+      "metric": 0,
+      "reason": "register verdict-line probes (screens/econ sweeps PASS); buy-confirm extended D1 ruby + D3 PerkReset asserts"
+    },
+    "quest-lock-probe": {
+      "commit": "046f5ba9",
+      "date": "2026-12-13T14:03:02",
+      "metric": 0,
+      "reason": "register verdict-line probes (screens/econ sweeps PASS); buy-confirm extended D1 ruby + D3 PerkReset asserts"
+    },
+    "quest-verify": {
+      "commit": "db4c58c2",
+      "date": "2026-10-20T08:48:40",
+      "metric": 0,
+      "reason": "initial baseline 2026-10-20 on db4c58c2: 16 flag gates 0; diffs measured with shift-invariant position (sep_x)+standing-only absolute x/y: boss-lynx/tournament/challenge 0, dojo-demo 2 (dummy spawn y off by 1 unit), survival 2649 (wrong warrior from Generic_1 + knock-on), dojo-move 1527 (Back hold never starts a move + punch sequence)"
+    },
+    "quest-verify-buy": {
+      "commit": "db4c58c2",
+      "date": "2026-10-20T08:48:41",
+      "metric": 0,
+      "reason": "initial baseline 2026-10-20 on db4c58c2: 16 flag gates 0; diffs measured with shift-invariant position (sep_x)+standing-only absolute x/y: boss-lynx/tournament/challenge 0, dojo-demo 2 (dummy spawn y off by 1 unit), survival 2649 (wrong warrior from Generic_1 + knock-on), dojo-move 1527 (Back hold never starts a move + punch sequence)"
+    },
+    "results-hit-probe": {
+      "commit": "046f5ba9",
+      "date": "2026-12-13T14:03:04",
+      "metric": 0,
+      "reason": "register verdict-line probes (screens/econ sweeps PASS); buy-confirm extended D1 ruby + D3 PerkReset asserts"
+    },
+    "results-store-probe": {
+      "commit": "046f5ba9",
+      "date": "2026-12-13T14:03:04",
+      "metric": 0,
+      "reason": "register verdict-line probes (screens/econ sweeps PASS); buy-confirm extended D1 ruby + D3 PerkReset asserts"
+    },
+    "root-drawn": {
+      "commit": "68ffb636",
+      "date": "2026-11-23T20:14:13",
+      "metric": 0,
+      "reason": "root-drawn recorded at 0 (1065 frames, max |root-drawn| 0.00): the drawn body sits exactly on its root now that the pair separation is off. The same probe on the one-sided build the player played reads median 0 / p90 10.8 / max 38.5 units - the mesh lagged the bones, which is his 'застревает в нём ... кости идут дальше, стоит только меш'. This gate turns that complaint into a measured invariant (SF2_TRACE_SEP=1 + SF2_AI_BOTH=1 on the same BOSS_LYNX fight)"
+    },
+    "ruby-upgrade-probe": {
+      "commit": "046f5ba9",
+      "date": "2026-12-13T14:03:03",
+      "metric": 0,
+      "reason": "register verdict-line probes (screens/econ sweeps PASS); buy-confirm extended D1 ruby + D3 PerkReset asserts"
+    },
+    "save-fields-probe": {
+      "commit": "db4c58c2",
+      "date": "2026-10-20T08:48:40",
+      "metric": 0,
+      "reason": "initial baseline 2026-10-20 on db4c58c2: 16 flag gates 0; diffs measured with shift-invariant position (sep_x)+standing-only absolute x/y: boss-lynx/tournament/challenge 0, dojo-demo 2 (dummy spawn y off by 1 unit), survival 2649 (wrong warrior from Generic_1 + knock-on), dojo-move 1527 (Back hold never starts a move + punch sequence)"
+    },
+    "second-knife": {
+      "commit": "50d59db6",
+      "date": "2026-12-13T12:03:46",
+      "metric": 0,
+      "reason": "new rig gate (see gates.py comments): measured solo metric 0 on current build"
+    },
+    "segdiff:ai-attack": {
+      "commit": "8fa16525",
+      "date": "2026-12-11T12:26:54",
+      "metric": 0,
+      "reason": "double placement chain (world/render/COM-current/persist ragdoll seed): diff:ai-attack 5->0 (Enemy.y d~0.003 threshold crossings gone); pose/posevel ai-attack unchanged 1/1; dojo/survival/challenge/huntress at baseline (align/prepend double excluded: dojo pose reshuffled 210->274 in Stage C/D trials)"
+    },
+    "settings-profile-shop-probe": {
+      "commit": "db4c58c2",
+      "date": "2026-10-20T08:48:40",
+      "metric": 0,
+      "reason": "initial baseline 2026-10-20 on db4c58c2: 16 flag gates 0; diffs measured with shift-invariant position (sep_x)+standing-only absolute x/y: boss-lynx/tournament/challenge 0, dojo-demo 2 (dummy spawn y off by 1 unit), survival 2649 (wrong warrior from Generic_1 + knock-on), dojo-move 1527 (Back hold never starts a move + punch sequence)"
+    },
+    "shop-discount-probe": {
+      "commit": "046f5ba9",
+      "date": "2026-12-13T14:03:03",
+      "metric": 0,
+      "reason": "register verdict-line probes (screens/econ sweeps PASS); buy-confirm extended D1 ruby + D3 PerkReset asserts"
+    },
+    "shop-preview-armor": {
+      "commit": "50d59db6",
+      "date": "2026-12-13T12:03:25",
+      "metric": 0,
+      "reason": "new rig gate (see gates.py comments): measured solo metric 0 on current build"
+    },
+    "shop-preview-helm": {
+      "commit": "50d59db6",
+      "date": "2026-12-13T12:03:36",
+      "metric": 0,
+      "reason": "new rig gate (see gates.py comments): measured solo metric 0 on current build"
+    },
+    "shop-preview-loop": {
+      "commit": "8384ef0b",
+      "date": "2026-12-13T10:38:48",
+      "metric": 0,
+      "reason": "shop preview idle-loop restart gate: [pv] loop deltas after TryOn-end rebuild must stay <=25u (measured weapon wrap 20.718, next 0.311); seat jump_idle <=5. Solo metric 0."
+    },
+    "shop-preview-magic": {
+      "commit": "50d59db6",
+      "date": "2026-12-13T12:03:14",
+      "metric": 0,
+      "reason": "new rig gate (see gates.py comments): measured solo metric 0 on current build"
+    },
+    "shop-preview-ranged": {
+      "commit": "50d59db6",
+      "date": "2026-12-13T12:03:03",
+      "metric": 0,
+      "reason": "new rig gate (see gates.py comments): measured solo metric 0 on current build"
+    },
+    "shop-tab-badge-probe": {
+      "commit": "046f5ba9",
+      "date": "2026-12-13T14:03:03",
+      "metric": 0,
+      "reason": "register verdict-line probes (screens/econ sweeps PASS); buy-confirm extended D1 ruby + D3 PerkReset asserts"
+    },
+    "shop-tables-probe": {
+      "commit": "046f5ba9",
+      "date": "2026-12-13T14:03:03",
+      "metric": 0,
+      "reason": "register verdict-line probes (screens/econ sweeps PASS); buy-confirm extended D1 ruby + D3 PerkReset asserts"
+    },
+    "style-player-only": {
+      "commit": "2d7ca8bd",
+      "date": "2026-10-21T08:28:35",
+      "metric": 0,
+      "reason": "NEW gate (not a relaxation): JS z3 L17296 / Fh.b6 - the style prize + achievement counter is the PLAYER's own level (proven: without the is_player guard the prize reads the enemy's level 2 instead of the player's 1)"
+    },
+    "sub:ai-attack": {
+      "metric": 0,
+      "commit": "65f0d920",
+      "reason": "Physics (ragdoll) moves no longer rebuild the animator span: JS stop() retains fq, so subn stays the last built UM (3, or 21 under slow-mo) instead of the port rebuilt 1. All 123 mismatches were PhysicalFall/GroundHit/Lying subn=1 vs oracle fq-retained UM; pose/diff unchanged at 0.",
+      "date": "2026-12-14T18:18:07"
+    },
+    "sub:boss-butcher": {
+      "commit": "72d900bb",
+      "date": "2026-12-06T16:42:41",
+      "metric": 0,
+      "reason": "lW timing: achievement_lost_round_ (JS ca.lW=!1) moved from rules_end_round (phase-3 entry) to the end-stance gate - the JS sets it in Ewb L12324, called when h4a L11805 (phase 3 AND both end clips ended) sets JJ. boss-butcher 25 -> 0 divergences (the whole ability-boss fight now matches the oracle state)"
+    },
+    "sub:boss-huntress": {
+      "metric": 0,
+      "commit": "65f0d920",
+      "reason": "Same Physics-span retention fix as sub:ai-attack: huntress PhysicalFall subn now retains the slow-mo span UM=21 (oracle fq length) instead of 1. 12 -> 0, pose/diff unchanged at 0.",
+      "date": "2026-12-14T18:18:24"
+    },
+    "sub:boss-lynx": {
+      "commit": "bc52e893",
+      "date": "2026-12-06T00:38:55",
+      "metric": 0,
+      "reason": "user OK 2026-12-06: JS NS starts the vetted pick (exact-name targeted split + Bnb retest=false); pose 444->457 is the measured cost, BOSS_WASP fl 1248->45"
+    },
+    "sub:boss-staff": {
+      "commit": "d50c78fa",
+      "date": "2026-12-05T21:47:55",
+      "metric": 0,
+      "reason": "new oracle coverage: BOSS_HERMIT fight 1 (Man_Staff boss + Kunai child); state 0/368, subframe 0, audio 2, pose 512"
+    },
+    "sub:boss-wasp": {
+      "commit": "925870ee",
+      "date": "2026-12-06T13:52:10",
+      "metric": 0,
+      "reason": "new oracle coverage: BOSS_WASP fight 6 (Wasp_Naginata, boss-ability/ranged + throw) via ?fight=6; state 0/368 divergences, subframe 0, audio 0, pose 718"
+    },
+    "sub:challenge": {
+      "commit": "71863699",
+      "date": "2026-11-09T18:43:52",
+      "metric": 0,
+      "reason": "pose coverage: the per-bone and velocity gates were armed only for the dojo scenarios, kusarigama and boss-lynx, so the player's cloth/weapon geometry was UNGATED in tournament, survival, titan-ladder and challenge. All four now dump poses (--dump-pose 600) and align 268 frames each (role map native Me <-> oracle Enemy, no shape skips, subframe 0/268). Measured baselines: pose:tournament 444, pose:survival 536, pose:titan-ladder 389, pose:challenge 536 (frames with any bone over 5 units, summed over both fighters, of 268); posevel: 133 / 150 / 97 / 154. The consistently-over bones are the same cloth set as everywhere else (BODY-Node15..20 = indices 76-81 plus HEAD-Node124/129 = 91-92), and the world-position offset is the usual constant (survival |dx| 14.176/14.229, |dy| 0.000), so this is the known undamped-cloth divergence now visible in four more scenarios, not a new defect class"
+    },
+    "sub:dojo-move": {
+      "commit": "381d043a",
+      "date": "2026-11-08T22:11:30",
+      "metric": 0,
+      "reason": "new gate posres:<scenario> - fighters.*.x/.y are emitted and were reported as INFORMATION ONLY, so a port walking to a different place could not fail a gate. Measured: the absolute offset is a CONSTANT per scenario and IDENTICAL for both fighters (boss-lynx -0.598, challenge/tournament -22.211, survival +14.229, kusarigama -43.887, titan-ladder +78.984) while fighters.sep_x matches 0/368 - i.e. the pair is placed at a different arena ORIGIN, not a gameplay divergence. The gate therefore measures the deviation from that constant: frames where the offset moves by more than 1.0 unit. Baselined 0 on the dojo and boss-lynx scenarios and 1 (a single frame at the live-fight transition) on challenge/kusarigama/survival/titan-ladder/tournament"
+    },
+    "sub:kusarigama": {
+      "commit": "81ce6dda",
+      "date": "2026-11-08T23:19:52",
+      "metric": 0,
+      "reason": "new gate audio:<scenario> - compare_audio.py, the oracle's t:audio line and the native --dump-audio were ALL implemented and NEVER wired into any gate, so a missing/extra SFX, a wrong music track or a bus divergence could not fail the build. Now every --fight scenario diffs one audio row per fight frame (368 frames each, 0 native-only). Measured: 0 on survival, titan-ladder and challenge (audio is identical), and small real divergences elsewhere - boss-lynx and tournament 7 (3 per-frame + 4 event counts), kusarigama 6 (2 + 4). The per-frame cases are all HIT-SOUND VARIANTS chosen differently: tournament f=250 snd_hit5 vs snd_hit4, f=270 snd_hit1 vs snd_hit3, f=330 snd_hit3 vs snd_hit2 - the Strike RandomSound draw from the shared rng stream lands differently, a real class of mismatch that was completely invisible before. The dojo scenarios use --replay, which has no audio arming site in main.cpp, so they are correctly left ungated"
+    },
+    "sub:survival": {
+      "commit": "61ac226f",
+      "date": "2026-11-11T16:49:09",
+      "metric": 0,
+      "reason": "jitter, not a regression: posevel:survival counts matched frames and the oracle navigation is wall-clock, so the capture window shifts between runs. Three consecutive full runs on the same code measured 150 (fullBJ), 144 (fullBO) and 159 (fullBR), earlier ones 143 and 156 - distribution 143..159, median 150 - while the 10 percent band anchored on the LUCKIEST sample (144-14=158) failed 159 by exactly one frame. Re-baselined to the median 150, so the band is 135..165: it covers the observed spread and still trips on a genuine regression (which is tens of frames). pose:survival is unaffected and stands at 536 in all three runs"
+    },
+    "sub:titan-ladder": {
+      "commit": "71863699",
+      "date": "2026-11-09T18:43:51",
+      "metric": 0,
+      "reason": "pose coverage: the per-bone and velocity gates were armed only for the dojo scenarios, kusarigama and boss-lynx, so the player's cloth/weapon geometry was UNGATED in tournament, survival, titan-ladder and challenge. All four now dump poses (--dump-pose 600) and align 268 frames each (role map native Me <-> oracle Enemy, no shape skips, subframe 0/268). Measured baselines: pose:tournament 444, pose:survival 536, pose:titan-ladder 389, pose:challenge 536 (frames with any bone over 5 units, summed over both fighters, of 268); posevel: 133 / 150 / 97 / 154. The consistently-over bones are the same cloth set as everywhere else (BODY-Node15..20 = indices 76-81 plus HEAD-Node124/129 = 91-92), and the world-position offset is the usual constant (survival |dx| 14.176/14.229, |dy| 0.000), so this is the known undamped-cloth divergence now visible in four more scenarios, not a new defect class"
+    },
+    "sub:tournament": {
+      "commit": "71863699",
+      "date": "2026-11-09T18:43:50",
+      "metric": 0,
+      "reason": "pose coverage: the per-bone and velocity gates were armed only for the dojo scenarios, kusarigama and boss-lynx, so the player's cloth/weapon geometry was UNGATED in tournament, survival, titan-ladder and challenge. All four now dump poses (--dump-pose 600) and align 268 frames each (role map native Me <-> oracle Enemy, no shape skips, subframe 0/268). Measured baselines: pose:tournament 444, pose:survival 536, pose:titan-ladder 389, pose:challenge 536 (frames with any bone over 5 units, summed over both fighters, of 268); posevel: 133 / 150 / 97 / 154. The consistently-over bones are the same cloth set as everywhere else (BODY-Node15..20 = indices 76-81 plus HEAD-Node124/129 = 91-92), and the world-position offset is the usual constant (survival |dx| 14.176/14.229, |dy| 0.000), so this is the known undamped-cloth divergence now visible in four more scenarios, not a new defect class"
+    },
+    "survival-hit": {
+      "commit": "5ccdb3f1",
+      "date": "2026-11-01T18:18:31",
+      "metric": 0,
+      "reason": "new gate: one clean Survival punch must not kill (measured -6.2% of max)"
+    },
+    "survival-waves": {
+      "commit": "7dd676c7",
+      "date": "2026-11-29T17:30:22",
+      "metric": 0,
+      "reason": "new gate (not a relaxation): survival WAVE loop, waves>=2. The port reset round.round to 1 at every survival wave (begin_next_mode_fight) which collided the per-fighter intro latch intro_played_round for the REUSED player fighter, so phase 1 never completed (wave 2 measured live=0, phase1_frames=9000, player move StanceIdle). banner-round/diff:survival only run wave 1 round 1."
+    },
+    "titan-roster-launch": {
+      "commit": "d7b2b406",
+      "date": "2026-11-02T16:28:26",
+      "metric": 0,
+      "reason": "new gate: the FINAL_BATTLE_TITAN roster arms and fight 1 launches in skyport"
+    },
+    "tutorial-chain-verify": {
+      "commit": "6c94c593",
+      "date": "2026-10-22T16:14:46",
+      "metric": 0,
+      "reason": "NEW gate (not a relaxation): the full fresh tutorial chain (no seed) - training fight -> knives Shop quest -> Map, driven with real injected clicks; it is the direct regression test for the reported 'the quests stop after the knives' (currently 3 pass / 0 fail)"
+    },
+    "tutorial-real-verify": {
+      "commit": "db4c58c2",
+      "date": "2026-10-20T08:48:41",
+      "metric": 0,
+      "reason": "initial baseline 2026-10-20 on db4c58c2: 16 flag gates 0; diffs measured with shift-invariant position (sep_x)+standing-only absolute x/y: boss-lynx/tournament/challenge 0, dojo-demo 2 (dummy spawn y off by 1 unit), survival 2649 (wrong warrior from Generic_1 + knock-on), dojo-move 1527 (Back hold never starts a move + punch sequence)"
+    },
+    "ui-dialog": {
+      "metric": 0,
+      "commit": "4294c835",
+      "reason": "Exact JS Zh rod composite (full 101x114 roll_end caps, roll_center stretched to 161.4 design px, bottom cap Hr(true) mirrored along rod axis, no 1.5 px offset) + compare_ui dialog parsers measure the same caption-free strip and rod rows only: ui-dialog 3->0 (bstar+0,bend+0,ctop+0,cbott+0), ui-tone 5->0 (cap-0.2,ring+0.1,body-0.1,cap-0.2)",
+      "date": "2026-12-16T19:14:38"
+    },
+    "ui-rod": {
+      "commit": "ad8bf50a",
+      "date": "2026-11-22T19:27:39",
+      "metric": 0,
+      "reason": "ui-rod recorded on the fixed order: roll_center BEFORE the two roll_end caps. Red/green proven in this session - reversed order (the shipped bug) => metric 2 (order=ccC), fixed order => metric 0 (order=Ccc). Pixel comparison cannot gate this: the dialog caption overlaps the rod (the earlier 0.935 rod number was measured on a text column)"
+    },
+    "ui-tone": {
+      "metric": 0,
+      "commit": "4294c835",
+      "reason": "Exact JS Zh rod composite (full 101x114 roll_end caps, roll_center stretched to 161.4 design px, bottom cap Hr(true) mirrored along rod axis, no 1.5 px offset) + compare_ui dialog parsers measure the same caption-free strip and rod rows only: ui-dialog 3->0 (bstar+0,bend+0,ctop+0,cbott+0), ui-tone 5->0 (cap-0.2,ring+0.1,body-0.1,cap-0.2)",
+      "date": "2026-12-16T19:14:38"
+    },
+    "ui-tour": {
+      "commit": "db4c58c2",
+      "date": "2026-10-20T08:48:40",
+      "metric": 0,
+      "reason": "initial baseline 2026-10-20 on db4c58c2: 16 flag gates 0; diffs measured with shift-invariant position (sep_x)+standing-only absolute x/y: boss-lynx/tournament/challenge 0, dojo-demo 2 (dummy spawn y off by 1 unit), survival 2649 (wrong warrior from Generic_1 + knock-on), dojo-move 1527 (Back hold never starts a move + punch sequence)"
+    },
+    "ui:ai-attack": {
+      "metric": 0,
+      "commit": "7425ab62",
+      "reason": "Direct-boot UI stack comparison anchored on first shared top screen/state; native ScreenManager now shifts covered scenes into history so anchor visible stack depth 1 matches JS (campaign Fight 6:3; dojo FightNone viewer 6->3). Anchor + every post-anchor transition compared in full (depth + per-entry id/state/active); oracle boot prefix reported, not counted. Negative self-tests: old depth-2 stack [Dojo,Fight] fails depth mismatch=1, post-anchor extra oracle transition fails, missing anchor fails.",
+      "date": "2026-12-16T21:15:22"
+    },
+    "ui:boss-butcher": {
+      "metric": 0,
+      "commit": "7425ab62",
+      "reason": "Direct-boot UI stack comparison anchored on first shared top screen/state; native ScreenManager now shifts covered scenes into history so anchor visible stack depth 1 matches JS (campaign Fight 6:3; dojo FightNone viewer 6->3). Anchor + every post-anchor transition compared in full (depth + per-entry id/state/active); oracle boot prefix reported, not counted. Negative self-tests: old depth-2 stack [Dojo,Fight] fails depth mismatch=1, post-anchor extra oracle transition fails, missing anchor fails.",
+      "date": "2026-12-16T21:15:23"
+    },
+    "ui:boss-huntress": {
+      "metric": 0,
+      "commit": "7425ab62",
+      "reason": "Direct-boot UI stack comparison anchored on first shared top screen/state; native ScreenManager now shifts covered scenes into history so anchor visible stack depth 1 matches JS (campaign Fight 6:3; dojo FightNone viewer 6->3). Anchor + every post-anchor transition compared in full (depth + per-entry id/state/active); oracle boot prefix reported, not counted. Negative self-tests: old depth-2 stack [Dojo,Fight] fails depth mismatch=1, post-anchor extra oracle transition fails, missing anchor fails.",
+      "date": "2026-12-16T21:15:23"
+    },
+    "ui:boss-lynx": {
+      "metric": 0,
+      "commit": "7425ab62",
+      "reason": "Direct-boot UI stack comparison anchored on first shared top screen/state; native ScreenManager now shifts covered scenes into history so anchor visible stack depth 1 matches JS (campaign Fight 6:3; dojo FightNone viewer 6->3). Anchor + every post-anchor transition compared in full (depth + per-entry id/state/active); oracle boot prefix reported, not counted. Negative self-tests: old depth-2 stack [Dojo,Fight] fails depth mismatch=1, post-anchor extra oracle transition fails, missing anchor fails.",
+      "date": "2026-12-16T21:15:22"
+    },
+    "ui:boss-staff": {
+      "metric": 0,
+      "commit": "7425ab62",
+      "reason": "Direct-boot UI stack comparison anchored on first shared top screen/state; native ScreenManager now shifts covered scenes into history so anchor visible stack depth 1 matches JS (campaign Fight 6:3; dojo FightNone viewer 6->3). Anchor + every post-anchor transition compared in full (depth + per-entry id/state/active); oracle boot prefix reported, not counted. Negative self-tests: old depth-2 stack [Dojo,Fight] fails depth mismatch=1, post-anchor extra oracle transition fails, missing anchor fails.",
+      "date": "2026-12-16T21:15:22"
+    },
+    "ui:boss-wasp": {
+      "metric": 0,
+      "commit": "7425ab62",
+      "reason": "Direct-boot UI stack comparison anchored on first shared top screen/state; native ScreenManager now shifts covered scenes into history so anchor visible stack depth 1 matches JS (campaign Fight 6:3; dojo FightNone viewer 6->3). Anchor + every post-anchor transition compared in full (depth + per-entry id/state/active); oracle boot prefix reported, not counted. Negative self-tests: old depth-2 stack [Dojo,Fight] fails depth mismatch=1, post-anchor extra oracle transition fails, missing anchor fails.",
+      "date": "2026-12-16T21:15:22"
+    },
+    "ui:challenge": {
+      "metric": 0,
+      "commit": "7425ab62",
+      "reason": "Direct-boot UI stack comparison anchored on first shared top screen/state; native ScreenManager now shifts covered scenes into history so anchor visible stack depth 1 matches JS (campaign Fight 6:3; dojo FightNone viewer 6->3). Anchor + every post-anchor transition compared in full (depth + per-entry id/state/active); oracle boot prefix reported, not counted. Negative self-tests: old depth-2 stack [Dojo,Fight] fails depth mismatch=1, post-anchor extra oracle transition fails, missing anchor fails.",
+      "date": "2026-12-16T21:15:23"
+    },
+    "ui:dojo-demo": {
+      "metric": 0,
+      "commit": "7425ab62",
+      "reason": "Direct-boot UI stack comparison anchored on first shared top screen/state; native ScreenManager now shifts covered scenes into history so anchor visible stack depth 1 matches JS (campaign Fight 6:3; dojo FightNone viewer 6->3). Anchor + every post-anchor transition compared in full (depth + per-entry id/state/active); oracle boot prefix reported, not counted. Negative self-tests: old depth-2 stack [Dojo,Fight] fails depth mismatch=1, post-anchor extra oracle transition fails, missing anchor fails.",
+      "date": "2026-12-16T21:15:22"
+    },
+    "ui:dojo-move": {
+      "metric": 0,
+      "commit": "7425ab62",
+      "reason": "Direct-boot UI stack comparison anchored on first shared top screen/state; native ScreenManager now shifts covered scenes into history so anchor visible stack depth 1 matches JS (campaign Fight 6:3; dojo FightNone viewer 6->3). Anchor + every post-anchor transition compared in full (depth + per-entry id/state/active); oracle boot prefix reported, not counted. Negative self-tests: old depth-2 stack [Dojo,Fight] fails depth mismatch=1, post-anchor extra oracle transition fails, missing anchor fails.",
+      "date": "2026-12-16T21:15:23"
+    },
+    "ui:kusarigama": {
+      "metric": 0,
+      "commit": "7425ab62",
+      "reason": "Direct-boot UI stack comparison anchored on first shared top screen/state; native ScreenManager now shifts covered scenes into history so anchor visible stack depth 1 matches JS (campaign Fight 6:3; dojo FightNone viewer 6->3). Anchor + every post-anchor transition compared in full (depth + per-entry id/state/active); oracle boot prefix reported, not counted. Negative self-tests: old depth-2 stack [Dojo,Fight] fails depth mismatch=1, post-anchor extra oracle transition fails, missing anchor fails.",
+      "date": "2026-12-16T21:15:22"
+    },
+    "ui:survival": {
+      "metric": 0,
+      "commit": "7425ab62",
+      "reason": "Direct-boot UI stack comparison anchored on first shared top screen/state; native ScreenManager now shifts covered scenes into history so anchor visible stack depth 1 matches JS (campaign Fight 6:3; dojo FightNone viewer 6->3). Anchor + every post-anchor transition compared in full (depth + per-entry id/state/active); oracle boot prefix reported, not counted. Negative self-tests: old depth-2 stack [Dojo,Fight] fails depth mismatch=1, post-anchor extra oracle transition fails, missing anchor fails.",
+      "date": "2026-12-16T21:15:22"
+    },
+    "ui:titan-ladder": {
+      "metric": 0,
+      "commit": "7425ab62",
+      "reason": "Direct-boot UI stack comparison anchored on first shared top screen/state; native ScreenManager now shifts covered scenes into history so anchor visible stack depth 1 matches JS (campaign Fight 6:3; dojo FightNone viewer 6->3). Anchor + every post-anchor transition compared in full (depth + per-entry id/state/active); oracle boot prefix reported, not counted. Negative self-tests: old depth-2 stack [Dojo,Fight] fails depth mismatch=1, post-anchor extra oracle transition fails, missing anchor fails.",
+      "date": "2026-12-16T21:15:23"
+    },
+    "ui:tournament": {
+      "metric": 0,
+      "commit": "7425ab62",
+      "reason": "Direct-boot UI stack comparison anchored on first shared top screen/state; native ScreenManager now shifts covered scenes into history so anchor visible stack depth 1 matches JS (campaign Fight 6:3; dojo FightNone viewer 6->3). Anchor + every post-anchor transition compared in full (depth + per-entry id/state/active); oracle boot prefix reported, not counted. Negative self-tests: old depth-2 stack [Dojo,Fight] fails depth mismatch=1, post-anchor extra oracle transition fails, missing anchor fails.",
+      "date": "2026-12-16T21:15:22"
+    },
+    "verify-input": {
+      "commit": "db4c58c2",
+      "date": "2026-10-20T08:48:40",
+      "metric": 0,
+      "reason": "initial baseline 2026-10-20 on db4c58c2: 16 flag gates 0; diffs measured with shift-invariant position (sep_x)+standing-only absolute x/y: boss-lynx/tournament/challenge 0, dojo-demo 2 (dummy spawn y off by 1 unit), survival 2649 (wrong warrior from Generic_1 + knock-on), dojo-move 1527 (Back hold never starts a move + punch sequence)"
+    },
+    "wall-bounds": {
+      "commit": "dbe129e9",
+      "date": "2026-11-23T18:48:51",
+      "metric": 0,
+      "reason": "wall-bounds recorded at 0: the root stays inside the arena on every wall-probe frame after the WallJump clamp. Same probe read a 1547-unit overshoot before it (bamboo: wx max 3320.2 against zu=1773; anchor trace WallJump_200 px=863..1596 with a fixed off=1558.76). The ORIGINAL keeps it inside (Te.Iub clamps the root to [yu+d, zu-e] every clip; OracleShell trace: right-wall WallJump_200 peaks 1761.4, 13 short of zu). Verified on both arenas: dojo right WallJump now peaks at 1880.0 = the wall, bamboo at 1773.0, outOfArena=0 in both, wall-span still 0, kick-ko WIN, tutorial-chain-verify PASS, diff/cam/pose gates at baseline"
+    },
+    "wall-span": {
+      "commit": "bea6e04b",
+      "date": "2026-11-22T22:02:09",
+      "metric": 0,
+      "reason": "wall-span 11 -> 0: the getup stretched the head-cloth chain by ~1750 units because the cloth carry added the anchor's delta ACROSS the ragdoll->clip space change (px[anchor] 1793 world -> -19 clip), so HEAD-Node117 landed at sol=3558 and the relax hauled it back over ~6 frames (drawn span 1937). The carry's anchor is now dropped at ragdoll_stop and re-armed in the one shared space; oracle pose gates unchanged (444/510/555, posevel 118/44/35)"
+    },
+    "wasp-clamp": {
+      "commit": "8384ef0b",
+      "date": "2026-12-13T10:24:47",
+      "metric": 0,
+      "reason": "child rig gates baseline"
+    },
+    "za-nav-verify": {
+      "metric": 0,
+      "commit": "a230426f",
+      "reason": "new gate: --za-nav-verify measures 5/5 (rail-centre taps; Settings un-dialog over Dojo host)",
+      "date": "2026-12-13T23:44:06"
+    },
+    "quest-query-probe": {
+      "metric": 0,
+      "commit": "1ef9792e",
+      "reason": "new gate: --quest-query-probe measures 38/38 PASS solo (D9 load crash not reproduced solo)",
+      "date": "2026-12-14T00:11:16"
+    },
+    "moves-damage-probe": {
+      "metric": 0,
+      "commit": "c948b460",
+      "reason": "new gates: verdict lines added to kudmg/sealprobe/payprobe probes; all measure PASS",
+      "date": "2026-12-14T00:27:02"
+    },
+    "seal-probe": {
+      "metric": 0,
+      "commit": "c948b460",
+      "reason": "new gates: verdict lines added to kudmg/sealprobe/payprobe probes; all measure PASS",
+      "date": "2026-12-14T00:27:02"
+    },
+    "shop-payment-probe": {
+      "metric": 0,
+      "commit": "c948b460",
+      "reason": "new gates: verdict lines added to kudmg/sealprobe/payprobe probes; all measure PASS",
+      "date": "2026-12-14T00:27:02"
+    },
+    "perk-probe": {
+      "metric": 0,
+      "commit": "dac563fe",
+      "reason": "new gate: perk row select PASS (166-row tree, PERK_DOUBLE_SWEEP learned into the snapshot save)",
+      "date": "2026-12-14T09:44:10"
+    },
+    "loc-pixel-moon": {
+      "metric": 0,
+      "commit": "d038a6bd",
+      "reason": "new gate: moon background diffs measured 38.8/78.6/69.1 vs oracle_fight_stance.png (real art mismatch, BUGS.md); bound 110 catches gross regressions",
+      "date": "2026-12-14T11:32:41"
+    },
+    "diff:challenge-long": {
+      "metric": 0,
+      "commit": "17064657",
+      "reason": "Extended-pose regression coverage added (challenge-long --dump-pose 3200): measured cache-matched pair 1913 frames, Me 130 + Enemy 1157 = pose 1287 over-tolerance frames, posevel 654, cam 126, sub 0; cloth onset nat375 boundary (BUGS.md), diff/audio/posres/cov stay 0",
+      "date": "2026-12-16T15:31:13"
+    },
+    "ui:challenge-long": {
+      "metric": 0,
+      "commit": "7425ab62",
+      "reason": "Direct-boot UI stack comparison anchored on first shared top screen/state; native ScreenManager now shifts covered scenes into history so anchor visible stack depth 1 matches JS (campaign Fight 6:3; dojo FightNone viewer 6->3). Anchor + every post-anchor transition compared in full (depth + per-entry id/state/active); oracle boot prefix reported, not counted. Negative self-tests: old depth-2 stack [Dojo,Fight] fails depth mismatch=1, post-anchor extra oracle transition fails, missing anchor fails.",
+      "date": "2026-12-16T21:15:23"
+    },
+    "audio:challenge-long": {
+      "metric": 0,
+      "commit": "17064657",
+      "reason": "Extended-pose regression coverage added (challenge-long --dump-pose 3200): measured cache-matched pair 1913 frames, Me 130 + Enemy 1157 = pose 1287 over-tolerance frames, posevel 654, cam 126, sub 0; cloth onset nat375 boundary (BUGS.md), diff/audio/posres/cov stay 0",
+      "date": "2026-12-16T15:31:13"
+    },
+    "posres:challenge-long": {
+      "metric": 0,
+      "commit": "17064657",
+      "reason": "Extended-pose regression coverage added (challenge-long --dump-pose 3200): measured cache-matched pair 1913 frames, Me 130 + Enemy 1157 = pose 1287 over-tolerance frames, posevel 654, cam 126, sub 0; cloth onset nat375 boundary (BUGS.md), diff/audio/posres/cov stay 0",
+      "date": "2026-12-16T15:31:13"
+    },
+    "cov:challenge-long": {
+      "metric": 0,
+      "commit": "17064657",
+      "reason": "Extended-pose regression coverage added (challenge-long --dump-pose 3200): measured cache-matched pair 1913 frames, Me 130 + Enemy 1157 = pose 1287 over-tolerance frames, posevel 654, cam 126, sub 0; cloth onset nat375 boundary (BUGS.md), diff/audio/posres/cov stay 0",
+      "date": "2026-12-16T15:31:13"
+    },
+    "loc-pixel-autumn": {
+      "metric": 0,
+      "commit": "3ac312a1",
+      "reason": "New location pixel gate: autumn background patches measured 17.1/16.2/16.3 vs oracle shot (bound 110, metric 0 patches over); oracle screenshot captured via shot verb on Challenge/autumn early stance",
+      "date": "2026-12-15T18:44:29"
+    },
+    "loc-pixel-village": {
+      "metric": 0,
+      "commit": "d056fe3d",
+      "reason": "New location pixel gate: village background patches measured 25.2/18.1/19.5 vs oracle shot (bound 110, metric 0); oracle screenshot via shot verb on BOSS_BUTCHER early stance, native capture at fight frame 400",
+      "date": "2026-12-15T20:18:45"
+    },
+    "loc-pixel-ships": {
+      "metric": 0,
+      "commit": "b4d63c11",
+      "reason": "New location pixel gate: ships background patches measured 16.6/14.3/16.3 vs oracle shot (bound 110, metric 0); oracle screenshot via shot verb on BOSS_WASP early stance, native capture at fight frame 400",
+      "date": "2026-12-15T20:22:45"
+    },
+    "loc-pixel-fuji": {
+      "metric": 0,
+      "commit": "dcad25e7",
+      "reason": "New location pixel gate: fuji background patches measured 13.1/2.6/16.3 vs oracle shot (bound 110, metric 0); oracle screenshot via shot verb on BOSS_HUNTRESS early stance, native capture at fight frame 400",
+      "date": "2026-12-15T20:46:20"
+    },
+    "loc-pixel-burning_town": {
+      "metric": 0,
+      "commit": "f59af455",
+      "reason": "New location pixel gate: burning_town background patches measured 26.4/1.5/25.5 vs oracle shot (bound 110, metric 0); oracle screenshot via shot verb on BOSS_SAMURAI early stance, native capture at fight frame 400",
+      "date": "2026-12-15T20:54:44"
+    },
+    "loc-pixel-skyport": {
+      "metric": 0,
+      "commit": "636bb13e",
+      "reason": "New location pixel gate: skyport background patches measured 21.2/4.7/25.0 vs oracle shot (bound 110, metric 0); oracle screenshot via shot verb on C3_BOSS_TITAN early stance, native capture at fight frame 400",
+      "date": "2026-12-15T21:01:07"
+    },
+    "loc-pixel-lamps_on_water": {
+      "metric": 0,
+      "commit": "35886ad3",
+      "reason": "New location pixel gate: lamps_on_water background patches measured 12.4/1.7/14.3 vs oracle shot (bound 110, metric 0); oracle screenshot via shot verb on Challenge/ZONE_3 early stance, native capture at fight frame 400",
+      "date": "2026-12-15T21:06:26"
+    },
+    "loc-pixel-dark_room": {
+      "metric": 0,
+      "commit": "43e76ddd",
+      "reason": "New location pixel gate: dark_room background patches measured 34.7/3.4/43.1 vs oracle shot (bound 150, metric 0); oracle screenshot via shot verb on Challenge/ZONE_4 early stance, native capture at fight frame 400",
+      "date": "2026-12-15T21:16:29"
+    },
+    "loc-pixel-ruins_village": {
+      "metric": 0,
+      "commit": "fd79fc76",
+      "reason": "New location pixel gate: ruins_village background patches measured 16.9/10.7/24.4 vs oracle shot (bound 150, metric 0); oracle screenshot via shot verb on Challenge/ZONE_5 stance, native capture at fight frame 400",
+      "date": "2026-12-15T21:20:58"
+    },
+    "loc-pixel-flying_rocks": {
+      "metric": 0,
+      "commit": "b72a4f07",
+      "reason": "New location pixel gate: flying_rocks background patches measured 14.1/21.5/32.1 vs oracle shot (bound 150, metric 0); oracle screenshot via shot verb on Challenge/ZONE_6 stance, native capture at fight frame 400",
+      "date": "2026-12-15T21:26:16"
+    },
+    "loc-pixel-stone_forest": {
+      "metric": 0,
+      "commit": "a6476811",
+      "reason": "New location pixel gate: stone_forest background patches measured 23.0/19.1/30.7 vs oracle shot (bound 150, metric 0); oracle screenshot via shot verb on Challenge/ZONE_7 stance, native capture at fight frame 400",
+      "date": "2026-12-15T21:30:51"
+    },
+    "loc-pixel-arena": {
+      "metric": 0,
+      "commit": "ac3a0cee",
+      "reason": "New location pixel gate: arena background patches measured 33.3/2.2/21.6 vs oracle shot (bound 150, metric 0); oracle screenshot via shot verb on Tournament/ZONE_1 early stance, native capture at fight frame 400",
+      "date": "2026-12-15T21:37:51"
+    },
+    "loc-pixel-chess_yard": {
+      "metric": 0,
+      "commit": "ef91c3cb",
+      "reason": "New location pixel gate: chess_yard background patches measured 19.6/15.9/16.9 vs oracle shot (bound 150, metric 0); oracle screenshot via shot verb on BOSS_HERMIT early stance, native capture at fight frame 400",
+      "date": "2026-12-15T22:45:00"
+    },
+    "loc-pixel-bamboo_grove": {
+      "metric": 0,
+      "commit": "a93c8e42",
+      "reason": "New location pixel gate: bamboo_grove background patches measured 16.5/30.3/25.6 vs oracle shot (bound 150, metric 0); oracle screenshot via shot verb on Survival early stance, native capture at fight frame 400",
+      "date": "2026-12-15T22:53:34"
+    },
+    "loc-pixel-emerald_forest": {
+      "metric": 0,
+      "commit": "e49a59fe",
+      "reason": "New location pixel gate: emerald_forest background patches measured 19.7/33.7/27.8 vs oracle shot (bound 150, metric 0); oracle screenshot via shot verb on Survival/ZONE_2 stance, native capture at fight frame 400",
+      "date": "2026-12-15T22:58:51"
+    },
+    "loc-pixel-swamp": {
+      "metric": 0,
+      "commit": "fda19300",
+      "reason": "New location pixel gate: swamp background patches measured 18.0/22.2/16.9 vs oracle shot (bound 150, metric 0); oracle screenshot via shot verb on Survival/ZONE_3 stance, native capture at fight frame 400",
+      "date": "2026-12-15T23:04:07"
+    },
+    "loc-pixel-battlefield": {
+      "metric": 0,
+      "commit": "743b49fb",
+      "reason": "New location pixel gate: battlefield background patches measured 29.6/3.9/27.0 vs oracle shot (bound 150, metric 0); oracle screenshot via shot verb on Survival/ZONE_5 stance, native capture at fight frame 400",
+      "date": "2026-12-16T11:37:17"
+    },
+    "loc-pixel-cave": {
+      "metric": 0,
+      "commit": "1bf27d0f",
+      "reason": "New location pixel gate: cave background patches measured 23.5/18.5/28.1 vs oracle shot (bound 150, metric 0); oracle screenshot via shot verb on Survival/ZONE_4 stance, native capture at fight frame 400",
+      "date": "2026-12-16T11:46:29"
+    },
+    "loc-pixel-graveyard_ships": {
+      "metric": 0,
+      "commit": "454e5335",
+      "reason": "New location pixel gate: graveyard_ships background patches measured vs oracle shot (bound 150, metric 0); oracle screenshot via shot verb on Survival/ZONE_6 stance, native capture at fight frame 400",
+      "date": "2026-12-16T11:56:41"
+    },
+    "loc-pixel-factory": {
+      "metric": 0,
+      "commit": "c0fe697c",
+      "reason": "New location pixel gate: factory background patches measured vs oracle shot (bound 150, metric 0); oracle screenshot via shot verb on Survival/ZONE_7 stance, native capture at fight frame 400",
+      "date": "2026-12-16T12:05:42"
+    },
+    "loc-pixel-night_bridge": {
+      "metric": 0,
+      "commit": "c0fe697c",
+      "reason": "New location pixel gate: night_bridge background patches measured 17.7/2.2/12.4 vs oracle shot (bound 150, metric 0); oracle screenshot via shot verb on Tournament/ZONE_2 stance, native capture at fight frame 400",
+      "date": "2026-12-16T12:08:21"
+    },
+    "loc-pixel-castle_and_bridge": {
+      "metric": 0,
+      "commit": "c0fe697c",
+      "reason": "New location pixel gate: castle_and_bridge background patches measured 12.6/4.2/20.2 vs oracle shot (bound 150, metric 0); oracle screenshot via shot verb on Tournament/ZONE_3 stance, native capture at fight frame 400",
+      "date": "2026-12-16T12:12:53"
+    },
+    "loc-pixel-flowers_field": {
+      "metric": 0,
+      "commit": "2d56b9b7",
+      "reason": "New location pixel gate: background patches measured 21.5/31.6/19.4 (worst 31.6, Tournament/ZONE_4) vs oracle shot (bound 150, metric 0); oracle screenshot via shot verb, native capture at fight frame 400",
+      "date": "2026-12-16T12:27:14"
+    },
+    "loc-pixel-volcano": {
+      "metric": 0,
+      "commit": "2d56b9b7",
+      "reason": "New location pixel gate: background patches measured 12.2/6.0/15.5 (worst 15.5, Tournament/ZONE_5) vs oracle shot (bound 150, metric 0); oracle screenshot via shot verb, native capture at fight frame 400",
+      "date": "2026-12-16T12:27:25"
+    },
+    "loc-pixel-ice_cave": {
+      "metric": 0,
+      "commit": "2d56b9b7",
+      "reason": "New location pixel gate: background patches measured 25.9/20.1/23.4 (worst 25.9, Tournament/ZONE_6) vs oracle shot (bound 150, metric 0); oracle screenshot via shot verb, native capture at fight frame 400",
+      "date": "2026-12-16T12:27:36"
+    },
+    "loc-pixel-capsules": {
+      "metric": 0,
+      "commit": "2d56b9b7",
+      "reason": "New location pixel gate: background patches measured 17.6/13.4/26.1 (worst 26.1, Tournament/ZONE_7) vs oracle shot (bound 150, metric 0); oracle screenshot via shot verb, native capture at fight frame 400",
+      "date": "2026-12-16T12:27:47"
+    },
+    "loc-pixel-mountain": {
+      "metric": 0,
+      "commit": "2d56b9b7",
+      "reason": "New location pixel gate: mountain background patches measured vs oracle shot (bound 150, metric 0); oracle screenshot via shot verb on Duel/ZONE_1 stance, native capture at fight frame 400",
+      "date": "2026-12-16T12:29:53"
+    },
+    "loc-pixel-stone_dragon": {
+      "metric": 0,
+      "commit": "014476b5",
+      "reason": "New location pixel gate: stone_dragon background patches measured 21.4/3.3/16.6 vs oracle shot (bound 150, metric 0); oracle screenshot via shot verb on SENSEI_MEMORIES/ZONE_2 dialogue, native capture at fight frame 400",
+      "date": "2026-12-16T13:03:05"
+    },
+    "loc-pixel-statue": {
+      "metric": 0,
+      "commit": "014476b5",
+      "reason": "New location pixel gate: background patches measured 24.5/27.0/27.1 (worst 27.1, SENSEI_MEMORIES/ZONE_1) vs oracle shot (bound 150, metric 0); oracle screenshot via shot verb with story dialogue taps, native capture at fight frame 400",
+      "date": "2026-12-16T13:10:54"
+    },
+    "loc-pixel-magic_rocks": {
+      "metric": 0,
+      "commit": "014476b5",
+      "reason": "New location pixel gate: background patches measured 23.4/3.6/29.7 (worst 29.7, SENSEI_MEMORIES/ZONE_6) vs oracle shot (bound 150, metric 0); oracle screenshot via shot verb with story dialogue taps, native capture at fight frame 400",
+      "date": "2026-12-16T13:11:05"
+    },
+    "loc-pixel-flooded_village": {
+      "metric": 0,
+      "commit": "014476b5",
+      "reason": "New location pixel gate: background patches measured 19.1/11.5/36.7 (worst 36.7, SENSEI_MEMORIES/ZONE_5) vs oracle shot (bound 150, metric 0); oracle screenshot via shot verb with story dialogue taps, native capture at fight frame 400",
+      "date": "2026-12-16T13:11:16"
+    },
+    "loc-pixel-spaceship": {
+      "metric": 0,
+      "commit": "014476b5",
+      "reason": "New location pixel gate: background patches measured 13.4/1.7/13.3 (worst 13.4, C3_Challenge/ZONE_7) vs oracle shot (bound 150, metric 0); oracle screenshot via shot verb with story dialogue taps, native capture at fight frame 400",
+      "date": "2026-12-16T13:22:40"
+    },
+    "loc-pixel-eggs": {
+      "metric": 0,
+      "commit": "014476b5",
+      "reason": "New location pixel gate: background patches measured 26.0/18.8/24.4 (worst 26.0, C3_Survival/ZONE_7) vs oracle shot (bound 150, metric 0); oracle screenshot via shot verb with story dialogue taps, native capture at fight frame 400",
+      "date": "2026-12-16T13:22:51"
+    },
+    "sub:challenge-long": {
+      "metric": 0,
+      "commit": "17064657",
+      "reason": "Extended-pose regression coverage added (challenge-long --dump-pose 3200): measured cache-matched pair 1913 frames, Me 130 + Enemy 1157 = pose 1287 over-tolerance frames, posevel 654, cam 126, sub 0; cloth onset nat375 boundary (BUGS.md), diff/audio/posres/cov stay 0",
+      "date": "2026-12-16T15:31:13"
+    },
+    "posevel:challenge-long": {
+      "metric": 0,
+      "commit": "0faa5bcf",
+      "reason": "Round-2 hidden-plate parity fix: JS ZK/L4 resets solver to bind+oL at plate start and ticks bind-hold through the plate; port now reseeds/jE/seb/f4/refresh at round transition and keeps round_start snapshot (no double phase1 top-up). Extended pose 260->0/1913, posevel 52->0, camera 126->1, state diff 0",
+      "date": "2026-12-16T17:23:42"
+    },
+    "cam:challenge-long": {
+      "metric": 0,
+      "commit": "df3166f5",
+      "reason": "Camera first live frame init: JS starts from the live pair's CoM midpoint, not raw root midpoint; re-arm start_x_/start_y_ from com_x/com_y (sep-push subtracted). cam:challenge-long 1->0/1913",
+      "date": "2026-12-16T17:50:12"
+    },
+    "pose:challenge-long": {
+      "metric": 0,
+      "commit": "0faa5bcf",
+      "reason": "Round-2 hidden-plate parity fix: JS ZK/L4 resets solver to bind+oL at plate start and ticks bind-hold through the plate; port now reseeds/jE/seb/f4/refresh at round transition and keeps round_start snapshot (no double phase1 top-up). Extended pose 260->0/1913, posevel 52->0, camera 126->1, state diff 0",
+      "date": "2026-12-16T17:23:42"
+    },
+    "loc-pixel-spaceship_thorny": {
+      "metric": 0,
+      "commit": "10844f21",
+      "reason": "New location pixel gate: background patches measured 14.3/1.7/14.2 (worst 14.3, C3_Challenge/ZONE_7 fight 19) vs oracle shot (bound 150, metric 0); oracle screenshot via shot verb with fight-specific selector, native capture at fight frame 400",
+      "date": "2026-12-16T18:50:59"
+    },
+    "loc-pixel-stone_forest_thorny": {
+      "metric": 0,
+      "commit": "10844f21",
+      "reason": "New location pixel gate: background patches measured 18.5/13.2/19.3 (worst 19.3, Challenge1_1/ZONE_7 fight 3) vs oracle shot (bound 150, metric 0); oracle screenshot via shot verb with fight-specific selector, native capture at fight frame 400",
+      "date": "2026-12-16T18:51:11"
+    },
+    "loc-pixel-neural_network": {
+      "metric": 0,
+      "commit": "10844f21",
+      "reason": "New location pixel gate: background patches measured 13.1/6.6/18.9 (worst 18.9, C3_BOSS_TITAN/ZONE_7 fight 6) vs oracle shot (bound 150, metric 0); oracle screenshot via shot verb with fight-specific selector, native capture at fight frame 400",
+      "date": "2026-12-16T18:51:23"
+    },
+    "loc-pixel-flying_rocks_small": {
+      "metric": 0,
+      "commit": "10844f21",
+      "reason": "New location pixel gate: background patches measured 13.0/5.6/14.9 (worst 14.9, Challenge/ZONE_6 fight 15) vs oracle shot (bound 150, metric 0); oracle screenshot via shot verb with fight-specific selector, native capture at fight frame 400",
+      "date": "2026-12-16T18:51:35"
+    },
+    "screen-stack-probe": {
+      "metric": 0,
+      "commit": "7425ab62",
+      "reason": "New behavioural gate for the ported JS screen-manager stack model (mc.aa stack.shift on transition completion): visible stack depth 1 after scene pushes (Dojo->Map/Shop/Fight/Profile), Results(10)/Settings(11) overlays keep the scene beneath (depth 2), pop restores covered scene from native history and rebuilds Dojo fresh; 13 checks passed/0 failed",
+      "date": "2026-12-16T20:11:40"
+    },
+    "ui-boot-nav": {
+      "metric": 0,
+      "commit": "36c24be4",
+      "reason": "New full boot/navigation trace gate: --boot-nav-probe --dump-ui drives ScreenManager through [] -> Preloader 0:2/0:3 -> Dojo TKa (0:5/3:0, 0:6/3:1, 0:6/3:2, 3:3) -> Map loader path (3:5/-1:3, 5:0, 5:2, 5:3) -> Fight loader path (5:5/-1:3, 6:0, 6:2, 6:3); compare_ui full-trace diff vs reference/traces/ui/oracle_boot_nav.jsonl: matched 15/15, depth=0, state=0, native-only=0, oracle-only=0",
+      "date": "2026-12-16T21:28:30"
+    },
+    "quest-zones-probe": {
+      "metric": 0,
+      "commit": "6e45ecf7",
+      "reason": "New behavioural quest-surface gate: 62 checks PASS/0 FAIL covering shipped Zone 2-7 story/core attach counts, real Zone 2-6 Guard1Greetings/Defeated + Zone 7 Tournament_Enter/Shroud_Loss chains (fired, dialogs, persisted Users vars, Not=1 guard, 0 new unanswerable), eclipse ShowBattle Hidden=1-_\\ Off/On via seeded <Warrior EclipseMode>, and shipped offer/pack/ad/avatar/denomination/touch/raid action tags through run_action_probe",
+      "date": "2026-12-16T22:50:38"
+    },
+    "quest-oracle-diff": {
+      "metric": 0,
+      "commit": "885ef025",
+      "reason": "New oracle-backed quest/save differential: same oracle seed XML, ApplicationStart/SessionStart + FightEnter ZONE_2|BOSS_HERMIT|1 in interactive mode parks at Regular dialog (Users var absent), press_dialog dismisses and sets Zone2Guard1Greetings=1; native save XML Variable/Battle/Quest rows (17) match OracleShell savegame XML exactly; SaveSystem materializes Battle Locked/Hidden/ReplayCount attrs on setters (presence flags) and clears to 0",
+      "date": "2026-12-17T00:16:51"
+    },
+    "quest-oracle-cypher": {
+      "metric": 0,
+      "commit": "cf93317f",
+      "reason": "Second oracle-backed quest differential: Zone7 Cypher_Lecture1 two-dialog chain (Cypher->Kali) + Zone7 ApplicationStart unlock on same OracleShell seed XML; native rows 16/16 equal oracle savegame XML (missing=0 extra=0 delta=0); fixed ToggleBattle semantics to idempotent Hidden=!Toggle(on) setter so ZONE_7|Tournament Hidden=0 matches oracle",
+      "date": "2026-12-17T08:34:09"
+    },
+    "quest-oracle-challenge": {
+      "metric": 0,
+      "commit": "cf93317f",
+      "reason": "Third oracle-backed quest differential: Zone2 ChallengeUnlock + Guard1Greetings on hermit/clash seed; two parked dialogs, two right-button dismisses; native save rows 18/18 equal OracleShell savegame XML incl normalized MapFocus=ZONE_2|Challenge, missing=0 extra=0 delta=0; fixed SetMapFocus/map-node persistence to hb.jCa zone|battle form",
+      "date": "2026-12-17T08:41:20"
+    },
+    "quest-oracle-loss": {
+      "metric": 0,
+      "commit": "048273b0",
+      "reason": "Fourth oracle-backed quest differential: Zone7 Shroud_Loss FightEnd on ZONE_7|MINIBOSS_SHROUD|1 captured from real OracleShell fight resolution; interactive probe verifies 10 Users vars before first dialog, 2+5 dialogs with 100-frame Wait suspension/resume, ShowBattle/ToggleBattle Tournament, SetMapFocus zone|battle; native rows 26/26 equal oracle savegame XML (missing=0 extra=0 delta=0)",
+      "date": "2026-12-17T09:25:09"
+    },
+    "quest-oracle-guard2": {
+      "metric": 0,
+      "commit": "76bb0995",
+      "reason": "Fifth oracle-backed quest differential: Zone2 Guard2Greetings on fight=2 seed (FightEnter ZONE_2|BOSS_HERMIT|2 -> NAME_BUFFALO dialog parked -> <Fight> button dismiss sets Zone2Guard2Greetings=1) + Dojo SceneLoaded Offer/Timer; native rows 19/19 equal oracle savegame incl Offer/MapFocus with OfferTimer 1s clock tolerance",
+      "date": "2026-12-17T11:46:03"
+    },
+    "quest-oracle-fightsleft": {
+      "metric": 0,
+      "commit": "93c694c6",
+      "reason": "New oracle-backed ChangeTab Map->Profile FightsLeftReminder differential (second phase of --quest-oracle-loss-probe after Shroud_Loss sets assistant vars): flags 0 + Multiline dialog + Left-button ChangeScene; native rows 28/28 equal oracle savegame XML incl Offer/MapFocus, delta 0, Timer 1s tolerance",
+      "date": "2026-12-17T12:24:11"
+    },
+    "quest-oracle-cypher-challenges": {
+      "metric": 0,
+      "commit": "88d57a88",
+      "reason": "New oracle-backed Zone7 Cypher_challenges differential: FightEnter with Tournament|15 WinCount>=1 -> 2 Cypher dialogs -> ShowBattle MINIBOSS_CYPHER + ToggleBattle Tournament off Hidden=1 + SetMapFocus ZONE_7|MINIBOSS_CYPHER + Zone7CypherChallenges=1 + Offer/Timer; native rows 19/19 equal oracle savegame XML, delta 0, OfferTimer 1s tolerance",
+      "date": "2026-12-17T12:50:24"
+    },
+    "quest-oracle-guard2-loss": {
+      "metric": 0,
+      "commit": "df1701a3",
+      "reason": "New oracle-backed Loss FightEnd differential: real OracleShell fight ZONE_2|BOSS_HERMIT|2 loss writes LastBattleLost=1, Zone2Guard2Defeated Win guard dormant; second phase of --quest-oracle-guard2-probe checks positives/negatives; native rows 20/20 equal oracle savegame XML incl Offer/MapFocus, delta 0, OfferTimer 1s tolerance",
+      "date": "2026-12-17T13:20:28"
+    },
+    "quest-oracle-secondduel": {
+      "metric": 0,
+      "commit": "384a5ee5",
+      "reason": "New oracle-backed SecondDuelUnlock differential: FightEnter ZONE_2|Survival|1 -> ShowBattle Duel Locked=0, MapFocus ZONE_2|Duel, CurrentDuel/DoNotShowDuelNotify vars, May dialog parked, Offer/Timer; native non-Quest rows 13/13 equal oracle savegame XML incl Offer/MapFocus with OfferTimer 1s tolerance; oracle active-quest checkpoint row SecondDuelUnlock excluded and documented as native active-quest persistence gap",
+      "date": "2026-12-17T14:15:28"
+    },
+    "quest-oracle-guard2-win": {
+      "metric": 0,
+      "commit": "worktree",
+      "reason": "New oracle-backed Guard2Defeated WIN branch differential: real OracleShell fight Win (harness forceWin KO injection) on ZONE_2|BOSS_HERMIT|2 with level=52 trident/mantle seed + FirstGuardBeaten vars + ShowUpgrades=1 -> sequential FightEnd queue (JS eLa one-quest-at-a-time): Buffalo -> Thief Accept -> nested OK (TakeCurrency 450, 2020->1570), then pumped SecondDuelUnlock (ShowBattle Duel Locked=0, MapFocus ZONE_2|Duel, CurrentDuel/DoNotShowDuelNotify, May OK, Notification bar), then CheckOffersStartOnFightEnd; scene flush leaves only seed StoryTutorialWelcome row; native rows 31/31 equal oracle savegame XML, missing=0 extra=0 delta=0, OfferTimer 1s tolerance. Implemented sequential matched-quest queue (queued_matches_/notify_quest_done) and fixed quest_active/quest_has_live_run to ignore bar Notifications.",
+      "date": "2026-12-17T16:46:08"
+    },
+    "quest-oracle-guard1-win": {
+      "metric": 0,
+      "commit": "worktree",
+      "reason": "New oracle-backed Guard1Defeated WIN branch differential: real OracleShell fight Win on ZONE_2|BOSS_HERMIT|1 (forceWin harness KO injection) with level=52 trident/mantle seed + FirstGuardBeaten vars + ShowUpgrades=1 -> NAME_DRAGON greeting dialog sets Zone2Guard1Greetings=1; FightEnd Win parks two NAME_DRAGON dialogs then pumps CheckOffersStartOnFightEnd; Dojo flush leaves only seed StoryTutorialWelcome row; native rows 29/29 equal oracle savegame XML, missing=0 extra=0 delta=0, OfferTimer 1s tolerance",
+      "date": "2026-12-17T19:12:02"
+    },
+    "quest-oracle-hermit": {
+      "metric": 0,
+      "commit": "worktree",
+      "reason": "New oracle-backed Zone2 Hermit_beaten finale differential: real OracleShell fight Win on ZONE_2|BOSS_HERMIT|6 (fight=6, forceWin KO injection) with level=52 seed + FirstGuardBeaten vars + ShowUpgrades=1 -> SecondDuelUnlock + Hermit_greetings; Hermit_beaten 6 dialogs incl GiveItem greenseal, Wait95/Checkpoint/Wait60/ActScreen Act_3/Checkpoint, Bird/Sensei/May, WaitNotificationClose NewShopTabAvailable bar, CheckOffersStartOnFightEnd/EnableCheckItems/UnlockHardmode -> Dojo flush; native rows 39/39 equal oracle savegame XML (StrangerTriggerLevel random draw excluded, range checked), delta 0, OfferTimer 1s. Fixed same-pass ClearQuestQueue cancellation and single-bar notification replacement.",
+      "date": "2026-12-17T20:03:15"
+    },
+    "boot-timeline": {
+      "metric": 0,
+      "commit": "worktree",
+      "reason": "Default App::boot Preloader timeline gate: visible launch / --boot-timeline-probe boots async empty stack -> Preloader at frame21 (EnterSingle 0.25s -> state2 tick22, state3 tick37) -> Dojo TKa at frame142 (old5/new0 tick143, old6/new1 tick144, Dojo QQ(Preloader)=1s new2 tick204, ot/2 fade Dojo3 tick220); native_ui_boot_timeline.jsonl matches oracle_boot_nav.jsonl first 7 transitions exactly (tick=0, state=0, t<=0.002). Hidden driver probes retain fast Dojo boot unless flag forces timeline.",
+      "date": "2026-12-17T20:43:54"
+    },
+    "quest-oracle-lynxwin": {
+      "metric": 0,
+      "commit": "worktree",
+      "reason": "New oracle-backed Zone1 BOSS_LYNX fight 1 WIN differential (FirstGuardBeaten): real OracleShell fight Win on ZONE_1|BOSS_LYNX|1 (battle=BOSS_LYNX&battleZone=ZONE_1&guard1vars=1&forceWin=1, level=52/trident/mantle post-tutorial seed) -> NAME_LYNX dialog, ActScreen Act_1, Checkpoint, May intro accept/end, two-page tournament advice, ToggleItems, ShowBattle ZONE_1|Tournament, SetMapFocus ZONE_1|Tournament, TapjoyTutorialCompleted, ValidatePacks, CheckOffersStartOnFightEnd (Offer DailyOffer_3_4 JustStarted), SurvivalCounterReset; Dojo flush -> native rows 29/29 equal oracle savegame XML (NoDiscountsControlGroupRoll random draw excluded, range checked 1..100), delta 0, OfferTimer 1s; 20 checks pass incl Money 60, Experience 280000, Tutorial LEARN_PERK, fight record CompletedCount=1.",
+      "date": "2026-12-17T21:52:29"
+    },
+    "quest-oracle-lynxbeaten": {
+      "metric": 0,
+      "commit": "worktree",
+      "reason": "New oracle-backed Zone1 finale Lynx_beaten differential: real OracleShell fight Win on ZONE_1|BOSS_LYNX|6 (fight=6, battle=BOSS_LYNX&battleZone=ZONE_1&guard1vars=1&forceWin=1 level=52/trident/mantle seed) -> Lynx_greetings 2 dialogs (<Fight>), Lynx_beaten 6 dialogs incl blueseal GiveItem, Wait95/Wait60/ActScreen Act_2/Checkpoint, zone2_begin 4 dialogs, FightsLeftReminder, Notification WaitNotificationClose bar, UnlockHardmode ShowBattle BOSS_HARDMODE + HideBattle BOSS_LYNX, SetDojoDiscipleFlagPaid, EnableCheckItems, CheckOffersStartOnFightEnd (Offer DailyOffer_3_4 JustStarted), SurvivalCounterReset; Dojo flush -> native rows 34/34 equal oracle savegame XML (StrangerTriggerLevel random draw excluded, range checked 8..11), delta 0, OfferTimer 1s; 36 checks pass incl Money 15, Experience 280000, Tutorial END, CurrentZone ZONE_2, DiscipleFlag=1, TournamentsLeftReminderFlag=1.",
+      "date": "2026-12-17T22:41:09"
+    },
+    "quest-oracle-duelunlock": {
+      "metric": 0,
+      "commit": "worktree",
+      "reason": "New oracle-backed Zone1 DuelUnlock differential: real OracleShell fight Win on ZONE_1|Tournament|4 (fight=4, wins=ZONE_1|BOSS_LYNX|1:1, guard1vars=1, level=52/trident/mantle seed + forceWin) -> FightEnd Win DuelUnlock non-Switch/Steam May tutorial_girl_duel_1 dialog, ShowBattle ZONE_1|Duel Locked=0, SetMapFocus ZONE_1|Duel, CheckOffersStartOnFightEnd (Offer DailyOffer_3_4 JustStarted), SurvivalCounterReset; ShowUpgrades suppressed by ShowUpgrades=1 guard var; Dojo flush -> native rows 22/22 equal oracle savegame XML, delta 0, OfferTimer 1s; 16 checks pass incl Money 280, Experience 280000, Tutorial END, CurrentZone ZONE_1.",
+      "date": "2026-12-17T23:24:15"
+    },
+    "quest-oracle-showupgrades": {
+      "metric": 0,
+      "commit": "worktree",
+      "reason": "New oracle-backed ShowUpgrades + FirstZoneBundle differential: real OracleShell fight Win on ZONE_1|Tournament|1 (assistvars=1 without ShowUpgrades guard var, level=52/trident/mantle + forceWin) -> FightEnd Win FirstZoneBundle five ZONE_2..6 BOSS_*_LOCKED battles, ShowUpgrades (<ShowUpgrades/> Warrior ShowUpgrades=1, May upgrades_unlocked dialog Left dlgLaterBtn chosen, Users ShowUpgrades=1), CheckOffersStartOnFightEnd (Offer DailyOffer_3_4 JustStarted), SurvivalCounterReset; Dojo flush -> native rows 26/26 equal oracle savegame XML, delta 0, OfferTimer 1s; 18 checks pass incl Money 80, Experience 280000, MapFocus ZONE_1|Tournament; fixed SaveSystem MapFocus load normalization dropping fight index (JS m5/hb.jCa).",
+      "date": "2026-12-18T00:08:38"
+    },
+    "quest-oracle-firsttournament": {
+      "metric": 0,
+      "commit": "worktree",
+      "reason": "New oracle-backed FirstTournamentWon + ShowUpgrades sequential differential: real OracleShell fight Win on ZONE_1|Tournament|1 (wins=ZONE_1|BOSS_LYNX|1:1, assistvars=1 without ShowUpgrades guard var, level=52/trident/mantle + forceWin) -> FightEnd Win matches FirstTournamentWon (priority 0) and ShowUpgrades (-10): May tutorial_girl_winn_tournament_1 dialog first, then ShowUpgrades May upgrades_unlocked Left dlgLaterBtn -> Users ShowUpgrades=1; FirstZoneBundle five locked BOSS_*_LOCKED rows, CheckOffersStartOnFightEnd (Offer DailyOffer_3_4 JustStarted), SurvivalCounterReset; Dojo flush -> native rows 26/26 equal oracle savegame XML, delta 0, OfferTimer 2s; 19 checks pass incl sequential dialog order, Money 80, Experience 280000, MapFocus ZONE_1|Tournament.",
+      "date": "2026-12-18T10:00:12"
+    },
+    "quest-oracle-guard3-win": {
+      "metric": 0,
+      "commit": "worktree",
+      "reason": "New oracle-backed Zone2 Guard3 WIN differential: real OracleShell fight Win on ZONE_2|BOSS_HERMIT|3 (fight=3, wins=ZONE_1|BOSS_LYNX|6:1, guard1vars=1, level=52/trident/mantle + forceWin) -> boot ZONE_2_unlock_exception Zone2 battles; FightEnter SecondDuelUnlock (May tutorial_girl_duel_2 + Notification bar, Duel Locked=0, MapFocus ZONE_2|Duel, CurrentDuel/DoNotShowDuelNotify) then Zone2Guard3Greetings NAME_MANTIS <Fight> dialog -> Zone2Guard3Greetings=1; FightEnd Win Zone2Guard3Defeated 3 dialogs (NAME_MANTIS/Sensei/May) + CheckOffersStartOnFightEnd (Offer DailyOffer_3_4 JustStarted) + SurvivalCounterReset; Dojo flush -> native rows 31/31 equal oracle savegame XML, delta 0, OfferTimer 1s; 23 checks pass incl Money 2545, Experience 280000, CurrentZone ZONE_2.",
+      "date": "2026-12-18T10:09:55"
+    },
+    "quest-oracle-butcherbeaten": {
+      "metric": 0,
+      "commit": "worktree",
+      "reason": "New oracle-backed Zone3 finale Butcher_beaten differential: real OracleShell fight Win on ZONE_3|BOSS_BUTCHER|6 (custom Hermit-save seed w/ MapFocus stripped + battle/fight/equip/armor/level transforms + forceWin) -> FightEnter SecondDuelUnlock May tutorial_girl_duel_2 + Zone3DuelUnlock before Butcher_greetings NAME_BUTCHER <Fight>; FightEnd Win Butcher_beaten NAME_BUTCHER/drop_name_redseal GiveItem/Sensei/May/Thief dialogs, Wait95, Zone4 battles/SetCurrentZone/SetMapFocus, Checkpoint, Wait60, ActScreen Act_4, zone4_begin 5 dialogs, FightsLeftReminder; UnlockHardmode ShowBattle BOSS_HARDMODE + HideBattle BOSS_BUTCHER, CheckOffersStartOnFightEnd (Offer DailyOffer_3_4 JustStarted), SurvivalCounterReset; Dojo flush -> native rows 45/45 equal oracle savegame XML (StrangerTriggerLevel random draw excluded, range checked 20..23), delta 0, OfferTimer 0s; 33 checks pass incl Money 375, Experience 280000, CurrentZone ZONE_4.",
+      "date": "2026-12-18T11:16:36"
+    },
+    "quest-oracle-waspbeaten": {
+      "metric": 0,
+      "commit": "worktree",
+      "reason": "New oracle-backed Zone4 finale Wasp_beaten differential: real OracleShell fight Win on ZONE_4|BOSS_WASP|6 (custom Butcher-save seed w/ MapFocus stripped + battle/fight/equip/armor/level transforms + forceWin) -> FightEnter SecondDuelUnlock May + Zone3/Zone4 Duel unlocks before Zone4waspGreetings two NAME_WASP dialogs (<Fight>); FightEnd Win Wasp_beaten 2 NAME_WASP/drop_name_purpleseal GiveItem/Sensei/May, Wait95, Zone5 battles/SetCurrentZone/SetMapFocus, Checkpoint, Wait60, ActScreen Act_5, zone5_begin 5 dialogs, FightsLeftReminder; UnlockHardmode ShowBattle ZONE_4|BOSS_HARDMODE + HideBattle ZONE_4|BOSS_WASP, CheckOffersStartOnFightEnd (Offer DailyOffer_3_4 JustStarted), SurvivalCounterReset; Dojo flush -> native rows 51/51 equal oracle savegame XML (StrangerTriggerLevel random draw excluded, range checked 26..29), delta 0, OfferTimer 0s; 34 checks pass incl Money 1875, Experience 280000, CurrentZone ZONE_5.",
+      "date": "2026-12-18T11:58:50"
+    },
+    "quest-oracle-huntressbeaten": {
+      "metric": 0,
+      "commit": "worktree",
+      "reason": "New oracle-backed Zone5 finale Huntress_beaten differential: real OracleShell fight Win on ZONE_5|BOSS_HUNTRESS|6 (custom Wasp-final-save seed w/ MapFocus stripped + battle/fight/equip/armor/level transforms + forceWin) -> FightEnter SecondDuelUnlock May + Zone3/4/5 Duel unlocks before Zone5widowGreetings two NAME_WIDOW dialogs (<Fight>); FightEnd Win Huntress_beaten NAME_WIDOW/drop_name_orangeseal GiveItem/Thief/May/Sensei, Wait95, Zone6 battles/SetCurrentZone/SetMapFocus, Checkpoint, Wait60, ActScreen Act_6, Zone6StartDialog May/Sensei/May/Sensei/Sensei, FightsLeftReminder; UnlockHardmode ShowBattle ZONE_5|BOSS_HARDMODE + HideBattle ZONE_5|BOSS_HUNTRESS, CheckOffersStartOnFightEnd (Offer DailyOffer_3_4 JustStarted), SurvivalCounterReset; Dojo flush -> native rows 58/58 equal oracle savegame XML (StrangerTriggerLevel random draw excluded, range checked 32..35), delta 0, OfferTimer 0s; 35 checks pass incl Money 9375, Experience 280000, CurrentZone ZONE_6. Fixed QuestEngine::resume_run to run post-pass ClearQuestQueue/AttachQuestFile/Activate requests after Wait resumes (Zone6StartDialog + FightsLeftReminder).",
+      "date": "2026-12-18T12:40:04"
+    },
+    "quest-oracle-shogunbeaten": {
+      "metric": 0,
+      "commit": "worktree",
+      "reason": "New oracle-backed Zone6 boss Shogun_beaten differential: real OracleShell fight Win on ZONE_6|BOSS_SAMURAI|6 (custom Huntress-final-save seed + BOSS_SAMURAI 1..5 fight records, MapFocus ZONE_6|BOSS_SAMURAI|1) -> FightEnter Zone6DuelUnlock (Duel Locked=0, CurrentDuel=ZONE_6|Duel|1) + ShogunGreetings two NAME_SHOGUN dialogs (<Fight>); FightEnd Win Shogun_beaten ClearQuestQueue + Run Shogun_Beaten_Dialog (ShowBattle ZONE_6|FINAL_BATTLE, SetMapFocus, ToggleItems ZONE_6_1, NAME_SHOGUN/NAME_SHOGUN/drop_name_jadeseal GiveItem/Sensei); UnlockHardmode ShowBattle ZONE_6|BOSS_HARDMODE + HideBattle ZONE_6|BOSS_SAMURAI, CheckOffersStartOnFightEnd (Offer DailyOffer_3_4 JustStarted), SurvivalCounterReset; Dojo flush -> native rows 61/61 equal oracle savegame XML, delta 0, OfferTimer 0s; 24 checks pass incl Money 39375, Experience 280000, CurrentZone ZONE_6. Fixed Run action to run target actions in enclosing quest context so nested dialog completion finalizes outer Shogun_beaten and pumps sequential matched FightEnd quests.",
+      "date": "2026-12-18T13:25:39"
+    },
+    "quest-oracle-finalbattle": {
+      "metric": 0,
+      "commit": "worktree",
+      "reason": "New oracle-backed Final Battle + Intermission differential: real OracleShell fight Win on ZONE_6|FINAL_BATTLE|1 (custom Shogun-final-save seed + six BOSS_HARDMODE wins + Power=10, MapFocus FINAL_BATTLE) -> FightEnter FinalBattleGreetings Lynx/Wasp/Butcher <Fight>; FightEnd Win Final_Battle_beaten ClearQuestQueue + Run Final_Battle_beaten_Dialog (8 dialogs, StrangerTriggerLevel random 40..42, ShowVideo, negative GiveItem seals, ShowBattle ZONE_7 BOSS_TITAN_LOCKED, SetCurrentZone ZONE_IM, Wait 200, attach intermission story, Activate ImStartDialog + IntermissionStart); ImStartDialog Sensei/Thief 2-page/Sensei/Thief; Intermission_Beginning Wait 100/ActScreen Interlude/Activate Intermission_Denomination (Denomination 4/platinum, Wait 80, 2 Assistant dialogs, MapFocus ZONE_1|BOSS_LYNX_INTERMISSION); Dojo flush -> native rows 56/56 equal oracle savegame XML (StrangerTriggerLevel excluded/range-checked 40..42), delta 0, OfferTimer 0s; 39 checks pass incl 20-row battle table, Bonus 355, Experience 280000, CurrentZone ZONE_IM, Denomination 4/platinum. Known nuance documented: JS Bya leaves raw XML Money=8214375 while port keeps internal display money=822; canonical rows exclude Warrior Money/FightIDS.",
+      "date": "2026-12-18T14:46:55"
+    },
+    "quest-oracle-hardblock": {
+      "metric": 0,
+      "commit": "worktree",
+      "reason": "New oracle-backed HardmodeReminder_GatesOfShadows block differential: real OracleShell map click on ZONE_6|FINAL_BATTLE without BOSS_HARDMODE wins (Shogun final save + Power=10 + MapFocus FINAL_BATTLE): FightIDS FINAL_BATTLE|1 saved on blocked entry; FightEnter parks May dlgHardmodeReminder_GatesOfShadows dialog; OK sets HardmodeReminder_GatesOfShadowsCheckBox=1 + ClearQuestQueue FightEnter cancels queued FinalBattleGreetings; Power stays 10, Money 39375, no fight record; Map->Dojo flush -> native rows 62/62 equal oracle savegame XML, delta 0, OfferTimer 0s; 14 checks pass. Fixed ClearQuestQueue to match Quest Group tokens (O8 = Name + Group.split('|')) for pending/queued/deferred/lock owner, matching JS lcb/Yba.",
+      "date": "2026-12-18T16:46:26"
+    },
+    "quest-oracle-questbattle": {
+      "metric": 0,
+      "commit": "worktree",
+      "reason": "New oracle-backed Zone6 FightBefore5Guardian quest-fight redirect differential: real OracleShell map click ZONE_6|BOSS_SAMURAI|5 (custom Huntress-final-save seed + BOSS_SAMURAI fights 1..4 + Power=10): FightEnter Zone6DuelUnlock (Duel unlocked, CurrentDuel ZONE_6|Duel|1, MapFocus ZONE_6|Duel) + Zone6FightBefore5Guardian (ClearQuestQueue Zone6Guard5Greetings + Fight ZONE_6|QuestBattle|1); QuestBattle entry Zone6FightBefore5GuardianDialog NAME_SHOGUN/NAME_GENERAL <Fight>; QuestBattle|1 Win Zone6FightBefore5GuardianWon May dialog + CheckOffersStartOnFightEnd + SurvivalCounterReset; Dojo flush -> native rows 59/59 equal oracle savegame XML, delta 0, OfferTimer 0s; 22 checks pass incl Money 815625, Power 4, FightIDS ZONE_6|BOSS_SAMURAI|5, QuestBattle|1 record.",
+      "date": "2026-12-18T17:31:16"
+    },
+    "loc-pixel-shadow_gate": {
+      "metric": 0,
+      "commit": "worktree",
+      "reason": "Location pixel gate for shadow_gate using real OracleShell FINAL_BATTLE in-fight frame (oracle_fight_shadow_gate.png from oracle_fv10.png, hardmode-wins seed unlock): native --capture-idle-fight-at FINAL_BATTLE/ZONE_6/shadow_gate matches oracle background patches left-mid=13.5 sky-left=1.5 ground-right=13.9 (bound 150).",
+      "date": "2026-12-18T18:50:24"
+    },
+    "quest-oracle-denom-fightenter": {
+      "metric": 0,
+      "commit": "worktree",
+      "reason": "New oracle-backed Zone7 Denomination_FightEnter differential: real OracleShell map entry ZONE_7|Tournament|2 (custom seed = real fightsleft oracle save Shroud_Loss=1 + Tournament override + Tournament|1 record): FightEnter priority-999 Zone7_Denomination_FightEnter (Denomination 7/credit, ToggleItems locks incl. dynamic labels, Donate7Switch -> ZONE_7_DONATE_CASKET lock, promo vars, Kali dialog) -> OK completes; Dojo flush. Native rows 29/29 equal oracle savegame XML, delta 0, OfferTimer 0s; 15 checks pass: DenominationDigits=7 CoinIcon=credit, MapFocus ZONE_7|Tournament, Battle BOSS_TITAN/Survival/Tournament, locks ZONE_7_DONATE+ZONE_7_DONATE_CASKET, FightIDS ZONE_7|Tournament|2, TournamentsLeftReminderFlag=1, only seed Quest row.",
+      "date": "2026-12-18T20:38:08"
+    },
+    "quest-oracle-denom-shop": {
+      "metric": 0,
+      "commit": "worktree",
+      "reason": "New oracle-backed Zone7 Denomination_Shop differential: real OracleShell ChangeTab Dojo->Shop from real fightsleft oracle save (Shroud_Loss=1, Zone7_Denomination absent): Denomination 7/credit, ToggleItems locks (ZONE_7_DONATE + Donate7Switch ZONE_7_DONATE_CASKET), promo_FirstPayment_Image/Zone7_Denomination vars, Kali dialog, ChangeScene Shop; Dojo flush. Native rows 30/30 equal oracle savegame XML, delta 0, OfferTimer 0s; 11 checks pass incl DenominationDigits=7 CoinIcon=credit, locks, MapFocus ZONE_7|Tournament, Offer JustStarted, only seed Quest row.",
+      "date": "2026-12-18T20:44:12"
+    },
+    "quest-oracle-shroud-ambush": {
+      "metric": 0,
+      "commit": "worktree",
+      "reason": "New oracle-backed Zone7 Shroud_Ambush -> Chapter2_greetengs differential: real OracleShell map entry ZONE_7|CLIFFHANGER_STONE_FOREST|1 (seed = fightsleft oracle save + Zone7_Denomination=1 to suppress Denomination_FightEnter + CLIFFHANGER battle row kept with Survival available so ZONE_7_unlock_exception does not run): FightEnter Zone7_Shroud_Ambush (2 dialogs Kali/Shroud + Zone7_Shroud_Ambush=1) -> Activate zone7_c2_greetengs -> Zone7_Chapter2_greetengs (ActScreen Act_7_Chapter_2 + 6 dialogs Ancient/Kali/Ancient/Ancient/Kali/Ancient) -> HideBattle CLIFFHANGER_STONE_FOREST + Survival, ShowBattle Challenge + Survival2 unlocked, SetMapFocus ZONE_7|Challenge; Dojo flush. Native rows 31/31 equal oracle savegame XML, delta 0, OfferTimer 0s; 18 checks pass.",
+      "date": "2026-12-18T21:31:24"
+    },
+    "quest-oracle-c2-duel-unlock": {
+      "metric": 0,
+      "commit": "worktree",
+      "reason": "New oracle-backed Zone7 Chapter2_Duel_Unlock differential: real OracleShell map entry ZONE_7|Tournament|2 (seed fightsleft oracle save + Zone7_Denomination=1 + records Tournament|1, Tournament|24, Challenge|1): FightEnter Zone7_Chapter2_Duel_Unlock -> Cypher dialog -> CurrentDuel ZONE_7|Duel|1, DoNotShowDuelNotify=1, ResetDuelTimer (all 14 periodic Duel/Duel_INTERMISSION/C3_Duel fight rows TimeLeft=0 + RandomizeTimeLeft=now 1720000002 oracle vs 1720000000 native, 2s tolerance), HideBattle Tournament, ShowBattle Duel Locked=0, SetMapFocus ZONE_7|Duel, Notification common_duel_unlock; Dojo flush. Native rows 31/31 equal oracle savegame XML, delta 0, OfferTimer 0s, periodic reset 14/14 max_dt=2s; 14 checks pass.",
+      "date": "2026-12-18T22:31:03"
+    },
+    "quest-oracle-progresschecker": {
+      "metric": 0,
+      "commit": "worktree",
+      "reason": "New oracle-backed Zone7_ProgressChecker SessionStart differential: custom seed = fightsleft oracle save + Zone7_Cypher_beaten=0 + Tournament Hidden=1 + MINIBOSS_CYPHER|1 WinCount=1: boot SessionStart first If block runs ToggleBattle Tournament on (Hidden=0), HideBattle MINIBOSS_CYPHER, ShowBattle MINIBOSS_HYPERION Locked=0, ToggleBattle Survival off (Hidden=1), SetMapFocus ZONE_7|MINIBOSS_HYPERION, Zone7_Cypher_beaten=1; Dojo->Map->Dojo flush. Native rows 31/31 equal oracle savegame XML, delta 0, OfferTimer 0s; 7 checks pass.",
+      "date": "2026-12-18T23:17:23"
+    },
+    "quest-oracle-chapter3": {
+      "metric": 0,
+      "commit": "worktree",
+      "reason": "New oracle-backed Zone7 Chapter3_greetings differential: real OracleShell boot on seed fightsleft oracle save + seeded Tournament|24/MINIBOSS_SHROUD2|1 wins + state vars (Cypher/Hyperion/Ancient/Tournament/Shroud2 vars suppressed): ApplicationStart ZONE_7_3_unlock_exception shows C3_Survival/C3_Duel/C3_BOSS_TITAN (Locked=1)/C3_Challenge + MapFocus C3_Challenge + FightsLeftReminder flag; SessionStart ProgressChecker activates zone7_c3_greetings -> ActScreen Act_7_Chapter_3 + 8 dialogs (May/May/Kali/May/Cypher/May/Cypher/Kali) -> HideBattle Duel/BOSS_TITAN/Survival2/Tournament + ShowBattle C3_* + SetMapFocus C3_Challenge + Zone7_Chapter3_greetings=1/Zone7_Shroud_beaten=1; Dojo->Map->Dojo flush. Native rows 38/38 equal oracle savegame XML, delta 0, OfferTimer 0s; 16 checks pass.",
+      "date": "2026-12-19T00:06:44"
+    },
+    "quest-oracle-premiumpack": {
+      "metric": 0,
+      "commit": "worktree",
+      "reason": "New oracle-backed PremiumPackZone1Launch differential: real OracleShell fight Win ZONE_1|Tournament|9 (custom seed fightsleft + Zone1 Tournament battle row + fights 1..8 + Zone7_Denomination=1, forceWin): DifficultyAlert right sets DifficultyAlert=1; FightEnd Win PremiumPackZone1Launch -> ActivateTimer Timer_PremiumPackZone1=86400 + ShowMapButton Button_PremiumPackZone1 (Image premium_pack_zone1, ImagePath Textures/buttons/map/, ShowType Story, Timer, Type Image) + PremiumPackZone1Dialog Later/nested OK; Dojo flush. Fixed ShowMapButton/HideMapButton XML persistence in WarriorSave/SaveSystem/QuestEngine. Native rows 31/31 equal oracle savegame XML, delta 0, offer/ premium timers max_dt=3s (<=5s tolerance), MapButtons 2/2 exact attrs (DailyOffer + Button_PremiumPackZone1); 15 checks pass.",
+      "date": "2026-12-19T14:03:14"
+    },
+    "quest-oracle-progresschecker-hyperion": {
+      "metric": 0,
+      "commit": "worktree",
+      "reason": "New oracle-backed Zone7_ProgressChecker Hyperion_beaten block differential: real OracleShell boot on seed fightsleft + Zone7_Cypher_beaten=1 + Zone7_Hyperion_beaten=0 + Zone7_Shroud_Ambush=0 + MINIBOSS_HYPERION|1 WinCount=1 + Survival Hidden=1: ToggleBattle Survival on (Hidden 0), HideBattle MINIBOSS_HYPERION, ShowBattle CLIFFHANGER_STONE_FOREST Locked=0, ToggleBattle CLIFFHANGER on, SetMapFocus CLIFFHANGER, Zone7_Hyperion_beaten=1; Dojo->Map->Dojo flush. Native rows 33/33 equal oracle savegame XML, delta 0, OfferTimer 0s; 9 checks pass.",
+      "date": "2026-12-19T14:52:04"
+    },
+    "quest-oracle-progresschecker-ancient": {
+      "metric": 0,
+      "commit": "worktree",
+      "reason": "New oracle-backed Zone7_ProgressChecker third If block (Ancient_beaten) differential: real OracleShell boot on seed fightsleft + Zone7_Cypher_beaten=1 + Zone7_Hyperion_beaten=1 + Zone7_Ancient_beaten=0 + Zone7_Shroud_Ambush=0 + MINIBOSS_ANCIENT|1 WinCount=1 (Challenge1_1 battle/fight absent): ToggleBattle Challenge on absent -> no row, HideBattle MINIBOSS_ANCIENT, SetMapFocus Challenge then Tournament2, ShowBattle Tournament2/Challenge1_1 Locked=0, Zone7_Ancient_beaten=1; Dojo->Map->Dojo flush. Native rows 35/35 equal oracle savegame XML, delta 0, OfferTimer 0s; 10 checks pass.",
+      "date": "2026-12-19T16:05:43"
+    },
+    "quest-oracle-ancient-beaten": {
+      "metric": 0,
+      "commit": "worktree",
+      "reason": "New oracle-backed Zone7_Ancient_beaten FightEnd Win chain differential: real OracleShell fight Win ZONE_7|MINIBOSS_ANCIENT|1 (effective seed fightsleft + Zone7_Cypher/Hyperion_beaten=1, Zone7_Ancient_beaten=0, Zone7_Shroud_Ambush=1, Zone7_Denomination=1 + runner ?battle=MINIBOSS_ANCIENT&battleZone=ZONE_7 override; forceWin restored): 5 Ancient/Kali dialogs -> Wait120 -> 4 Cypher/Kali dialogs -> ToggleBattle Challenge on, HideBattle Ancient, ShowBattle Tournament2/Challenge1_1, MapFocus Tournament2, Zone7_Ancient_beaten=1; LevelUp Left (LevelUpProfileFlag=0, rnd100 1..100) -> ShowUpgrades Left (ShowUpgrades=1); CheckOffersStartOnFightEnd + SurvivalCounterReset. Native rows 39/39 equal oracle (rnd100 excluded/range-checked), delta 0, OfferTimer 0s; 29 probe checks pass.",
+      "date": "2026-12-19T17:54:50"
+    },
+    "quest-oracle-shroud-wins": {
+      "metric": 0,
+      "commit": "worktree",
+      "reason": "New oracle-backed Zone7_Shroud_wins FightEnd Loss differential: real OracleShell fight Loss ZONE_7|MINIBOSS_SHROUD2|1 (effective seed fightsleft + Zone7 vars with Shroud_Ambush=0/Shroud_wins=0/Zone7AncientChallenges=1 + runner ?battle=MINIBOSS_SHROUD2&battleZone=ZONE_7 override, no forceWin): ApplicationStart ZONE_7_unlock_exception shows Survival/BOSS_TITAN/Tournament + TournamentsLeftReminderFlag=1; FightEnd Loss fires Zone7_Shroud_wins (two Justice dialogs -> Zone7_Shroud_wins=1) + LastBattleLost=1; Dojo flush. Native rows 36/36 equal oracle savegame XML, delta 0, OfferTimer 0s; 15 checks pass.",
+      "date": "2026-12-19T18:46:08"
+    },
+    "quest-oracle-shroud-beaten": {
+      "metric": 0,
+      "commit": "worktree",
+      "reason": "New oracle-backed Zone7_Shroud_beaten FightEnd Win chain differential: real OracleShell fight Win ZONE_7|MINIBOSS_SHROUD2|1 (effective seed fightsleft + Zone7_Cypher/Hyperion/Ancient_beaten=1, Zone7_Shroud_Ambush=0, Shroud_wins=0, Zone7AncientChallenges=1, Zone7_Denomination=1 + Tournament|24 win record + runner ?battle=MINIBOSS_SHROUD2&battleZone=ZONE_7 override; forceWin restored): 4 Shroud/Justice dialogs -> HideBattle SHROUD2, ToggleBattle Duel on, MapFocus Duel, Activate zone7_c3_greetings -> 8 Chapter3 May/Kali/Cypher dialogs -> C3_Survival/Duel/Challenge shown, C3_BOSS_TITAN locked, hide Duel/BOSS_TITAN; MapFocus C3_Challenge, Zone7_Chapter3_greetings=1, Zone7_Shroud2_beaten=1; LevelUp Left (LevelUpProfileFlag=0, rnd100 1..100) -> ShowUpgrades Left (ShowUpgrades=1); CheckOffersStartOnFightEnd + SurvivalCounterReset. Port bug found/fixed: pump_queued_matches pumped LevelUp over the nested Chapter3 live dialog; now waits until no live dialog/Wait/tutorial gate remains. Native rows 45/45 equal oracle (rnd100 excluded/range-checked), delta 0, OfferTimer 0s; 23 checks pass.",
+      "date": "2026-12-19T19:30:59"
+    },
+    "enemy-magic": {
+      "metric": 0,
+      "commit": "2fb2ffc8",
+      "reason": "new headless gate for enforced enemy magic cast after landed-hit recharge (user bug)",
+      "date": "2026-12-20T13:51:47"
+    },
+    "perk-trigger": {
+      "metric": 0,
+      "commit": "2fb2ffc8",
+      "reason": "new fast trigger-tag regression probe (Overheat/assistant cooldown)",
+      "date": "2026-12-20T13:55:22"
+    }
+  }
+}
