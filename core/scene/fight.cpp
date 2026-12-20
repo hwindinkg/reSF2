@@ -1029,22 +1029,43 @@ void FightController::dispatch_move_actions(
         if (act->kind == "Effect") {
             if (!act->name.empty()) {
                 const int side = is_player_side() ? 0 : 1;
-                // JS `cv.lwb` L26699: `c.Wl = b.da.hd()` — the CLIP MIRROR
-                // (`hd()`), not the `b6a` facing lock. A child emitter uses its
-                // own `c.mirror` (`ih.da.hd()`). The old port used facing(),
-                // which is the OPPOSITE sign here, so every muzzle/tonfa flame
-                // ShiftX landed 130-160 units on the wrong side.
-                const int facing = child_owner != nullptr
+                // JS `cv.lwb` Position Player / Object / Part: the anchor is
+                // resolved on the selected model. For a child emitter
+                // `Player="Parent"` is its SPAWNER fighter and `Player="Enemy"`
+                // its opponent; on top-level fighters `Enemy` is the opponent.
+                // The old port always resolved the Part on the emitting model,
+                // so `MagicFireAuraMiddle`'s `Position Parent Nodes NStomach`
+                // missed (`part=<unresolved>`) and the aura rendered at the
+                // child's world instead of the player's stomach.
+                const bool is_child = child_owner != nullptr;
+                const std::string& pos_player = act->effect_pos_player;
+                const FightFighter* target = &owner;
+                int anchor_slot = is_child
+                    ? static_cast<int>(child_owner - children_.data()) + 2
+                    : side;
+                if (is_child && pos_player == "Parent") {
+                    target = child_owner->is_player ? &player_ : &enemy_;
+                    anchor_slot = child_owner->is_player ? 0 : 1;
+                } else if (pos_player == "Enemy") {
+                    target = is_player_side() ? &enemy_ : &player_;
+                    anchor_slot = is_player_side() ? 1 : 0;
+                }
+                const sf2::scene::Fighter& tf = target->fighter;
+                // JS `cv.lwb` L838: `c.Wl = b.da.hd()` — the EMITTER's clip
+                // mirror drives the sprite facing and the `ShiftX` sign. The
+                // target model only supplies the anchor Part; using its facing
+                // would flip a player effect anchored on `Player="Enemy"`.
+                const int facing = is_child
                                        ? child_owner->mirror
                                        : owner.fighter.clip_mirror();
-                float ax = owner.fighter.world_x();
-                float ay = owner.fighter.world_y();
+                float ax = tf.world_x();
+                float ay = tf.world_y();
                 const std::string& part =
                     act->has_attach ? act->attach_root_point : act->effect_pos_part;
                 bool part_ok = part.empty();
                 if (!part.empty()) {
-                    const int bi = owner.fighter.model().bone_by_name(part);
-                    const std::vector<float>& pos = owner.fighter.positions();
+                    const int bi = tf.model().bone_by_name(part);
+                    const std::vector<float>& pos = tf.positions();
                     if (bi >= 0 &&
                         static_cast<std::size_t>(bi) * 2 + 1 < pos.size()) {
                         ax = pos[static_cast<std::size_t>(bi) * 2];
@@ -1064,11 +1085,12 @@ void FightController::dispatch_move_actions(
                 // collapse to the first-authored variant.
                 const bool ok = magic_fx_.spawn_action(
                     act, ax, ay, facing, side,
-                    act->effect_follow, ax - owner.fighter.world_x(),
-                    ay - owner.fighter.world_y(),
-                    child_owner != nullptr
+                    act->effect_follow, ax - tf.world_x(),
+                    ay - tf.world_y(),
+                    is_child
                         ? static_cast<int>(child_owner - children_.data())
-                        : -1);
+                        : -1,
+                    anchor_slot);
                 std::fprintf(stdout,
                              "[fx] F%d %s %s Effect name=%s seq=%s anchor=%.0f,%.0f "
                              "part=%s follow=%d scale=%.2f,%.2f rot=%.1f -> %s "
@@ -1254,20 +1276,28 @@ void FightController::dispatch_move_actions(
 void FightController::spawn_child(FightFighter& owner,
                                   const sf2::scene::MoveAction& act) {
     if (clips_ == nullptr) return;
-    // `d!="" && e = a.cache.pull(d)` — recycle a retired child.
-    auto& pool = child_cache_[act.create_cache_key];
+    // `d!="" && e = a.cache.pull(d)` — recycle a retired child. JS `wd.cache`
+    // lives on the SPAWNER (`this.lb.cache`), so player/enemy children (or a
+    // rebuilt wave enemy with a different kit) must never share a recycled
+    // slot/model. Qualify by side and rebuild model/items below even when a
+    // slot is recycled.
+    const std::string pool_key =
+        std::string(owner.is_player ? "P:" : "E:") + act.create_cache_key;
+    auto& pool = child_cache_[pool_key];
     sf2::scene::ChildModel* c = nullptr;
     if (!pool.empty()) {
         const std::size_t idx = pool.back();
         pool.pop_back();
         c = &children_[idx];
         c->active = true;
-        // Same spawner-parameter inheritance as the fresh branch (F2).
-        c->fighter.set_perks(owner.fighter.perks());
-        c->fighter.set_other_perks(owner.fighter.other_perks());
+        c->owned_items.clear();
     } else {
         children_.emplace_back();
         c = &children_.back();
+    }
+    c->fighter.set_perks(owner.fighter.perks());
+    c->fighter.set_other_perks(owner.fighter.other_perks());
+    {
         // `b = a.h7a(items)` -> the child's parameters (its item set is
         // COPIED from the spawner, so `ra.Hza` gives it the spawner's move
         // list); `new ih(b)` -> the `wd` ctor + `Yc.load` of its model.
@@ -1419,7 +1449,7 @@ void FightController::spawn_child(FightFighter& owner,
     if (c->owned_items.empty()) c->owned_items = owner.owned_items;
     // `e.cacheName=d; e.Kd(c)` — the child's identity.
     c->name = act.create_name;
-    c->cache_key = act.create_cache_key;
+    c->cache_key = pool_key;
     c->is_player = owner.is_player;
     // `e.Naa(a.jb); e.prb(a.JG); e.TT(a.so)` — parent to the spawner and
     // inherit its live position/facing (`ih.NS` seeds from `lb.sxb()`).
@@ -1432,6 +1462,13 @@ void FightController::spawn_child(FightFighter& owner,
     c->clip = nullptr;
     c->clip_name.clear();
     c->clip_frame = 0;
+    c->move = nullptr;
+    c->sub_tick = 0;
+    c->mid_frames = 0;
+    c->last_action_frame = -1;
+    c->vx = 0.0f;
+    c->vy = 0.0f;
+    c->parent_anchored = false;
     // `a.zWa(e)` — `vd.push(e)`.
     const std::size_t child_index = static_cast<std::size_t>(c - children_.data());
     std::fprintf(stdout,
@@ -1583,7 +1620,11 @@ void FightController::play_child_clip(sf2::scene::ChildModel& c,
     // / `L7a(TS).ma`) for `Position Player="Me"` clips; the clip-space base
     // (`c.x/c.y`) is only the previous clip's origin, not that node's world
     // position. Capture the old-pose flag before installing the new clip.
-    const bool had_prev_pose = (c.clip != nullptr);
+    // A clip-end transition clears `c.clip` BEFORE re-picking the successor
+    // (`advance_child`), but the model still holds the ended clip's pose that
+    // JS reads from `model.Va.all[...].ma`; use the clip-space first-sample
+    // flag (spawn = pending, transition = already sampled) instead of `c.clip`.
+    const bool had_prev_pose = !c.fighter.clip_origin_pending();
     c.clip = clip;
     c.clip_name = anim;
     // JS `Skb` L16919-27: `Mq = a.qx` (<Move FirstFrame>), clamped to `Lj-1`;
@@ -1602,31 +1643,35 @@ void FightController::play_child_clip(sf2::scene::ChildModel& c,
     // starts the bolt in the hand.
     const sf2::scene::Align& al = mov->align;
     int pivot_bone = -1;
-    if (al.has_align) {
-        // JS `Gub` `Fla` (L17229-17256): a `ShiftModelNode` names the model
-        // node the clip's space was authored against, and `Gub` re-seats the
-        // whole skeleton on it. The port's equivalent is to use that node as
-        // the clip-space origin: `pos = px - px[node] + base`. Without it the
-        // blaster/plasma child (Align Pivot=Animation, ShiftModelNode=
-        // Ranged-Node2_1) kept its raw authored offset: measured muzzle
-        // anchor=1468 while the hand/world was 614.
-        if (!al.shift_model_node.empty()) {
-            pivot_bone = c.fighter.model().bone_by_name(al.shift_model_node);
-        } else if (al.pivot_object == "Nodes" || al.pivot_object == "Pivot") {
-            pivot_bone = c.fighter.model().bone_by_name(al.pivot_part);
-        }
+    if (al.has_align &&
+        (al.pivot_object == "Nodes" || al.pivot_object == "Pivot")) {
+        pivot_bone = c.fighter.model().bone_by_name(al.pivot_part);
     }
+    // JS `Te.Gub` `ShiftModelNode` (`a.Fla`): with `Pivot Object="Animation"`
+    // the pivot operand `d = 0`, so `Fk = parent.Fk` (for
+    // `Position Parent Animation`) and the child draws at raw clip space + Fk.
+    // Treating the `ShiftModelNode` bone as the clip pivot subtracted its clip
+    // position from every bone, putting ranged weapons (Needles/Kunai/Blaster/
+    // Saw) ~170 units behind and ~100 below the hand.
     float base_x = c.x, base_y = c.y;
     bool parent_anchored = false;
     const bool pos_is_parent = (al.pos_player == "Parent");
-    if (al.has_align && (pos_is_parent || al.pos_player.empty() ||
-                         al.pos_player == "Me")) {
+    const bool pos_is_enemy = (al.pos_player == "Enemy");
+    if (al.has_align && (pos_is_parent || pos_is_enemy ||
+                         al.pos_player.empty() || al.pos_player == "Me")) {
+        const sf2::scene::Fighter* src = &owner.fighter;
         if (pos_is_parent) {
             parent_anchored = true;
-            const sf2::scene::Fighter& par = owner.fighter;
+        } else if (pos_is_enemy) {
+            // `Enemy` for a child is the opponent of its spawner side.
+            const FightFighter& foe = c.is_player ? enemy_ : player_;
+            src = &foe.fighter;
+        }
+        if (pos_is_parent || pos_is_enemy) {
+            const sf2::scene::Fighter& par = *src;
             if (al.pos_object == "Animation") {
-                // JS `Gub` `Position Player="Parent" Object="Animation"`:
-                // `e` is the parent's `Fk` (buffer->world origin).
+                // JS `Gub` `Position Parent/Enemy Object="Animation"`: `e` is
+                // that controller's `Fk`.
                 base_x = par.fk_x();
                 base_y = par.fk_y();
             } else if (al.pos_object == "Nodes") {
@@ -1637,10 +1682,6 @@ void FightController::play_child_clip(sf2::scene::ChildModel& c,
                     base_y = pp[static_cast<std::size_t>(bi) * 2 + 1];
                 }
             } else if (al.pos_object == "Pivot") {
-                // JS `Gub` Position Pivot reads `c.currentNode.ma` where c is
-                // the parent controller and `currentNode` is the parent's own
-                // align pivot node (`Mqb` -> align.UE). The port used
-                // `par.world_x()` (NPivot), which is a different bone.
                 const int bi = par.current_align_node();
                 const std::vector<float>& pp = par.positions();
                 if (bi >= 0 && static_cast<std::size_t>(bi) * 2 + 1 < pp.size()) {
@@ -1679,6 +1720,29 @@ void FightController::play_child_clip(sf2::scene::ChildModel& c,
         }
         base_x += al.shift_x * static_cast<float>(c.mirror);
         base_y += al.shift_y;
+    }
+    if (std::getenv("SF2_TRACE_CHILD_ALIGN") != nullptr) {
+        const int dbg_bi = (al.pos_object == "Nodes" && al.pos_player != "Parent" &&
+                            al.pos_player != "Enemy")
+                               ? c.fighter.model().bone_by_name(al.pos_part)
+                               : -1;
+        std::fprintf(stdout,
+                     "[child-align] F%d '%s' anim=%s pos=%s/%s/%s pivot=%s/%s "
+                     "had=%d bi=%d base=(%.2f,%.2f) old=(%.2f,%.2f)\n",
+                     frame_, c.name.c_str(), anim.c_str(),
+                     al.pos_player.c_str(), al.pos_object.c_str(),
+                     al.pos_part.c_str(), al.pivot_object.c_str(),
+                     al.pivot_part.c_str(), had_prev_pose ? 1 : 0, dbg_bi,
+                     static_cast<double>(base_x), static_cast<double>(base_y),
+                     static_cast<double>(c.x), static_cast<double>(c.y));
+        if (dbg_bi < 0) {
+            std::fprintf(stdout, "[child-align]   bones:");
+            for (const auto& b : c.fighter.model().bones) {
+                std::fprintf(stdout, " %s", b.name.c_str());
+            }
+            std::fprintf(stdout, "\n");
+        }
+        std::fflush(stdout);
     }
     c.x = base_x;
     c.y = base_y;
@@ -2376,20 +2440,34 @@ void FightController::advance_child(std::size_t i) {
                     const sf2::scene::HitCapsule* ac =
                         c.body.by_name("RANGED-Edge1");
                     float best = 1e9f;
+                    float best_mx = 0.0f, best_my = 0.0f;
                     std::string bn = "-";
                     for (const auto& tgt : victim.body.capsules) {
                         if (!tgt.collidable) continue;
-                        const float dx = (tgt.p1.x + tgt.p2.x) * 0.5f - c.x;
-                        const float dy = (tgt.p1.y + tgt.p2.y) * 0.5f - c.y;
+                        const float tmx = (tgt.p1.x + tgt.p2.x) * 0.5f;
+                        const float tmy = (tgt.p1.y + tgt.p2.y) * 0.5f;
+                        const float dx = tmx - c.x;
+                        const float dy = tmy - c.y;
                         const float d = std::sqrt(dx * dx + dy * dy);
-                        if (d < best) { best = d; bn = tgt.name; }
+                        if (d < best) {
+                            best = d;
+                            bn = tgt.name;
+                            best_mx = tmx;
+                            best_my = tmy;
+                        }
                     }
                     std::fprintf(stdout,
-                                 "[child-tick]   edge f=%d hit=%d acap=%d at=%.0f,%.0f nearest=%s %.1f vcaps=%zu\n",
+                                 "[child-tick]   edge f=%d hit=%d acap=%d at=%.0f,%.0f nearest=%s %.1f (%.1f,%.1f) vcaps=%zu"
+                                 " edge1=(%.1f,%.1f)-(%.1f,%.1f)\n",
                                  c.clip_frame, hit ? 1 : 0, ac != nullptr ? 1 : 0,
                                  static_cast<double>(c.x), static_cast<double>(c.y),
                                  bn.c_str(), static_cast<double>(best),
-                                 victim.body.capsules.size());
+                                 static_cast<double>(best_mx), static_cast<double>(best_my),
+                                 victim.body.capsules.size(),
+                                 ac != nullptr ? static_cast<double>(ac->p1.x) : 0.0,
+                                 ac != nullptr ? static_cast<double>(ac->p1.y) : 0.0,
+                                 ac != nullptr ? static_cast<double>(ac->p2.x) : 0.0,
+                                 ac != nullptr ? static_cast<double>(ac->p2.y) : 0.0);
                     std::fflush(stdout);
                 }
             } else {

@@ -1518,6 +1518,10 @@ public:
     // effects and the spawned child models (the magic bursts live on the child's
     // clips). Called from `update_impl` and `render_impl`.
     void preview_fx_tick(App& app);
+    void model_fx_tick(App& app, sf2::scene::Fighter& fighter,
+                       const std::vector<sf2::scene::OwnedItem>& owned,
+                       const sf2::scene::Model& fallback_model, int frame);
+    void backdrop_fx_tick(App& app);
     void preview_fx_draw(App& app, sf2::render::Renderer& ren, bool background);
     void preview_children_draw(App& app, sf2::render::Renderer& ren);
     // [probe] scroll the list so `row` is centred and run the `Gg.aa` (L1886)
@@ -1702,6 +1706,14 @@ private:
     std::vector<sf2::scene::OwnedItem> preview_owned_;
     sf2::scene::MagicEffects preview_fx_;
     bool preview_fx_loaded_ = false;
+    // Equipped-preview backdrop (`$o EQUIP` -> `Ex(null,6)`): its
+    // ShopPeacefulStart move can spawn `<CreatePlayer>`/`<Effect>` rows
+    // (ShopRangedKunaiPlayer -> thrown weapon child, ShopMagicFireAuraPlayer
+    // -> mgc_effect_fire_aura). It shares the TryOn containers while
+    // `!preview_active_` and caches the worn item set (invalidated on equip).
+    std::vector<sf2::scene::OwnedItem> backdrop_owned_;
+    bool backdrop_owned_dirty_ = true;
+    const sf2::scene::Fighter* backdrop_fx_owner_ = nullptr;
     // JS `Oa.sab` L2301 -> `Bcb()` L2301 (`switch(this.Hg){case 1:case 2:return
     // !1; default:return !0}`): a TryOn press on a NON-armor/helm tab HIDES the
     // shop body (`this.bB.node.Rc(!1)`) and shows only the `Pi` model; `fU()`

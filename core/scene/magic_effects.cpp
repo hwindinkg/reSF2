@@ -212,33 +212,34 @@ const MagicEffectDesc* MagicEffects::find(const std::string& name) const {
 
 bool MagicEffects::spawn(const std::string& name, float x, float y, int facing,
                          int owner, bool follow, float anchor_dx,
-                         float anchor_dy, int model_slot) {
+                         float anchor_dy, int model_slot, int anchor_slot) {
     const MagicEffectDesc* d = find(name);
     if (d == nullptr) return false;
     const std::size_t idx = static_cast<std::size_t>(d - descs_.data());
     return spawn_index(idx, x, y, facing, owner, follow, anchor_dx, anchor_dy,
-                       model_slot);
+                       model_slot, anchor_slot);
 }
 
 bool MagicEffects::spawn_action(const MoveAction* act, float x, float y,
                                 int facing, int owner, bool follow,
                                 float anchor_dx, float anchor_dy,
-                                int model_slot) {
+                                int model_slot, int anchor_slot) {
     if (act == nullptr) return false;
     const auto it = action_desc_.find(act);
     if (it == action_desc_.end()) {
         // Not part of the loaded build (e.g. the `--fx-probe` default set) —
         // fall back to the name lookup so legacy callers keep working.
         return spawn(act->name, x, y, facing, owner, follow, anchor_dx,
-                     anchor_dy, model_slot);
+                     anchor_dy, model_slot, anchor_slot);
     }
     return spawn_index(it->second, x, y, facing, owner, follow, anchor_dx,
-                       anchor_dy, model_slot);
+                       anchor_dy, model_slot, anchor_slot);
 }
 
 bool MagicEffects::spawn_index(std::size_t idx, float x, float y, int facing,
                                int owner, bool follow, float anchor_dx,
-                               float anchor_dy, int model_slot) {
+                               float anchor_dy, int model_slot,
+                               int anchor_slot) {
     if (idx >= descs_.size()) return false;
     const MagicEffectDesc* d = &descs_[idx];
     MagicInstance in;
@@ -263,6 +264,9 @@ bool MagicEffects::spawn_index(std::size_t idx, float x, float y, int facing,
     in.age = 0.0f;
     in.owner = owner;    // JS `bv.model` (the fight side for a fighter)
     in.model_slot = model_slot;  // the emitting <CreatePlayer> child slot
+    in.anchor_slot = anchor_slot >= 0
+                         ? anchor_slot
+                         : (model_slot >= 0 ? 2 + model_slot : owner);
     in.follow = follow;  // JS `bv.effect.P1`
     // JS `cv.lwb` (L838): the spawn position IS `a.position.nt(model.Fc)`
     // (the named Part anchor + shift), so `(x,y)` already carries it; keep
@@ -394,8 +398,7 @@ void MagicEffects::update(float timescale, const EffectAnchor* owners,
             // onto its model before the frame advance. StopFollowEffect
             // latches `Yla` (`detached`) and suppresses this.
             if (in.follow && !in.detached && owners != nullptr &&
-                (in.model_slot >= 0 ? 2 + in.model_slot : in.owner) >= 0 &&
-                (in.model_slot >= 0 ? 2 + in.model_slot : in.owner) < owner_count) {
+                in.anchor_slot >= 0 && in.anchor_slot < owner_count) {
                 // `a=this.effect.position.nt(b)` with `b=model.Fc` and writes
                 // `b.translate.x=a.x; b.translate.y=a.y` — the named Part's
                 // LIVE posed world position + facing-scaled ShiftX/Y (`ee.nt`,
@@ -405,11 +408,22 @@ void MagicEffects::update(float timescale, const EffectAnchor* owners,
                 // [FIX effect anchor] A child-emitted effect re-anchors to ITS
                 // OWN child model (JS `bv.model = ih`), not to the fight side:
                 // the anchors are [player, enemy, child0..N] and the slot is
-                // 2 + `model_slot`.
+                // 2 + `model_slot`. `Position Player="Parent"`/`"Enemy"` sets
+                // `anchor_slot` to that parent/opponent model instead.
                 const MagicEffectDesc& fd = descs_[in.desc];
-                const int ai = in.model_slot >= 0 ? 2 + in.model_slot : in.owner;
-                const EffectAnchor& an = owners[ai];
-                const int fsign = an.facing >= 0 ? 1 : -1;
+                const EffectAnchor& an = owners[in.anchor_slot];
+                // JS `bv.update` L26558: the sprite facing (`scale.x`) and the
+                // `ee.nt` ShiftX sign are the EMITTER's live clip mirror
+                // (`this.model.hd()` = the owning fighter side or child slot),
+                // never the anchor target's (an Enemy-anchored player effect
+                // still mirrors with the player).
+                const int emis_i =
+                    in.model_slot >= 0 ? 2 + in.model_slot : in.owner;
+                const int emis_facing =
+                    (owners != nullptr && emis_i >= 0 && emis_i < owner_count)
+                        ? owners[emis_i].facing
+                        : in.facing;
+                const int fsign = emis_facing >= 0 ? 1 : -1;
                 float px = 0.0f, py = 0.0f;
                 bool resolved = false;
                 if (!fd.pos_part.empty() && an.part_world != nullptr) {
@@ -432,7 +446,7 @@ void MagicEffects::update(float timescale, const EffectAnchor* owners,
                     std::fprintf(stdout,
                                  "[fxf] %s slot=%d anchor_i=%d part=%s resolved=%d "
                                  "fx=(%.1f,%.1f) model=(%.1f,%.1f)\n",
-                                 fd.name.c_str(), in.model_slot, ai,
+                                 fd.name.c_str(), in.model_slot, in.anchor_slot,
                                  fd.pos_part.empty() ? "<none>" : fd.pos_part.c_str(),
                                  resolved ? 1 : 0, static_cast<double>(in.x),
                                  static_cast<double>(in.y), static_cast<double>(an.x),

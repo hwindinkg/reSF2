@@ -149,6 +149,11 @@ struct MagicInstance {
     // `cv.WL` (L839) skips the `d.update()` follow step but keeps advancing
     // the frame animation (`d.animate.ia`) to completion.
     bool detached = false;
+    // Anchor owner for the follow update (`0/1` = fighter side, `2+slot` =
+    // child slot). `Position Player="Parent"`/`"Enemy"` on a child or fighter
+    // effect anchors/follows that model, not the emitting model; when unset
+    // it falls back to model_slot / owner.
+    int anchor_slot = -1;
     // JS `cv.lwb` (L838): the resolved `<Position>` anchor (named Part world
     // position + ShiftX/ShiftY, L786) is the spawn point; these keep its
     // offset from the owner CoM so the follow update (`bv.update` L834)
@@ -215,7 +220,8 @@ public:
     // CoM (`cv.lwb` L838) and drive the follow update.
     bool spawn(const std::string& name, float x, float y, int facing,
                int owner = -1, bool follow = false, float anchor_dx = 0.0f,
-               float anchor_dy = 0.0f, int model_slot = -1);
+               float anchor_dy = 0.0f, int model_slot = -1,
+               int anchor_slot = -1);
 
     // JS-STRICT per-action spawn (JS `Yl.Uh(a){a.gwb(this)}` L728 -> `cv.lwb`
     // reads THAT action instance): spawns the descriptor of the exact authored
@@ -226,7 +232,7 @@ public:
     bool spawn_action(const MoveAction* act, float x, float y, int facing,
                       int owner = -1, bool follow = false,
                       float anchor_dx = 0.0f, float anchor_dy = 0.0f,
-                      int model_slot = -1);
+                      int model_slot = -1, int anchor_slot = -1);
 
     // JS `cv.Dwb`/`LNa` (L838): StopEffect. Destroys the FIRST live instance
     // whose `(effect.name == name && model == owner)` matches (the loop
@@ -306,7 +312,7 @@ private:
     // Shared body of `spawn`/`spawn_action` (index already resolved).
     bool spawn_index(std::size_t idx, float x, float y, int facing, int owner,
                      bool follow, float anchor_dx, float anchor_dy,
-                     int model_slot = -1);
+                     int model_slot = -1, int anchor_slot = -1);
 
     std::vector<MagicEffectDesc> descs_;
     // JS-STRICT: `MoveAction*` (the authored `<Effect>` row) -> its descriptor

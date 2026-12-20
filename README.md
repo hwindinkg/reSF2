@@ -19,7 +19,7 @@ Measured gates/coverage (auto-generated from `harness/gates.baseline.json`; see 
 | Known non-zero baselines | **0** | all 277 baselines at 0; the 14 direct-boot UI-stack gates anchor on the shared post-boot top screen/state and compare the full visible stack depth + every post-anchor transition (oracle boot-navigation prefix reported, not counted; native stack-shift history model gated by `screen-stack-probe`; full boot/loader state timeline gated by `ui-boot-nav` (15/15 transitions); navigation covered by `ui-tour` 15/15 and `fidelity-tour` 41/41; dojo viewer mapping in [coverage limits](docs/coverage-limits.md)) |
 | Missing shipped artifacts | 3 clip stems, 12 CDN quest files (offline), raid tree | external data blockers, unblock path: [docs/data-blockers.md](docs/data-blockers.md) |
 
-File-LOC classification (conservative): **53% verified** of 156291 measured lines, 42% ported but unverified, 5% missing (7375 lines). Checklist: 104 of 111 items; every gap below is documented in BUGS.md. The treemap tiles are per-file (area = lines of code, colour = verified / ported / missing). This LOC percentage is file bookkeeping, not the fraction of whole-game logic proven 1:1.
+File-LOC classification (conservative): **53% verified** of 156597 measured lines, 42% ported but unverified, 5% missing (7375 lines). Checklist: 104 of 111 items; every gap below is documented in BUGS.md. The treemap tiles are per-file (area = lines of code, colour = verified / ported / missing). This LOC percentage is file bookkeeping, not the fraction of whole-game logic proven 1:1.
 
 Reference: the shipped `sf2.readable.js`.
 
@@ -60,8 +60,8 @@ Percentages are LOC-weighted over the per-file classification (FILES in `harness
 
 | Module | Lines | Files |
 |---|---:|---:|
-| `core/app` | 56588 | 18 |
-| `core/scene` | 49877 | 35 |
+| `core/app` | 56780 | 18 |
+| `core/scene` | 49980 | 35 |
 | `app/game` | 23189 | 1 |
 | `core/data` | 2168 | 20 |
 | `core/audio` | 1363 | 4 |
@@ -77,5 +77,5 @@ Percentages are LOC-weighted over the per-file classification (FILES in `harness
 | `app/anim_model_probe` | 335 | 1 |
 | `app/move_probe` | 296 | 1 |
 | `app/asset_explorer` | 263 | 1 |
-| **total** | **139801** | |
+| **total** | **140096** | |
 <!-- STATUS:END -->

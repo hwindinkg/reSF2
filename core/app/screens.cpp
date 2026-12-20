@@ -9212,13 +9212,26 @@ void draw_destination_model(App& app, sf2::render::Renderer& ren,
         if (!assets.merged.bones.empty() && it != assets.clips.end() &&
             !it->second.frames.empty()) {
             // The idle MoveDef drives the `Te.ia` subframe pacing (MidFrames /
-            // FirstFrame) exactly like the profile avatar.
-            for (const auto& kv : assets.moves) {
-                if (shop_clip_key(kv.second) == it->first) {
-                    move = &kv.second;
-                    break;
+            // FirstFrame) exactly like the profile avatar. Multiple moves can
+            // share one clip stem (e.g. combat `MagicFireAuraPlayer` vs shop
+            // `ShopMagicFireAuraPlayer` both `magic_fire_aura.bytes`): JS
+            // selects by the item's SHOP screen, so prefer the
+            // `ShopPeacefulStart` row instead of map-order first.
+            const auto pick_clip_move =
+                [&](const std::string& key,
+                    const char* prefer_tag) -> const sf2::scene::MoveDef* {
+                const sf2::scene::MoveDef* first = nullptr;
+                for (const auto& kv : assets.moves) {
+                    if (shop_clip_key(kv.second) != key) continue;
+                    if (first == nullptr) first = &kv.second;
+                    if (prefer_tag != nullptr &&
+                        kv.second.template_tags.count(prefer_tag) != 0) {
+                        return &kv.second;
+                    }
                 }
-            }
+                return first;
+            };
+            move = pick_clip_move(it->first, "ShopPeacefulStart");
             if (move != nullptr) {
                 // The `StartIdleStance` idle LOOP (`find_idle_clip_name`:
                 // `*StartStanceIdle*`), the move the JS selector picks on the
@@ -9231,12 +9244,7 @@ void draw_destination_model(App& app, sf2::render::Renderer& ren,
                                     ? assets.clips.end()
                                     : assets.clips.find(idle_loop_name);
                 if (il != assets.clips.end() && !il->second.frames.empty()) {
-                    for (const auto& kv : assets.moves) {
-                        if (shop_clip_key(kv.second) == il->first) {
-                            move_loop = &kv.second;
-                            break;
-                        }
-                    }
+                    move_loop = pick_clip_move(il->first, "StartIdleStance");
                     if (move_loop != nullptr) idle_loop = &il->second;
                     if (std::getenv("SF2_PI_NO_LOOP") != nullptr) {
                         move_loop = nullptr;
@@ -9358,7 +9366,8 @@ void advance_destination_model(std::unique_ptr<sf2::scene::Fighter>& fighter,
                                const sf2::data::anim_clip* idle,
                                const sf2::scene::MoveDef* move,
                                const sf2::data::anim_clip* idle_loop,
-                               const sf2::scene::MoveDef* move_loop, float dt) {
+                               const sf2::scene::MoveDef* move_loop, float dt,
+                               bool dispatch_sounds = true) {
     if (fighter == nullptr || idle == nullptr || idle->frames.empty()) return;
     if (fighter->preview_active()) {
         // JS `Pi.aa` L445 (`super.aa(a)` -> `wd.ia` -> `Te.ia`) advances the
@@ -9464,8 +9473,9 @@ void advance_destination_model(std::unique_ptr<sf2::scene::Fighter>& fighter,
         // `<Sound>` frame actions (the stance draw's knife/sword swishes) fire
         // from the SAME dispatch the fight uses. The old port never dispatched
         // the BACKDROP's actions, so the shop draw was silent (the reported
-        // "no knife sound during the animation").
-        shop_dispatch_model_sounds(*fighter, "idle");
+        // "no knife sound during the animation"). The Shop passes false and
+        // dispatches every action itself via backdrop_fx_tick (children/effects).
+        if (dispatch_sounds) shop_dispatch_model_sounds(*fighter, "idle");
     } else if (move_loop != nullptr && idle_loop != nullptr &&
                !idle_loop->frames.empty()) {
         // [probe, authorised] `SF2_TRACE_PI`: which branch the idle takes after
@@ -9819,6 +9829,46 @@ void DojoScreen::build_dojo_fight(App& app) {
         battle.enemy_spawn_y, battle.max_hp, battle.max_hp, {}, player_owned,
         equipped_perks(app, assets, bw), nullptr, player_model, &assets.merged_bag,
         player_tactic);
+    // JS `wd.fya` / `ylb`: the hub `FightNone` controller (`m1a`) builds a
+    // child's OWN model (SkeletonMissile/Magic + copied parent item) exactly
+    // like the battle screen. Without these providers the Dojo Punchbag
+    // viewer spawned children on the 565-bone player body (the reported
+    // "shots are giant/stretched and fly below the bag").
+    {
+        const std::vector<CatalogItem> dojo_catalog = load_full_catalog(app);
+        FightAssets* assets_ptr = &app.fight_assets();
+        std::vector<std::string> p_names;
+        for (const sf2::scene::OwnedItem& oi : player_owned) {
+            if (!oi.name.empty()) p_names.push_back(oi.name);
+        }
+        const std::vector<std::string> e_names = bw.items;
+        dojo_fight_->set_child_model_provider(
+            [assets_ptr, dojo_catalog, p_names, e_names](
+                const sf2::scene::MoveAction& act, bool is_player,
+                const std::vector<sf2::scene::OwnedItem>& owner_items)
+                -> const sf2::scene::Model* {
+                std::vector<std::string> names;
+                for (const sf2::scene::OwnedItem& oi : owner_items) {
+                    if (!oi.name.empty()) names.push_back(oi.name);
+                }
+                if (names.empty()) names = is_player ? p_names : e_names;
+                return child_model_for(*assets_ptr, dojo_catalog, act,
+                                       is_player, names);
+            });
+        dojo_fight_->set_child_item_provider(
+            [dojo_catalog](const std::string& name,
+                           sf2::scene::OwnedItem& out) {
+                for (const CatalogItem& ci : dojo_catalog) {
+                    if (ci.name == name) {
+                        out.name = ci.name;
+                        out.type = ci.type;
+                        out.subtype = ci.subtype;
+                        return true;
+                    }
+                }
+                return false;
+            });
+    }
     dojo_fight_->set_seed(sf2::scene::boot_seed());  // JS `Da.pg=new Rk(L.seed)` (L2701/L102533)
     dojo_fight_->set_bounds(wall, arena_w - wall, loc.arena_floor());
     dojo_fight_->set_fighter_color(loc.root_color());
@@ -10043,8 +10093,17 @@ void DojoScreen::update_impl(float dt) {
     // reported "в додзё эффектов просто нет"). Paired with `SF2_SHOT_AT` to
     // capture the live flame/muzzle.
     if (const char* dm = std::getenv("SF2_DOJO_MOVE")) {
-        static int dm_tick = 0;
-        if (dojo_fight_ != nullptr && (dm_tick++ % 20) == 0) {
+        // Force only when the player is not already on the requested move:
+        // re-forcing every 20 ticks restarted short clips (`MidFrames=2`
+        // stretches frame 9 past 20 ticks), so the move never reached its
+        // `<CreatePlayer>`/`<Effect>` frame. A naturally-ended move returns
+        // to the idle stance and is re-forced on the next tick.
+        const sf2::scene::MoveDef* dcur =
+            dojo_fight_ != nullptr
+                ? dojo_fight_->player().fighter.current_move()
+                : nullptr;
+        if (dojo_fight_ != nullptr &&
+            (dcur == nullptr || dcur->name != dm)) {
             dojo_fight_->debug_force_player_move(dm);
         }
     }
@@ -23209,24 +23268,35 @@ bool shop_fx_part(const void* ctx, const char* part, float& x, float& y) {
 }
 
 // JS `cv.lwb` L838: the anchor is the `<Position>` Part (world) + facing-scaled
-// ShiftX, -ShiftY; a Part-less row falls back to the model CoM.
+// ShiftX, -ShiftY; a Part-less row falls back to the model CoM. For a child
+// emitter `Player="Parent"` resolves that Part on the shop backdrop/preview
+// parent model (the child skeleton has no `NStomach`), and its follow update
+// must keep reading the parent slot.
 void shop_fx_spawn(sf2::scene::MagicEffects& fx, const sf2::scene::Fighter& f,
+                   const sf2::scene::Fighter* parent_f,
                    const sf2::scene::MoveAction& a, int model_slot, int side) {
     if (a.name.empty()) return;
+    const bool is_child = parent_f != nullptr;
+    const sf2::scene::Fighter* target = &f;
+    int anchor_slot = -1;  // default: owner side (0 in the shop)
+    if (is_child && a.effect_pos_player == "Parent") {
+        target = parent_f;
+        anchor_slot = 0;
+    }
     const int facing = f.clip_mirror();
     // Same seat transform the model is drawn with (see `shop_fx_part`).
     const float off_x = sf2::scene::LocationScene::destination_model_offset_x(kViewW, kViewH);
     float ax = off_x, ay = kDestinationModelY;
     const std::string& part = a.has_attach ? a.attach_root_point : a.effect_pos_part;
     float px = 0.0f, py = 0.0f;
-    if (!part.empty() && shop_fx_part(&f, part.c_str(), px, py)) {
+    if (!part.empty() && shop_fx_part(target, part.c_str(), px, py)) {
         ax = px;
         ay = py;
     }
     ax += a.effect_shift_x * static_cast<float>(facing) * kDestinationModelScale;
     ay -= a.effect_shift_y * kDestinationModelScale;
     const bool ok = fx.spawn_action(&a, ax, ay, facing, side, a.effect_follow,
-                                    0.0f, 0.0f, model_slot);
+                                    0.0f, 0.0f, model_slot, anchor_slot);
     if (std::getenv("SF2_TRACE_SHOPFX") != nullptr) {
         std::fprintf(stdout, "[shopfx]   spawn %s seq=%s at=%.0f,%.0f follow=%d ok=%d\n",
                      a.name.c_str(), a.sequence.c_str(), static_cast<double>(ax),
@@ -23255,36 +23325,36 @@ bool preview_action_conditions(
     return sf2::scene::eval_move_conditions(a.conditions, ctx);
 }
 
-void ShopScreen::preview_fx_tick(App& app) {
-    if (!preview_active_ || preview_fighter_ == nullptr || !app.has_fight_assets()) {
-        return;
-    }
+void ShopScreen::model_fx_tick(App& app, sf2::scene::Fighter& fighter,
+                               const std::vector<sf2::scene::OwnedItem>& owned,
+                               const sf2::scene::Model& fallback_model,
+                               int frame) {
     if (!preview_fx_loaded_) {
         preview_fx_loaded_ = true;
         const std::size_t n = preview_fx_.load_descriptors(
             sf2::scene::magic_atlas_frames(), app.fight_assets().moves, nullptr);
         if (n == 0) preview_fx_.add_default_descs();
     }
-    const sf2::scene::MoveDef* pm = preview_fighter_->current_move();
+    const sf2::scene::MoveDef* pm = fighter.current_move();
     (void)pm;
     // The actions the LAST `advance()` reached (`Te.Lwa` L563-564 builds the
     // list; `wd.BNa` dispatches it). Using the playhead comparison would MISS a
     // frame the `MidFrames` pacing skipped (measured: the TryOn `CreatePlayer`
     // at frame 3 was skipped 2->4 and no child ever spawned).
-    for (const sf2::scene::MoveAction* act : preview_fighter_->take_frame_actions()) {
+    for (const sf2::scene::MoveAction* act : fighter.take_frame_actions()) {
         if (act == nullptr) continue;
         const sf2::scene::MoveAction& a = *act;
-        if (!preview_action_conditions(a, preview_owned_, "")) continue;
+        if (!preview_action_conditions(a, owned, "")) continue;
         if (std::getenv("SF2_TRACE_SHOPFX") != nullptr) {
             std::fprintf(stdout, "[shopfx] parent f=%d kind=%s name=%s\n",
-                         preview_fighter_->move_frame(), act->kind.c_str(),
+                         fighter.move_frame(), act->kind.c_str(),
                          act->name.c_str());
             std::fflush(stdout);
         }
         // `<Sound>`/`<StopSound>` (voice-gated), exactly like
         // `shop_dispatch_model_sounds`.
         if (a.kind == "Sound" || a.kind == "StopSound") {
-            if (a.has_voice && a.voice != preview_fighter_->voice()) continue;
+            if (a.has_voice && a.voice != fighter.voice()) continue;
             if (a.kind == "StopSound") {
                 // JS `Ss.stop(cue id)` never matches (see the fight dispatch).
             } else if (sf2::audio::sfx_stem_for_js(a.name.c_str()) != nullptr) {
@@ -23294,7 +23364,7 @@ void ShopScreen::preview_fx_tick(App& app) {
         }
         if (true) {
             if (a.kind == "Effect") {
-                shop_fx_spawn(preview_fx_, *preview_fighter_, a, -1, 0);
+                shop_fx_spawn(preview_fx_, fighter, nullptr, a, -1, 0);
             } else if (a.kind == "StopEffect") {
                 preview_fx_.stop(a.name, 0);
             } else if (a.kind == "StopFollowEffect") {
@@ -23305,13 +23375,13 @@ void ShopScreen::preview_fx_tick(App& app) {
                 // or the `<Birth>` pick).
                 const std::vector<CatalogItem> cat = load_full_catalog(app);
                 std::vector<std::string> names;
-                for (const sf2::scene::OwnedItem& oi : preview_owned_) {
+                for (const sf2::scene::OwnedItem& oi : owned) {
                     if (!oi.name.empty()) names.push_back(oi.name);
                 }
                 const sf2::scene::Model* cm =
                     child_model_for(app.fight_assets(), cat, a, true, names);
                 PreviewChild ch;
-                ch.fighter.set_model(cm != nullptr ? *cm : preview_model_);
+                ch.fighter.set_model(cm != nullptr ? *cm : fallback_model);
                 ch.fighter.set_clip_space(true);
                 // [FIX TryOn child seat] JS `Te.Gub`'s `<Align Position
                 // Player="Parent" Object="Animation">` stores `Fk = parent.Fk`
@@ -23320,14 +23390,14 @@ void ShopScreen::preview_fx_tick(App& app) {
                 // writes `node.ma = buffer + j8` for both). The port's parent is
                 // drawn at its raw clip coords too (`world = px[anchor]`), so the
                 // child's seat is the ORIGIN, not the parent's world.
-                ch.fighter.set_parent_controller(preview_fighter_.get());
+                ch.fighter.set_parent_controller(&fighter);
                 ch.fighter.set_world_pos(0.0f, 0.0f);
-                ch.fighter.set_facing(preview_fighter_->facing());
+                ch.fighter.set_facing(fighter.facing());
                 std::vector<sf2::scene::Fighter::OwnedItem> citems;
                 for (const sf2::scene::MoveAction::ChildItem& ci : a.child_items) {
                     sf2::scene::Fighter::OwnedItem oi;
                     if (!ci.copy_type.empty()) {
-                        for (const sf2::scene::OwnedItem& po : preview_owned_) {
+                        for (const sf2::scene::OwnedItem& po : owned) {
                             if (po.type != ci.copy_type) continue;
                             if (!ci.copy_subtype.empty() &&
                                 po.subtype != ci.copy_subtype) {
@@ -23408,25 +23478,21 @@ void ShopScreen::preview_fx_tick(App& app) {
                         // (node 0,0).
                         const sf2::scene::Align& cal = mv->align;
                         int pivot_bone = -1;
-                        if (cal.has_align) {
-                            if (!cal.shift_model_node.empty()) {
-                                pivot_bone = ch.fighter.model().bone_by_name(
-                                    cal.shift_model_node);
-                            } else if (cal.pivot_object == "Nodes" ||
-                                       cal.pivot_object == "Pivot") {
-                                pivot_bone = ch.fighter.model().bone_by_name(
-                                    cal.pivot_part);
-                            }
+                        if (cal.has_align &&
+                            (cal.pivot_object == "Nodes" ||
+                             cal.pivot_object == "Pivot")) {
+                            pivot_bone = ch.fighter.model().bone_by_name(
+                                cal.pivot_part);
                         }
                         float base_x = 0.0f, base_y = 0.0f;
                         if (cal.has_align && cal.pos_player == "Parent") {
                             const std::vector<float>& pp =
-                                preview_fighter_->positions();
+                                fighter.positions();
                             if (cal.pos_object == "Animation") {
-                                base_x = preview_fighter_->fk_x();
-                                base_y = preview_fighter_->fk_y();
+                                base_x = fighter.fk_x();
+                                base_y = fighter.fk_y();
                             } else if (cal.pos_object == "Nodes") {
-                                const int bi = preview_fighter_->model()
+                                const int bi = fighter.model()
                                                    .bone_by_name(cal.pos_part);
                                 if (bi >= 0 &&
                                     static_cast<std::size_t>(bi) * 2 + 1 <
@@ -23435,7 +23501,7 @@ void ShopScreen::preview_fx_tick(App& app) {
                                     base_y = pp[static_cast<std::size_t>(bi) * 2 + 1];
                                 }
                             } else if (cal.pos_object == "Pivot") {
-                                const int bi = preview_fighter_->model()
+                                const int bi = fighter.model()
                                                    .bone_by_name(
                                                        sf2::scene::fighter_pivot_bone());
                                 if (bi >= 0 &&
@@ -23446,7 +23512,7 @@ void ShopScreen::preview_fx_tick(App& app) {
                                 }
                             }
                             base_x += cal.shift_x *
-                                      static_cast<float>(preview_fighter_->clip_mirror());
+                                      static_cast<float>(fighter.clip_mirror());
                             base_y += cal.shift_y;
                         }
                         const float child_x = pivot_bone >= 0 ? base_x : 0.0f;
@@ -23494,7 +23560,8 @@ void ShopScreen::preview_fx_tick(App& app) {
                 std::fflush(stdout);
             }
             if (act->kind == "Effect") {
-                shop_fx_spawn(preview_fx_, ch.fighter, *act, static_cast<int>(i), 0);
+                shop_fx_spawn(preview_fx_, ch.fighter, &fighter, *act,
+                              static_cast<int>(i), 0);
             } else if (act->kind == "StopEffect") {
                 preview_fx_.stop(act->name, 0);
             } else if (act->kind == "StopFollowEffect") {
@@ -23516,7 +23583,7 @@ void ShopScreen::preview_fx_tick(App& app) {
             const std::vector<float>& p = ch.fighter.positions();
             std::fprintf(stdout,
                          "[shopkids] f=%d i=%zu move=%s x0=%.2f y0=%.2f\n",
-                         preview_frame_, i,
+                         frame, i,
                          ch.move ? ch.move->name.c_str() : "-",
                          p.size() > 1 ? static_cast<double>(p[0]) : 0.0,
                          p.size() > 1 ? static_cast<double>(p[1]) : 0.0);
@@ -23537,10 +23604,33 @@ void ShopScreen::preview_fx_tick(App& app) {
         a.part_world = &shop_fx_part;
         return a;
     };
-    anchors.push_back(mk(*preview_fighter_));
-    anchors.push_back(mk(*preview_fighter_));
+    anchors.push_back(mk(fighter));
+    anchors.push_back(mk(fighter));
     for (const PreviewChild& ch : preview_children_) anchors.push_back(mk(ch.fighter));
     preview_fx_.update(1.0f, anchors.data(), static_cast<int>(anchors.size()));
+}
+
+void ShopScreen::preview_fx_tick(App& app) {
+    if (!preview_active_ || preview_fighter_ == nullptr || !app.has_fight_assets()) {
+        return;
+    }
+    model_fx_tick(app, *preview_fighter_, preview_owned_, preview_model_,
+                  preview_frame_);
+}
+
+void ShopScreen::backdrop_fx_tick(App& app) {
+    if (!app.has_fight_assets() || backdrop_fighter_ == nullptr) return;
+    if (backdrop_owned_dirty_) {
+        backdrop_owned_ = owned_items(app);
+        backdrop_owned_dirty_ = false;
+    }
+    if (backdrop_fx_owner_ != backdrop_fighter_.get()) {
+        preview_children_.clear();
+        preview_fx_.stop_all();
+        backdrop_fx_owner_ = backdrop_fighter_.get();
+    }
+    model_fx_tick(app, *backdrop_fighter_, backdrop_owned_,
+                  backdrop_fighter_->model(), backdrop_fighter_->move_frame());
 }
 
 void ShopScreen::preview_children_draw(App& app, sf2::render::Renderer& ren) {
@@ -23712,6 +23802,7 @@ void ShopScreen::press_try_plate(App& app, const CatalogItem& it, WarriorSave& w
         // `$o`/`Qxb` -> `p.o.Ca.hk` + `p.o.setItem` -> `Ca.cM`
         // (L134620): rebuild the player `Pi` body on equip/unequip.
         shop_rebuild_player_model(app);
+        backdrop_owned_dirty_ = true;
         // [FIX shop TryOn per item type] JS y6(a) -> Ex(a) re-enters the
         // PeacefulStart state with the item's OWN screen (Pi.hfa(type)),
         // so equipping armor/helm/ranged/magic plays THAT item's animation,
@@ -24219,6 +24310,7 @@ bool ShopScreen::purchase_price_plate(App& app, const CatalogItem& bit) {
     // is rebuilt from the new equipment; drop the cached backdrop so the shop
     // draws it.
     shop_rebuild_player_model(app);
+    backdrop_owned_dirty_ = true;
     // [FIX shop TryOn per item type] the bought/equipped item's own screen.
     backdrop_screen_ = shop_screen_for_type(bit.type);
     backdrop_fig_tried_ = false;
@@ -24327,6 +24419,7 @@ bool ShopScreen::purchase_gem_price_plate(App& app, const CatalogItem& bit) {
     seen_ = bw;
     // `Pa.gI` -> `$o` -> `Ca.cM` (L134620): rebuild the player `Pi` body.
     shop_rebuild_player_model(app);
+    backdrop_owned_dirty_ = true;
     // [FIX shop TryOn per item type] the bought/equipped item's own screen.
     backdrop_screen_ = shop_screen_for_type(bit.type);
     backdrop_fig_tried_ = false;
@@ -25776,7 +25869,12 @@ void ShopScreen::update_impl(float dt) {
     // TryOn preview owns the `Pi` model (`Ex(a,7)` replaces it).
     if (!preview_active_) {
         advance_destination_model(backdrop_fighter_, backdrop_idle_, backdrop_move_,
-                                  backdrop_idle_loop_, backdrop_move_loop_, dt);
+                                  backdrop_idle_loop_, backdrop_move_loop_, dt,
+                                  /*dispatch_sounds=*/false);
+        // JS `Pi.ia` -> `wd.ia` -> `Te.ia`: the equipped item's ShopPeacefulStart
+        // screen move (`ShopRangedKunaiPlayer`, `ShopMagicFireAuraPlayer`, ...)
+        // spawns its weapon child / magic `<Effect>` exactly like the TryOn path.
+        if (backdrop_fighter_ != nullptr) backdrop_fx_tick(app());
     }
     if (preview_active_ && preview_fighter_ != nullptr) {
             preview_fighter_->advance(dt);
@@ -25900,6 +25998,8 @@ void ShopScreen::update_impl(float dt) {
             preview_fighter_.reset();
             preview_clip_ = nullptr;
             preview_frame_ = 0;
+            preview_children_.clear();
+            preview_fx_.stop_all();
             // [FIX B7 "после надевания ножей персонажа откидывает назад"] The
             // TryOn model and the idle model are TWO fighters with independent
             // clip phases. Ending the try-on only swapped the drawn model back:
@@ -25980,10 +26080,13 @@ void ShopScreen::render_impl(App& app) {
         preview_children_draw(app, ren);
         preview_fx_draw(app, ren, /*background=*/false);
     } else {
+        preview_fx_draw(app, ren, /*background=*/true);
         draw_destination_model(app, ren, backdrop_fighter_, backdrop_fig_tried_,
                                backdrop_fig_ok_, backdrop_idle_, backdrop_move_,
                                backdrop_idle_loop_, backdrop_move_loop_,
                                backdrop_screen_.c_str());
+        preview_children_draw(app, ren);
+        preview_fx_draw(app, ren, /*background=*/false);
     }
     draw_destination_dim(ren);
     // JS `Oa.Fhb` L2300 -> `this.sab()` L2301 -> `Bcb()` L2301: a TryOn on a
@@ -33304,6 +33407,83 @@ bool patch_save_show_upgrades(const std::string& path) {
 }
 
 int run_shell_probe(App& app) {
+    // [probe] `SF2_SHOP_EQUIP_ITEM=<catalog item>`: push the real ShopScreen,
+    // select the owned item and press its TRY/EQUIP plate (`q` -> `$o EQUIP`),
+    // then run frames so the equipped-preview backdrop (`ShopPeacefulStart`)
+    // dispatches its `<CreatePlayer>`/`<Effect>` rows. `SF2_TRACE_SHOPFX=1`
+    // logs spawns; `SF2_SHOP_EQUIP_FRAMES=N` controls the run length.
+    if (const char* want = std::getenv("SF2_SHOP_EQUIP_ITEM")) {
+        if (want[0] != '\0') {
+            const std::vector<CatalogItem> full = load_full_catalog(app);
+            const CatalogItem* it = nullptr;
+            for (const CatalogItem& ci : full) {
+                if (ci.name == want) {
+                    it = &ci;
+                    break;
+                }
+            }
+            if (it == nullptr) {
+                std::fprintf(stdout, "[shopequip] item '%s' not found\n", want);
+                std::fflush(stdout);
+                app.shutdown();
+                return 1;
+            }
+            {
+                WarriorSave w = app.save().load();
+                bool owned = false;
+                for (auto& oi : w.items) {
+                    if (oi.name != it->name) continue;
+                    if (oi.count <= 0) oi.count = 1;
+                    oi.equipped = false;
+                    owned = true;
+                }
+                if (!owned) {
+                    WarriorSave::OwnedItem oi;
+                    oi.name = it->name;
+                    oi.count = 1;
+                    oi.equipped = false;
+                    oi.upgrade_level = it->upgrade_level;
+                    w.items.push_back(oi);
+                }
+                app.save().save(w);
+            }
+            const char* tab = "Weapon";
+            if (it->type == "Ranged") tab = "Ranged";
+            else if (it->type == "Magic") tab = "Magic";
+            else if (it->type == "Armor") tab = "Armor";
+            else if (it->type == "Helm") tab = "Helm";
+            app.screens().push_immediate(make_screen(app.screens(), kScreenShop));
+            for (int i = 0; i < 6; ++i) {
+                app.run_one_frame();
+            }
+            auto* shop = static_cast<ShopScreen*>(app.screens().top());
+            if (shop == nullptr) {
+                std::fprintf(stdout, "[shopequip] shop missing\n");
+                std::fflush(stdout);
+                app.shutdown();
+                return 1;
+            }
+            shop->open_at(tab, it->name);
+            app.run_one_frame();
+            const bool pressed = shop->probe_press_try(app);
+            int frames = 90;
+            if (const char* fe = std::getenv("SF2_SHOP_EQUIP_FRAMES")) {
+                frames = std::atoi(fe);
+            }
+            for (int i = 0; i < frames; ++i) {
+                app.run_one_frame();
+            }
+            std::fprintf(stdout,
+                         "[shopequip] item=%s type=%s pressed=%d screen=%s "
+                         "backdrop_drawn=%d\n",
+                         it->name.c_str(), it->type.c_str(), pressed ? 1 : 0,
+                         shop->probe_backdrop_screen().c_str(),
+                         shop->probe_backdrop_drawn() ? 1 : 0);
+            std::fflush(stdout);
+            app.shutdown();
+            return 0;
+        }
+    }
     // [probe] `SF2_SHOP_PREVIEW_ITEM=<catalog item>`: arm the shop TryOn preview
     // for that item, advance it `SF2_SHOP_PREVIEW_TICKS` (default 240) fixed
     // ticks and dump the merged body + every spawned `<CreatePlayer>` child.

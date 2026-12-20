@@ -1397,6 +1397,11 @@ public:
         clip_anchor_bone_ = anchor_bone;
     }
     bool clip_space() const { return clip_space_; }
+    // True until the first `sample()` of the clip installed by
+    // `set_clip_space`. Lets `play_child_clip` distinguish the initial spawn
+    // (no previous pose to re-seat `Position Player="Me"` from) from a clip
+    // transition (previous pose is still in `positions()`).
+    bool clip_origin_pending() const { return clip_origin_pending_; }
     // [FIX fight-child interpolation] Prepare a `<CreatePlayer>` child's clip
     // for the JS `Te.eda` sampling: capture the move/clip + `MidFrames`
     // subframes and build the `Pka`/`qrb` prepend. `play_child_clip` then
