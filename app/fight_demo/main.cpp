@@ -128,6 +128,24 @@ std::string load_moves_xml(const std::string& res_root) {
 
 // Renders the dojo + two fighters to `path`; returns the PNG size and the
 // per-fighter fill-pixel counts (proof both are drawn).
+// Position `sample()` writes clip-local coordinates (the runtime solver
+// transports them to world; a static sample does not). Re-seat the posed bones
+// on the target world position around the pivot node so the capsule hit test
+// uses the same world geometry the fight would.
+std::vector<float> world_positions(const sf2::scene::Fighter& f, float x, float y) {
+    std::vector<float> p = f.positions();
+    int ai = f.model().bone_by_name(sf2::scene::fighter_pivot_bone());
+    if (ai < 0) ai = 0;
+    if (p.size() < static_cast<std::size_t>(ai) * 2 + 2) return p;
+    const float dx = x - p[static_cast<std::size_t>(ai) * 2];
+    const float dy = y - p[static_cast<std::size_t>(ai) * 2 + 1];
+    for (std::size_t i = 0; i + 1 < p.size(); i += 2) {
+        p[i] += dx;
+        p[i + 1] += dy;
+    }
+    return p;
+}
+
 void render_frame(sf2::render::Renderer& renderer, sf2::scene::LocationScene& scene,
                   sf2::scene::Fighter& player, sf2::scene::Fighter& enemy,
                   const std::string& path, int& out_w, int& out_h,
@@ -360,6 +378,9 @@ int main(int argc, char** argv) {
         player_params.attributes["CriticalDamage"] = 0.0f;
         player_params.attributes["BlockDamageFactor"] = 0.0f;
         player_params.attributes["DamageFactor"] = 0.0f;
+        // The shipped <AttributesAlign><Delta Factor="1" Shift="0" .../> row
+        // (the demo constructs params by hand; the game fills this on parse).
+        player_params.iy.push_back({0.0f, 0.0f, 0, 2});
 
         // The enemy: stages.xml "Training" Warrior Punchbag (BodyDefense=0
         // HeadDefense=0) + the PunchingBag item (UnarmedDamage=0 BodyDefense=0).
@@ -378,6 +399,7 @@ int main(int argc, char** argv) {
         enemy_params.attributes["CriticalDamage"] = 0.0f;
         enemy_params.attributes["BlockDamageFactor"] = 0.0f;
         enemy_params.attributes["DamageFactor"] = 0.0f;
+        enemy_params.iy.push_back({0.0f, 0.0f, 0, 2});
 
         // HP: the JS derives max HP from `aB` (Wka L1208: Zn = aB>0?aB:1).
         // The shipped save has no aB, so the game's own fallback is Zn=1 —
@@ -402,8 +424,9 @@ int main(int argc, char** argv) {
             enemy.sample(*idle, 0, enemy_x, enemy_y, 1);
         }
 
+        const std::vector<float> enemy_pos = world_positions(enemy, enemy_x, enemy_y);
         sf2::scene::BodyState enemy_body;
-        enemy_body.build(enemy_model, enemy.positions(), wall, wall_max);
+        enemy_body.build(enemy_model, enemy_pos, wall, wall_max);
         std::cout << "enemy collidable hit capsules: " << enemy_body.capsules.size() << "\n";
         for (const auto& c : enemy_body.capsules) {
             if (!c.collidable) continue;
@@ -423,8 +446,9 @@ int main(int argc, char** argv) {
         // The attacker's AttackingParts -> capsule list (JS `Te.xqb` L566:
         // edge name -> `model.RAa` capsule in the fighter's own body).
         // The player's own BodyState is built from the SAME pose.
+        const std::vector<float> player_pos = world_positions(player, player_x, player_y);
         sf2::scene::BodyState player_body;
-        player_body.build(player_model, player.positions(), wall, wall_max);
+        player_body.build(player_model, player_pos, wall, wall_max);
         for (const std::string& edge_name : atk->attacking_parts) {
             const sf2::scene::HitCapsule* c = player_body.by_name(edge_name);
             if (c != nullptr) {

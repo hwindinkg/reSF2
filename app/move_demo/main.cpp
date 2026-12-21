@@ -378,19 +378,24 @@ int main(int argc, char** argv) {
 
             // Move selection attempt: only when idle (JS: a move can start
             // when no clip is playing / the current move allows interruption).
+            // `try_select_move` queues the pick; the next `advance` starts it.
             fighter.age_keys();
-            if (fighter.current_move() == nullptr) {
+            if (!fighter.playing()) {
                 const std::string started = fighter.try_select_move(ctx);
                 if (!started.empty()) {
-                    std::cout << "[t=" << (f / 60) << "s f=" << f << "] started move: " << started << "\n";
+                    std::cout << "[t=" << (f / 60) << "s f=" << f << "] queued move: " << started << "\n";
                 }
             }
 
-            // Advance the clip one frame (60 Hz).
-            if (fighter.current_move() != nullptr) {
-                fighter.advance(0.0f);
-            } else if (idle != nullptr) {
-                fighter.sample(*idle, 0, player_x, player_y, fighter.facing());
+            // The pick queued by `try_select_move` starts at the head of the
+            // next frame (JS `wd.ia`: `Bnb` drains `Ml`), then the clip ticks.
+            if (fighter.reaction_pending()) {
+                fighter.process_reaction_queues(ctx, 80.0f, 1880.0f);
+            }
+            fighter.advance(0.0f);
+            if (!fighter.playing() && idle != nullptr) {
+                fighter.sample(*idle, 0, fighter.world_x(), fighter.world_y(),
+                               fighter.facing());
             }
 
             // Log every 30 frames (0.5s) + the frames around the attacks.
@@ -400,7 +405,7 @@ int main(int argc, char** argv) {
             if (f % 30 == 0 || near_attack) {
                 LogRow row;
                 row.frame = f;
-                row.move = fighter.current_move() ? fighter.current_move()->name : "(idle)";
+                row.move = fighter.playing() ? fighter.current_move()->name : "(idle)";
                 row.mf = fighter.move_frame();
                 std::string iv;
                 for (const std::string& a : fighter.active_intervals()) {
@@ -489,13 +494,15 @@ int main(int argc, char** argv) {
                        started ? "clip=" + sf_it->second.file_name : "conditions failed");
                 if (started) {
                     for (int f = 0; f < 8; ++f) fighter.advance(0.0f);
-                    std::cout << "  StepForward frames advanced; current="
+                    std::cout << "  StepForward frames advanced; playing="
+                              << (fighter.playing() ? 1 : 0) << " current="
                               << (fighter.current_move() ? fighter.current_move()->name : "(none)")
                               << " mf=" << fighter.move_frame() << "\n";
                 }
                 fighter.input(sf2::scene::key_type::forward, sf2::scene::press_type::release);
-                // Clear the move so the main sim state is unaffected.
-                while (fighter.current_move() != nullptr) fighter.advance(0.0f);
+                // Let the move finish with a hard bound (an ended move keeps
+                // its last `current_move()` pointer, so never loop on non-null).
+                for (int f = 0; f < 600 && fighter.playing(); ++f) fighter.advance(0.0f);
             } else {
                 verify("StepForward plays (universal move, direct start)", false,
                        "StepForward not in moves.xml");

@@ -248,7 +248,8 @@ void report_dojo_names(const std::string& path, const std::string& label) {
 // --- sanity cross-check vs moves.xml ---------------------------------------
 
 void cross_check_moves(const std::string& xml_dat_path,
-                       const std::vector<sf2::data::archive_entry>& anim_entries) {
+                       const std::vector<sf2::data::archive_entry>& anim_entries,
+                       const std::vector<sf2::data::archive_entry>& anim_dojo_entries) {
     const std::vector<sf2::data::archive_entry> xml_entries = load_archive(xml_dat_path);
 
     const sf2::data::archive_entry* moves = nullptr;
@@ -282,11 +283,23 @@ void cross_check_moves(const std::string& xml_dat_path,
 
     std::size_t matched = 0;
     std::vector<std::string> unmatched;
+    std::set<std::string> have_clips;
     for (const sf2::data::archive_entry& entry : anim_entries) {
+        have_clips.insert(entry.name);
         if (file_stems.count(entry.name) != 0) {
             ++matched;
         } else {
             unmatched.push_back(entry.name);
+        }
+    }
+    std::set<std::string> have_dojo;
+    for (const sf2::data::archive_entry& entry : anim_dojo_entries) {
+        have_dojo.insert(entry.name);
+    }
+    std::vector<std::string> missing_stems;
+    for (const std::string& stem : file_stems) {
+        if (have_clips.count(stem) == 0 && have_dojo.count(stem) == 0) {
+            missing_stems.push_back(stem);
         }
     }
 
@@ -302,7 +315,9 @@ void cross_check_moves(const std::string& xml_dat_path,
             std::cout << "  " << unmatched[i] << "\n";
         }
     }
-    std::cout << "\n";
+    std::cout << "move stems without a clip (" << missing_stems.size() << "):";
+    for (const std::string& stem : missing_stems) std::cout << " " << stem;
+    std::cout << "\n\n";
 }
 
 } // namespace
@@ -325,7 +340,8 @@ int main(int argc, char** argv) {
         report_dojo_names(models_dojo_dat, "models_dojo.dat");
 
         const std::vector<sf2::data::archive_entry> anim_entries = load_archive(anim_dat);
-        cross_check_moves(xml_dat, anim_entries);
+        const std::vector<sf2::data::archive_entry> anim_dojo_entries = load_archive(anim_dojo_dat);
+        cross_check_moves(xml_dat, anim_entries, anim_dojo_entries);
 
         return 0;
     } catch (const std::exception& e) {

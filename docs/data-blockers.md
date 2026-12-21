@@ -2,7 +2,13 @@
 
 These items are **absent from the shipped archives** (not missing port code).
 The same data gap exists in the shipped JS data; the port mirrors the JS
-behavior for the available data.
+behavior for the available data. Verification status (2026-12-21):
+`anim_model_probe` reports the exact 29 moves.xml stems with no clip in either
+shipped animation archive (the 3 base stems below + 26 CDN-pack/unused stems);
+`quest-zones-probe` verifies all 14 absent CDN/raid quest files skip cleanly
+through the JS `Ixb` file-exists gate (0 registered, no crash);
+`scene_probe` verifies the 45 native location directories and the 3 missing
+dirs' absence parity. The external files themselves remain unavailable offline.
 
 ## 1. Missing animation clip stems (3)
 

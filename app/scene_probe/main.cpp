@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -394,12 +395,92 @@ void compare_with_oracle(const RenderResult& dojo, const std::string& report_pat
     std::cout << "  report written to " << report_path << "\n";
 }
 
+// Authored-data audit for EVERY shipped stage location directory: load each
+// params XML + page JSON set through the native LocationScene and require a
+// non-empty layer stack / arena. This covers the 6 locations whose oracle
+// screenshot is unreachable (dojo is covered by UI/state gates; Duel ZONE_2..6
+// hit a JS loader TypeError offline) and records parity for the 3 missing dirs
+// that are absent from the shipped web tree too.
+int audit_locations(const std::string& res_root) {
+    namespace fs = std::filesystem;
+    const fs::path loc = fs::path(res_root) / "locations";
+    int ok_count = 0;
+    int total = 0;
+    for (const auto& de : fs::directory_iterator(loc)) {
+        if (!de.is_directory()) continue;
+        const std::string name = de.path().filename().string();
+        if (name == "dojo_shop") continue;  // destination backdrop, not a stage
+        std::string params;
+        std::string base;
+        for (const auto& f : fs::directory_iterator(de.path())) {
+            if (!f.is_regular_file()) continue;
+            const std::string fn = f.path().filename().string();
+            if (fn.find("_params.") != std::string::npos &&
+                f.path().extension() == ".xml") {
+                params = f.path().string();
+                base = fn.substr(0, fn.find("_params."));
+                break;
+            }
+        }
+        if (params.empty()) continue;
+        ++total;
+        std::vector<std::pair<int, std::string>> pages;
+        for (const auto& f : fs::directory_iterator(de.path())) {
+            if (!f.is_regular_file() || f.path().extension() != ".json") continue;
+            const std::string fn = f.path().filename().string();
+            int page = -1;
+            if (fn.rfind(base + ".", 0) == 0) page = 1;
+            else if (fn.rfind(base + "-", 0) == 0) {
+                page = std::atoi(fn.c_str() + base.size() + 1);
+            }
+            if (page > 0) pages.push_back({page, f.path().string()});
+        }
+        std::sort(pages.begin(), pages.end(),
+                  [](const auto& a, const auto& b) { return a.first < b.first; });
+        std::vector<std::string> jsons;
+        for (const auto& pg : pages) jsons.push_back(pg.second);
+        bool ok = false;
+        int layers = 0;
+        float aw = 0.0f, ah = 0.0f;
+        try {
+            if (!jsons.empty()) {
+                sf2::scene::LocationScene scene;
+                scene.load(params, jsons, res_root);
+                layers = static_cast<int>(scene.layers().size());
+                aw = scene.arena_width();
+                ah = scene.arena_height();
+                ok = layers > 0 && aw > 0.0f;
+            }
+        } catch (const std::exception& e) {
+            std::cout << "  [locaudit] " << name << " EXCEPTION: " << e.what() << "\n";
+        }
+        std::cout << "[locaudit] " << name << " pages=" << jsons.size()
+                  << " layers=" << layers << " arena=" << aw << "x" << ah
+                  << " ok=" << (ok ? 1 : 0) << "\n";
+        if (ok) ++ok_count;
+    }
+    int absent_ok = 0;
+    for (const char* miss : {"new_year_dojo", "ruins_village_small",
+                             "waterfall_small"}) {
+        if (!fs::exists(loc / miss)) ++absent_ok;
+    }
+    std::cout << "[locaudit] missing-dir parity (absent in shipped JS): "
+              << absent_ok << "/3\n";
+    std::cout << "[locaudit] RESULT " << ok_count << "/" << total
+              << " locations loaded\n";
+    return (ok_count == total && total == 45 && absent_ok == 3) ? 0 : 1;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
     const std::string res_root = argc > 1 ? argv[1] : kDefaultRes;
     try {
         ensure_dir(kOutDir);
+        if (audit_locations(res_root) != 0) {
+            std::cerr << "scene_probe: location audit failed\n";
+            return 1;
+        }
 
         sf2::render::Renderer renderer;
         GLFWwindow* window = nullptr;

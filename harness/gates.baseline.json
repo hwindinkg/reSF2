@@ -1,7 +1,7 @@
 {
   "_meta": {
     "mode": "only",
-    "updated": "2026-12-20T13:55:22"
+    "updated": "2026-12-21T20:01:25"
   },
   "_retired": {
     "audio:dojo-demo": "dropped 2026-11-14: the oracle dojo-demo trace carries no audio at all (900 rows, plays=[] everywhere, audiodiag d=[] with the hook installed), so the metric compared the port against an empty play list. The same move's cues are recorded in boss-lynx, i.e. the preview model simply never dispatches them. Scenario marked no_audio=True."
@@ -1668,6 +1668,12 @@
       "commit": "2fb2ffc8",
       "reason": "new fast trigger-tag regression probe (Overheat/assistant cooldown)",
       "date": "2026-12-20T13:55:22"
+    },
+    "ui-pixel-pairs": {
+      "metric": 0,
+      "commit": "248d6edd",
+      "reason": "new screen pixel-pair gate (fresh fidelity-tour captures vs OracleShell main-screen shots; 10 pairs, worst cell 79.8 < bound 100)",
+      "date": "2026-12-21T20:01:25"
     }
   }
 }

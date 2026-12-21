@@ -1945,6 +1945,71 @@ def p_locmoon(text: str, oracle_rel: str = "reference/traces/ui/oracle_fight_sta
         " ".join(details), bound, worst_name)
 
 
+def p_uipixels(text: str) -> tuple[int, str]:
+    """Screen pixel-pair gate over the `--fidelity-tour` captures.
+
+    Pairs the fresh native `reference/traces/port_matrix/<screen>.png`
+    screenshots with the shipped OracleShell captures in
+    `reference/traces/ui/oracle_*.png` (main UI screens: dojo hub/menu, map,
+    shop tabs/detail, settings). Metric = number of pairs whose worst 16x9
+    grid cell mean-absolute-difference exceeds BOUND (100/255); measured
+    2026-12-21 full run: worst pair cell 96.3 (shop), settings 26.6.
+    """
+    import re as _re
+    if "ALL 41 STEPS DONE" not in text:
+        raise AnchorMissing("[fidelity] ALL 41 STEPS DONE")
+    try:
+        from PIL import Image
+        import numpy as _np
+    except Exception:
+        raise AnchorMissing("Pillow/numpy not installed for this interpreter")
+    pairs = [
+        ("dojo_hub", "reference/traces/ui/oracle_dojo_hub.png"),
+        ("dojo_menu_open", "reference/traces/ui/oracle_dojo_menu_open.png"),
+        ("map_zone1", "reference/traces/ui/oracle_map_zone1.png"),
+        ("shop_detail", "reference/traces/ui/oracle_shop_detail.png"),
+        ("shop_tab1", "reference/traces/ui/oracle_shop_tab1.png"),
+        ("shop_tab2", "reference/traces/ui/oracle_shop_tab2.png"),
+        ("shop_tab3", "reference/traces/ui/oracle_shop_tab3.png"),
+        ("shop_tab4", "reference/traces/ui/oracle_shop_tab4.png"),
+        ("shop_tab5", "reference/traces/ui/oracle_shop_tab5.png"),
+        ("settings", "reference/traces/ui/oracle_settings_a.png"),
+    ]
+    bound = 100.0
+    over = 0
+    details = []
+    worst_all = 0.0
+    for name, oracle_rel in pairs:
+        pa = ROOT / "reference" / "traces" / "port_matrix" / (name + ".png")
+        pb = ROOT / oracle_rel
+        if not pa.exists():
+            raise AnchorMissing(str(pa.relative_to(ROOT)))
+        if not pb.exists():
+            raise AnchorMissing(str(pb.relative_to(ROOT)))
+        a = _np.asarray(Image.open(pa).convert("RGB"), dtype=_np.int16)
+        b = _np.asarray(Image.open(pb).convert("RGB"), dtype=_np.int16)
+        h = min(a.shape[0], b.shape[0])
+        w = min(a.shape[1], b.shape[1])
+        a = a[:h, :w]
+        b = b[:h, :w]
+        d = _np.abs(a - b)
+        gx, gy = 16, 9
+        cw, ch = w // gx, h // gy
+        worst = 0.0
+        for cy in range(gy):
+            for cx in range(gx):
+                cell = d[cy * ch:(cy + 1) * ch, cx * cw:(cx + 1) * cw].mean()
+                if cell > worst:
+                    worst = float(cell)
+        details.append("%s=%.1f" % (name, worst))
+        if worst > worst_all:
+            worst_all = worst
+        if worst > bound:
+            over += 1
+    return over, "pairs=%d worst_cell=%.1f bound=%.0f (%s)" % (
+        len(pairs), worst_all, bound, " ".join(details))
+
+
 def p_dialog_rod(text: str) -> tuple[int, str]:
     """Side dialog: the rod's rows vs `oracle_ib_00.png`, caption excluded.
 
@@ -2681,6 +2746,7 @@ PARSERS = {
     "secondknife": p_secondknife,
     "dialogtone": p_dialog_tone,
   "stackprobe": p_stack_probe,
+  "uipixels": p_uipixels,
   "bootnav": p_boot_nav,
   "boottimeline": p_boot_timeline,
   "qoracle": p_quest_oracle,
@@ -3203,6 +3269,9 @@ FLAG_GATES: list[Gate] = [
          args=("notify", "--hidden"), env={"SF2_ROD_CHECK": "1"}),
     Gate("ui-tour", "gate", ("full",), "--ui-tour", 600, parser="tour:15"),
     Gate("fidelity-tour", "gate", ("full",), "--fidelity-tour", 600, parser="fidelity:41", env={"SF2_TRACE_CLOTH": "1"}),
+    # Screen pixel-pair gate reusing the fresh fidelity-tour captures: the 10
+    # state-paired main UI screens vs OracleShell shots (16x9 max cell <= 100).
+    Gate("ui-pixel-pairs", "gate", ("full",), "--fidelity-tour", 600, parser="uipixels", env={"SF2_TRACE_CLOTH": "1"}),
     Gate("headless-loop", "gate", ("full",), "--headless-loop", 700,
          parser="loop:13", solo=True, env={"SF2_NO_RENDER": "1"}),
     Gate("boss-hit-probe", "gate", ("full",), "--boss-hit-probe", 300, parser="boss_hit", env={"SF2_NO_RENDER": "1"}),

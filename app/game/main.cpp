@@ -39,6 +39,7 @@
 #include "app/app.hpp"
 #include "app/dev_flags.hpp"
 #include "app/item_catalog.hpp"
+#include "app/lang_table.hpp"
 namespace sf2::app {
 // Defined in core/app/screens.cpp (the fight-end grant).
 bool apply_fight_reward(App& app);
@@ -596,6 +597,45 @@ static bool quest_zones_probe_run(App& app) {
     auto fpks = q.fire(app, "RequestDownloadPacks", sf2::app::QuestJournal{});
     check(has(fpks, "DownloadPacksStart"),
           "packs.xml DownloadPacksStart fires on RequestDownloadPacks");
+
+    // External data parity: these 12 CDN-only quest extensions plus the raid
+    // chain / update_1_2_0_0 are absent from the shipped web XML dat and the
+    // extracted tree (docs/data-blockers.md). `load_quest_file` has the JS
+    // `Ixb` file-exists gate: attaching them must log the skip, register 0
+    // quests and leave every loaded-file list unchanged (no crash).
+    {
+        const char* kAbsent[] = {
+            "quest_extensions/dynamic_discounts.xml",
+            "quest_extensions/promotions.xml",
+            "quest_extensions/offers_quests.xml",
+            "quest_extensions/premium_packs.xml",
+            "quest_extensions/china_quests.xml",
+            "quest_extensions/switch_quests.xml",
+            "quest_extensions/f2p_quests.xml",
+            "quest_extensions/cashback_quests.xml",
+            "quest_extensions/eclipse_quests.xml",
+            "quest_extensions/zone_3/core.xml",
+            "quest_extensions/zone_4/core.xml",
+            "quest_extensions/zone_5/core.xml",
+            "quest_extensions/raid_quests.xml",
+            "quest_extensions/update_1_2_0_0.xml",
+        };
+        const std::size_t before = q.quest_count();
+        int skipped = 0;
+        for (const char* rel : kAbsent) {
+            sf2::app::QuestAction a;
+            a.tag = "AttachQuestFile";
+            a.attrs["File"] = rel;
+            QuestJournal j;
+            q.run_action_probe(app, {a}, j);
+            const auto& lf = q.loaded_files();
+            const bool listed = std::find(lf.begin(), lf.end(),
+                                          std::string(rel)) != lf.end();
+            if (!listed) ++skipped;
+        }
+        check(q.quest_count() == before && skipped == 14,
+              "14 absent CDN/raid quest files skip cleanly (parity with JS Ixb gate)");
+    }
 
     restore_save();
     const bool all = checks == passed;
@@ -14460,19 +14500,82 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                      app.language().c_str(), static_cast<double>(app.ui_text_scale()),
                      static_cast<double>(app.ui_text_spacing_scale()));
         std::fflush(stdout);
-        for (int k = 0; k < 5; ++k) {
+        int lp_fails = 0;
+        std::set<std::string> seen_langs;
+        for (int k = 0; k < 10; ++k) {
             settings_dialog_cycle_language(app);
+            const std::string lang = settings_dialog_language();
+            seen_langs.insert(lang);
+            const bool asian = lang == "ja" || lang == "ko" || lang == "ru";
+            const float want_a1 = asian ? 0.8f : 1.0f;
+            const float want_b1 = asian ? 1.2f : 1.0f;
+            const bool scale_ok =
+                std::fabs(app.ui_text_scale() - want_a1) < 1e-4f &&
+                std::fabs(app.ui_text_spacing_scale() - want_b1) < 1e-4f;
+            const bool restart_ok =
+                settings_dialog_restart_visible() == (lang != "ru");
+            const bool ok = scale_ok && restart_ok;
+            if (!ok) ++lp_fails;
             std::fprintf(stdout,
                          "[langprobe] cycle %d lang='%s' restart=%d ea.a1=%.2f "
-                         "ea.b1=%.2f\n",
-                         k + 1, settings_dialog_language().c_str(),
+                         "ea.b1=%.2f -> %s\n",
+                         k + 1, lang.c_str(),
                          settings_dialog_restart_visible() ? 1 : 0,
                          static_cast<double>(app.ui_text_scale()),
-                         static_cast<double>(app.ui_text_spacing_scale()));
+                         static_cast<double>(app.ui_text_spacing_scale()),
+                         ok ? "PASS" : "FAIL");
             std::fflush(stdout);
         }
+        if (seen_langs.size() != 10 || settings_dialog_language() != "ru") {
+            ++lp_fails;
+            std::fprintf(stdout,
+                         "[langprobe] FAIL cycle coverage distinct=%zu final='%s'\n",
+                         seen_langs.size(), settings_dialog_language().c_str());
+        }
+        // Every shipped language table parses through the native lang parser
+        // and resolves Settings_Language / Settings_Title; EN is the fallback.
+        {
+            const std::string dir = app.res_root() + "/lang";
+            std::map<std::string, std::string> files;
+            try {
+                for (const auto& entry : std::filesystem::directory_iterator(dir)) {
+                    const std::string name = entry.path().filename().string();
+                    const std::size_t dot = name.find('.');
+                    if (dot != std::string::npos &&
+                        entry.path().extension() == ".xml") {
+                        files[name.substr(0, dot)] = entry.path().string();
+                    }
+                }
+            } catch (const std::exception&) {
+            }
+            int table_ok = 0;
+            for (const char* lang : {"en", "de", "it", "fr", "pt", "ru",
+                                     "es", "tr", "ja", "ko"}) {
+                const auto it = files.find(lang);
+                bool ok = false;
+                if (it != files.end()) {
+                    sf2::app::lang_table_load(app.res_root(), lang, it->second);
+                    const std::string a = sf2::app::lang_text(
+                        app.res_root(), lang, "Settings_Language", "");
+                    const std::string b = sf2::app::lang_text(
+                        app.res_root(), lang, "Settings_Title", "");
+                    ok = !a.empty() && !b.empty();
+                }
+                if (ok) ++table_ok; else ++lp_fails;
+                std::fprintf(stdout, "[langprobe] table %s -> %s\n", lang,
+                             ok ? "PASS" : "FAIL");
+            }
+            const std::string fb = sf2::app::lang_text(
+                app.res_root(), "zz", "Settings_Language", "EN_FALLBACK");
+            const bool fb_ok = fb != "EN_FALLBACK";
+            if (!fb_ok) ++lp_fails;
+            std::fprintf(stdout,
+                         "[langprobe] tables=%d/10 fallback_en=%s -> %s\n",
+                         table_ok, fb_ok ? "PASS" : "FAIL",
+                         (lp_fails == 0) ? "PASS" : "FAIL");
+        }
         close_settings_dialog();
-        return 0;
+        return lp_fails == 0 ? 0 : 1;
     } else if (pause_probe) {
         // --- `--pause-probe`: the pause plates + the QUIT confirm ----------
         glfwHideWindow(app.renderer().window());

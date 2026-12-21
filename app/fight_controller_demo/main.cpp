@@ -436,6 +436,9 @@ void run_fight(sf2::render::Renderer& renderer, sf2::scene::LocationScene& scene
                b.player_spawn_x, b.player_spawn_y, b.enemy_spawn_x, b.enemy_spawn_y,
                b.max_hp, b.max_hp, roll01);
     fight.set_bounds(wall, wall_max, 0.0f);
+    // The fight screen normally calls `release_intro()` when the VS overlay
+    // ends; the demo has no overlay, so release the intro hold before ticking.
+    fight.release_intro();
     fight.set_auto_attack(true);  // the demo's simple auto-attack
 
     std::cout << "=== fight '" << b.name << "' rounds=" << b.rounds

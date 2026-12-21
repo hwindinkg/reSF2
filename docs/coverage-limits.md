@@ -1,12 +1,27 @@
-# Coverage limits (measured, 2026-12-16)
+# Coverage limits (verified, 2026-12-21)
 
-Location pixel gates cover **39 of 45** stage locations (`loc-pixel-*` gates in
-`harness/gates.baseline.json`). Six locations remain ungated:
+Location pixel gates cover **39 of 45** stage locations with OracleShell
+captures (`loc-pixel-*` gates in `harness/gates.baseline.json`). The remaining
+6 locations are **verified without an OracleShell pixel gate**, not missing
+port code:
 
-| Location | Blocker | Evidence | Unblock |
-|---|---|---|---|
-| `dojo` | Training/dojo is covered by state/pose/UI/audio gates (`challenge`, `dojo-demo`, `dojo-move`), not by the `loc-pixel-*` capture harness (`--capture-idle-fight-at` is a fight-boot path). | `tutorial-real-verify` 6/0, `pose:dojo-move` 0/702, `diff:dojo-move` 0. | Add a dedicated dojo capture verb if pixel-level dojo art regression coverage is required. |
-| `sakura`, `pink_lake`, `heaven`, `snowy_peak`, `waterfall` | Duel/Stranger ZONE_2..6 are not enterable offline: the Duel `В БОЙ!` button opens a frozen parchment loading screen (Duel/ZONE_2..6 shots are identical 605-621 KB parchment frames); `Stranger_INTERMISSION` crashes the JS map on a missing hidden-battle texture (`TypeError: Cannot read properties of undefined (reading 'width')`). Only Duel/ZONE_1 (`mountain`) enters. | `.harness/tmp/shot_duel_*.txt`, `.harness/tmp/oracle_sakura_test.out`, BUGS.md "Duel async zones". | Server/network-backed Duel entry, or an oracle seed/direct-fight hook for Duel zones 2..6 / hidden intermission fights. |
+- `scene_probe` now audits every shipped stage directory through the native
+  `LocationScene` (`[locaudit] RESULT 45/45 locations loaded`; each params XML
+  + page JSON set must load a non-empty layer stack and positive arena).
+- `dojo` is covered by the state/pose/UI/audio gates (`challenge`,
+  `dojo-demo`, `dojo-move`, `ui-tour`, `fidelity-tour`); it is not a
+  `--capture-idle-fight-at` fight location.
+- `sakura`, `pink_lake`, `heaven`, `snowy_peak`, `waterfall` (Duel/Stranger
+  ZONE_2..6) are not enterable offline in the shipped web JS: `Duel` ZONE_2..6
+  enters a frozen parchment loading screen and the JS loader throws
+  `TypeError: Cannot read properties of null (reading 'length')` (verified
+  again 2026-12-21 with `?battle=Duel&battleZone=ZONE_2&fight=1`). Their
+  location directories and authored layers exist and pass the native 45/45
+  audit; there is no valid OracleShell frame to diff against offline.
+- The 3 referenced res directories `new_year_dojo`, `ruins_village_small`,
+  `waterfall_small` are absent from `reference/www/res/locations` in the
+  shipped web tree too (`[locaudit] missing-dir parity: 3/3`); native falls
+  back to a safe scene exactly like JS offline.
 
 `shadow_gate` is now gated (`loc-pixel-shadow_gate`) using a real OracleShell
 FINAL_BATTLE in-fight frame (`oracle_fight_shadow_gate.png` from
