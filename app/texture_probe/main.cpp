@@ -537,6 +537,24 @@ void probe_metadata_hashes(const std::string& res_root) {
 } // namespace
 
 int main(int argc, char** argv) {
+    // `--decode-file <input> <output.png>`: decode one texture through the
+    // shared `decode_texture` dispatch and save RGBA (used by the synthetic
+    // DDS BC1/BC2/BC3 and KTX ETC1/ETC2/ETC2a8/a1 parity checks).
+    if (argc >= 4 && std::string(argv[1]) == "--decode-file") {
+        try {
+            sf2::data::Texture tex;
+            if (!sf2::data::decode_texture(argv[2], tex)) {
+                std::cerr << "texture_probe: decode_texture failed: " << argv[2] << "\n";
+                return 1;
+            }
+            std::cout << "decoded " << argv[2] << ": " << tex.w << "x" << tex.h << "\n";
+            save_png(argv[3], tex);
+            return 0;
+        } catch (const std::exception& e) {
+            std::cerr << "texture_probe: error: " << e.what() << "\n";
+            return 1;
+        }
+    }
     const std::string res_root = argc > 1 ? argv[1] : kDefaultRes;
     const std::string out_dir = "reference/extracted/textures";
 

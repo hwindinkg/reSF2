@@ -74,9 +74,9 @@ bool astc_block_dims(std::uint32_t internal, int* bw, int* bh) {
 
 // Modifier tables for individual/differential modes (Mesa etc1_modifier_tables).
 constexpr int kModifierTables[8][4] = {
-    {-8, -2, 2, 8},     {-17, -5, 5, 17},   {-29, -9, 9, 29},
-    {-42, -13, 13, 42}, {-60, -18, 18, 60}, {-80, -24, 24, 80},
-    {-106, -33, 33, 106}, {-183, -47, 47, 183},
+    {2, 8, -2, -8},       {5, 17, -5, -17},     {9, 29, -9, -29},
+    {13, 42, -13, -42},   {18, 60, -18, -60},   {24, 80, -24, -80},
+    {33, 106, -33, -106}, {47, 183, -47, -183},
 };
 
 // Punch-through transparent-block modifier tables (Mesa etc2_modifier_tables_non_opaque).
@@ -117,12 +117,13 @@ inline int eac_pixel_index(std::uint64_t idx48, int x, int y) {
     return static_cast<int>((idx48 >> bit) & 0x7);
 }
 
-void write_px(std::uint8_t* dst, int stride, int x, int y, int r, int g, int b, int a) {
+void write_px(std::uint8_t* dst, int stride, int x, int y, int r, int g, int b, int a,
+              bool write_alpha = true) {
     std::uint8_t* p = dst + (static_cast<std::size_t>(y) * stride + static_cast<std::size_t>(x)) * 4;
     p[0] = static_cast<std::uint8_t>(clamp255(r));
     p[1] = static_cast<std::uint8_t>(clamp255(g));
     p[2] = static_cast<std::uint8_t>(clamp255(b));
-    p[3] = static_cast<std::uint8_t>(a);
+    if (write_alpha) p[3] = static_cast<std::uint8_t>(a);
 }
 
 enum class etc_kind { etc1, etc2_rgb, etc2_rgba, etc2_rgba1 };
@@ -221,7 +222,7 @@ void parse_etc_rgb_block(const std::uint8_t* src, bool punchthrough, etc_block_s
 
 void fetch_etc_rgb_texel(const etc_block_state& s, const std::uint8_t* src, bool punchthrough,
                          std::uint8_t* dst, int stride, int bx, int by,
-                         int x, int y) {
+                         int x, int y, bool write_alpha = true) {
     const std::uint32_t word = (std::uint32_t(src[4]) << 24) | (std::uint32_t(src[5]) << 16) |
                                (std::uint32_t(src[6]) << 8) | std::uint32_t(src[7]);
     const int idx = pixel_index(word, x, y);
@@ -230,7 +231,7 @@ void fetch_etc_rgb_texel(const etc_block_state& s, const std::uint8_t* src, bool
     if (s.ind_mode || s.diff_mode) {
         if (punchthrough) {
             if (!s.opaque && idx == 2) {
-                write_px(dst, stride, bx + x, by + y, 0, 0, 0, 0);
+                write_px(dst, stride, bx * 4 + x, by * 4 + y, 0, 0, 0, 0, write_alpha);
                 return;
             }
         }
@@ -240,16 +241,16 @@ void fetch_etc_rgb_texel(const etc_block_state& s, const std::uint8_t* src, bool
         r = base[0] + mod;
         g = base[1] + mod;
         b = base[2] + mod;
-        write_px(dst, stride, bx + x, by + y, r, g, b, 255);
+        write_px(dst, stride, bx * 4 + x, by * 4 + y, r, g, b, 255, write_alpha);
     } else if (s.t_mode || s.h_mode) {
         if (punchthrough) {
             if (!s.opaque && idx == 2) {
-                write_px(dst, stride, bx + x, by + y, 0, 0, 0, 0);
+                write_px(dst, stride, bx * 4 + x, by * 4 + y, 0, 0, 0, 0, write_alpha);
                 return;
             }
         }
-        write_px(dst, stride, bx + x, by + y, s.paint_colors[idx][0], s.paint_colors[idx][1],
-                 s.paint_colors[idx][2], 255);
+        write_px(dst, stride, bx * 4 + x, by * 4 + y, s.paint_colors[idx][0], s.paint_colors[idx][1],
+                 s.paint_colors[idx][2], 255, write_alpha);
     } else if (s.planar_mode) {
         auto ext6 = [](int v) { return (v << 2) | (v >> 4); };
         auto ext7 = [](int v) { return (v << 1) | (v >> 6); };
@@ -268,7 +269,7 @@ void fetch_etc_rgb_texel(const etc_block_state& s, const std::uint8_t* src, bool
         const int red = (x * (Rh8 - R8) + y * (Rv8 - R8) + 4 * R8 + 2) >> 2;
         const int green = (x * (Gh8 - G8) + y * (Gv8 - G8) + 4 * G8 + 2) >> 2;
         const int blue = (x * (Bh8 - B8) + y * (Bv8 - B8) + 4 * B8 + 2) >> 2;
-        write_px(dst, stride, bx + x, by + y, red, green, blue, 255);
+        write_px(dst, stride, bx * 4 + x, by * 4 + y, red, green, blue, 255, write_alpha);
     }
 }
 
@@ -339,7 +340,7 @@ void decode_etc2_rgba_texture(const std::uint8_t* data, std::size_t data_size,
                 for (int x = 0; x < 4; ++x) {
                     if (bx * 4 + x < width && by * 4 + y < height) {
                         fetch_etc_rgb_texel(s, src + 8, false, tex.rgba.data(), width,
-                                            bx, by, x, y);
+                                            bx, by, x, y, /*write_alpha=*/false);
                     }
                 }
             }

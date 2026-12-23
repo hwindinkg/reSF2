@@ -19,7 +19,7 @@ Measured gates/coverage (auto-generated from `harness/gates.baseline.json`; see 
 | Known non-zero baselines | **0** | all 283 baselines at 0; the 14 direct-boot UI-stack gates anchor on the shared post-boot top screen/state and compare the full visible stack depth + every post-anchor transition (oracle boot-navigation prefix reported, not counted; native stack-shift history model gated by `screen-stack-probe`; full boot/loader state timeline gated by `ui-boot-nav` (15/15 transitions); navigation covered by `ui-tour` 15/15 and `fidelity-tour` 41/41; dojo viewer mapping in [coverage limits](docs/coverage-limits.md)) |
 | Missing shipped artifacts | 29 move stems without clips (3 base + 26 CDN/_UNUSED_), 12 CDN quest files, raid tree, 3 location dirs (offline) | external data blockers; skip parity measured, content absent; unblock path: [docs/data-blockers.md](docs/data-blockers.md) |
 
-File-LOC classification (conservative): **54% verified** of 158311 measured lines, 42% ported but unverified, 5% missing (7375 lines). Checklist: 106 of 113 items; every gap below is documented in BUGS.md. The treemap tiles are per-file (area = lines of code, colour = verified / ported / missing). This LOC percentage is file bookkeeping, not the fraction of whole-game logic proven 1:1.
+File-LOC classification (conservative): **54% verified** of 158505 measured lines, 42% ported but unverified, 5% missing (7375 lines). Checklist: 106 of 113 items; every gap below is documented in BUGS.md. The treemap tiles are per-file (area = lines of code, colour = verified / ported / missing). This LOC percentage is file bookkeeping, not the fraction of whole-game logic proven 1:1.
 
 Reference: the shipped `sf2.readable.js`.
 
@@ -35,7 +35,7 @@ Reference: the shipped `sf2.readable.js`.
 | **Audio** | 🟥 | 0% | 100% | 0% | - |
 | **Save & input** | 🟥 | 38% | 62% | 0% | - |
 | **Localization** | 🟥 | 52% | 0% | 48% | `core/app/lang_table.hpp` verified by `lang-tables-probe`: 10/10 tables parse with JS Map.set last-wins duplicates (`dlgCNY24_Story_Sensei2` last val… (details: BUGS.md) |
-| **Harness & verification** | 🟨 | 73% | 27% | 0% | - |
+| **Harness & verification** | 🟨 | 72% | 28% | 0% | - |
 | **Player reports (2026-11-29)** | 🟩 | 100% (checklist) | - | - | - |
 | **overall** | 🟥 | **54%** | 42% | 5% | - |
 
@@ -63,19 +63,19 @@ Percentages are LOC-weighted over the per-file classification (FILES in `harness
 | `core/app` | 57006 | 18 |
 | `core/scene` | 49985 | 35 |
 | `app/game` | 23410 | 1 |
-| `core/data` | 2173 | 20 |
+| `core/data` | 2176 | 20 |
 | `core/audio` | 1363 | 4 |
 | `app/ai_golden` | 1099 | 1 |
 | `core/render` | 773 | 7 |
 | `app/fight_controller_demo` | 709 | 1 |
 | `app/fight_demo` | 703 | 1 |
 | `app/move_demo` | 590 | 1 |
-| `app/texture_probe` | 558 | 1 |
+| `app/texture_probe` | 576 | 1 |
 | `app/scene_probe` | 516 | 1 |
 | `app/fighter_probe` | 498 | 1 |
 | `app/anim_model_probe` | 381 | 1 |
 | `app/move_probe` | 296 | 1 |
 | `app/asset_explorer` | 263 | 1 |
 | `app/ai_demo` | 241 | 1 |
-| **total** | **140564** | |
+| **total** | **140585** | |
 <!-- STATUS:END -->

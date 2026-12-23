@@ -63,8 +63,10 @@ void decode_bc1_block(const std::uint8_t* src, std::uint8_t* dst, bool is_bc1,
     std::uint8_t colors[4][3];
     expand565(c0, colors[0]);
     expand565(c1, colors[1]);
-    if (c0 > c1) {
-        // 4-color mode: 2/3 c0 + 1/3 c1 and 1/3 c0 + 2/3 c1.
+    if (c0 > c1 || !is_bc1) {
+        // 4-color mode: 2/3 c0 + 1/3 c1 and 1/3 c0 + 2/3 c1. BC2/BC3
+        // ALWAYS use 4-color mode regardless of c0/c1 ordering (the BC1
+        // 3-color+transparent mode only exists for DXT1/BC1).
         for (int i = 0; i < 3; ++i) {
             colors[2][i] = static_cast<std::uint8_t>((2 * colors[0][i] + colors[1][i]) / 3);
             colors[3][i] = static_cast<std::uint8_t>((colors[0][i] + 2 * colors[1][i]) / 3);

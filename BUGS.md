@@ -12676,3 +12676,14 @@ Full prior wording of long readiness entries; current status is in SYSTEMS.
   * Atlas JSON: hash of meta + every frame field for all 145 shipped atlas JSONs vs independent Python parser: 145/145 exact.
 - FILES: `core/data/ktx.cpp` (519), `font.cpp` (269), `atlas.cpp` (44) moved `ported -> verified`. Residual unresolved: KTX ETC1/ETC2 branches (all shipped KTX are ASTC) and DDS BC1/BC2 branches (all shipped DDS are BC3) remain untested by shipped assets; font.hpp/atlas.hpp headers stay ported declarations.
 - Check: `python harness/gates.py --only asset-decoders` -> OK baseline=0 now=0; output `ktx_astc=5/5 (max|d|<=1), fonts=22/22 exact, atlas=145/145 exact`.
+
+
+### Synthetic decoder branches: DDS BC1/BC2 + KTX ETC1/ETC2 fixes (2026-12-23)
+
+- **DDS BC2/BC3 c0<=c1 bug** (`core/data/dds.cpp`): `decode_bc1_block` chose the BC1 3-color (black index 3) branch whenever `c0 <= c1` even for BC2/BC3, which must always use 4-color interpolation. Shipped item DDS samples happened to use c0>c1; synthetic DXT3/DXT5 now caught it (maxdiff 170, 16 px). Fix: `if (c0 > c1 || !is_bc1)`. Result: synthetic DXT1/DXT3/DXT5 3/3 exact vs Pillow (maxdiff 0).
+- **Three real ETC bugs in `core/data/ktx.cpp`** (unused by shipped ASTC files, caught by synthetic ETC1/ETC2 blocks vs `texture2ddecoder`):
+  1. `kModifierTables` order was `{-8,-2,2,8}` etc vs spec `{2,8,-2,-8}` (all ETC colors wrong; zero block decoded black vs +2).
+  2. `fetch_etc_rgb_texel` wrote `bx + x` / `by + y` instead of `bx*4 + x` / `by*4 + y` (blocks overlapped into a 5x5 patch for 8x8).
+  3. `decode_etc2_rgba_texture` then called the color fetch which unconditionally overwrote EAC alpha with 255 (same pattern as the DDS alpha bug).
+  Fixes: corrected tables, pixel offsets, added `write_alpha=false` for ETC2 RGBA color fetch. Result: synthetic ETC1, ETC2 RGB, ETC2 RGBA exact (maxdiff 0), ETC2 punchthrough alpha1 exact on alpha+visible RGB (transparent RGB ignored per spec).
+- Gate `asset-decoders` extended: `synth_dds=3/3 exact, synth_etc=4/4 exact`; `texture_probe` gained `--decode-file <in> <out.png>`. Rebuild of `texture_probe` and `game.exe`; docs/coverage-limits.md updated.

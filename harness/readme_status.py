@@ -57,8 +57,9 @@ SYSTEMS: list[tuple[str, list[tuple[str, bool]]]] = [
          "exact vs Pillow (maxdiff 0; fixed DDS alpha bug 2026-12-23); KTX "
          "ASTC 5/5 samples vs texture2ddecoder max|d|<=1 on 5x4/8x6/8x8/12x12; "
          "BMFont 22/22 all-field hashes exact; atlas JSON 145/145 all-field "
-         "hashes exact. Unused shipped-absent branches (ETC1/ETC2, DDS "
-         "BC1/BC2) remain untested", True),
+         "hashes exact; synthetic DDS BC1/BC2/BC3 3/3 exact vs Pillow and "
+         "KTX ETC1/ETC2/ETC2A8/ETC2A1 4/4 exact on visible RGB+alpha vs "
+         "texture2ddecoder (ETC2A1 transparent RGB ignored per spec)", True),
         ("530 unique animation clips (566 archive entries = 530 unique + "
          "36 identical duplicates; dojo 36 entries overlap the 530 names)",
          True),

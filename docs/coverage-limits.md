@@ -85,12 +85,24 @@ native decoded/parsed output against independent references:
 - Atlas JSON: all 145 shipped atlas JSONs parsed independently in Python and
   compared by FNV-1a over meta + every frame (name/x/y/w/h/rotated/trimmed/
   sourceSize/spriteSourceSize): 145/145 exact.
+- Synthetic DDS DXT1/DXT3/DXT5 (`--decode-file` vs Pillow): 3/3 exact; covers
+  BC1 4/3-color, BC2/BC3 forced 4-color with c0<=c1, and alpha interpolation.
+  This found and fixed a real DDS bug: `decode_bc1_block` used the 3-color
+  (black index 3) branch for BC2/BC3 blocks with c0<=c1, although BC2/BC3
+  must always use 4-color interpolation.
+- Synthetic KTX ETC1 / ETC2 RGB / ETC2 RGBA (EAC) / ETC2 punchthrough alpha1
+  blocks vs `texture2ddecoder`: 4/4 exact on visible RGB+alpha (ETC2A1
+  transparent pixels have unspecified RGB per spec and are ignored). This
+  found and fixed three real ETC bugs in `core/data/ktx.cpp`: wrong modifier
+  table order (all ETC colors wrong), ETC block write offsets used block
+  index instead of `bx*4/by*4` (blocks overlapped), and ETC2 RGBA alpha was
+  overwritten by the color fetch (opaque instead of EAC alpha).
 
 `core/data/webp.cpp`, `png.cpp`, `dds.cpp`, `texture.cpp`, `ktx.cpp`,
 `font.cpp`, `atlas.cpp` are now `verified` because of this dedicated
-baseline-0 gate. Residual untested branches: KTX ETC1/ETC2 (all shipped KTX
-files are ASTC) and DDS BC1/BC2 (all shipped DDS files are BC3); font/atlas
-headers remain `ported` declarations.
+baseline-0 gate. Shipped assets contain only ASTC KTX and BC3 DDS, so the
+synthetic samples are the coverage for ETC1/ETC2 and BC1/BC2 branches;
+font/atlas headers remain `ported` declarations.
 
 ## UI stack comparison for direct-boot scenarios
 

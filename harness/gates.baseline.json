@@ -1702,8 +1702,8 @@
     "asset-decoders": {
       "metric": 0,
       "commit": "de4db3a5",
-      "reason": "independent decoder parity: native WebP (arena+dojo), PNG (fight/ui indexed), DDS (3 BC3 item icons) decoded RGBA == Pillow exactly (maxdiff 0; 6/6 exact, 6 sanity checks); caught/fixed DDS BC2/BC3 alpha overwrite (was alpha=255 everywhere) 2026-12-23",
-      "date": "2026-12-23T13:00:00"
+      "reason": "independent decoder parity: WebP(2)+PNG(1)+DDS BC3(3) exact vs Pillow; KTX ASTC 5/5 max|d|<=1; BMFont 22/22 + atlas 145/145 all-field hashes exact; synthetic DDS BC1/2/3 3/3 exact vs Pillow; synthetic KTX ETC1/ETC2/ETC2A8/ETC2A1 4/4 exact on visible RGB+alpha vs texture2ddecoder (fixed DDS alpha/BC2 c0<=c1 + ETC tables/offsets/alpha) 2026-12-23",
+      "date": "2026-12-23T13:40:00"
     }
   }
 }
