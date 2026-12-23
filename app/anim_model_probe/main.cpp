@@ -303,7 +303,37 @@ void cross_check_moves(const std::string& xml_dat_path,
         }
     }
 
+    // The runtime registry (`fight_assets.clips`, std::map::emplace) is keyed
+    // by clip name: duplicate archive entries collapse. `animations.dat`
+    // ships 566 entries / 530 unique names (36 duplicates); every duplicate
+    // is byte-identical and the 36 dojo entry names overlap those 530, so the
+    // merged registry is 530 unique clips (app log `clips=530`).
+    std::map<std::string, const sf2::data::archive_entry*> first_seen;
+    std::size_t duplicate_entries = 0;
+    std::size_t duplicate_identical = 0;
+    for (const sf2::data::archive_entry& entry : anim_entries) {
+        auto it = first_seen.find(entry.name);
+        if (it == first_seen.end()) {
+            first_seen.emplace(entry.name, &entry);
+        } else {
+            ++duplicate_entries;
+            if (it->second->data == entry.data) ++duplicate_identical;
+        }
+    }
+    std::size_t dojo_overlap = 0;
+    for (const sf2::data::archive_entry& entry : anim_dojo_entries) {
+        if (first_seen.count(entry.name) != 0) ++dojo_overlap;
+    }
+    std::set<std::string> union_names = have_clips;
+    union_names.insert(have_dojo.begin(), have_dojo.end());
     std::cout << "=== sanity cross-check (animation names vs moves.xml FileName) ===\n";
+    std::cout << "animations: " << anim_entries.size()
+              << "  unique names: " << first_seen.size()
+              << "  duplicate entries: " << duplicate_entries
+              << " (identical bytes: " << duplicate_identical << ")\n";
+    std::cout << "dojo entries: " << anim_dojo_entries.size()
+              << "  overlap with animations: " << dojo_overlap
+              << "  unique merged clips: " << union_names.size() << "\n";
     std::cout << "animations: " << anim_entries.size()
               << "  unique moves.xml FileName stems: " << file_stems.size() << "\n";
     std::cout << "animations matching a moves.xml FileName: " << matched << " / "

@@ -52,13 +52,17 @@ EXTENDED_POSE_FRAMES = 1913     # aligned frames in the extended challenge windo
 SYSTEMS: list[tuple[str, list[tuple[str, bool]]]] = [
     ("Assets & archives", [
         ("zstd containers and `*.b22c72ff.dat` archives", True),
-        ("530 animation clips", True),
-        ("clip-stem parity verified: `ranged_potion_throw_weapon`, "
-         "`magic_empty`, `simple_idle_anim` (+26 CDN-pack/unused move stems) "
-         "are absent from BOTH shipped archives and moves.xml resolves no "
-         "clip on either side (`anim_model_probe`: 29 missing stems, "
-         "docs/data-blockers.md)", True),
-        ("1030 / 1048 moves from moves.xml", True),
+        ("530 unique animation clips (566 archive entries = 530 unique + "
+         "36 identical duplicates; dojo 36 entries overlap the 530 names)",
+         True),
+        ("29 moves.xml clip stems have no clip in EITHER shipped animation "
+         "archive (3 base: `ranged_potion_throw_weapon`, `magic_empty`, "
+         "`simple_idle_anim`; plus 26 CDN-pack/`_UNUSED_` stems) - JS and "
+         "native both resolve no clip; external data blocker, not a port "
+         "defect (docs/data-blockers.md; `anim_model_probe` 566 entries / "
+         "530 unique)", False),
+        ("moves.xml: 1048 `<Move>` parsed; 1030 active after JS `PackName` "
+         "filter drops the 18 `_UNUSED_` moves", True),
         ("731 items / 108 battles / 14 tactics", True),
         ("UI + location atlases, sounds, music", True),
     ]),
@@ -66,10 +70,12 @@ SYSTEMS: list[tuple[str, list[tuple[str, bool]]]] = [
         ("atlas pages, sprites, Sequention", True),
         ("skinned models (205 bones / 247 tris)", True),
         ("location layers (moon / bamboo / arena / autumn / dojo)", True),
-        ("all 45 stage locations verified: 39 OracleShell pixel gates + "
-         "native LocationScene authored-data audit for every location "
-         "(`scene_probe`: locaudit 45/45; the 3 absent res dirs are absent "
-         "in shipped JS too; see docs/coverage-limits.md)", True),
+        ("6 of 45 stage locations have NO OracleShell pixel gate (39 gated): "
+         "`dojo` is covered only by state/pose/UI gates; the 5 Duel/Stranger "
+         "locations (`sakura`, `pink_lake`, `heaven`, `snowy_peak`, "
+         "`waterfall`) are only data-load audited by `scene_probe` (45/45 "
+         "loaded), not visually verified; 3 referenced res dirs are absent "
+         "on both sides (docs/coverage-limits.md)", False),
         ("moon disc matches the oracle (best shift 0,0; the disc differs "
          "by 1-7 luminance, 0 strong diffs in rows 140-290)", True),
     ]),
@@ -86,11 +92,12 @@ SYSTEMS: list[tuple[str, list[tuple[str, bool]]]] = [
          "cloth/chain nodes within tolerance)", True),
         ("extended challenge window (`diff:challenge-long`): 0 divergences; "
          "history moved to BUGS.md (2026-12-20)", True),
-        ("extended challenge window fully gated: `diff:challenge-long` 0, "
-         "`pose:challenge-long` 0/1913, `posevel:challenge-long` 0/1913, "
-         "`cam:challenge-long` 0/1913 (all baselines 0; BUGS.md)", True),
-        ("Gc-pump RNG draw multiplicity measured at parity on the standard "
-         "and extended challenge windows (state diff 0; BUGS.md)", True),
+        ("extended challenge window (`challenge-long`): diff/pose/posevel/cam/"
+         "sub/ui/audio/posres gates all baseline 0 on 1913 frames (full run "
+         "2026-12-21 OK)", True),
+        ("Gc-pump RNG draw multiplicity is directly measured only on the "
+         "standard window; `challenge-long` is covered by state diff 0 but "
+         "has no standalone draw-multiplicity check (BUGS.md)", False),
         ("`sep_x` gated on ragdoll frames too (`sep_x_rag`: 0/700 over 0.05u "
          "tolerance on dojo-move)", True),
         ("pose/posevel coverage extended to every campaign scenario; all gates "
@@ -170,11 +177,13 @@ SYSTEMS: list[tuple[str, list[tuple[str, bool]]]] = [
     ]),
     ("UI & screens", [
         ("fight HUD: bars, portraits, names, style meter", True),
-        ("`ui-tour` 15/15, `fidelity-tour` 40/40", True),
-        ("screen pixel-parity gate added: `ui-pixel-pairs` compares fresh "
-         "fidelity-tour captures of 10 main UI screens (dojo hub/menu, map, "
-         "shop tabs/detail, settings) against OracleShell shots "
-         "(worst 16x9 cell 96.3 < bound 100, baseline 0)", True),
+        ("`ui-tour` 15/15, `fidelity-tour` 41/41", True),
+        ("UI navigation is gated (`ui-tour`, `fidelity-tour` 41/41) but there "
+         "is NO strict/state-matched pixel parity: `ui-pixel-pairs` is a coarse "
+         "10-screen 16x9-cell bound (<=100/255, worst 96.3, shop captures carry "
+         "the tutorial callout and differ in state; cross-oracle wrong-screen "
+         "diffs 96-149); fight/pause/results and localized text pixels are "
+         "ungated (docs/coverage-limits.md)", False),
         ("za rail open/close proven on every main screen incl. the JS "
          "`un` settings dialog over the host (`za-nav-verify` gate 5/5; the "
          "earlier 0/5 was fixed probe coordinates missing the expanded rail "
@@ -237,12 +246,17 @@ SYSTEMS: list[tuple[str, list[tuple[str, bool]]]] = [
         ("37 `quest-oracle-*` gates cover Zone2-7 chains, bosses, final battle, "
          "hardmode, Denomination, Shroud, Cypher, Challenge, PremiumPack and loss "
          "paths against real OracleShell saves/dialogs", True),
-        ("12 CDN-fetched quest files are absent in the shipped web snapshot "
-         "on both sides (`quest-zones-probe`: 14 absent CDN/raid files skip "
-         "cleanly via the JS Ixb gate; docs/data-blockers.md)", True),
-        ("raid chain/update_1_2_0_0 parity verified: absent from the web "
-         "snapshot, `RaidsSupport=0` matches JS, missing attaches skip and "
-         "`DownloadPack`/`RaidIndicateRaidBtn` are known/inert", True),
+        ("12 CDN-fetched quest files are absent in the shipped snapshot "
+         "(`dynamic_discounts`, `promotions`, `offers_quests`, `premium_packs`, "
+         "`china_quests`, `switch_quests`, `f2p_quests`, `cashback_quests`, "
+         "`eclipse_quests`, `zone_3/4/5` core): native skip parity is verified "
+         "(`quest-zones-probe` 14 absent files leave the loaded set unchanged, "
+         "matching JS `L3` try/catch load); content remains unavailable "
+         "offline (docs/data-blockers.md)", False),
+        ("raid chain (`raid_quests`, `update_1_2_0_0`) is absent from the "
+         "shipped snapshot; `RaidsSupport=0` JS/native source parity and skip "
+         "behavior are verified; the raid content itself is unavailable offline "
+         "(docs/data-blockers.md)", False),
     ]),
     ("Audio", [
         ("bus, voice pool (2 loops + 16 one-shots), de-dup", True),
@@ -252,11 +266,15 @@ SYSTEMS: list[tuple[str, list[tuple[str, bool]]]] = [
     ]),
     ("Save & input", [
         ("`save-fields-probe`, save round-trip", True),
-        ("`input-tape` 173/173, 15-frame tap buffer", True),
+        ("`input-tape` 172/172, 15-frame tap buffer", True),
         ("keyboard / gamepad / touch, rebinding", True),
     ]),
     ("Localization", [
         ("RU/EN, fighter names and the VS intro", True),
+        ("10 language tables parse/load/cycle and duplicate Title last-wins "
+         "matches JS (`settings-lang-probe`, 4870-4893 unique entries/table); "
+         "localized text PIXEL parity is ungated beyond the default captures",
+         False),
     ]),
     ("Harness & verification", [
         # `--full` is GREEN as of 2026-11-17: the one red gate was
@@ -334,18 +352,18 @@ FILES: list[tuple[str, list[tuple[str, str, str, float]]]] = [
     ("Assets & archives", [
         ("core/data/anim_archive.cpp", "", "verified", 0),
         ("core/data/anim_archive.hpp", "", "verified", 0),
-        ("core/data/atlas.cpp", "", "verified", 0),
-        ("core/data/atlas.hpp", "", "verified", 0),
-        ("core/data/codec.hpp", "", "verified", 0),
-        ("core/data/dds.cpp", "", "verified", 0),
-        ("core/data/font.cpp", "", "verified", 0),
-        ("core/data/font.hpp", "", "verified", 0),
-        ("core/data/ktx.cpp", "", "verified", 0),
-        ("core/data/png.cpp", "", "verified", 0),
-        ("core/data/sf2_envelope.hpp", "", "verified", 0),
-        ("core/data/texture.cpp", "", "verified", 0),
-        ("core/data/texture.hpp", "", "verified", 0),
-        ("core/data/webp.cpp", "", "verified", 0),
+        ("core/data/atlas.cpp", "", "ported", 0),
+        ("core/data/atlas.hpp", "", "ported", 0),
+        ("core/data/codec.hpp", "", "ported", 0),
+        ("core/data/dds.cpp", "", "ported", 0),
+        ("core/data/font.cpp", "", "ported", 0),
+        ("core/data/font.hpp", "", "ported", 0),
+        ("core/data/ktx.cpp", "", "ported", 0),
+        ("core/data/png.cpp", "", "ported", 0),
+        ("core/data/sf2_envelope.hpp", "", "ported", 0),
+        ("core/data/texture.cpp", "", "ported", 0),
+        ("core/data/texture.hpp", "", "ported", 0),
+        ("core/data/webp.cpp", "", "ported", 0),
         ("core/data/xml_archive.cpp", "", "verified", 0),
         ("core/data/xml_archive.hpp", "", "verified", 0),
         ("core/data/xml_doc.cpp", "", "verified", 0),
@@ -354,22 +372,28 @@ FILES: list[tuple[str, list[tuple[str, str, str, float]]]] = [
         ("core/data/zstd_stream.hpp", "", "verified", 0),
         ("core/app/item_catalog.cpp", "", "verified", 0),
         ("core/app/item_catalog.hpp", "", "verified", 0),
-        ("core/app/fight_assets.hpp", "", "verified", 0),
+        ("core/app/fight_assets.hpp", "", "ported", 0),
+        # 3 clip stems absent from both shipped archives (BUGS: RootPotion/
+        # Blackness data gap); sized as one average loader file.
+        ("", "3 clip stems absent from archives", "missing", 600),
     ]),
     ("Rendering", [
-        ("core/render/gl.cpp", "", "verified", 0),
-        ("core/render/gl.hpp", "", "verified", 0),
-        ("core/render/gl_types.hpp", "", "verified", 0),
-        ("core/render/sprite_batch.cpp", "", "verified", 0),
-        ("core/render/sprite_batch.hpp", "", "verified", 0),
-        ("core/render/texture_gpu.cpp", "", "verified", 0),
-        ("core/render/texture_gpu.hpp", "", "verified", 0),
-        ("core/scene/renderer.cpp", "", "verified", 0),
-        ("core/scene/renderer.hpp", "", "verified", 0),
-        ("core/scene/sprite.cpp", "", "verified", 0),
-        ("core/scene/sprite.hpp", "", "verified", 0),
-        ("core/scene/location_scene.cpp", "", "verified", 0),
-        ("core/scene/location_scene.hpp", "", "verified", 0),
+        ("core/render/gl.cpp", "", "ported", 0),
+        ("core/render/gl.hpp", "", "ported", 0),
+        ("core/render/gl_types.hpp", "", "ported", 0),
+        ("core/render/sprite_batch.cpp", "", "ported", 0),
+        ("core/render/sprite_batch.hpp", "", "ported", 0),
+        ("core/render/texture_gpu.cpp", "", "ported", 0),
+        ("core/render/texture_gpu.hpp", "", "ported", 0),
+        ("core/scene/renderer.cpp", "", "ported", 0),
+        ("core/scene/renderer.hpp", "", "ported", 0),
+        ("core/scene/sprite.cpp", "", "ported", 0),
+        ("core/scene/sprite.hpp", "", "ported", 0),
+        ("core/scene/location_scene.cpp", "", "ported", 0),
+        ("core/scene/location_scene.hpp", "", "ported", 0),
+        # 6 of 45 locations pixel-unverified (39 gated); sized as location_scene.cpp.
+        ("", "6/45 locations pixel-unverified; 3 res dirs missing",
+         "missing", 1375),
     ]),
     ("Animation & physics", [
         ("core/scene/fighter.cpp", "", "verified", 0),
@@ -380,9 +404,9 @@ FILES: list[tuple[str, list[tuple[str, str, str, float]]]] = [
         ("core/scene/move_def.hpp", "", "verified", 0),
         ("core/scene/conditions.cpp", "", "verified", 0),
         ("core/scene/conditions.hpp", "", "verified", 0),
-        ("core/scene/model.cpp", "", "verified", 0),
-        ("core/scene/model.hpp", "", "verified", 0),
-        ("core/scene/node.hpp", "", "verified", 0),
+        ("core/scene/model.cpp", "", "ported", 0),
+        ("core/scene/model.hpp", "", "ported", 0),
+        ("core/scene/node.hpp", "", "ported", 0),
         ("core/scene/shared_rng.hpp", "", "verified", 0),
         ("core/scene/achievement_session.hpp", "", "verified", 0),
     ]),
@@ -395,79 +419,87 @@ FILES: list[tuple[str, list[tuple[str, str, str, float]]]] = [
         ("core/scene/effects.hpp", "", "verified", 0),
         ("core/scene/magic_effects.cpp", "", "verified", 0),
         ("core/scene/magic_effects.hpp", "", "verified", 0),
-        ("core/scene/trigger.hpp", "", "verified", 0),
-        ("core/scene/perks.hpp", "", "verified", 0),
+        ("core/scene/trigger.hpp", "", "ported", 0),
+        ("core/scene/perks.hpp", "", "ported", 0),
         ("core/scene/modes.hpp", "", "verified", 0),
         ("core/scene/fight_camera_sya.hpp", "", "verified", 0),
-        ("core/scene/combat_decide.hpp", "", "verified", 0),
+        ("core/scene/combat_decide.hpp", "", "ported", 0),
     ]),
     ("AI", [
-        ("core/scene/ai.cpp", "", "verified", 0),
-        ("core/scene/ai.hpp", "", "verified", 0),
+        ("core/scene/ai.cpp", "", "ported", 0),
+        ("core/scene/ai.hpp", "", "ported", 0),
         ("core/scene/ai_controller.cpp", "", "verified", 0),
     ]),
     ("UI & screens", [
-        ("core/app/screens.cpp", "", "verified", 0),
-        ("core/app/screens.hpp", "", "verified", 0),
-        ("core/app/screen_manager.cpp", "", "verified", 0),
-        ("core/app/screen_manager.hpp", "", "verified", 0),
-        ("core/app/act_player.hpp", "", "verified", 0),
-        ("core/app/quest_panel.hpp", "", "verified", 0),
-        ("core/app/debug_overlay.hpp", "", "verified", 0),
+        ("core/app/screens.cpp", "", "ported", 0),
+        ("core/app/screens.hpp", "", "ported", 0),
+        ("core/app/screen_manager.cpp", "", "ported", 0),
+        ("core/app/screen_manager.hpp", "", "ported", 0),
+        ("core/app/act_player.hpp", "", "ported", 0),
+        ("core/app/quest_panel.hpp", "", "ported", 0),
+        ("core/app/debug_overlay.hpp", "", "ported", 0),
     ]),
     ("Quests & progress", [
         ("core/app/quest_engine.cpp", "", "verified", 0),
-        ("core/app/quest_engine.hpp", "", "verified", 0),
+        ("core/app/quest_engine.hpp", "", "ported", 0),
+        # 12 CDN-fetched quest files absent offline; sized at the median
+        # present quest_extension file (measured at generation).
+        ("", "12 CDN quest files absent (offline)", "missing",
+         12 * _quest_median_loc()),
+        ("assets/quest_extensions/raid_quests.xml", "raid tree not loaded",
+         "missing", 0),
     ]),
     ("Audio", [
-        ("core/audio/audio.cpp", "", "verified", 0),
-        ("core/audio/audio.hpp", "", "verified", 0),
-        ("core/audio/sfx_table.hpp", "", "verified", 0),
-        ("core/audio/special_regen.hpp", "", "verified", 0),
+        ("core/audio/audio.cpp", "", "ported", 0),
+        ("core/audio/audio.hpp", "", "ported", 0),
+        ("core/audio/sfx_table.hpp", "", "ported", 0),
+        ("core/audio/special_regen.hpp", "", "ported", 0),
     ]),
     ("Save & input", [
         ("core/app/save_system.cpp", "", "verified", 0),
         ("core/app/save_system.hpp", "", "verified", 0),
-        ("core/app/app.cpp", "", "verified", 0),
-        ("core/app/app.hpp", "", "verified", 0),
-        ("core/app/dev_flags.hpp", "", "verified", 0),
+        ("core/app/app.cpp", "", "ported", 0),
+        ("core/app/app.hpp", "", "ported", 0),
+        ("core/app/dev_flags.hpp", "", "ported", 0),
     ]),
     ("Localization", [
-        ("core/app/lang_table.hpp", "", "verified", 0),
+        ("core/app/lang_table.hpp", "", "ported", 0),
+        ("", "localized text pixel diffs ungated", "missing", 121),
     ]),
     ("Harness & verification", [
         ("app/game/main.cpp", "", "verified", 0),
         ("harness/gates.py", "", "verified", 0),
-        ("app/ai_demo/main.cpp", "", "verified", 0),
-        ("app/ai_golden/main.cpp", "", "verified", 0),
-        ("app/anim_model_probe/main.cpp", "", "verified", 0),
-        ("app/asset_explorer/main.cpp", "", "verified", 0),
-        ("app/fight_controller_demo/main.cpp", "", "verified", 0),
-        ("app/fight_demo/main.cpp", "", "verified", 0),
-        ("app/fighter_probe/main.cpp", "", "verified", 0),
-        ("app/move_demo/main.cpp", "", "verified", 0),
-        ("app/move_probe/main.cpp", "", "verified", 0),
-        ("app/scene_probe/main.cpp", "", "verified", 0),
-        ("app/texture_probe/main.cpp", "", "verified", 0),
-        ("harness/readme_status.py", "", "verified", 0),
-        ("harness/readme_charts.py", "", "verified", 0),
-        ("harness/restore_data.py", "", "verified", 0),
-        ("harness/push.py", "", "verified", 0),
-        ("harness/ai_diff.py", "", "verified", 0),
-        ("harness/bar_elements.py", "", "verified", 0),
-        ("harness/bar_size.py", "", "verified", 0),
-        ("harness/clip_jump.py", "", "verified", 0),
-        ("harness/dojo_root_diff.py", "", "verified", 0),
-        ("harness/ib_collapse_report.py", "", "verified", 0),
-        ("harness/log_segments.py", "", "verified", 0),
-        ("harness/measure_player_log.py", "", "verified", 0),
-        ("harness/mr_diff.py", "", "verified", 0),
-        ("harness/proj_oracle.py", "", "verified", 0),
-        ("harness/proj_tests.py", "", "verified", 0),
-        ("harness/rod_dialog.py", "", "verified", 0),
-        ("harness/root_continuity.py", "", "verified", 0),
-        ("harness/throw_gap.py", "", "verified", 0),
-        ("harness/ui_bar_report.py", "", "verified", 0),
+        ("harness/verify_code.py", "", "ported", 0),
+        ("app/ai_demo/main.cpp", "", "ported", 0),
+        ("app/ai_golden/main.cpp", "", "ported", 0),
+        ("app/anim_model_probe/main.cpp", "", "ported", 0),
+        ("app/asset_explorer/main.cpp", "", "ported", 0),
+        ("app/fight_controller_demo/main.cpp", "", "ported", 0),
+        ("app/fight_demo/main.cpp", "", "ported", 0),
+        ("app/fighter_probe/main.cpp", "", "ported", 0),
+        ("app/move_demo/main.cpp", "", "ported", 0),
+        ("app/move_probe/main.cpp", "", "ported", 0),
+        ("app/scene_probe/main.cpp", "", "ported", 0),
+        ("app/texture_probe/main.cpp", "", "ported", 0),
+        ("harness/readme_status.py", "", "ported", 0),
+        ("harness/readme_charts.py", "", "ported", 0),
+        ("harness/restore_data.py", "", "ported", 0),
+        ("harness/push.py", "", "ported", 0),
+        ("harness/ai_diff.py", "", "ported", 0),
+        ("harness/bar_elements.py", "", "ported", 0),
+        ("harness/bar_size.py", "", "ported", 0),
+        ("harness/clip_jump.py", "", "ported", 0),
+        ("harness/dojo_root_diff.py", "", "ported", 0),
+        ("harness/ib_collapse_report.py", "", "ported", 0),
+        ("harness/log_segments.py", "", "ported", 0),
+        ("harness/measure_player_log.py", "", "ported", 0),
+        ("harness/mr_diff.py", "", "ported", 0),
+        ("harness/proj_oracle.py", "", "ported", 0),
+        ("harness/proj_tests.py", "", "ported", 0),
+        ("harness/rod_dialog.py", "", "ported", 0),
+        ("harness/root_continuity.py", "", "ported", 0),
+        ("harness/throw_gap.py", "", "ported", 0),
+        ("harness/ui_bar_report.py", "", "ported", 0),
     ]),
 ]
 
@@ -492,7 +524,7 @@ def file_loc(path: str) -> int:
 FUNCTION_OVERRIDES: dict[tuple[str, str], str] = {
     # Preview/TryOn display paths in fighter.cpp are exercised only by shop
     # probes, not by the fight diff/pose gates that verify the rest.
-    ("core/scene/fighter.cpp", "preview"): "verified",
+    ("core/scene/fighter.cpp", "preview"): "ported",
 }
 
 
@@ -1191,7 +1223,7 @@ def block() -> str:
                "![lang](https://img.shields.io/badge/C%2B%2B-20-00599C) "
                "![api](https://img.shields.io/badge/OpenGL-3.3-5586A4)")
     out.append("")
-    out.append("### Verification status: verified (all gates baseline 0; file-LOC 100%)")
+    out.append("### Verification status: conservative file-LOC classification (gaps open)")
     out.append("")
     out.append("![progress](https://hwindinkg.github.io/reSF2/progress.svg)")
     out.append("")
@@ -1205,10 +1237,9 @@ def block() -> str:
     out.append(f"| Strict parity gates | **{zero}/{total}** | baseline 0 vs the "
                "JS original on gated windows |")
     out.append(f"| Location pixel gates | **{cov['location_pixel_gates']}/"
-               f"{cov['locations_total']}** | OracleShell pixel gates; the "
-               "remaining locations are covered by the native LocationScene "
-               "authored-data audit (`scene_probe` locaudit 45/45) and "
-               "UI/state gates ([coverage limits](docs/coverage-limits.md)) |")
+               f"{cov['locations_total']}** | "
+               f"{cov['locations_missing_gate']} locations coverage-blocked "
+               "([coverage limits](docs/coverage-limits.md)) |")
     out.append(f"| Extended pose window (`{extp['scenario']}`) | state diff "
                f"**{extp['state_divergences']}**, pose **"
                f"{extp['pose_over_tolerance']}/{extp['frames']}** over tol, "
@@ -1237,11 +1268,13 @@ def block() -> str:
         if kn_groups["other"]:
             kn_note += f" + {len(kn_groups['other'])} other"
     out.append(f"| Known non-zero baselines | **{known}** | {kn_note} |")
-    out.append("| Missing shipped artifacts | 3 clip stems, 12 CDN quest files "
-               "(offline), raid tree | external data blockers, unblock path: "
+    out.append("| Missing shipped artifacts | 29 move stems without clips (3 "
+               "base + 26 CDN/_UNUSED_), 12 CDN quest files, raid tree, 3 "
+               "location dirs (offline) | external data blockers; skip parity "
+               "measured, content absent; unblock path: "
                "[docs/data-blockers.md](docs/data-blockers.md) |")
     out.append("")
-    out.append(f"File-LOC classification (verification-complete): **{overall}% verified** "
+    out.append(f"File-LOC classification (conservative): **{overall}% verified** "
                f"of {int(ftot)} measured lines, {overall_ported}% ported but "
                f"unverified, {overall_missing}% missing ({int(fm)} lines). "
                f"Checklist: {sum(overall_items)} of {len(overall_items)} items; "

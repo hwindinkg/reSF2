@@ -56,6 +56,7 @@ bool apply_fight_reward(App& app);
 #include "scene/renderer.hpp"
 #include "render/gl.hpp"
 #include "xml_archive.hpp"
+#include "xml_doc.hpp"
 #include "zstd_stream.hpp"
 
 namespace {
@@ -600,8 +601,9 @@ static bool quest_zones_probe_run(App& app) {
 
     // External data parity: these 12 CDN-only quest extensions plus the raid
     // chain / update_1_2_0_0 are absent from the shipped web XML dat and the
-    // extracted tree (docs/data-blockers.md). `load_quest_file` has the JS
-    // `Ixb` file-exists gate: attaching them must log the skip, register 0
+    // extracted tree (docs/data-blockers.md). `load_quest_file` matches JS `Cc.L3`:
+    // dedup via `Ixb`, then load inside try/catch so a missing file is silently
+    // skipped: attaching them must log the skip, register 0
     // quests and leave every loaded-file list unchanged (no crash).
     {
         const char* kAbsent[] = {
@@ -634,7 +636,7 @@ static bool quest_zones_probe_run(App& app) {
             if (!listed) ++skipped;
         }
         check(q.quest_count() == before && skipped == 14,
-              "14 absent CDN/raid quest files skip cleanly (parity with JS Ixb gate)");
+              "14 absent CDN/raid quest files skip cleanly (JS L3 try/catch load skip)");
     }
 
     restore_save();
@@ -14501,6 +14503,11 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                      static_cast<double>(app.ui_text_spacing_scale()));
         std::fflush(stdout);
         int lp_fails = 0;
+        // JS `un.rHa` case 4 (L62545-62583): `t9 = G.Rq() != this.$u` — the
+        // RESTART plate is visible iff the pending language differs from the
+        // COMMITTED boot language (not hardcoded to any locale).
+        const std::string boot_lang = app.language().empty() ? "en"
+                                                             : app.language();
         std::set<std::string> seen_langs;
         for (int k = 0; k < 10; ++k) {
             settings_dialog_cycle_language(app);
@@ -14513,7 +14520,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                 std::fabs(app.ui_text_scale() - want_a1) < 1e-4f &&
                 std::fabs(app.ui_text_spacing_scale() - want_b1) < 1e-4f;
             const bool restart_ok =
-                settings_dialog_restart_visible() == (lang != "ru");
+                settings_dialog_restart_visible() == (lang != boot_lang);
             const bool ok = scale_ok && restart_ok;
             if (!ok) ++lp_fails;
             std::fprintf(stdout,
@@ -14526,14 +14533,18 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                          ok ? "PASS" : "FAIL");
             std::fflush(stdout);
         }
-        if (seen_langs.size() != 10 || settings_dialog_language() != "ru") {
+        if (seen_langs.size() != 10 || settings_dialog_language() != boot_lang) {
             ++lp_fails;
             std::fprintf(stdout,
-                         "[langprobe] FAIL cycle coverage distinct=%zu final='%s'\n",
-                         seen_langs.size(), settings_dialog_language().c_str());
+                         "[langprobe] FAIL cycle coverage distinct=%zu final='%s' "
+                         "boot='%s'\n",
+                         seen_langs.size(), settings_dialog_language().c_str(),
+                         boot_lang.c_str());
         }
         // Every shipped language table parses through the native lang parser
         // and resolves Settings_Language / Settings_Title; EN is the fallback.
+        // Independent reference: direct <Localization><Words><Word> children
+        // with Map.set last-wins semantics (JS `Cc.Idb` L29636-29651).
         {
             const std::string dir = app.res_root() + "/lang";
             std::map<std::string, std::string> files;
@@ -14553,17 +14564,49 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                                      "es", "tr", "ja", "ko"}) {
                 const auto it = files.find(lang);
                 bool ok = false;
+                std::size_t got_entries = 0;
+                std::size_t want_entries = 0;
+                bool dup_ok = false;
                 if (it != files.end()) {
+                    std::ifstream in(it->second, std::ios::binary);
+                    std::vector<char> bytes((std::istreambuf_iterator<char>(in)),
+                                            std::istreambuf_iterator<char>());
+                    std::map<std::string, std::string> expected;
+                    if (!bytes.empty()) {
+                        sf2::data::xml_doc xd;
+                        xd.parse(reinterpret_cast<const std::uint8_t*>(bytes.data()),
+                                 bytes.size());
+                        pugi::xml_node loc = xd.root().first_child();
+                        pugi::xml_node words = loc.child("Words");
+                        for (pugi::xml_node w : words.children("Word")) {
+                            if (!w.attribute("Title").empty()) {
+                                expected[w.attribute("Title").value()] =
+                                    w.child_value();
+                            }
+                        }
+                    }
                     sf2::app::lang_table_load(app.res_root(), lang, it->second);
                     const std::string a = sf2::app::lang_text(
                         app.res_root(), lang, "Settings_Language", "");
                     const std::string b = sf2::app::lang_text(
                         app.res_root(), lang, "Settings_Title", "");
-                    ok = !a.empty() && !b.empty();
+                    got_entries = sf2::app::lang_table_size(app.res_root(), lang);
+                    want_entries = expected.size();
+                    // `dlgCNY24_Story_Sensei2` is duplicated with different
+                    // text in every shipped lang file; JS Map.set keeps LAST.
+                    const auto dup = expected.find("dlgCNY24_Story_Sensei2");
+                    const std::string got_dup = sf2::app::lang_text(
+                        app.res_root(), lang, "dlgCNY24_Story_Sensei2", "");
+                    dup_ok = dup != expected.end() && !dup->second.empty() &&
+                             got_dup == dup->second;
+                    ok = !a.empty() && !b.empty() && got_entries == want_entries &&
+                         want_entries > 0 && dup_ok;
                 }
                 if (ok) ++table_ok; else ++lp_fails;
-                std::fprintf(stdout, "[langprobe] table %s -> %s\n", lang,
-                             ok ? "PASS" : "FAIL");
+                std::fprintf(stdout,
+                             "[langprobe] table %s entries=%zu/%zu dup_last=%s -> %s\n",
+                             lang, got_entries, want_entries,
+                             dup_ok ? "PASS" : "FAIL", ok ? "PASS" : "FAIL");
             }
             const std::string fb = sf2::app::lang_text(
                 app.res_root(), "zz", "Settings_Language", "EN_FALLBACK");

@@ -346,6 +346,17 @@ def _dump_files_for(argv: list[str], extra_env: dict[str, str] | None) -> list:
     if "--capture-idle-fight-at" in args:
         capdir = _capture_dir_for(extra_env)
         return [ROOT / capdir / n for n in _CAPTURE_PNG_NAMES]
+    if "--fidelity-tour" in args:
+        # [cache side-effects] The tour writes the screen PNGs read by the
+        # `ui-pixel-pairs` parser. Snapshot/restore them with the cached stdout
+        # so a cache hit cannot leave stale captures from an older run on disk
+        # (measured: the media set was empty in every fidelity-tour cache meta;
+        # stale images could satisfy the parser after a failed/changed capture).
+        d = ROOT / "reference" / "traces" / "port_matrix"
+        try:
+            return sorted(p for p in d.glob("*.png") if p.is_file())
+        except OSError:
+            return []
     return list(TRACE_DUMP_FILES)
 
 
@@ -557,7 +568,8 @@ def run_proc(argv: list[str], sample_id: str, timeout_s: int,
             _expects_dumps = bool(
                 _args_s and _args_s[0] == str(GAME) and
                 ("--dump-state" in _args_s or
-                 "--capture-idle-fight-at" in _args_s))
+                 "--capture-idle-fight-at" in _args_s or
+                 "--fidelity-tour" in _args_s))
             # A GAME run that asks for dumps must have a non-empty dump
             # snapshot; `dumps=[]` entries are poisoned (recorded when the
             # pre-run deletion left nothing to snapshot) and replaying them
@@ -586,7 +598,10 @@ def run_proc(argv: list[str], sample_id: str, timeout_s: int,
                             continue
                         dst_rel = rel
                     try:
-                        shutil.copy2(src, ROOT / dst_rel if "/" in dst_rel else ROOT / "reference" / "traces" / dst_rel)
+                        dst = (ROOT / dst_rel if "/" in dst_rel
+                               else ROOT / "reference" / "traces" / dst_rel)
+                        dst.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(src, dst)
                     except OSError:
                         pass
                 shutil.copyfile(cached_out, out_path)
@@ -668,7 +683,9 @@ def run_proc(argv: list[str], sample_id: str, timeout_s: int,
                         # scene PNGs cannot collide with the traces JSONLs
                         # (flat p.name snapshot overwrote across gates).
                         rel = p.relative_to(ROOT).as_posix()
-                        shutil.copy2(p, snapdir / rel)
+                        dest = snapdir / rel
+                        dest.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(p, dest)
                         dumps_changed.append(rel)
                     except OSError:
                         pass
@@ -1948,12 +1965,16 @@ def p_locmoon(text: str, oracle_rel: str = "reference/traces/ui/oracle_fight_sta
 def p_uipixels(text: str) -> tuple[int, str]:
     """Screen pixel-pair gate over the `--fidelity-tour` captures.
 
-    Pairs the fresh native `reference/traces/port_matrix/<screen>.png`
-    screenshots with the shipped OracleShell captures in
-    `reference/traces/ui/oracle_*.png` (main UI screens: dojo hub/menu, map,
-    shop tabs/detail, settings). Metric = number of pairs whose worst 16x9
-    grid cell mean-absolute-difference exceeds BOUND (100/255); measured
-    2026-12-21 full run: worst pair cell 96.3 (shop), settings 26.6.
+    Coarse screen-similarity check over fresh `--fidelity-tour` captures in
+    `reference/traces/port_matrix/<screen>.png` vs the shipped OracleShell
+    captures in `reference/traces/ui/oracle_*.png` (10 main screens: dojo
+    hub/menu, map, shop tabs/detail, settings). The captures are NOT
+    state-matched for every pair (native shop shots carry the tutorial callout
+    and lack the item detail panel); cross-screen OracleShell diffs reach
+    96-149, so the BOUND 100/255 only rejects gross layout/asset breakage - it
+    is not strict pixel parity and does not cover fight/pause/results or
+    localized text. Metric = number of pairs over BOUND; measured 2026-12-21
+    full run: worst pair cell 96.3 (shop), settings 26.6.
     """
     import re as _re
     if "ALL 41 STEPS DONE" not in text:
@@ -3269,8 +3290,11 @@ FLAG_GATES: list[Gate] = [
          args=("notify", "--hidden"), env={"SF2_ROD_CHECK": "1"}),
     Gate("ui-tour", "gate", ("full",), "--ui-tour", 600, parser="tour:15"),
     Gate("fidelity-tour", "gate", ("full",), "--fidelity-tour", 600, parser="fidelity:41", env={"SF2_TRACE_CLOTH": "1"}),
-    # Screen pixel-pair gate reusing the fresh fidelity-tour captures: the 10
-    # state-paired main UI screens vs OracleShell shots (16x9 max cell <= 100).
+    # Coarse screen-similarity gate over the fidelity-tour captures: 10 main
+    # UI screens (not all state-matched; see p_uipixels docstring) vs the
+    # OracleShell shots, worst 16x9 grid cell <= 100/255. This is NOT a strict
+    # pixel-parity or all-screen gate (fight/pause/results/localized text are
+    # not covered; the README UI gap stays open).
     Gate("ui-pixel-pairs", "gate", ("full",), "--fidelity-tour", 600, parser="uipixels", env={"SF2_TRACE_CLOTH": "1"}),
     Gate("headless-loop", "gate", ("full",), "--headless-loop", 700,
          parser="loop:13", solo=True, env={"SF2_NO_RENDER": "1"}),

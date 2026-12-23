@@ -56,9 +56,15 @@ inline void lang_table_load(const std::string& res_root, const std::string& lang
         doc.parse(reinterpret_cast<const std::uint8_t*>(data.data()), data.size());
         const pugi::xml_node root = doc.root().first_child();
         if (!root) return;
-        // Walk the tree; every <Word Title="k">text</Word> is an entry (the
-        // file nests Words under Localization — depth varies, single line).
+        // JS `Cc.Idb` (L29636-29651): `X.clear(this.QU)` then for each
+        // `<Words>` child `this.QU.set(Title, value)` — an ordered Map.set, so
+        // a later duplicate Title overwrites the earlier one. Mirror both:
+        // clear the per-language cache, then walk in document order and
+        // overwrite on duplicate keys (measured in every shipped lang file:
+        // `dlgCNY24_Story_Sensei2` appears twice with different text; the JS
+        // lookup returns the LAST occurrence, not the first).
         std::unordered_map<std::string, std::string>& out = lang_cache(res_root, lang);
+        out.clear();
         std::vector<pugi::xml_node> stack;
         stack.push_back(root);
         while (!stack.empty()) {
@@ -66,8 +72,7 @@ inline void lang_table_load(const std::string& res_root, const std::string& lang
             stack.pop_back();
             for (pugi::xml_node ch = cur.first_child(); ch; ch = ch.next_sibling()) {
                 if (std::string(ch.name()) == "Word" && !ch.attribute("Title").empty()) {
-                    const std::string key = ch.attribute("Title").value();
-                    if (out.find(key) == out.end()) out[key] = ch.child_value();
+                    out[ch.attribute("Title").value()] = ch.child_value();
                 }
                 stack.push_back(ch);
             }
@@ -81,6 +86,12 @@ inline void lang_table_load(const std::string& res_root, const std::string& lang
 // off 0x73586).
 inline void lang_cache_clear(const std::string& res_root, const std::string& lang) {
     lang_cache(res_root, lang).clear();
+}
+
+// Number of entries currently cached for `lang` (verification probes).
+inline std::size_t lang_table_size(const std::string& res_root,
+                                   const std::string& lang) {
+    return lang_cache(res_root, lang).size();
 }
 
 // Looks up `key` in the `lang` table, then the EN table (the JS `G.bg` L2394

@@ -1672,8 +1672,8 @@
     "ui-pixel-pairs": {
       "metric": 0,
       "commit": "248d6edd",
-      "reason": "new screen pixel-pair gate (fresh fidelity-tour captures vs OracleShell main-screen shots; 10 pairs, worst cell 79.8 < bound 100)",
-      "date": "2026-12-21T20:01:25"
+      "reason": "coarse 10-screen similarity gate over fidelity-tour captures vs OracleShell shots: worst 16x9 cell 79.8-96.3 < bound 100 (2026-12-21/23 full runs); NOT state-matched (shop captures carry tutorial callout / no detail panel), cross-oracle wrong pairs 96-149, covers no fight/pause/results/localized text; cache snapshots port_matrix PNGs",
+      "date": "2026-12-23T10:50:00"
     }
   }
 }

@@ -1,27 +1,33 @@
-# Coverage limits (verified, 2026-12-21)
+# Coverage limits (measured 2026-12-16; re-audited 2026-12-23)
 
-Location pixel gates cover **39 of 45** stage locations with OracleShell
-captures (`loc-pixel-*` gates in `harness/gates.baseline.json`). The remaining
-6 locations are **verified without an OracleShell pixel gate**, not missing
-port code:
+Location pixel gates cover **39 of 45** stage locations (`loc-pixel-*` gates in
+`harness/gates.baseline.json`). Six locations remain ungated:
 
-- `scene_probe` now audits every shipped stage directory through the native
-  `LocationScene` (`[locaudit] RESULT 45/45 locations loaded`; each params XML
-  + page JSON set must load a non-empty layer stack and positive arena).
-- `dojo` is covered by the state/pose/UI/audio gates (`challenge`,
-  `dojo-demo`, `dojo-move`, `ui-tour`, `fidelity-tour`); it is not a
-  `--capture-idle-fight-at` fight location.
-- `sakura`, `pink_lake`, `heaven`, `snowy_peak`, `waterfall` (Duel/Stranger
-  ZONE_2..6) are not enterable offline in the shipped web JS: `Duel` ZONE_2..6
-  enters a frozen parchment loading screen and the JS loader throws
-  `TypeError: Cannot read properties of null (reading 'length')` (verified
-  again 2026-12-21 with `?battle=Duel&battleZone=ZONE_2&fight=1`). Their
-  location directories and authored layers exist and pass the native 45/45
-  audit; there is no valid OracleShell frame to diff against offline.
-- The 3 referenced res directories `new_year_dojo`, `ruins_village_small`,
-  `waterfall_small` are absent from `reference/www/res/locations` in the
-  shipped web tree too (`[locaudit] missing-dir parity: 3/3`); native falls
-  back to a safe scene exactly like JS offline.
+| Location | Blocker | Evidence | Unblock |
+|---|---|---|---|
+| `dojo` | Training/dojo is covered by state/pose/UI/audio gates (`challenge`, `dojo-demo`, `dojo-move`), not by the `loc-pixel-*` capture harness (`--capture-idle-fight-at` is a fight-boot path). | `tutorial-real-verify` 6/0, `pose:dojo-move` 0/702, `diff:dojo-move` 0. | Add a dedicated dojo capture verb if pixel-level dojo art regression coverage is required. |
+| `sakura`, `pink_lake`, `heaven`, `snowy_peak`, `waterfall` | Duel/Stranger ZONE_2..6 are not enterable offline: the Duel `В БОЙ!` button opens a frozen parchment loading screen (Duel/ZONE_2..6 shots are identical 605-621 KB parchment frames); `Stranger_INTERMISSION` crashes the JS map on a missing hidden-battle texture (`TypeError: Cannot read properties of undefined (reading 'width')`). Only Duel/ZONE_1 (`mountain`) enters. | `.harness/tmp/shot_duel_*.txt`, `.harness/tmp/oracle_sakura_test.out`, BUGS.md "Duel async zones". | Server/network-backed Duel entry, or an oracle seed/direct-fight hook for Duel zones 2..6 / hidden intermission fights. |
+
+Status 2026-12-23: `scene_probe` now loads all 45 shipped stage directories
+through the native `LocationScene` (`[locaudit] RESULT 45/45 locations loaded`)
+and confirms the 3 missing res dirs are absent on disk
+(`[locaudit] missing-dir parity: 3/3`). That is a data-load audit ONLY
+(layers > 0, arena width > 0): the 5 Duel/Stranger locations (`sakura`,
+`pink_lake`, `heaven`, `snowy_peak`, `waterfall`) remain **not visually
+verified** against OracleShell (the offline JS loader throws
+`TypeError: Cannot read properties of null (reading 'length')` and has no valid
+frame to diff), and `dojo` is covered by state/pose/UI/audio gates rather than a
+location pixel diff.
+
+UI pixel status (2026-12-23): `ui-pixel-pairs` is a coarse 10-screen similarity
+gate (16x9 grid cell mean-absolute-difference <= 100/255; measured worst 96.3
+for the shop pair, settings 26.6). It is **not** strict pixel parity: the
+native shop captures carry the tutorial callout and lack the oracle item-detail
+panel (different states), unrelated OracleShell screens score 96-149 so the
+bound only rejects gross layout/asset breakage, and fight/pause/results plus
+localized text pixels are not covered. Localized text rendering has no pixel
+gate (only the default-language captures above; `settings-lang-probe` checks
+table loading/cycle rules and duplicate-Title last-wins semantics, not pixels).
 
 `shadow_gate` is now gated (`loc-pixel-shadow_gate`) using a real OracleShell
 FINAL_BATTLE in-fight frame (`oracle_fight_shadow_gate.png` from
@@ -39,7 +45,7 @@ fight-specific oracle selector `&fight=N` and native `--fight-ordinal`:
 
 ## UI stack comparison for direct-boot scenarios
 
-All 234 baseline gates are at 0 (`docs/status.json`). The 14
+All 278 baseline gates are at 0 in the 2026-12-23 full run (`docs/status.json`). The 14
 `ui:<scenario>` gates use `compare_ui.py --direct-boot`:
 
 - The native `ScreenManager` now ports the JS `mc.aa` stack-shift rule: a

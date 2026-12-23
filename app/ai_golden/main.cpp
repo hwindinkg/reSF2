@@ -92,6 +92,33 @@ MoveDef named_move(const std::string& name) {
     return m;
 }
 
+// JS `Md.jL` (L640) transcribed in ai_golden.js mdJL: weighted roulette over
+// the shared Da.pg stream (returns the picked index or -1).
+int golden_roulette(DaPrng& pg, const std::vector<double>& weights) {
+    double sum = 0.0;
+    for (double w : weights) sum += w;
+    if (sum > 0.0) {
+        double g = pg.s4(sum);
+        for (std::size_t i = 0; i < weights.size(); ++i) {
+            g -= weights[i];
+            if (g < 0.0) return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
+// JS `dqb` (L600) transcribed in ai_golden.js: one jf() draw against the
+// cumulative UseDefense scores.
+int golden_dqb(DaPrng& pg, double cz, double bda, double tba) {
+    const double b = pg.jf();
+    double a = cz;
+    if (b < cz) return 2;
+    a += bda;
+    if (b < a) return 3;
+    a += tba;
+    return b < a ? 4 : 1;
+}
+
 }  // namespace
 
 int main() {
@@ -119,7 +146,41 @@ int main() {
     }
     std::printf("],\n");
 
-    // ---- gb vectors (linear + exponential, small feat + negated) ----
+    // ---- gb vectors: saturated (lin+/lin-/exp+/exp-) then small ----
+    // Saturated operands are the JS `lin`/`exp`/`feat`/`featNeg` vectors from
+    // ai_golden.js (totals outside the [limit/anti_limit] range exercise the
+    // clamp branches).
+    WeightCurve sat;
+    sat.base = 0.2f;
+    sat.counter_factor = 0.5f;
+    sat.damage_factor = 0.0f;
+    sat.health_factor = 0.1f;
+    sat.enemy_health_factor = 0.0f;
+    sat.anim_frames_factor = 0.0f;
+    sat.magic_bullet_factor = 0.0f;
+    sat.missile_bullet_factor = 0.0f;
+    sat.hit_factor = 0.0f;
+    sat.child_frames_factor = 0.0f;
+    sat.distance_factor = 0.3f;
+    sat.shift = 0.05f;
+    sat.limit = 0.9f;
+    sat.anti_limit = 0.01f;
+    sat.linear = true;
+    WeightCurve sat_exp = sat;
+    sat_exp.linear = false;
+    AiFeatureState feat;
+    feat.counter = 2.0f;
+    feat.xb = 1.0f;
+    feat.o1 = 0.8f;
+    feat.q1 = 0.6f;
+    feat.xY = 10.0f;
+    feat.cl = 0.0f;
+    feat.k2 = 1.0f;
+    feat.tf = 3.0f;
+    feat.pz = 5.0f;
+    feat.lya = 120.0f;
+    AiFeatureState feat_neg = feat;
+    feat_neg.counter = -4.0f;
     WeightCurve lin = lin_curve();
     WeightCurve exp = lin;
     exp.linear = false;
@@ -128,14 +189,83 @@ int main() {
     fsn.counter = -0.6f;
     fsn.xb = -0.4f;
     std::printf("  \"gb\": ["
+                "{\"name\": \"lin+\", \"v\": %.9g}, "
+                "{\"name\": \"lin-\", \"v\": %.9g}, "
+                "{\"name\": \"exp+\", \"v\": %.9g}, "
+                "{\"name\": \"exp-\", \"v\": %.9g}, "
                 "{\"name\": \"linS+\", \"v\": %.9g}, "
                 "{\"name\": \"linS-\", \"v\": %.9g}, "
                 "{\"name\": \"expS+\", \"v\": %.9g}, "
                 "{\"name\": \"expS-\", \"v\": %.9g}],\n",
+                static_cast<double>(weight_curve_eval(sat, feat)),
+                static_cast<double>(weight_curve_eval(sat, feat_neg)),
+                static_cast<double>(weight_curve_eval(sat_exp, feat)),
+                static_cast<double>(weight_curve_eval(sat_exp, feat_neg)),
                 static_cast<double>(weight_curve_eval(lin, fs)),
                 static_cast<double>(weight_curve_eval(lin, fsn)),
                 static_cast<double>(weight_curve_eval(exp, fs)),
                 static_cast<double>(weight_curve_eval(exp, fsn)));
+
+    // ---- dqb zones (ai_golden.js dqb vectors, seed 7, curves .2/.3/.25) --
+    {
+        DaPrng pg(7);
+        std::printf("  \"dqb\": [{\"seed\": 7, \"CZ\": 0.2, \"bda\": 0.3, "
+                    "\"tba\": 0.25, \"zones\": [");
+        for (int i = 0; i < 12; ++i) {
+            std::printf("%s%d", i ? ", " : "", golden_dqb(pg, 0.2, 0.3, 0.25));
+        }
+        std::printf("]}],\n");
+    }
+
+    // ---- jL roulette vectors (ai_golden.js jl: seeds 99 and 1234) --------
+    {
+        DaPrng pg(99);
+        const std::vector<double> w1 = {0.1, 0.5, 2.0, 0.0};
+        std::printf("  \"jl\": [{\"seed\": 99, \"picks\": [");
+        for (int i = 0; i < 6; ++i) {
+            std::printf("%s%d", i ? ", " : "", golden_roulette(pg, w1));
+        }
+        std::printf("]}, {\"seed\": 1234, \"picks\": [");
+        DaPrng pg2(1234);
+        const std::vector<double> w2 = {1.0, 1.0, 1.0};
+        for (int i = 0; i < 8; ++i) {
+            std::printf("%s%d", i ? ", " : "", golden_roulette(pg2, w2));
+        }
+        std::printf("]}],\n");
+    }
+
+    // ---- qja draw-order vector (ai_golden.js qja: seed 4242) -------------
+    {
+        DaPrng pg(4242);
+        pg.jf();  // discarded
+        const double tua = pg.jf();
+        const double dua = pg.jf();
+        const double bpa = pg.jf();
+        const double rqa = pg.jf();
+        const double oqa = pg.jf();
+        const double mu = pg.dT(0.0, 10.0);
+        const double ln_v = pg.dT(0.0, 5.0);
+        const int ln = static_cast<int>(ln_v);
+        const int x = static_cast<int>(pg.dT(1.0, 4.0)) + 1;
+        std::printf("  \"qja\": [{\"seed\": 4242, \"tua\": %.17g, \"dua\": %.17g, "
+                    "\"Bpa\": %.17g, \"rqa\": %.17g, \"oqa\": %.17g, "
+                    "\"Mu\": %.17g, \"lN\": %d, \"x\": %d}],\n",
+                    tua, dua, bpa, rqa, oqa, mu, ln, x);
+    }
+
+    // ---- gfa/Aea truncation vectors (ai_golden.js gfa_aea) ---------------
+    {
+        DaPrng pg5(5);
+        const int gfa5 = static_cast<int>(pg5.dT(1.0, 4.0)) + 1;
+        const int aea5 = static_cast<int>(pg5.dT(0.0, 3.0));
+        DaPrng pg6(6);
+        const int gfa6 = static_cast<int>(pg6.dT(-2.0, 2.0)) + 1;
+        const int aea6 = static_cast<int>(pg6.dT(-2.0, 2.0));
+        std::printf("  \"gfa_aea\": ["
+                    "{\"seed\": 5, \"gfa\": %d, \"aea\": %d}, "
+                    "{\"seed\": 6, \"gfa\": %d, \"aea\": %d}],\n",
+                    gfa5, aea5, gfa6, aea6);
+    }
 
     // ---- dqb zones via update() (constant curves 0.2/0.3/0.25) ----
     // Hand-built tactic: constant UseDefense curves; update() needs a
@@ -916,14 +1046,22 @@ int main() {
             std::printf("  \"style\": {\"credit\": [%.17g, %.17g], \"level\": %d, \"best\": %d, \"frac\": %.17g},\n",
                         c0, c1, m.level, m.best, m.frac);
         }
-        // Ju frame pick + horizon filter (mirrors ai_golden.js juFrame).
-        std::printf("  \"ju\": [{\"k\": %d}, {\"k\": %d}, {\"k\": %d}, {\"k\": %d}, {\"k\": %d},\n",
+        // Ju frame pick + horizon filter (mirrors ai_golden.js juFrame/ju
+        // vectors, including the input fields so Node/C++ compare in full).
+        std::printf("  \"ju\": ["
+                    "{\"fl\": 7, \"rda\": 4, \"count\": 5, \"k\": %d}, "
+                    "{\"fl\": 4, \"rda\": 4, \"count\": 5, \"k\": %d}, "
+                    "{\"fl\": 3, \"rda\": 4, \"count\": 5, \"k\": %d}, "
+                    "{\"fl\": 9, \"rda\": 4, \"count\": 5, \"k\": %d}, "
+                    "{\"fl\": 4, \"rda\": 4, \"count\": 0, \"k\": %d}, "
+                    "{\"wait\": 12, \"horizon\": 15, \"pass\": %s}, "
+                    "{\"wait\": 16, \"horizon\": 15, \"pass\": %s}, "
+                    "{\"wait\": 15, \"horizon\": 15, \"pass\": %s}],\n",
                     sf2::scene::ju_frame_index(7, 4, 5),
                     sf2::scene::ju_frame_index(4, 4, 5),
                     sf2::scene::ju_frame_index(3, 4, 5),
                     sf2::scene::ju_frame_index(9, 4, 5),
-                    sf2::scene::ju_frame_index(4, 4, 0));
-        std::printf("   {\"pass\": %s}, {\"pass\": %s}, {\"pass\": %s}],\n",
+                    sf2::scene::ju_frame_index(4, 4, 0),
                     (12 <= 15) ? "true" : "false",
                     (16 <= 15) ? "true" : "false",
                     (15 <= 15) ? "true" : "false");

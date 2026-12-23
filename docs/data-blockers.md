@@ -2,13 +2,17 @@
 
 These items are **absent from the shipped archives** (not missing port code).
 The same data gap exists in the shipped JS data; the port mirrors the JS
-behavior for the available data. Verification status (2026-12-21):
+behavior for the available data. Verification status (2026-12-23):
 `anim_model_probe` reports the exact 29 moves.xml stems with no clip in either
-shipped animation archive (the 3 base stems below + 26 CDN-pack/unused stems);
-`quest-zones-probe` verifies all 14 absent CDN/raid quest files skip cleanly
-through the JS `Ixb` file-exists gate (0 registered, no crash);
-`scene_probe` verifies the 45 native location directories and the 3 missing
-dirs' absence parity. The external files themselves remain unavailable offline.
+shipped animation archive (the 3 base stems below + 26 CDN-pack/`_UNUSED_`
+stems); the 566 `animations.dat` entries are 530 unique names + 36 byte-identical
+duplicates, and the 36 dojo entries overlap those 530 names (registry = 530).
+`quest-zones-probe` verifies the 14 absent CDN/raid quest files skip cleanly:
+JS `Cc.L3` dedups the path then loads inside try/catch, so a missing file is
+silently skipped (0 registered, no crash; `Ixb` is the dedup, the try/catch is
+the skip). `scene_probe` loads 45/45 native stage dirs and confirms the 3
+missing dirs are absent locally — a data-load audit, NOT visual parity for the
+5 Duel locations. The external files themselves remain unavailable offline.
 
 ## 1. Missing animation clip stems (3)
 
