@@ -67,22 +67,30 @@ fight-specific oracle selector `&fight=N` and native `--fight-ordinal`:
 ## Asset decoder parity (2026-12-23)
 
 `asset-decoders` (script gate, baseline 0) runs `texture_probe` and compares
-native decoded RGBA pixels pixel-for-pixel against independent Pillow decoders:
+native decoded/parsed output against independent references:
 - WebP: `arena.7995a5ab.webp` -> arena_atlas.png, `dojo.b920e18e.webp` ->
-  dojo_atlas.png: exact, maxdiff 0.
+  dojo_atlas.png: exact RGBA vs Pillow/libwebp, maxdiff 0.
 - PNG: `fight/ui.62bee150.png` (indexed/palette) -> decoded_fight_ui.png:
-  exact, maxdiff 0.
+  exact RGBA vs Pillow, maxdiff 0.
 - DDS BC3: 3 shipped item icons (`items/images-1x/img_bag_*`) -> decoded PNG:
-  exact, maxdiff 0.
+  exact RGBA vs Pillow, maxdiff 0 (found and fixed the DDS BC2/BC3 alpha
+  overwrite bug: all 922 item icons decoded with alpha=255 opaque black).
+- KTX/ASTC: 5 shipped samples covering 5x4, 8x6, 8x8, 12x12 blocks vs
+  `texture2ddecoder.decode_astc` (independent ASTC decoder; BGRA swap +
+  vertical flip normalized): 5/5, max per-channel diff <=1 LSB (ASTC decoder
+  rounding), 0 pixels differing by >1.
+- BMFont: all 22 shipped `.fnt` files parsed independently in Python and
+  compared by FNV-1a over every field (line_height/base/scale/size/page +
+  every char id/x/y/w/h/xoffset/yoffset/xadvance): 22/22 exact.
+- Atlas JSON: all 145 shipped atlas JSONs parsed independently in Python and
+  compared by FNV-1a over meta + every frame (name/x/y/w/h/rotated/trimmed/
+  sourceSize/spriteSourceSize): 145/145 exact.
 
-This found and fixed a real DDS bug: `decode_bc3_block`/`decode_bc2_block`
-wrote the block alpha then called `decode_bc1_block`, which overwrote every
-alpha byte with 255 — all 922 shipped BC3 item icons decoded with an opaque
-black background instead of transparency. Fixed in `core/data/dds.cpp`.
-`core/data/webp.cpp`, `png.cpp`, `dds.cpp`, `texture.cpp` are now `verified`
-(411 LOC) because of this dedicated baseline-0 gate. KTX (ASTC/ETC), BMFont
-parsing and atlas JSON parsing remain `ported` (no independent decoder gate
-yet); DDS BC1/BC2 branches are not exercised by shipped assets.
+`core/data/webp.cpp`, `png.cpp`, `dds.cpp`, `texture.cpp`, `ktx.cpp`,
+`font.cpp`, `atlas.cpp` are now `verified` because of this dedicated
+baseline-0 gate. Residual untested branches: KTX ETC1/ETC2 (all shipped KTX
+files are ASTC) and DDS BC1/BC2 (all shipped DDS files are BC3); font/atlas
+headers remain `ported` declarations.
 
 ## UI stack comparison for direct-boot scenarios
 

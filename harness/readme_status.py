@@ -52,11 +52,13 @@ EXTENDED_POSE_FRAMES = 1913     # aligned frames in the extended challenge windo
 SYSTEMS: list[tuple[str, list[tuple[str, bool]]]] = [
     ("Assets & archives", [
         ("zstd containers and `*.b22c72ff.dat` archives", True),
-        ("image decoders verified by `asset-decoders` (baseline 0): WebP "
+        ("decoders/parsers verified by `asset-decoders` (baseline 0): WebP "
          "(arena+dojo) / indexed PNG (fight/ui) / DDS BC3 (3 item icons) "
-         "decoded RGBA pixel-exact vs Pillow (maxdiff 0; fixed the DDS "
-         "BC2/BC3 alpha-overwrite bug 2026-12-23); KTX/font/atlas remain "
-         "ported without independent decoder gate", True),
+         "exact vs Pillow (maxdiff 0; fixed DDS alpha bug 2026-12-23); KTX "
+         "ASTC 5/5 samples vs texture2ddecoder max|d|<=1 on 5x4/8x6/8x8/12x12; "
+         "BMFont 22/22 all-field hashes exact; atlas JSON 145/145 all-field "
+         "hashes exact. Unused shipped-absent branches (ETC1/ETC2, DDS "
+         "BC1/BC2) remain untested", True),
         ("530 unique animation clips (566 archive entries = 530 unique + "
          "36 identical duplicates; dojo 36 entries overlap the 530 names)",
          True),
@@ -361,13 +363,13 @@ FILES: list[tuple[str, list[tuple[str, str, str, float]]]] = [
     ("Assets & archives", [
         ("core/data/anim_archive.cpp", "", "verified", 0),
         ("core/data/anim_archive.hpp", "", "verified", 0),
-        ("core/data/atlas.cpp", "", "ported", 0),
+        ("core/data/atlas.cpp", "", "verified", 0),
         ("core/data/atlas.hpp", "", "ported", 0),
         ("core/data/codec.hpp", "", "ported", 0),
         ("core/data/dds.cpp", "", "verified", 0),
-        ("core/data/font.cpp", "", "ported", 0),
+        ("core/data/font.cpp", "", "verified", 0),
         ("core/data/font.hpp", "", "ported", 0),
-        ("core/data/ktx.cpp", "", "ported", 0),
+        ("core/data/ktx.cpp", "", "verified", 0),
         ("core/data/png.cpp", "", "verified", 0),
         ("core/data/sf2_envelope.hpp", "", "ported", 0),
         ("core/data/texture.cpp", "", "verified", 0),

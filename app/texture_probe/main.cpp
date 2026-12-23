@@ -21,6 +21,9 @@
 #include <string>
 #include <vector>
 
+#include <algorithm>
+#include <map>
+
 #include "atlas.hpp"
 #include "font.hpp"
 #include "texture.hpp"
@@ -406,6 +409,131 @@ void probe_ui_frames(const std::string& res_root, const std::string& out_dir) {
     }
 }
 
+// --- task 8: KTX/ASTC independent decoder samples ----------------------------
+// Saves native decodes of shipped KTX samples covering ASTC block formats
+// (5x4, 8x6, 8x8, 12x12) so harness/asset_parity.py can compare against
+// texture2ddecoder's independent ASTC decoder (RGBA, ±1 rounding tolerated).
+void probe_ktx_samples(const std::string& res_root, const std::string& out_dir) {
+    std::cout << "=== 8. KTX/ASTC decoder samples ===\n";
+    const struct { const char* rel; const char* out; } samples[] = {
+        {"items/images-1x/img_bag_coins_platinum.72202ba6.ktx", "decoded_ktx_item.png"},
+        {"fight/pause.7903aa46.ktx", "decoded_ktx_pause.png"},
+        {"ui/shop.636e0a49.ktx", "decoded_ktx_shop.png"},
+        {"locations/arena/arena-2.96073001.ktx", "decoded_ktx_arena2.png"},
+        {"fight/callouts.138625b2.ktx", "decoded_ktx_callouts.png"},
+    };
+    for (const auto& sm : samples) {
+        const std::string path = res_root + "/" + sm.rel;
+        sf2::data::Texture tex;
+        if (!sf2::data::decode_texture(path, tex)) {
+            throw std::runtime_error(std::string("cannot decode KTX sample ") + path);
+        }
+        print_stats(sm.rel, tex);
+        save_png(out_dir + "/" + sm.out, tex);
+    }
+    std::cout << "\n";
+}
+
+// --- task 9: independent metadata parser hashes ------------------------------
+// Emits an FNV-1a 64-bit hash of EVERY parsed BMFont/atlas field (same byte
+// stream implemented independently in harness/asset_parity.py) so the parser
+// output can be compared field-for-field for all 145 atlas JSONs and 22 .fnt
+// files without dumping huge tables.
+namespace {
+struct fnv64 {
+    std::uint64_t h = 1469598103934665603ULL;
+    void byte(std::uint8_t b) { h ^= b; h *= 1099511628211ULL; }
+    void u64(std::uint64_t v) {
+        for (int i = 0; i < 8; ++i) byte(static_cast<std::uint8_t>((v >> (8 * i)) & 0xFF));
+    }
+    void str(const std::string& s) {
+        u64(s.size());
+        for (unsigned char c : s) byte(c);
+    }
+};
+
+std::uint64_t atlas_hash(const sf2::data::atlas& a) {
+    fnv64 f;
+    f.u64(static_cast<std::uint64_t>(a.w));
+    f.u64(static_cast<std::uint64_t>(a.h));
+    f.u64(a.frames.size());
+    for (const auto& fr : a.frames) {
+        f.str(fr.name);
+        f.u64(static_cast<std::uint64_t>(fr.x));
+        f.u64(static_cast<std::uint64_t>(fr.y));
+        f.u64(static_cast<std::uint64_t>(fr.w));
+        f.u64(static_cast<std::uint64_t>(fr.h));
+        f.byte(fr.rotated ? 1 : 0);
+        f.byte(fr.trimmed ? 1 : 0);
+        f.u64(static_cast<std::uint64_t>(fr.source_w));
+        f.u64(static_cast<std::uint64_t>(fr.source_h));
+        f.u64(static_cast<std::uint64_t>(fr.offset_x));
+        f.u64(static_cast<std::uint64_t>(fr.offset_y));
+    }
+    return f.h;
+}
+
+std::uint64_t font_hash(const sf2::data::font& ft) {
+    fnv64 f;
+    f.u64(static_cast<std::uint64_t>(ft.line_height));
+    f.u64(static_cast<std::uint64_t>(ft.base));
+    f.u64(static_cast<std::uint64_t>(ft.scale_w));
+    f.u64(static_cast<std::uint64_t>(ft.scale_h));
+    f.u64(static_cast<std::uint64_t>(ft.size));
+    f.str(ft.page);
+    f.u64(ft.chars.size());
+    for (const auto& c : ft.chars) {
+        f.u64(c.id);
+        f.u64(static_cast<std::uint64_t>(c.x));
+        f.u64(static_cast<std::uint64_t>(c.y));
+        f.u64(static_cast<std::uint64_t>(c.w));
+        f.u64(static_cast<std::uint64_t>(c.h));
+        f.u64(static_cast<std::uint64_t>(c.xoffset));
+        f.u64(static_cast<std::uint64_t>(c.yoffset));
+        f.u64(static_cast<std::uint64_t>(c.xadvance));
+    }
+    return f.h;
+}
+}  // namespace
+
+void probe_metadata_hashes(const std::string& res_root) {
+    std::cout << "=== 9. metadata parser hashes ===\n";
+    std::vector<std::pair<std::string, std::string>> atlases;
+    std::vector<std::pair<std::string, std::string>> fonts;
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(res_root)) {
+        if (!entry.is_regular_file()) continue;
+        const std::string ext = entry.path().extension().string();
+        const std::string rel = std::filesystem::relative(entry.path(), res_root).generic_string();
+        if (ext == ".json") {
+            try {
+                const std::vector<std::uint8_t> b = read_file(entry.path().string());
+                const sf2::data::atlas a = sf2::data::atlas_parse(b.data(), b.size());
+                char hex[32];
+                std::snprintf(hex, sizeof(hex), "%016llx",
+                              static_cast<unsigned long long>(atlas_hash(a)));
+                atlases.push_back({rel, hex});
+            } catch (const std::exception&) {
+            }
+        } else if (ext == ".fnt") {
+            try {
+                const std::vector<std::uint8_t> b = read_file(entry.path().string());
+                const sf2::data::font ft = sf2::data::font_parse(b.data(), b.size());
+                char hex[32];
+                std::snprintf(hex, sizeof(hex), "%016llx",
+                              static_cast<unsigned long long>(font_hash(ft)));
+                fonts.push_back({rel, hex});
+            } catch (const std::exception&) {
+            }
+        }
+    }
+    std::sort(atlases.begin(), atlases.end());
+    std::sort(fonts.begin(), fonts.end());
+    for (const auto& a : atlases) std::cout << "[atlas-hash] " << a.first << " " << a.second << "\n";
+    for (const auto& f : fonts) std::cout << "[font-hash] " << f.first << " " << f.second << "\n";
+    std::cout << "[metadata-hashes] atlases=" << atlases.size()
+              << " fonts=" << fonts.size() << "\n\n";
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -420,6 +548,8 @@ int main(int argc, char** argv) {
         probe_controller(res_root, out_dir);
         probe_ui_frames(res_root, "reference/traces/ui");
         probe_decoder_samples(res_root, out_dir);
+        probe_ktx_samples(res_root, out_dir);
+        probe_metadata_hashes(res_root);
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "texture_probe: error: " << e.what() << "\n";

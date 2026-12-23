@@ -9,13 +9,13 @@
     "velocity_over_tolerance": 0
   },
   "file_loc": {
-    "measured_lines": 157933,
+    "measured_lines": 158311,
     "missing_lines": 7375,
     "missing_pct": 5,
-    "ported_lines": 66295,
+    "ported_lines": 65841,
     "ported_pct": 42,
-    "verified_lines": 84263,
-    "verified_pct": 53
+    "verified_lines": 85095,
+    "verified_pct": 54
   },
   "gates_at_zero": 283,
   "gates_known_nonzero": 0,
