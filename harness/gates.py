@@ -2061,6 +2061,46 @@ def _ui_bright_bbox(path, rect, thr=200):
             int(xs.max()) + rect[0], int(ys.max()) + rect[1])
 
 
+def _ui_ink_compare(path_a, path_b, rect, rgb, tol=25, dil=2):
+    """Ink-mask comparison for flat-color UI text: returns (bbox_delta, IoU)
+    after `dil` px dilation. `rect` excludes icons/rails/plates; `rgb` is the
+    exact JS text color (`Z.W6` title or `Z.sc` rows/buttons)."""
+    from PIL import Image, ImageFilter
+    import numpy as _np
+    a = _np.asarray(Image.open(path_a).convert("RGB")).astype(_np.int16)
+    b = _np.asarray(Image.open(path_b).convert("RGB")).astype(_np.int16)
+    x0, y0, x1, y1 = rect
+    target = _np.array(rgb, dtype=_np.int16)
+    ma = _np.abs(a[y0:y1, x0:x1] - target).max(axis=2) <= tol
+    mb = _np.abs(b[y0:y1, x0:x1] - target).max(axis=2) <= tol
+    ya, xa = _np.where(ma)
+    yb, xb = _np.where(mb)
+    if len(xa) == 0 or len(xb) == 0:
+        return 999, 0.0
+    bba = (int(xa.min()) + x0, int(ya.min()) + y0,
+           int(xa.max()) + x0, int(ya.max()) + y0)
+    bbb = (int(xb.min()) + x0, int(yb.min()) + y0,
+           int(xb.max()) + x0, int(yb.max()) + y0)
+    delta = max(abs(bba[i] - bbb[i]) for i in range(4))
+    da = _np.asarray(Image.fromarray((ma * 255).astype("uint8")).filter(
+        ImageFilter.MaxFilter(2 * dil + 1))) > 0
+    db = _np.asarray(Image.fromarray((mb * 255).astype("uint8")).filter(
+        ImageFilter.MaxFilter(2 * dil + 1))) > 0
+    u = int((da | db).sum())
+    iou = float((da & db).sum()) / float(u) if u else 1.0
+    return delta, iou
+
+
+_UI_INK_ELEMENTS = (
+    ("title", (350, 112, 900, 180), (103, 62, 36)),
+    ("sound", (465, 205, 640, 260), (47, 37, 27)),
+    ("music", (752, 205, 940, 260), (47, 37, 27)),
+    ("credits", (611, 300, 850, 365), (47, 37, 27)),
+    ("lang", (611, 400, 850, 466), (47, 37, 27)),
+    ("back", (520, 588, 760, 626), (47, 37, 27)),
+)
+
+
 def p_uipause(text: str) -> tuple[int, str]:
     """Pause overlay mask gate on the fidelity-tour pause capture vs
     oracle_pause.png. Both captures are the same pause UI (different fight
@@ -2147,20 +2187,45 @@ def p_uiresults(text: str) -> tuple[int, str]:
 
 
 def p_uisettings(text: str) -> tuple[int, str]:
-    """Localized-text/RU settings-dialog mask gate: fidelity-tour settings.png
-    vs oracle_settings_a.png. Covers the rendered RU settings title and body
-    text (not the other 9 languages; those are covered for table data by
-    `lang-tables-probe`). Measured 2026-12-23: title IoU 0.985, body 0.956."""
+    """RU settings-dialog INK/layout gate: fidelity-tour settings.png vs
+    oracle_settings_a.png. Measures the six flat-color text elements (title
+    `Z.W6` and rows/back `Z.sc`) with tight boxes excluding icons/plates.
+    Pass: bbox delta <= 3 px and dil2 IoU >= 0.80 per element. The old bright-
+    pixel mask was dominated by the parchment panel and read 0.985/0.956 even
+    while the text was 1.5-2x oversized (fixed 2026-12-23). All 10 languages
+    are covered by `ui-lang-pixels`."""
     if "ALL 41 STEPS DONE" not in text:
         raise AnchorMissing("[fidelity] ALL 41 STEPS DONE")
     pa = ROOT / "reference/traces/port_matrix/settings.png"
     pb = ROOT / "reference/traces/ui/oracle_settings_a.png"
     if not pa.exists() or not pb.exists():
         raise AnchorMissing("settings.png / oracle_settings_a.png")
-    title = _ui_mask_iou(pa, pb, (390, 195, 750, 270))
-    body = _ui_mask_iou(pa, pb, (450, 290, 750, 470))
-    fails = int(title < 0.95) + int(body < 0.90)
-    return fails, "title_iou=%.3f body_iou=%.3f (thr .95/.90)" % (title, body)
+    fails = 0
+    max_d = 0
+    min_iou = 1.0
+    bad = []
+    for name, rect, rgb in _UI_INK_ELEMENTS:
+        d, iou = _ui_ink_compare(pa, pb, rect, rgb)
+        max_d = max(max_d, d)
+        min_iou = min(min_iou, iou)
+        if d > 3 or iou < 0.80:
+            fails += 1
+            bad.append("%s(d=%d,iou=%.3f)" % (name, d, iou))
+    return fails, "bbox_delta=%d min_iou=%.3f (thr 3/.80)%s" % (
+        max_d, min_iou, (" " + " ".join(bad)) if bad else "")
+
+
+def p_langpixels(text: str) -> tuple[int, str]:
+    """`harness/lang_pixel_parity.py`: all 10 localized initial-open settings
+    dialogs vs OracleShell captures (6 ink elements each: title/sound/music/
+    credits/lang/back; bbox delta <=3 px and dil2 IoU >=0.80)."""
+    import re as _re
+    m = _re.search(r"^\[lang-pixel\] RESULT (PASS|FAIL) fails=(\d+) \((.*)\)$",
+                   text, _re.M)
+    if not m:
+        raise AnchorMissing("[lang-pixel] RESULT PASS|FAIL fails=N (detail)")
+    fails = int(m.group(2)) + (0 if m.group(1) == "PASS" else 1)
+    return fails, m.group(3)
 
 
 def p_langtables(text: str) -> tuple[int, str]:
@@ -2944,6 +3009,7 @@ PARSERS = {
   "uipause": p_uipause,
   "uiresults": p_uiresults,
   "uisettings": p_uisettings,
+  "langpixels": p_langpixels,
   "langtables": p_langtables,
   "assetdecoders": p_assetdecoders,
   "bootnav": p_boot_nav,
@@ -3483,6 +3549,10 @@ FLAG_GATES: list[Gate] = [
          parser="uiresults", env={"SF2_TRACE_CLOTH": "1"}),
     Gate("ui-settings-text", "gate", ("full",), "--fidelity-tour", 600,
          parser="uisettings", env={"SF2_TRACE_CLOTH": "1"}),
+    # All-10-language settings-dialog ink/layout parity (script runs the native
+    # probe per language and compares against OracleShell captures).
+    Gate("ui-lang-pixels", "script", ("full",), "harness/lang_pixel_parity.py", 300,
+         parser="langpixels", env={"SF2_NO_AUDIO": "1"}, solo=True),
     Gate("lang-tables-probe", "gate", ("full",), "--settings-lang-probe", 90,
          parser="langtables", env={"SF2_NO_AUDIO": "1", "SF2_NO_RENDER": "1"}, solo=True),
     # Independent decoder parity (WebP/PNG/DDS pixel-exact vs Pillow); runs

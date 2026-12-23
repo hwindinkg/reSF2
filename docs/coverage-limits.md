@@ -40,15 +40,31 @@ captures, vs the shipped OracleShell shots):
   value left 482 (oracle 456), star-right coin centre 822 (oracle 825).
   After: label 27/28 px, x 417/417, PRIZE 100/103, star icon centre 413.5/
   413.5, exp 454/456, coin 825/825, title IoU .970, rows(dil3) .810.
-- `ui-settings-text`: RU settings dialog title/body mask vs
-  `oracle_settings_a.png`: IoU 0.985/0.956. Covers default RU rendered text
-  only; the other 9 languages are covered for table data by
-  `lang-tables-probe` (10/10 tables, last-wins duplicate, cycle/t9, fallback),
-  NOT pixel-rendered.
+- `ui-settings-text`: RU settings-dialog INK/layout gate vs
+  `oracle_settings_a.png` (fidelity-tour `settings.png`): six flat-color text
+  elements (title `Z.W6`, rows Sound/Music/Credits/Language, Back `Z.sc`)
+  inside tight boxes excluding icons/rails/plates; pass = bbox delta <=3 px
+  and dil2 IoU >=0.80. Measured 2026-12-23: bbox_delta=2, min_iou=0.871.
+  The earlier bright-pixel mask (IoU 0.985/0.956) was dominated by the
+  parchment panel and missed a real bug: native drew the settings title/rows/
+  back at 1.5-2x the original size and misaligned vertically (fixed
+  2026-12-23 in `draw_js_text_node`: JS `Qh` scale `fontSize/eF`, dialog
+  `node.la(c)` and Bb `Pb(150)` parent scale, tight-ink `xv/uY` alignment,
+  `CF(true)` cap-glyph clamp, initial-open vs `Oyb()` fonts/sizes).
+- `ui-lang-pixels` (script gate, baseline 0): all 10 languages' initial-open
+  settings dialog vs OracleShell captures (`reference/traces/ui/oracle_lang_
+  <lang>_a.png`, ru uses `oracle_settings_a.png`): title/4 rows/back ink
+  bbox delta and dil2 IoU. Measured 2026-12-23: langs=10/10, max_bbox=2,
+  min_iou=0.861 (ko lang), 0 fails. Native glyph AA is visibly sharper than
+  the JS WebGL glyph filter (native ink core has more exact-color pixels), so
+  the gate measures ink bbox + dilated mask IoU rather than exact per-pixel
+  equality; title/rows/back bboxes match the oracle within 1-2 px in every
+  language. `lang-tables-probe` separately verifies 10/10 language tables
+  (last-wins duplicate, cycle/t9, fallback).
 
 Still NOT pixel-gated: fight HUD/attack/hit/block frames (behaviour and pose
 state are gated by `diff:*`/`pose:*` gates), results/fight background states,
-and the 9 non-RU localized renders.
+and localized text on non-settings screens across the 10 languages.
 
 `shadow_gate` is now gated (`loc-pixel-shadow_gate`) using a real OracleShell
 FINAL_BATTLE in-fight frame (`oracle_fight_shadow_gate.png` from

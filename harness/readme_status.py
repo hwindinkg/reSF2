@@ -189,9 +189,10 @@ SYSTEMS: list[tuple[str, list[tuple[str, bool]]]] = [
         ("UI navigation is gated (`ui-tour`, `fidelity-tour` 41/41); targeted "
          "mask/layout gates pass for pause title/icons (`ui-pause-overlay`), "
          "results rows/star layout (`ui-results-layout`, fixed 2026-12-23 font "
-         "scale/x-layout) and RU settings text (`ui-settings-text`); still NO "
-         "strict pixel parity for fight/full pause/results backgrounds or the "
-         "other 9 localized languages, `ui-pixel-pairs` is only a coarse "
+         "scale/x-layout), and settings-dialog ink/layout in all 10 languages "
+         "(`ui-settings-text` RU + `ui-lang-pixels` 10/10; fixed 2026-12-23 "
+         "oversized text bug); still NO strict pixel parity for fight/full "
+         "pause/results backgrounds, `ui-pixel-pairs` is only a coarse "
          "10-screen 16x9 bound (worst 96.3, shop states differ; wrong-screen "
          "diffs 96-149) (docs/coverage-limits.md)", False),
         ("za rail open/close proven on every main screen incl. the JS "
@@ -284,9 +285,10 @@ SYSTEMS: list[tuple[str, list[tuple[str, bool]]]] = [
         ("`core/app/lang_table.hpp` verified by `lang-tables-probe`: 10/10 "
          "tables parse with JS Map.set last-wins duplicates (`dlgCNY24_Story_"
          "Sensei2` last value, 4870-4893 unique entries/table), cycle .8/1.2 + "
-         "restart t9, EN fallback; localized text PIXEL parity is gated only "
-         "for default RU settings (`ui-settings-text`), not the other 9 "
-         "languages", False),
+         "restart t9, EN fallback; settings-dialog initial-open ink/layout "
+         "parity is gated for all 10 languages (`ui-lang-pixels`: title/4 "
+         "rows/back bbox delta <=2 px, dil2 IoU min 0.861; `ui-settings-text` "
+         "RU); non-settings localized screens remain pixel-ungated", False),
     ]),
     ("Harness & verification", [
         # `--full` is GREEN as of 2026-11-17: the one red gate was
@@ -476,13 +478,14 @@ FILES: list[tuple[str, list[tuple[str, str, str, float]]]] = [
     ]),
     ("Localization", [
         ("core/app/lang_table.hpp", "", "verified", 0),
-        ("", "localized text pixel diffs ungated", "missing", 121),
+        ("", "non-settings localized text pixel diffs ungated", "missing", 121),
     ]),
     ("Harness & verification", [
         ("app/game/main.cpp", "", "verified", 0),
         ("harness/gates.py", "", "verified", 0),
         ("harness/verify_code.py", "", "ported", 0),
         ("harness/asset_parity.py", "", "ported", 0),
+        ("harness/lang_pixel_parity.py", "", "ported", 0),
         ("app/ai_demo/main.cpp", "", "ported", 0),
         ("app/ai_golden/main.cpp", "", "ported", 0),
         ("app/anim_model_probe/main.cpp", "", "ported", 0),

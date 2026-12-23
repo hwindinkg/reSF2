@@ -414,8 +414,15 @@ float ea_a1(const App& app) { return app.ui_text_scale(); }
 // `un` ctor sets it on every row (`t.La(Z.sc)` L1917) and the `Bb` button
 // `V(a)` sets it on the label (`this.label.La(Z.sc)`, L949170); the title
 // uses `Z.W6` (already). White was wrong.
-// JS `Bg` ctor `ua(72)` -> `un.Oyb` `ua(100)` on a language change.
-float g_settings_row_ua = 0.72f;
+// JS `un`: before `Oyb()` runs (initial open) the title uses the menu font
+// (`E.Na()`, `ua(152)`) and the rows keep the settings-font ctor size `eF`
+// (no `ea.a1` multiply); after a language-row tap `rHa` case 4 calls `Oyb()`,
+// which re-fonts everything to `C8[$u]` and applies `ua(100)` to the rows.
+bool g_settings_oyb_applied = false;
+// `Nm` is built with `E.Na()` (`Qh` ctor sets menu eF, then `ua(75)` applies
+// `ea.a1`); `Oyb()` swaps its charset to the settings font without calling
+// `ua` again, so its fontSize keeps the boot-language value.
+float g_settings_notice_font_size = 75.0f;
 constexpr float kSettingsTextR = 0.1843137254901961f;
 constexpr float kSettingsTextG = 0.1450980392156863f;
 constexpr float kSettingsTextB = 0.10588235294117647f;
@@ -513,41 +520,134 @@ float text_ink_offset_px(const sf2::data::font& font, const std::string& text,
     return any ? static_cast<float>(min_y) * scale : 0.0f;
 }
 
-// Draws a label through an EXPLICIT font page — the JS `ea`/`Ea` node's
-// `charset` (set by `qg(font)`). The settings dialog's title/rows/labels are
-// `un.C8[$u]` (`ui/settings_font`, JS L1917 at offset 993155), NOT the menu
-// font, so they route here; `draw_ui_label` stays the menu-font default.
-bool draw_ui_label_font(App& app, const sf2::data::font* font, unsigned int tex,
-                        float x, float y, float w, float h, const std::string& text,
-                        float ua_scale, UiAlign align, float r, float g, float b,
-                        bool fit = true, float alpha = 1.0f) {
-    if (text.empty() || w <= 0.0f || h <= 0.0f || font == nullptr || tex == 0) return false;
-    // The call sites express `ua` in the MENU font's units (`ua_scale = px/100`,
-    // `ui_ua_scale`). The JS divides by the ACTIVE charset's `eF`: the settings
-    // BMF's `size` is per language (ru=80, ja=49, ko=60, others=100 — see
-    // `settings_font[...] lh=.. size=..`), so rescale `px/100` -> `px/eF`.
-    // NOTE (OPEN divergence): the JS divides by the ACTIVE charset `eF`
-    // (`Qh.print`, L1631), and the settings BMF `size` is per language
-    // (ru=80, ja=49, ko=60 — see `settings_font[...] size=..`). `ua_scale`
-    // stays in the port's menu-font px/100 convention: the raw eF rescale
-    // measured FURTHER from the oracle capture (26.89 vs 26.41 %pix>12), so
-    // the per-language `size` split remains the recorded divergence.
-    float scale = ua_scale * ea_a1(app);
-    if (scale <= 0.0f) return false;
-    if (fit) {
-        const float tw = app.measure_text(*font, text, 1.0f);
-        const float th = sf2::data::measure_text_height_utf8(*font, text, 1.0f);
-        if (tw > 0.0f && tw * scale > w) scale = w / tw;
-        if (th > 0.0f && th * scale > h) scale = h / th;
+// Tight ink bounds of a JS `Qh` text run in node-local design units, matching
+// `Qh.apply`/`Qh.print` (JS L53317-53450): pen starts at `jd = 2` design
+// units, each glyph x is `pen + xoffset*kd`, y top is `jd + yoffset*kd`, and
+// only glyphs with id > 32 extend the bounds. `kd = fontSize / charset.eF`
+// (`qc.ij = 1` for BMF, `ve.e3`).
+struct JsTextInk {
+    float J = 1e30f, N = -1e30f, P = 1e30f, W = -1e30f;
+    bool ok = false;
+};
+
+// JS `Qh.Kza` (L53492-53498): the cap glyph used by `CF(true)` (`uzb`, the
+// `Bb` button-label clamp): first of HEIM, then A-Z, then Cyrillic НПТШ.
+const sf2::data::font_char* js_cap_glyph(const sf2::data::font& font) {
+    const std::uint32_t first[] = {'H', 'E', 'I', 'M'};
+    for (std::uint32_t id : first) {
+        if (const sf2::data::font_char* g = sf2::data::find_glyph(font, id)) return g;
     }
-    const float draw_w = app.measure_text(*font, text, scale);
-    float dx = x;
-    if (align == UiAlign::Center) {
-        dx = x + (w - draw_w) * 0.5f;
-    } else if (align == UiAlign::Right) {
-        dx = x + w - draw_w;
+    for (std::uint32_t id = 'A'; id <= 'Z'; ++id) {
+        if (const sf2::data::font_char* g = sf2::data::find_glyph(font, id)) return g;
     }
-    return app.draw_text_with_font(*font, tex, dx, y, text, scale, r, g, b, alpha);
+    const std::uint32_t cyr[] = {0x041D, 0x041F, 0x0422, 0x0428};
+    for (std::uint32_t id : cyr) {
+        if (const sf2::data::font_char* g = sf2::data::find_glyph(font, id)) return g;
+    }
+    return nullptr;
+}
+
+JsTextInk js_text_ink(const sf2::data::font& font, const std::string& text,
+                      float kd, bool cap_clip) {
+    JsTextInk b;
+    constexpr float kPad = 2.0f;  // `Bg` ctor `wL(2)` -> `this.jd`
+    const sf2::data::font_char* cap = cap_clip ? js_cap_glyph(font) : nullptr;
+    float pen = kPad;
+    for (std::size_t i = 0; i < text.size();) {
+        const std::uint32_t id = sf2::data::utf8_next(text, i);
+        const sf2::data::font_char* g = sf2::data::find_glyph(font, id);
+        if (g == nullptr) continue;
+        if (g->id > 32) {
+            const float gl = pen + static_cast<float>(g->xoffset) * kd;
+            float gt = kPad + static_cast<float>(g->yoffset) * kd;
+            const float gh = static_cast<float>(g->h) * kd;
+            if (cap != nullptr && g->id != 65533) {
+                const float cap_top = kPad + static_cast<float>(cap->yoffset) * kd;
+                const float cap_bottom =
+                    cap_top + static_cast<float>(cap->h) * kd;
+                gt = std::max(gt, cap_top);
+                const float gb = std::min(gt + gh, cap_bottom);
+                b.J = std::min(b.J, gl);
+                b.N = std::max(b.N, gl + static_cast<float>(g->w) * kd);
+                b.P = std::min(b.P, gt);
+                b.W = std::max(b.W, gb);
+            } else {
+                b.J = std::min(b.J, gl);
+                b.N = std::max(b.N, gl + static_cast<float>(g->w) * kd);
+                b.P = std::min(b.P, gt);
+                b.W = std::max(b.W, gt + gh);
+            }
+            b.ok = true;
+        }
+        pen += static_cast<float>(g->xadvance) * kd;
+    }
+    return b;
+}
+
+// Draws a JS `ea`/`Qh` text node in screen space. `box` is the node's box in
+// screen px; `ds` maps node-local design units to screen px (the dialog
+// `node.la(c)` scale, or button `Pb(150)` 150/112 * c for Bb labels);
+// `font_size` is the effective `Qh.fontSize` (already multiplied by `ea.a1`
+// where the caller went through `ea.ua`, and already fitted where `mk()` ran).
+// `align_h/align_v`: 0 = left/top, 1 = center, 2 = right/bottom — the exact
+// `Qh.xv`/`Qh.uY` alignment masks (Ia(64) left, Ia(128) centre, Ia(2) centre-x
+// top-y).
+bool draw_js_text_node(App& app, const sf2::data::font* font, unsigned int tex,
+                       float box_x, float box_y, float box_w, float box_h,
+                       float ds, float font_size, const std::string& text,
+                       int align_h, int align_v, float r, float g, float b,
+                       float alpha = 1.0f, bool cap_clip = false) {
+    if (text.empty() || box_w <= 0.0f || box_h <= 0.0f || font == nullptr ||
+        tex == 0 || font->size <= 0 || ds <= 0.0f || font_size <= 0.0f) {
+        return false;
+    }
+    const float kd = font_size / static_cast<float>(font->size);
+    const JsTextInk ink = js_text_ink(*font, text, kd, cap_clip);
+    if (!ink.ok) return false;
+    constexpr float kPad = 2.0f;
+    const float box_w_local = box_w / ds;
+    const float box_h_local = box_h / ds;
+    float dx = 0.0f;
+    if (align_h == 1) {
+        dx = box_w_local * 0.5f - (ink.J + ink.N) * 0.5f;
+    } else if (align_h == 0) {
+        dx = kPad - ink.J;
+    } else if (align_h == 2) {
+        dx = box_w_local - kPad - ink.N;
+    }
+    float dy = 0.0f;
+    if (align_v == 1) {
+        dy = box_h_local * 0.5f - (ink.P + ink.W) * 0.5f;
+    } else if (align_v == 2) {
+        dy = box_h_local - kPad - ink.W;
+    }
+    // Top-align leaves `Qh.uY` untouched (its vertical bit mask is 0).
+    const float pen_x = box_x + (kPad + dx) * ds;
+    const float pen_y = box_y + (kPad + dy) * ds;
+    return app.draw_text_with_font(*font, tex, pen_x, pen_y, text, kd * ds, r,
+                                   g, b, alpha);
+}
+
+// `Bb.V` (L60070-60079): button caption `ea` box = `(Y.za()-80)*.8` x 106.4
+// design, `ua(106.4)`, then `mk()` (`Qh.Sk` L53286) fits the tight glyph ink
+// into `box - 2*jd`, clamped [6, 1024], and never grows past the authored
+// `ua`. Returns the effective node-local `fontSize` before parent scaling.
+float settings_button_font_size(const sf2::data::font* font,
+                                const std::string& text, float a1) {
+    const float authored = 106.4f * a1;
+    if (font == nullptr || font->size <= 0 || text.empty()) return authored;
+    const JsTextInk b = js_text_ink(*font, text, 1.0f, /*cap_clip=*/true);  // `J4()` restores eF
+    if (!b.ok) return authored;
+    constexpr float kPad = 2.0f;
+    const float box_w = (600.0f - 80.0f) * 0.8f;  // `Y.xc(600)` -> 416
+    const float box_h = 106.4f;
+    const float tw = std::max(1.0f, b.N - b.J);
+    const float th = std::max(1.0f, b.W - b.P);
+    const float fit_k = std::min((box_w - 2.0f * kPad) / tw,
+                                 (box_h - 2.0f * kPad) / th);
+    const float fit = std::clamp(static_cast<float>(font->size) * fit_k, 6.0f,
+                                 1024.0f);
+    return std::min(authored, fit);
 }
 
 // JS `ea.ua(px)` -> glyph scale for a font size in PIXELS: `Qh.print` (L1631)
@@ -30900,6 +31000,8 @@ void open_settings_dialog(App& app) {
     app.load_settings_fonts();
     g_settings_lang = app.language().empty() ? "en" : app.language();
     g_settings_restart_visible = false;
+    g_settings_oyb_applied = false;
+    g_settings_notice_font_size = 75.0f * ea_a1(app);
     g_settings_age = 0;
     // JS `sc.ckb` (L113759): the save `<Sounds>/<Sound|Music>@Mute` restores the
     // bus mutes on load. Re-apply so the row icons match the persisted state.
@@ -30970,7 +31072,7 @@ bool settings_back_offset_design(float& dx) {
 }
 
 void settings_dialog_cycle_language(App& app) {
-    g_settings_row_ua = 1.0f;  // `un.Oyb` L80648/80653/80658/80662 `ua(100)`
+    g_settings_oyb_applied = true;  // `un.Oyb` L62588-62606 re-fonts all nodes
     int idx = 0;
     for (int i = 0; i < kSettingsLangCount; ++i) {
         if (g_settings_lang == kSettingsLangs[i]) idx = i;
@@ -31380,6 +31482,23 @@ void draw_settings_dialog(App& app, sf2::render::Renderer& ren) {
         sfont = app.menu_font();
         stex = app.font_texture();
     }
+    const bool oyb = g_settings_oyb_applied;
+    const float a1 = ea_a1(app);
+    // Initial open (`start()`, before any `rHa` case 4 tap): title comes from
+    // `od.$T` `new ea(E.Na())` (menu font) while rows use `C8[$u]` ctor size
+    // `eF`; after `Oyb()` every text node uses the settings font and `ua()`.
+    const sf2::data::font* tfont = oyb ? sfont : app.menu_font();
+    unsigned int ttex = oyb ? stex : app.font_texture();
+    if (tfont == nullptr) {
+        tfont = sfont;
+        ttex = stex;
+    }
+    const sf2::data::font* bfont = oyb ? sfont : app.menu_font();
+    unsigned int btex = oyb ? stex : app.font_texture();
+    if (bfont == nullptr) {
+        bfont = sfont;
+        btex = stex;
+    }
     // The `Wb.Qa` backdrop (`Fc.Ed(-2147483648)` = ARGB 0x80000000, black @
     // alpha 0x80 = 0.50196), faded by `x3a` L927 — the SAME shared overlay the
     // `He` quest dialogs draw (`draw_dialog_backdrop`). The old `0.55` here was
@@ -31397,10 +31516,13 @@ void draw_settings_dialog(App& app, sf2::render::Renderer& ren) {
     draw_dialog_backdrop(ren, aa);
     const SettingsLayout s = settings_layout(un_anim.scale);
     draw_od_base(app, ren, s.panel, aa);
-    // Title `Vc`: `IVa.Settings_Title` (L1917); `ua(152)` + `La(Z.W6)` (L1900).
-    draw_ui_label_font(app, sfont, stex, s.title_x, s.title_y, s.title_w, s.title_h,
-                       loc_lang(app, lang, "Settings_Title", "SETTINGS"), 1.52f,
-                       UiAlign::Center, 0.404f, 0.243f, 0.141f, /*fit=*/true, aa);
+    // Title `Vc`: `Y.na("Settings_Title")` in `od.$T` (L61835) / `Pj` after
+    // `Oyb`; `ua(152)` -> `ea.ua` applies `ea.a1`; `Ia(128)` centre both axes;
+    // `Fa(1560,160)` + `od.layout` top `-535` design (`node.la(c)` scale).
+    draw_js_text_node(app, tfont, ttex, s.title_x, s.title_y, s.title_w,
+                      s.title_h, s.panel.c, 152.0f * a1,
+                      loc_lang(app, lang, "Settings_Title", "SETTINGS"), 1, 1,
+                      0.404f, 0.243f, 0.141f, aa);
     // JS `y.loa/koa` (L1928): the Sound row icon reflects the SFX mute (`lb.Mz()`).
     const bool sfx_on = !sf2::audio::AudioEngine::instance().sfx_muted();
     if (load_settings_icons_atlas(app)) {
@@ -31422,17 +31544,25 @@ void draw_settings_dialog(App& app, sf2::render::Renderer& ren) {
         {s.credits_cx, s.credits_cy, loc_lang(app, lang, "Settings_Credits", "Credits")},
         {s.lang_cx, s.lang_cy, loc_lang(app, lang, "Settings_Language", "English")},
     };
+    // JS `Qh` ctor sets `fontSize = charset.eF` (`ua(this.charset.eF)`), so
+    // before `Oyb()` the rows draw at `kd = 1` (same screen scale for every
+    // language); `Oyb().ua(100)` -> `100*ea.a1/eF` after a language tap.
+    const float row_font_size =
+        oyb ? 100.0f * a1
+            : (sfont != nullptr
+                   ? static_cast<float>(sfont->size)
+                   : (app.menu_font() != nullptr
+                          ? static_cast<float>(app.menu_font()->size)
+                          : 100.0f));
     for (const RowLabel& row : labels) {
-        // JS `un.a(q,r)` (L62280-62293): `x = icon.za()*.2;
-        // t.Fa(800 - icon.za() - x, icon.qa());
-        // t.C(icon.ya + icon.za()/2 + x*.2); t.D(icon.ra - icon.qa()/2)` —
-        // the label BOX centre is the icon centre + 0.54*icon_w (x) and the
-        // icon TOP edge (y). The port used +0.7 / -0.25 (27 / 42.5 design px
-        // off for the 170 px icon).
-        draw_ui_label_font(app, sfont, stex, row.cx + s.icon * 0.54f,
-                           row.cy - s.icon * 0.5f, 596.0f * s.panel.c, s.icon, row.text,
-                           g_settings_row_ua, UiAlign::Left, kSettingsTextR,
-                           kSettingsTextG, kSettingsTextB, /*fit=*/true, aa);
+        // `un.a(q,r)` (L62279-62293): `t.Fa(800 - q.za() - x, q.qa())`,
+        // `t.C(q.ya + q.za()/2 + x*.2)`, `t.D(q.ra - q.qa()/2)`, `Ia(64)`,
+        // `Kc(.6)`, `rd(true)`. Native `row.cy - icon/2` is the 170-design
+        // icon-top box; left-align puts ink at `box.x + jd*c` (2 design).
+        draw_js_text_node(app, sfont, stex, row.cx + s.icon * 0.54f,
+                          row.cy - s.icon * 0.5f, 596.0f * s.panel.c, s.icon,
+                          s.panel.c, row_font_size, row.text, 0, 1,
+                          kSettingsTextR, kSettingsTextG, kSettingsTextB, aa);
     }
     // `Nm` (L1929): `ea` at `Fa(1500,50)`, `C(-750)`, `D(250)`, `ua(75)`,
     // `Kc(.6)`, `V(Y.na("dlgSettingsRestart"))`, `R(!1)`; `R(t9)` (L1933) on a
@@ -31449,12 +31579,13 @@ void draw_settings_dialog(App& app, sf2::render::Renderer& ren) {
         // `Sk()`/`mk()` and `Bg.clip=false` (L68270): the 75 px text OVERFLOWS
         // the 50 px box. The port fitted it into the box (`fit=true`), which
         // shrank it to ~0.34.
-        draw_ui_label_font(app, sfont, stex,
-                      s.panel.px + s.panel.pw * 0.5f - 750.0f * s.panel.c,
-                      s.notice_y, 1500.0f * s.panel.c, 50.0f * s.panel.c,
-                      loc_lang(app, lang, "dlgSettingsRestart", "RESTART"), 0.75f,
-                      UiAlign::Center, kSettingsTextR, kSettingsTextG, kSettingsTextB,
-                      /*fit=*/false, aa);
+        draw_js_text_node(app, sfont, stex,
+                          s.panel.px + s.panel.pw * 0.5f - 750.0f * s.panel.c,
+                          s.notice_y, 1500.0f * s.panel.c, 50.0f * s.panel.c,
+                          s.panel.c, g_settings_notice_font_size,
+                          loc_lang(app, lang, "dlgSettingsRestart", "RESTART"),
+                          1, 0, kSettingsTextR, kSettingsTextG, kSettingsTextB,
+                          aa);
     }
     // BACK (`Bb("EButtonDark")` L1930 -> `btnDark`), `Ge(0)` closes.
     if (!(load_sliced_atlas(app) &&
@@ -31462,10 +31593,23 @@ void draw_settings_dialog(App& app, sf2::render::Renderer& ren) {
         draw_flat_button(app, "", s.back_cx, s.back_cy, s.btn_w, s.btn_h, 0.35f, 0.3f, 0.28f,
                          g_settings_hover == 0);
     }
-    draw_ui_label_font(app, sfont, stex, s.back_cx - s.btn_w * 0.5f, s.back_cy - 14.0f,
-                       s.btn_w, 28.0f, loc_lang(app, lang, "Settings_Back", "BACK"), 0.9f,
-                       UiAlign::Center, kSettingsTextR, kSettingsTextG, kSettingsTextB,
-                       /*fit=*/true, aa);
+    // `Bb.V` (L60070-60079): caption box 416x106.4 design, `ua(106.4)`,
+    // `mk()` fits tight ink into `box - 2*jd`, `Ia(128)` centre, `Ga()` anchors
+    // the box centre on the button node origin (= plate centre); the label is
+    // under the button node `Pb(150)` scale 150/112, then dialog scale c.
+    const float bds = s.panel.c * (150.0f / 112.0f);
+    const float lbl_w = 416.0f * bds;
+    const float lbl_h = 106.4f * bds;
+    auto draw_btn_label = [&](float center_x, float center_y,
+                              const std::string& text) {
+        const float fs = settings_button_font_size(bfont, text, a1);
+        draw_js_text_node(app, bfont, btex, center_x - lbl_w * 0.5f,
+                          center_y - lbl_h * 0.5f, lbl_w, lbl_h, bds, fs,
+                          text, 1, 1, kSettingsTextR, kSettingsTextG,
+                          kSettingsTextB, aa, /*cap_clip=*/true);
+    };
+    draw_btn_label(s.back_cx, s.back_cy,
+                   loc_lang(app, lang, "Settings_Back", "BACK"));
     // RESTART (`Bb("EButtonBeige")` L1930 -> `btnBeige`), revealed by L1931.
     if (g_settings_restart_visible) {
         if (!(load_sliced_atlas(app) &&
@@ -31474,11 +31618,8 @@ void draw_settings_dialog(App& app, sf2::render::Renderer& ren) {
             draw_flat_button(app, "", s.restart_cx, s.restart_cy, s.btn_w, s.btn_h, 0.6f, 0.5f,
                              0.3f, g_settings_hover == 2);
         }
-        draw_ui_label_font(app, sfont, stex, s.restart_cx - s.btn_w * 0.5f,
-                           s.restart_cy - 14.0f, s.btn_w, 28.0f,
-                           loc_lang(app, lang, "dlgServiceRestart", "RESTART"), 0.9f,
-                           UiAlign::Center, kSettingsTextR, kSettingsTextG,
-                           kSettingsTextB, /*fit=*/true, aa);
+        draw_btn_label(s.restart_cx, s.restart_cy,
+                       loc_lang(app, lang, "dlgServiceRestart", "RESTART"));
     }
     // `od` divider rails (`un` ctor L1928 + `od.layout` L1898): both
     // `stripe_top` (E.get(254) = ui/scroll, `y.pB`), natural 984x22 size,

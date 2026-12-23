@@ -12687,3 +12687,37 @@ Full prior wording of long readiness entries; current status is in SYSTEMS.
   3. `decode_etc2_rgba_texture` then called the color fetch which unconditionally overwrote EAC alpha with 255 (same pattern as the DDS alpha bug).
   Fixes: corrected tables, pixel offsets, added `write_alpha=false` for ETC2 RGBA color fetch. Result: synthetic ETC1, ETC2 RGB, ETC2 RGBA exact (maxdiff 0), ETC2 punchthrough alpha1 exact on alpha+visible RGB (transparent RGB ignored per spec).
 - Gate `asset-decoders` extended: `synth_dds=3/3 exact, synth_etc=4/4 exact`; `texture_probe` gained `--decode-file <in> <out.png>`. Rebuild of `texture_probe` and `game.exe`; docs/coverage-limits.md updated.
+
+
+### Settings dialog text oversized/misaligned in all 10 languages (2026-12-23)
+
+- **Symptom**: native settings dialog title/rows/back were 1.5-2x the original
+  size and overlapped; e.g. `OPTIONS` width ~430 px vs oracle ~223, Russian
+  title height ~65 vs ~48, rows/back misaligned. Found by capturing per-language
+  OracleShell settings frames (seed `<CurrentUser Language="xx">`) and
+  comparing ink bboxes; the existing `ui-settings-text` gate had reported
+  0.985/0.956 because its bright-pixel mask was dominated by the parchment
+  panel, not the dark text.
+- **Cause** (`core/app/screens.cpp` `draw_settings_dialog` /
+  `draw_ui_label_font`): click sites used menu-font px/100 scales without the
+  JS `Qh` transform chain: glyph scale `fontSize/charset.eF`, dialog
+  `node.la(c)` (`c=720/1530=0.4706`), button `Pb(150)` scale `150/112`,
+  tight-ink alignment (`Qh.xv`/`uY`), `Bb.CF(true)` cap-glyph vertical clamp,
+  and JS initial-open state: before `Oyb()` the title uses the menu font
+  (`E.Na()`, `ua(152)`) while rows keep the settings-font ctor size `eF`
+  (no `ea.a1` multiply) — `Oyb()` only runs on a language-row tap. Rows also
+  were scaled with `ua(100)*ea.a1` even on initial open.
+- **Fix**: added `js_text_ink` + `draw_js_text_node` (exact `Qh` glyph pen /
+  ink bounds / alignment, `CF` cap clamp, kerning ignored <1 px in ru only),
+  `settings_button_font_size` (`Bb.V` `mk()` tight-ink fit), initial-open vs
+  `Oyb()` font/state split (`g_settings_oyb_applied`,
+  `g_settings_notice_font_size`), and per-language probe capture
+  `SF2_SETTINGS_SHOT` inside `--settings-lang-probe`.
+- **Verification**: new gate `ui-lang-pixels` (`harness/lang_pixel_parity.py`)
+  captures native frames for all 10 languages from temp saves and compares six
+  text elements vs OracleShell frames: `langs=10/10 max_bbox=2 min_iou=0.861`
+  (baseline 0). `ui-settings-text` metric replaced with the same ink metric
+  (`bbox_delta=2 min_iou=0.871`, baseline 0). Oracle frames stored under
+  `reference/traces/ui/oracle_lang_<lang>_a.png` (gitignored traces, captured
+  with the runner `SEED` Language override; runner files restored hashes after
+  each run).

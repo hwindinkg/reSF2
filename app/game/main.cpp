@@ -9363,6 +9363,7 @@ bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     // --settings-lang-probe: the settings language row's IMMEDIATE `ea.a1/.b1`
     // switch (JS `un.rHa` case 4 L80610-80620), before RESTART.
     bool settings_lang_probe = false;
+
     // --profile-tab-probe: the profile reopens on the last-used sub-tab
     // (`vb.init` L91016 / `vb.hla` L90913-90915).
     bool profile_tab_probe = false;
@@ -9865,6 +9866,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             pause_probe = true;
         } else if (arg == "--settings-lang-probe") {
             settings_lang_probe = true;
+
         } else if (arg == "--profile-tab-probe") {
             profile_tab_probe = true;
         } else if (arg == "--results-store-probe" || arg == "--results-hit-probe") {
@@ -14496,6 +14498,16 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             app.capture_png(s2);
             std::fprintf(stdout, "[langprobe] settled shot %s\n", s2);
             std::fflush(stdout);
+        }
+        // `SF2_SETTINGS_SHOT=<path>`: capture the settled settings dialog in
+        // the committed boot language and exit (language pixel-parity gate).
+        if (const char* shot = std::getenv("SF2_SETTINGS_SHOT")) {
+            app.capture_png(shot);
+            std::fprintf(stdout, "[settingsshot] lang='%s' -> %s\n",
+                         app.language().c_str(), shot);
+            std::fflush(stdout);
+            close_settings_dialog();
+            return 0;
         }
         std::fprintf(stdout,
                      "[langprobe] start lang='%s' ea.a1=%.2f ea.b1=%.2f\n",
