@@ -80,9 +80,14 @@ captures):
   reward cursor omitted `ea.a1` in the `Wc` label height (reward row 8 px too
   low). Measured: fight delta 1 / IoU 0.913, zone delta 1 / IoU 0.925, title
   top 0, line2/3 centre 0.5, price box delta 1.
-- `ui-dojo-rail`: `dojo_hub.png` vs `oracle_dojo_hub.png` collapsed nav-rail
-  `МЕНЮ` (`gk.ba` case 1 `Lx.Sk()` tight-ink fit into the 0.6a x 0.6c box, no
-  `ea.a1`); was 93x21 px vs oracle 85x19, now 85x20 delta 2 / IoU 0.839.
+- `ui-dojo-rail`: BOTH `dojo_hub.png` vs `oracle_dojo_hub.png` (collapsed
+  nav-rail `МЕНЮ`) and `dojo_menu_open.png` vs `oracle_dojo_menu_open.png`
+  (expanded column rail at the bottom). Fixed `gk.ba` case 1 `Lx.Sk()`
+  tight-ink fit into 0.6a x 0.6c (no `ea.a1`; was 93x21 px vs 85x19), AND
+  `gk.JT` rail rect `Sp + yI*(nav_col_h - rail_h/2)` (was `- rail_h`,
+  putting the expanded rail 20 px too high); collapsed uses exact layout
+  `x=nav_x, y=Sp, w=nav_w, h=rail_h`. Measured: collapsed delta 0 / IoU
+  0.950; expanded delta 1 / IoU 0.975 (old expanded ~20 px off).
 - `ui-hud-texts`: shared top-bar HUD on `map_zone1.png` vs `oracle_map_zone1.png`
   (same level 1 / money 0 / gems 50 / full energy): level/money/gem white
   digits and orange energy-bar span. Fixed `wr/xr/yr` (`za.odb`/`wr.layout`/
@@ -99,7 +104,7 @@ captures):
   (`reference/traces/ui/oracle_lang_dojo_<lang>.png`): white HUD level/money/
   gem digits, orange Energy_Bar span, and the localized nav-rail `menu`
   label. Measured: langs=10/10, max rail delta 3 (ko thin AA strokes) min
-  rail IoU 0.787, max HUD delta 1 min HUD IoU 0.862, energy delta 0 / IoU
+  rail IoU 0.862, max HUD delta 1 min HUD IoU 0.862, energy delta 0 / IoU
   0.950. This verifies the HUD scaling/kerning layout across all language
   fonts, not just RU.
 - BMFont kerning blocks (ru/ja/ko menu + ru settings fonts) are now parsed

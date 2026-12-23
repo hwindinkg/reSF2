@@ -12745,3 +12745,11 @@ Full prior wording of long readiness entries; current status is in SYSTEMS.
 - Added `SF2_DOJO_SHOT=<png>` capture in the `--settings-lang-probe` dojo boot path (before opening the settings dialog) and OracleShell hub captures `reference/traces/ui/oracle_lang_dojo_<lang>.png` for all 10 languages.
 - New script gate `ui-lang-dojo` (`harness/lang_dojo_parity.py`) compares per language: HUD level/money/gem white digits (delta<=2, dil2 IoU>=0.80; measured max delta 1, min IoU 0.862), Energy_Bar orange span (delta<=2, IoU>=0.85; measured delta 0, IoU 0.950), and the localized nav-rail `menu` label (delta<=4, IoU>=0.70; measured worst ko d3/.787, ja/.808). Result `langs=10/10 fails=0`, baseline 0 (`verify_code.py` now expects 289 baselines).
 - Confirms the 2026-12-23 HUD `wr/xr/yr` scale/layout + BMF kerning fixes hold in every language font (menu eF 100/75/49/60 + ea.a1).
+
+
+### Expanded Dojo nav rail 20 px too high (2026-12-23)
+
+- **Symptom**: in the expanded nav column (`dojo_menu_open.png` vs OracleShell `oracle_dojo_menu_open.png`) the bottom `МЕНЮ` rail/plate sat ~20 px too high (native rail bright rows ended ~611 vs oracle ~633). Collapsed header also used a hardcoded oracle-measured rect (89,72,190,40) instead of the JS layout, leaving the label 1-2 px high.
+- **Cause** (`core/app/screens.cpp` `za_nav_rail_rect`): JS `gk.JT` case 1 (L64452) sets `Af.node.D(a*this.height - a*this.Af.height/2)` relative to scroll node at `Sp`; expanded top = `Sp + nav_col_h - rail_h/2` (~600), but native computed `Sp + nav_col_h - rail_h` (~580). Collapsed exact rect is `(lay.nav_x, lay.sp, lay.nav_w, rail_h)` = (88.2,73.0,191.8,40.2), not hardcoded 89/72/190/40.
+- **Fix**: `za_nav_rail_rect` uses `x=lay.nav_x; y=lay.sp + clamp(yI)*(lay.nav_col_h - rail_h*0.5); w=lay.nav_w; h=rail_h`; collapsed branch calls it instead of `za_header_rect` (removed). Hit tests follow the same exact rect.
+- **Verification**: `ui-dojo-rail` extended to check `dojo_menu_open.png` rail ink bbox/IoU `(140,600,232,638)` tol60 in addition to collapsed hub: result `hub_delta=0 hub_iou=0.949 open_delta=1 open_iou=0.975 (thr 3/.80)` baseline 0; before fix expanded rail was ~20 px high. The exact collapsed rect also raised `ui-lang-dojo` worst-language rail IoU from 0.787 to 0.862 (max rail delta 3).

@@ -30,6 +30,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from PIL import Image, ImageFilter
@@ -106,17 +107,25 @@ def main() -> int:
         env = dict(os.environ)
         env["SF2_DOJO_SHOT"] = str(shot.resolve())
         env["SF2_NO_AUDIO"] = "1"
-        try:
-            r = subprocess.run(
-                [str(GAME), str(RES), str(sp), "--settings-lang-probe",
-                 "--watchdog", "60", "--keep-save"],
-                cwd=str(ROOT), env=env, capture_output=True, text=True,
-                encoding="utf-8", errors="replace", timeout=90)
-            out = r.stdout or ""
-            rc = r.returncode
-        except subprocess.TimeoutExpired:
-            out = ""
-            rc = -999
+        rc = -999
+        out = ""
+        for _attempt in range(2):
+            if shot.exists():
+                shot.unlink()
+            try:
+                r = subprocess.run(
+                    [str(GAME), str(RES), str(sp), "--settings-lang-probe",
+                     "--watchdog", "60", "--keep-save"],
+                    cwd=str(ROOT), env=env, capture_output=True, text=True,
+                    encoding="utf-8", errors="replace", timeout=90)
+                out = r.stdout or ""
+                rc = r.returncode
+            except subprocess.TimeoutExpired:
+                out = ""
+                rc = -999
+            if rc == 0 and shot.is_file() and shot.stat().st_size >= 10000:
+                break
+            time.sleep(1.0)
         bm = re.search(r"\[dojoshot\] lang='([^']+)'", out)
         booted = bm.group(1) if bm else ""
         oracle = TRACES / f"oracle_lang_dojo_{lang}.png"

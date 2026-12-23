@@ -4183,35 +4183,22 @@ ZaDiscipleRect za_disciple_rect(App& app, bool disciple) {
     return r;
 }
 
-// The collapsed menu header rect (oracle tutorial shot, 1280x720 space).
-void za_header_rect(float& x, float& y, float& w, float& h) {
-    // Oracle-measured `gk` collapsed title header (map_zone1/dojo_hub):
-    // x 89..279, y 72..112 at 1280x720.
-    const float s = kViewW / 1280.0f;
-    x = 89.0f * s;
-    y = 72.0f * s;
-    w = 190.0f * s;
-    h = 40.0f * s;
-}
-
 // The `gk.Af` title rail rect at the current open fraction `yI` (`gk.JT` case
-// 1, L2001: `this.Af.node.D(a*this.height - a*this.Af.height/2)`). Collapsed
-// (`yI=0`) it is the oracle-measured header at the top (x89..279, y72..112);
-// expanded (`yI=1`) it is the full-width `Zh` rail at the column bottom
-// (`lay.sp + lay.nav_col_h - rail_h`). The click target is `gk.button` — a
-// child of `Af` — so it MOVES with the rail (the reported bug was a FIXED top
-// rect that never followed the button down).
+// 1, L64452: `this.Af.node.D(a*this.height - a*this.Af.height/2)`):
+// `this.height` = nav column height, `Af.height` = `90*d` rail height,
+// relative to the scroll node at `D(Sp)` and `C(nav_x)` (za.ndb L63749).
+// Collapsed (`yI=0`): top = Sp (~73), height = 90*d (~40.2); expanded
+// (`yI=1`): top = Sp + nav_col_h - rail_h/2 (~600, NOT - rail_h -> 580;
+// the old full-height subtraction put the expanded rail 20 px too high and
+// the label with it, fixed 2026-12-23). `Af` width = nav_w both states.
 void za_nav_rail_rect(App& app, float yI, float& x, float& y, float& w, float& h) {
-    float cx0 = 0.0f, cy0 = 0.0f, cw0 = 0.0f, ch0 = 0.0f;
-    za_header_rect(cx0, cy0, cw0, ch0);
     const ZaLayout lay = za_layout(app);
     const float rail_h = 90.0f * lay.nav_scale;
-    const float rail_top = lay.sp + lay.nav_col_h - rail_h;
     const float t = std::clamp(yI, 0.0f, 1.0f);
-    x = cx0 + (lay.nav_x - cx0) * t;
-    y = cy0 + (rail_top - cy0) * t;
-    w = cw0 + (lay.nav_w - cw0) * t;
-    h = ch0 + (rail_h - ch0) * t;
+    x = lay.nav_x;
+    y = lay.sp + t * (lay.nav_col_h - rail_h * 0.5f);
+    w = lay.nav_w;
+    h = rail_h;
 }
 
 }  // namespace
@@ -5257,7 +5244,7 @@ void draw_za_chrome(App& app, ScreenId active, const int* badges = nullptr) {
     // shell screens rely on.
     if (nav_frac <= 0.0f) {
         float hx = 0.0f, hy = 0.0f, hw = 0.0f, hh = 0.0f;
-        za_header_rect(hx, hy, hw, hh);
+        za_nav_rail_rect(app, 0.0f, hx, hy, hw, hh);
         // The collapsed header is `gk.Af` — the SAME `Zh` rail the expanded
         // state uses (`gk.Af = new Zh(this.width, 90*d)` L1996-1997,
         // `Af.ba(e, 90*d)` in `gk.ba` L1999): `roll_end` + stretched

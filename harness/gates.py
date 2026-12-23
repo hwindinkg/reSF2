@@ -2318,11 +2318,15 @@ def p_uihud(text: str) -> tuple[int, str]:
 
 
 def p_uidojo(text: str) -> tuple[int, str]:
-    """Dojo hub collapsed nav-rail `МЕНЮ` ink/layout gate: fidelity-tour
-    dojo_hub.png vs oracle_dojo_hub.png. Pass: bbox delta <= 3 px and dil2
-    IoU >= 0.80. Locks the 2026-12-23 `gk.ba`/`Lx.Sk()` fix (tight-ink fit
-    into the 0.6a x 0.6c label box, no ea.a1): was 93x21 px vs oracle 85x19,
-    now 85x20 with delta 2, IoU 0.84."""
+    """Dojo nav-rail `МЕНЮ` ink/layout gate: fidelity-tour dojo_hub.png vs
+    oracle_dojo_hub.png (collapsed header) AND dojo_menu_open.png vs
+    oracle_dojo_menu_open.png (expanded column rail at the BOTTOM). Pass:
+    bbox delta <= 3 px and dil2 IoU >= 0.80 each. Locks:
+      * `gk.ba`/`Lx.Sk()` label fit (0.6a x 0.6c, tight ink, no ea.a1);
+      * `gk.JT` rail rect `Sp + yI*(nav_col_h - rail_h/2)` (was `-rail_h`,
+        putting the expanded rail 20 px too high; collapsed exact layout
+        x=nav_x, y=Sp, w=nav_w, h=rail_h fixed 2026-12-23).
+    Measured: collapsed delta 0 / IoU 0.950; expanded delta 1 / IoU 0.975."""
     if "ALL 41 STEPS DONE" not in text:
         raise AnchorMissing("[fidelity] ALL 41 STEPS DONE")
     pa = ROOT / "reference/traces/port_matrix/dojo_hub.png"
@@ -2330,8 +2334,14 @@ def p_uidojo(text: str) -> tuple[int, str]:
     if not pa.exists() or not pb.exists():
         raise AnchorMissing("dojo_hub.png / oracle_dojo_hub.png")
     d, iou = _ui_ink_compare(pa, pb, (130, 78, 238, 104), (47, 37, 27))
-    fails = int(d > 3) + int(iou < 0.80)
-    return fails, "bbox_delta=%d min_iou=%.3f (thr 3/.80)" % (d, iou)
+    qa = ROOT / "reference/traces/port_matrix/dojo_menu_open.png"
+    qb = ROOT / "reference/traces/ui/oracle_dojo_menu_open.png"
+    if not qa.exists() or not qb.exists():
+        raise AnchorMissing("dojo_menu_open.png / oracle_dojo_menu_open.png")
+    d2, iou2 = _ui_ink_compare(qa, qb, (140, 600, 232, 638), (47, 37, 27), tol=60)
+    fails = int(d > 3) + int(iou < 0.80) + int(d2 > 3) + int(iou2 < 0.80)
+    return fails, ("hub_delta=%d hub_iou=%.3f open_delta=%d open_iou=%.3f "
+                   "(thr 3/.80)" % (d, iou, d2, iou2))
 
 
 def p_uishop(text: str) -> tuple[int, str]:
