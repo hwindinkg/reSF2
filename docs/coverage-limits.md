@@ -64,9 +64,29 @@ fight-specific oracle selector `&fight=N` and native `--fight-ordinal`:
 `Challenge/ZONE_6` fight 15, `Challenge1_1/ZONE_7` fight 3,
 `C3_Challenge/ZONE_7` fight 19, `C3_BOSS_TITAN/ZONE_7` fight 6.
 
+## Asset decoder parity (2026-12-23)
+
+`asset-decoders` (script gate, baseline 0) runs `texture_probe` and compares
+native decoded RGBA pixels pixel-for-pixel against independent Pillow decoders:
+- WebP: `arena.7995a5ab.webp` -> arena_atlas.png, `dojo.b920e18e.webp` ->
+  dojo_atlas.png: exact, maxdiff 0.
+- PNG: `fight/ui.62bee150.png` (indexed/palette) -> decoded_fight_ui.png:
+  exact, maxdiff 0.
+- DDS BC3: 3 shipped item icons (`items/images-1x/img_bag_*`) -> decoded PNG:
+  exact, maxdiff 0.
+
+This found and fixed a real DDS bug: `decode_bc3_block`/`decode_bc2_block`
+wrote the block alpha then called `decode_bc1_block`, which overwrote every
+alpha byte with 255 — all 922 shipped BC3 item icons decoded with an opaque
+black background instead of transparency. Fixed in `core/data/dds.cpp`.
+`core/data/webp.cpp`, `png.cpp`, `dds.cpp`, `texture.cpp` are now `verified`
+(411 LOC) because of this dedicated baseline-0 gate. KTX (ASTC/ETC), BMFont
+parsing and atlas JSON parsing remain `ported` (no independent decoder gate
+yet); DDS BC1/BC2 branches are not exercised by shipped assets.
+
 ## UI stack comparison for direct-boot scenarios
 
-All 282 baseline gates are at 0 (full run 2026-12-23) (`docs/status.json`). The 14
+All 283 baseline gates are at 0 (full run 2026-12-23) (`docs/status.json`). The 14
 `ui:<scenario>` gates use `compare_ui.py --direct-boot`:
 
 - The native `ScreenManager` now ports the JS `mc.aa` stack-shift rule: a

@@ -56,7 +56,8 @@ void expand565(std::uint16_t c, std::uint8_t out[3]) {
 
 // Decodes the BC1 8-byte RGB block: writes 4x4 RGB(A) into dst (4 bytes/px).
 // `is_bc1` selects 3-color (transparent index 3) vs 4-color mode.
-void decode_bc1_block(const std::uint8_t* src, std::uint8_t* dst, bool is_bc1) {
+void decode_bc1_block(const std::uint8_t* src, std::uint8_t* dst, bool is_bc1,
+                      bool write_alpha = true) {
     const std::uint16_t c0 = rd16(src, 0);
     const std::uint16_t c1 = rd16(src, 2);
     std::uint8_t colors[4][3];
@@ -82,12 +83,16 @@ void decode_bc1_block(const std::uint8_t* src, std::uint8_t* dst, bool is_bc1) {
             dst[4 * px + 0] = 0;
             dst[4 * px + 1] = 0;
             dst[4 * px + 2] = 0;
-            dst[4 * px + 3] = 0;
+            if (write_alpha) dst[4 * px + 3] = 0;
         } else {
             dst[4 * px + 0] = colors[idx][0];
             dst[4 * px + 1] = colors[idx][1];
             dst[4 * px + 2] = colors[idx][2];
-            dst[4 * px + 3] = 255;
+            // BC2/BC3 carry their own alpha in the first 8 bytes; do not
+            // overwrite it with the BC1 opaque default (was a real bug:
+            // item icon DDS alpha came out 255 everywhere -> opaque black
+            // background instead of the transparent sprite).
+            if (write_alpha) dst[4 * px + 3] = 255;
         }
     }
 }
@@ -100,7 +105,7 @@ void decode_bc2_block(const std::uint8_t* src, std::uint8_t* dst) {
         dst[4 * px + 3] = static_cast<std::uint8_t>(a * 17);
     }
     // BC1 RGB part: 4-color mode is forced (color0 > color1 not required).
-    decode_bc1_block(src + 8, dst, /*is_bc1=*/false);
+    decode_bc1_block(src + 8, dst, /*is_bc1=*/false, /*write_alpha=*/false);
 }
 
 // Decodes the BC3 (DXT5) 16-byte block: interpolated 3-bit alpha + BC1 RGB.
@@ -129,7 +134,7 @@ void decode_bc3_block(const std::uint8_t* src, std::uint8_t* dst) {
     for (int px = 0; px < 16; ++px) {
         dst[4 * px + 3] = alpha[(bits >> (3 * px)) & 7];
     }
-    decode_bc1_block(src + 8, dst, /*is_bc1=*/false);
+    decode_bc1_block(src + 8, dst, /*is_bc1=*/false, /*write_alpha=*/false);
 }
 
 } // namespace

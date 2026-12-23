@@ -2192,6 +2192,18 @@ def p_langtables(text: str) -> tuple[int, str]:
         tables, len(cycles), len(table_lines) - bad_tables)
 
 
+def p_assetdecoders(text: str) -> tuple[int, str]:
+    """`harness/asset_parity.py`: exact pixel equality of native WebP/PNG/DDS
+    decodes vs independent Pillow decoders (max diff 0 on every sample)."""
+    import re as _re
+    m = _re.search(r"^\[asset-parity\] RESULT (PASS|FAIL) fails=(\d+) \((.*)\)$",
+                   text, _re.M)
+    if not m:
+        raise AnchorMissing("[asset-parity] RESULT PASS|FAIL fails=N (detail)")
+    fails = int(m.group(2)) + (0 if m.group(1) == "PASS" else 1)
+    return fails, m.group(3)
+
+
 def p_dialog_rod(text: str) -> tuple[int, str]:
     """Side dialog: the rod's rows vs `oracle_ib_00.png`, caption excluded.
 
@@ -2933,6 +2945,7 @@ PARSERS = {
   "uiresults": p_uiresults,
   "uisettings": p_uisettings,
   "langtables": p_langtables,
+  "assetdecoders": p_assetdecoders,
   "bootnav": p_boot_nav,
   "boottimeline": p_boot_timeline,
   "qoracle": p_quest_oracle,
@@ -3033,7 +3046,7 @@ PARSERS = {
 @dataclass
 class Gate:
     id: str
-    kind: str  # "gate" | "diff"
+    kind: str  # "gate" | "diff" | "script"
     tags: tuple[str, ...]  # subset of ("fast", "full", "render")
     flag: str = ""  # CLI flag for kind="gate"
     watch: int = 300  # --watchdog seconds
@@ -3472,6 +3485,11 @@ FLAG_GATES: list[Gate] = [
          parser="uisettings", env={"SF2_TRACE_CLOTH": "1"}),
     Gate("lang-tables-probe", "gate", ("full",), "--settings-lang-probe", 90,
          parser="langtables", env={"SF2_NO_AUDIO": "1", "SF2_NO_RENDER": "1"}, solo=True),
+    # Independent decoder parity (WebP/PNG/DDS pixel-exact vs Pillow); runs
+    # build/app/texture_probe/Release/texture_probe.exe and compares the real
+    # shipped assets. Caught the DDS BC2/BC3 alpha-overwrite bug 2026-12-23.
+    Gate("asset-decoders", "script", ("full",), "harness/asset_parity.py", 60,
+         parser="assetdecoders"),
     Gate("headless-loop", "gate", ("full",), "--headless-loop", 700,
          parser="loop:13", solo=True, env={"SF2_NO_RENDER": "1"}),
     Gate("boss-hit-probe", "gate", ("full",), "--boss-hit-probe", 300, parser="boss_hit", env={"SF2_NO_RENDER": "1"}),
@@ -3625,8 +3643,12 @@ FLAG_GATES: list[Gate] = [
     # files registered through AttachQuestFile, real FightEnter/FightEnd
     # chains with persisted vars/dialogs, eclipse ShowBattle Hidden expression
     # and shipped offer/pack/eclipse action tags through run_action_probe.
+    # [solo] mutates the save directly (EclipseMode patch + var_erase +
+    # restore_save); under --jobs 2 the pool slot race made the EclipseMode
+    # read-back flake (measured 78 PASS / 2 FAIL; solo 80 PASS / 0 FAIL).
     Gate("quest-zones-probe", "gate", ("full",), "--quest-zones-probe", 180,
-         parser="pass:qzones", env={"SF2_NO_RENDER": "1", "SF2_NO_AUDIO": "1"}),
+         parser="pass:qzones", env={"SF2_NO_RENDER": "1", "SF2_NO_AUDIO": "1"},
+         solo=True),
     # Oracle-backed quest/save differential (Zone 2 Guard1Greetings chain):
     # same seed XML as OracleShell, interactive dialog park/dismiss, native
     # Variable/Battle/Quest rows must equal the oracle savegame XML.
@@ -4238,6 +4260,32 @@ def run_flag_gate(gate: Gate) -> GateResult:
                           error=f"anchor missing: {exc}\n--- stdout tail ---\n{tail}",
                           seconds=started)
     return GateResult(gate.id, "gate", metric, detail, started)
+
+
+def run_script_gate(gate: Gate) -> GateResult:
+    """Run a Python verification gate (`kind="script"`): `gate.flag` is the
+    script path relative to ROOT; output is parsed by `gate.parser`."""
+    script = ROOT / gate.flag
+    tool = ROOT / "build" / "app" / "texture_probe" / "Release" / "texture_probe.exe"
+    salt_parts = [script.read_bytes() if script.is_file() else b""]
+    if tool.is_file():
+        salt_parts.append(tool.read_bytes())
+    salt = hashlib.sha256(b"".join(salt_parts)).hexdigest()
+    argv = [sys.executable, str(script), *gate.args]
+    res = run_proc(argv, gate.id, gate.outer_timeout(), gate.env or None, salt)
+    started = res.seconds
+    if res.timed_out:
+        return GateResult(gate.id, "script", None, verdict="TIMEOUT",
+                          error=f"timeout after {gate.outer_timeout()}s",
+                          seconds=started)
+    try:
+        metric, detail = parse_metric(gate.parser, res.out)
+    except AnchorMissing as exc:
+        tail = "\n".join(res.out.strip().splitlines()[-8:])
+        return GateResult(gate.id, "script", None, verdict="FAIL",
+                          error=f"anchor missing: {exc}\n--- stdout tail ---\n{tail}",
+                          seconds=started)
+    return GateResult(gate.id, "script", metric, detail, started)
 
 
 # `--no-oracle-cache` forces the live WebView2 oracle run (see oracle_cache_key).
@@ -5091,6 +5139,8 @@ def main(argv=None) -> int:
                 print(f"[gate] {g.id} ...", flush=True)
                 if g.kind == "gate":
                     r = run_flag_gate(g)
+                elif g.kind == "script":
+                    r = run_script_gate(g)
                 else:
                     r = run_diff_gate(g)
                 mark = len(results)

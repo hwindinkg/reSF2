@@ -187,7 +187,7 @@ void probe_arena(const std::string& res_root, const std::string& out_dir) {
 
 // --- task 2: fight ui --------------------------------------------------------
 
-void probe_fight_ui(const std::string& res_root) {
+void probe_fight_ui(const std::string& res_root, const std::string& out_dir) {
     const std::string fight_dir = res_root + "/fight";
     std::cout << "=== 2. fight ui ===\n";
 
@@ -216,7 +216,36 @@ void probe_fight_ui(const std::string& res_root) {
                                  std::to_string(ui.h) + " != ui.json meta " + std::to_string(a.w) +
                                  "x" + std::to_string(a.h));
     }
-    std::cout << "  sanity: ui.png dims match ui.json meta.size\n\n";
+    std::cout << "  sanity: ui.png dims match ui.json meta.size\n";
+    save_png(out_dir + "/decoded_fight_ui.png", ui);
+    std::cout << "\n";
+}
+
+// --- task 7: independent reference decoder outputs (PNG/WebP/DDS parity) -----
+// Saves the native decode of real shipped files so `harness/asset_parity.py`
+// can compare them pixel-for-pixel with Pillow/libwebp (independent decoders).
+// WebP outputs are already saved by probe_arena/probe_dojo; this adds the
+// indexed-color fight/ui PNG and real DDS item samples (BC3, the shipped DDS
+// format).
+void probe_decoder_samples(const std::string& res_root, const std::string& out_dir) {
+    std::cout << "=== 7. decoder parity outputs ===\n";
+    const char* dds_samples[] = {
+        "items/images-1x/img_bag_coins_platinum.0d1beef1.dds",
+        "items/images-1x/img_bag_jewels_zone7.6d045ab3.dds",
+        "items/images-1x/img_bag_coins_zone7.0d0f0f29.dds",
+    };
+    int idx = 0;
+    for (const char* rel : dds_samples) {
+        ++idx;
+        const std::string path = res_root + "/" + rel;
+        sf2::data::Texture tex;
+        if (!sf2::data::decode_texture(path, tex)) {
+            throw std::runtime_error(std::string("cannot decode DDS sample ") + path);
+        }
+        print_stats(std::string("dds") + std::to_string(idx), tex);
+        save_png(out_dir + "/decoded_dds_item_" + std::to_string(idx) + ".png", tex);
+    }
+    std::cout << "\n";
 }
 
 // --- task 3: font ------------------------------------------------------------
@@ -385,11 +414,12 @@ int main(int argc, char** argv) {
 
     try {
         probe_arena(res_root, out_dir);
-        probe_fight_ui(res_root);
+        probe_fight_ui(res_root, out_dir);
         probe_font(res_root);
         probe_dojo(res_root, out_dir);
         probe_controller(res_root, out_dir);
         probe_ui_frames(res_root, "reference/traces/ui");
+        probe_decoder_samples(res_root, out_dir);
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "texture_probe: error: " << e.what() << "\n";

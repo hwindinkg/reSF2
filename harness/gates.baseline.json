@@ -1698,6 +1698,12 @@
       "commit": "57df888b",
       "reason": "--settings-lang-probe: 10/10 language tables parse with JS Map.set last-wins duplicate semantics (dlgCNY24_Story_Sensei2 last value, entries 4870-4893), 10-language cycle .8/1.2 + restart t9 visibility, EN fallback; added 2026-12-23",
       "date": "2026-12-23T12:00:00"
+    },
+    "asset-decoders": {
+      "metric": 0,
+      "commit": "de4db3a5",
+      "reason": "independent decoder parity: native WebP (arena+dojo), PNG (fight/ui indexed), DDS (3 BC3 item icons) decoded RGBA == Pillow exactly (maxdiff 0; 6/6 exact, 6 sanity checks); caught/fixed DDS BC2/BC3 alpha overwrite (was alpha=255 everywhere) 2026-12-23",
+      "date": "2026-12-23T13:00:00"
     }
   }
 }

@@ -52,6 +52,11 @@ EXTENDED_POSE_FRAMES = 1913     # aligned frames in the extended challenge windo
 SYSTEMS: list[tuple[str, list[tuple[str, bool]]]] = [
     ("Assets & archives", [
         ("zstd containers and `*.b22c72ff.dat` archives", True),
+        ("image decoders verified by `asset-decoders` (baseline 0): WebP "
+         "(arena+dojo) / indexed PNG (fight/ui) / DDS BC3 (3 item icons) "
+         "decoded RGBA pixel-exact vs Pillow (maxdiff 0; fixed the DDS "
+         "BC2/BC3 alpha-overwrite bug 2026-12-23); KTX/font/atlas remain "
+         "ported without independent decoder gate", True),
         ("530 unique animation clips (566 archive entries = 530 unique + "
          "36 identical duplicates; dojo 36 entries overlap the 530 names)",
          True),
@@ -359,15 +364,15 @@ FILES: list[tuple[str, list[tuple[str, str, str, float]]]] = [
         ("core/data/atlas.cpp", "", "ported", 0),
         ("core/data/atlas.hpp", "", "ported", 0),
         ("core/data/codec.hpp", "", "ported", 0),
-        ("core/data/dds.cpp", "", "ported", 0),
+        ("core/data/dds.cpp", "", "verified", 0),
         ("core/data/font.cpp", "", "ported", 0),
         ("core/data/font.hpp", "", "ported", 0),
         ("core/data/ktx.cpp", "", "ported", 0),
-        ("core/data/png.cpp", "", "ported", 0),
+        ("core/data/png.cpp", "", "verified", 0),
         ("core/data/sf2_envelope.hpp", "", "ported", 0),
-        ("core/data/texture.cpp", "", "ported", 0),
+        ("core/data/texture.cpp", "", "verified", 0),
         ("core/data/texture.hpp", "", "ported", 0),
-        ("core/data/webp.cpp", "", "ported", 0),
+        ("core/data/webp.cpp", "", "verified", 0),
         ("core/data/xml_archive.cpp", "", "verified", 0),
         ("core/data/xml_archive.hpp", "", "verified", 0),
         ("core/data/xml_doc.cpp", "", "verified", 0),
@@ -474,6 +479,7 @@ FILES: list[tuple[str, list[tuple[str, str, str, float]]]] = [
         ("app/game/main.cpp", "", "verified", 0),
         ("harness/gates.py", "", "verified", 0),
         ("harness/verify_code.py", "", "ported", 0),
+        ("harness/asset_parity.py", "", "ported", 0),
         ("app/ai_demo/main.cpp", "", "ported", 0),
         ("app/ai_golden/main.cpp", "", "ported", 0),
         ("app/anim_model_probe/main.cpp", "", "ported", 0),
