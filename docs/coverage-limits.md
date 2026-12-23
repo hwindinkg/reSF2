@@ -107,6 +107,35 @@ captures):
   rail IoU 0.862, max HUD delta 1 min HUD IoU 0.862, energy delta 0 / IoU
   0.950. This verifies the HUD scaling/kerning layout across all language
   fonts, not just RU.
+- `ui-profile-tabs`: `profile_tab0.png`/`profile_tab1.png` vs
+  `oracle_prof_tab0/1.png`: tab0 `ProfileNoPerks`/`profileNoSkills` empty
+  blocks and tab1 `Блок` Yr title + VIEW `Bb` caption. Fixed
+  `profile_layout` gap using viewer WIDTH*.03 (was height*.03, shifting both
+  side panels 4 px), `info_panel_h` (non-gg) side panels, Yr content insets,
+  `Tm`/`as`/`bs`/`is`/`$r` text scales (`ua(w*.2)` etc. via `ea.a1/menu_eF`,
+  old `/100`), exact ink-centred multiline helper, `$r.Ku` rich block, and
+  `Bb` VIEW plate/caption geometry (`profile_bb_metrics`). Measured:
+  left0 d1/.960, right0 d1/.947, title1 d1/.940, caption1 d1/.950.
+- `ui-shop-locked`: `shop_tab4/5.png` vs `oracle_shop_lock4/5.png` (same
+  empty-pack-registry locked Ranged/Magic state): `Dn` copy uses
+  `b=scroll.Gv-8` (was `Gv`), `ua(b*.12)`, `Kc(.6)`, `Ia(128)` centre both
+  and exact ink-centred multiline. Measured: tab4 d0/.947, tab5 d0/.952.
+  Also fixed the remaining shop right-panel `/100` scales (`Sb` status,
+  `xg` description, `Tl` countdown) to `ui_ua_scale`; `--shop-upgrade-probe`
+  and `--shop-delivery-probe` PASS, but oracle owned-upgrade/delivery states
+  are not pixel-captured yet.
+- `ui-map-survival` (script gate): native `--act-probe map` with the exact
+  oracle `?battle=Survival` seed vs `oracle_map_surv.png`: node label
+  (`Qr` `ua(60)` + `ea.a1/menu_eF` + `Ia(128)` centred), survival labels
+  (`nk` `ua(a*.16*.8)`, `Ia(128)` centre both, colour 84/48/27), badge row
+  (`ci.ba`/`Ig.ba` `(body_w-g)*.16`, tight ink width, per-item icons).
+  Measured: node d1/.912, title d0/.947, min/max labels d0/.974 d1/.951,
+  digits d1/.966 d1/.957.
+- `ui-profile-achiev` (script gate): native `--achiev-probe` vs
+  `oracle_prof_tab2.png` row0: Yr title, `as` description centre/leading,
+  `sq` rich reward line exact inline image size/advance, `is` counters.
+  Measured: title d0/.937, desc d1/.856, reward d2/.783, reward number
+  d2/.673, counters d1/.911 d1/.932 (thresholds d<=3, IoU>=.55 small digit).
 - BMFont kerning blocks (ru/ja/ko menu + ru settings fonts) are now parsed
   into `font::kernings` and applied by the JS-exact text helper
   (`Qh.print` pair advance); `asset-decoders` hashes them too

@@ -1740,6 +1740,30 @@
       "commit": "1559169b",
       "reason": "all-10-language Dojo hub HUD digits + energy bar + localized rail menu parity vs OracleShell captures",
       "date": "2026-12-23T18:20:08"
+    },
+    "ui-profile-tabs": {
+      "metric": 0,
+      "commit": "49a9df9e",
+      "reason": "Profile tab 0 empty messages + tab 1 Moves title/VIEW caption parity vs oracle_prof_tab0/1; fixed profile_layout gap width, Yr inset/title, exact ink-centred multiline, Bb VIEW geometry (measured d<=1 IoU>=0.94)",
+      "date": "2026-12-23T23:05:00"
+    },
+    "ui-shop-locked": {
+      "metric": 0,
+      "commit": "49a9df9e",
+      "reason": "Locked Ranged/Magic shop copy parity vs oracle_shop_lock4/5 (empty pack registry same state); fixed Dn width scroll.Gv-8 + ink-centred multiline (measured d=0 IoU .947/.952)",
+      "date": "2026-12-23T23:05:00"
+    },
+    "ui-map-survival": {
+      "metric": 0,
+      "commit": "49a9df9e",
+      "reason": "Map Survival panel + node label parity (native act-probe map with oracle Survival seed vs oracle_map_surv); fixed node label ua(60)+centre, nk labels colour/scale/centre, ci/Ig badge row tight width/scale (measured d<=1 IoU>=0.91)",
+      "date": "2026-12-23T23:05:00"
+    },
+    "ui-profile-achiev": {
+      "metric": 0,
+      "commit": "49a9df9e",
+      "reason": "Profile Achievements row 0 right panel/counters parity (native achiev-probe vs oracle_prof_tab2); fixed Yr title/desc/centre, rich reward inline image size/pen, counter eF/fit (measured d<=2 IoU>=0.67 small digit)",
+      "date": "2026-12-23T23:05:00"
     }
   }
 }

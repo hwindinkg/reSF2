@@ -1209,6 +1209,52 @@ void draw_ui_wrapped(App& app, float x, float y, float w, float h,
     }
 }
 
+// JS-exact multiline centred text (`ea` with `rd(true)` + `Ia(128)`):
+// each logical/wrapped line is horizontally centred by TOGHT ink bounds
+// `(J+N)/2`; the block is vertically centred by the overall INK bounds
+// `(first.P .. last.W + (n-1)*line_step)` in the box, not by the line-box
+// height. `draw_ui_wrapped`'s per-line `draw_ui_label` used a line-box
+// approximation that put the tab0 empty blocks 4-5 px low.
+bool draw_js_wrapped_centered(App& app, float x, float y, float w, float h,
+                              const std::string& text, float ua_scale,
+                              float line_factor, float r, float g, float b,
+                              float alpha = 1.0f, bool cap_clip = false) {
+    if (text.empty() || w <= 0.0f || h <= 0.0f) return false;
+    const sf2::data::font* font = app.menu_font();
+    if (font == nullptr || app.font_texture() == 0 || font->size <= 0 ||
+        ua_scale <= 0.0f) {
+        return false;
+    }
+    UiWrap wr = wrap_ui_text(app, text, w, ua_scale, line_factor);
+    if (wr.lines.empty() || wr.line_step <= 0.0f) return false;
+    // Strip rich-image markers for the plain lines; any line with images falls
+    // back to the caller's rich path.
+    for (const std::string& ln : wr.lines) {
+        if (ln.find('\x01') != std::string::npos) return false;
+    }
+    const float fs = ua_scale * static_cast<float>(font->size) * ea_a1(app);
+    const float kd = fs / static_cast<float>(font->size);
+    auto line_ink = [&](const std::string& ln) {
+        return js_text_ink(*font, ln, kd, cap_clip, 2.0f);
+    };
+    const JsTextInk first = line_ink(wr.lines.front());
+    const JsTextInk last = line_ink(wr.lines.back());
+    if (!first.ok || !last.ok) return false;
+    const float n = static_cast<float>(wr.lines.size());
+    const float total_ink = (last.W - first.P) + (n - 1.0f) * wr.line_step;
+    const float base_y = y + h * 0.5f - total_ink * 0.5f - first.P;
+    bool any = false;
+    for (std::size_t i = 0; i < wr.lines.size(); ++i) {
+        const float ly = base_y + static_cast<float>(i) * wr.line_step;
+        const std::string& ln = wr.lines[i];
+        // `draw_js_text_node` returns false for empty lines; ok.
+        if (ln.empty()) continue;
+        any |= draw_js_text_node(app, font, app.font_texture(), x, ly, w, h,
+                                 1.0f, fs, ln, 1, 0, r, g, b, alpha, cap_clip);
+    }
+    return any;
+}
+
 // [FIX dialog text FIT] `draw_ui_wrapped` CLIPS whatever does not fit
 // (`if (yy + line_step > y + h) break`), which is what the player reports as
 // "текст в боковых диалогах всё ещё не влазит": the last line is chopped
@@ -15085,8 +15131,6 @@ void draw_map_badge_row(App& app, std::int64_t money, std::int64_t bonus,
     float txt_w[2] = {0.0f, 0.0f};
     std::string texts[2];
     int n = 0;
-    const float txt_scale = body_w * 0.16f / 100.0f;
-    const sf2::data::font* mfont = app.menu_font();
     for (const B& b : rows) {
         if (b.v <= 0) continue;
         float gw = 0.0f, gh = 0.0f;
@@ -15094,13 +15138,31 @@ void draw_map_badge_row(App& app, std::int64_t money, std::int64_t bonus,
                         ? icon_h * (gw / gh)
                         : icon_h;
         texts[n] = results_spaced_text(b.v);
-        txt_w[n] = mfont != nullptr ? app.measure_text(*mfont, texts[n], txt_scale)
-                                    : icon_h;
         ++n;
     }
     if (n == 0) return;
+    // JS `ci.ba` (L69103-69135) + `Ig.ba` (L69174-69179):
+    //   c = a*.05 (gap); g = (n-1)*c; each Ig gets `a-g`, so the label
+    //   `ua((a-g)*.16)` uses the width MINUS the total spacing; the label
+    //   `Oj()` width is the TIGHT ink box (N-J), not the advance width;
+    //   the row width is `sum(icon.za() + tight_label_w) + g`, centred.
+    // Old code used the advance width and full body_w*.16 (no -g), putting
+    // the row ~3% too wide and left-shifted ~8-10 px (survival oracle diff).
     const float gap = body_w * 0.05f;
-    float total = gap * static_cast<float>(n - 1);
+    const float gap_total = gap * static_cast<float>(n - 1);
+    const float label_aw = body_w - gap_total;
+    const float font_px = label_aw * 0.16f * ea_a1(app);
+    const sf2::data::font* mfont = app.menu_font();
+    for (int i = 0; i < n; ++i) {
+        if (mfont != nullptr && mfont->size > 0) {
+            const JsTextInk ink = js_text_ink(*mfont, texts[i], 1.0f, false);
+            txt_w[i] = ink.ok ? (ink.N - ink.J) * (font_px / static_cast<float>(mfont->size))
+                              : 0.0f;
+        } else {
+            txt_w[i] = icon_h;
+        }
+    }
+    float total = gap_total;
     for (int i = 0; i < n; ++i) total += icon_w[i] + txt_w[i];
     float x = body_x + (body_w - total) * 0.5f;
     int bi = 0;
@@ -15108,8 +15170,19 @@ void draw_map_badge_row(App& app, std::int64_t money, std::int64_t bonus,
         if (b.v <= 0) continue;
         try_draw_atlas_button(app, b.icon, x + icon_w[bi] * 0.5f, y + icon_h * 0.5f,
                               icon_w[bi], icon_h, 1.0f);
-        draw_ui_label(app, x + icon_w[bi], y, txt_w[bi], icon_h, texts[bi], txt_scale,
-                      UiAlign::Left, 0.184f, 0.145f, 0.106f);
+        if (mfont != nullptr && app.font_texture() != 0) {
+            // JS `Ig.ba` label `Ia(64)` includes the vertical-center mask
+            // (64 & 448 > 0): centre the ink in the `Fa(50, b)` box height =
+            // icon_h, left-aligned (`xv` left). Old align_v=0 put it 1-2 px
+            // below the oracle digits.
+            draw_js_text_node(app, mfont, app.font_texture(),
+                              x + icon_w[bi], y, 50.0f, icon_h, 1.0f, font_px,
+                              texts[bi], 0, 1, 0.184f, 0.145f, 0.106f);
+        } else {
+            draw_ui_label(app, x + icon_w[bi], y, txt_w[bi], icon_h, texts[bi],
+                          0.16f, UiAlign::Left, 0.184f, 0.145f, 0.106f, 1.0f,
+                          /*fit=*/false);
+        }
         x += icon_w[bi] + txt_w[bi] + gap;
         ++bi;
     }
@@ -15128,7 +15201,7 @@ void draw_map_survival_body(App& app, const MapScreen::Node& n, float x, float y
     float yy = y;
     if (n.type == "BOSSES_INTERMISSION" && !n.description.empty()) {
         draw_ui_wrapped(app, x, y, w, h * 0.25f, loc(app, n.description, n.description),
-                        w * 0.16f * 0.8f / 100.0f, UiAlign::Center, 0.184f, 0.145f,
+                        ui_ua_scale(app, w * 0.16f * 0.8f), UiAlign::Center, 0.184f, 0.145f,
                         0.106f, /*line_factor=*/0.6f);
         yy = y + h * 0.25f + w * 0.1f;
     }
@@ -15144,14 +15217,34 @@ void draw_map_survival_body(App& app, const MapScreen::Node& n, float x, float y
                    /*row_from_end=*/0, /*abs_row=*/1);
     battle_rewards(n.name, n.zone, 0, level, m2, dummy_exp, b2, dummy_prize,
                    /*row_from_end=*/0, /*abs_row=*/-1);
-    const float lab_scale = w * 0.16f * 0.8f / 100.0f;
-    draw_ui_label(app, x, yy, w, w * 0.1f, loc(app, "survive_min", "MINIMUM"),
-                  lab_scale, UiAlign::Center, 0.216f, 0.157f, 0.086f);
+    // JS `nk` L89581-89585: `eH.Fa(a, a*.1); eH.ua(a*.16*.8); eH.D(c)`
+    // (no `mk()` fit), `Ia(128)` center, color `Na.cd(5517339)` =
+    // (84,48,27). The old code passed `0.216,0.157,0.086` (wrong color)
+    // through draw_ui_label with default fit=true (clamped RU height) and
+    // `ua(a*.16*.8)/100` (omitted eF=75).
+    const std::string min_text = loc(app, "survive_min", "MINIMUM");
+    const std::string max_text = loc(app, "survive_max", "MAXIMUM");
+    const float lab_px = w * 0.16f * 0.8f * ea_a1(app);
+    const sf2::data::font* lf = app.menu_font();
+    auto draw_nk_label = [&](float ly, const std::string& txt) {
+        if (lf != nullptr && app.font_texture() != 0) {
+            // JS `Ia(128)` centres BOTH axes (128 hits the horizontal 1170
+            // and vertical 448 masks): ink centred in the `Fa(a, a*.1)` box.
+            draw_js_text_node(app, lf, app.font_texture(), x, ly, w, w * 0.1f,
+                              1.0f, lab_px, txt, 1, 1,
+                              84.0f / 255.0f, 48.0f / 255.0f, 27.0f / 255.0f);
+        } else {
+            draw_ui_label(app, x, ly, w, w * 0.1f, txt,
+                          ui_ua_scale(app, w * 0.16f * 0.8f), UiAlign::Center,
+                          0.329411765f, 0.188235294f, 0.105882353f, 1.0f,
+                          /*fit=*/false);
+        }
+    };
+    draw_nk_label(yy, min_text);
     yy += w * 0.12f;
     draw_map_badge_row(app, m1, b1, x, w, yy, w * 0.15f);
     yy += w * 0.2f;
-    draw_ui_label(app, x, yy, w, w * 0.1f, loc(app, "survive_max", "MAXIMUM"),
-                  lab_scale, UiAlign::Center, 0.216f, 0.157f, 0.086f);
+    draw_nk_label(yy, max_text);
     yy += w * 0.12f;
     draw_map_badge_row(app, m2, b2, x, w, yy, w * 0.15f);
     if (std::getenv("SF2_TRACE_MAPBADGE") != nullptr) {
@@ -15180,7 +15273,8 @@ void draw_map_sr_body(App& app, const MapScreen::Node& n, float x, float y,
     // `YG.V(Y.na(a.ag == 0 ? "battleComingSoon" : b ? "battleCompleted"
     // : "battleLocked"))` — the cooldown case is a played fight (`b` true).
     const std::string title = loc(app, "battleCompleted", "COMPLETED");
-    draw_ui_label(app, x, y, w, art_h * 0.5f, title, w * 0.17f / 100.0f,
+    draw_ui_label(app, x, y, w, art_h * 0.5f, title,
+                  ui_ua_scale(app, w * 0.17f),
                   UiAlign::Center, 0.996f, 1.0f, 0.514f);
     // The countdown (`WB.D(Xu.ra + Xu.qa()/2*1.1)`): the board's bottom +
     // half its height * 1.1.
@@ -15197,7 +15291,7 @@ void draw_map_sr_body(App& app, const MapScreen::Node& n, float x, float y,
         }
         const float cd_h = w * 0.25f;
         draw_ui_label(app, x, y + art_h * 0.5f + art_h * 0.5f * 1.1f, w, cd_h, buf,
-                      cd_h / 100.0f, UiAlign::Center, 0.184f, 0.145f, 0.106f);
+                      ui_ua_scale(app, cd_h), UiAlign::Center, 0.184f, 0.145f, 0.106f);
     }
     (void)h;
 }
@@ -15235,7 +15329,7 @@ void draw_map_info_panel(App& app, const MapScreen::Node* node, const MapMetrics
                               0.184f, 0.145f, 0.106f);
         } else {
             draw_ui_label(app, cx + d, cy, cw - 2.0f * d, title_h, title,
-                          cw * 0.17f / 100.0f, UiAlign::Center, 0.184f, 0.145f, 0.106f);
+                          ui_ua_scale(app, cw * 0.17f), UiAlign::Center, 0.184f, 0.145f, 0.106f);
         }
     }
     if (node == nullptr) return;
@@ -15276,8 +15370,8 @@ void draw_map_info_panel(App& app, const MapScreen::Node* node, const MapMetrics
     if (replay_label) {
         const std::string wy_text =
             loc(app, "replays", "REPLAYS") + ": " + std::to_string(node->replay_count);
-        draw_ui_label(app, body_x, cy + f, body_w, wy_h, wy_text, wy_h / 100.0f,
-                      UiAlign::Left, 0.184f, 0.145f, 0.106f);
+        draw_ui_label(app, body_x, cy + f, body_w, wy_h, wy_text,
+                      ui_ua_scale(app, wy_h), UiAlign::Left, 0.184f, 0.145f, 0.106f);
     }
     // `Rr` (L2103) — the LOCKED/Fake DESCRIPTION panel. `mk` replaces the
     // whole body (`Ah`); the `else` chain (`Sr`/`Whb`) is the fight body and
@@ -15332,7 +15426,7 @@ void draw_map_info_panel(App& app, const MapScreen::Node* node, const MapMetrics
         if (desc_h > 0.0f && !desc_text.empty()) {
             draw_ui_wrapped(app, body_x, body_y + body_w * 0.1f, body_w, desc_h,
                             loc(app, desc_text, desc_text),
-                            body_w * 0.16f / 100.0f, UiAlign::Center, 0.184f, 0.145f,
+                            ui_ua_scale(app, body_w * 0.16f), UiAlign::Center, 0.184f, 0.145f,
                             0.106f, /*line_factor=*/0.65f);
         }
         return;
@@ -15376,7 +15470,7 @@ void draw_map_info_panel(App& app, const MapScreen::Node* node, const MapMetrics
         const float sb_h = body_h * 0.5f;  // `Sb.Fa(a, a*.5)`
         if (sb_h > 0.0f && !sb_text.empty()) {
             draw_ui_wrapped(app, body_x, body_y, body_w, sb_h, sb_text,
-                            body_w * 0.16f / 100.0f, UiAlign::Center, 0.184f,
+                            ui_ua_scale(app, body_w * 0.16f), UiAlign::Center, 0.184f,
                             0.145f, 0.106f, 0.6f);
         }
         wy = sb_h + body_w * 0.2f;  // `this.ty.D(b + a*.2)`
@@ -15436,7 +15530,7 @@ void draw_map_info_panel(App& app, const MapScreen::Node* node, const MapMetrics
                                   0.184f, 0.145f, 0.106f);
             } else {
                 draw_ui_label(app, body_x, body_y, body_w, pip_label_h, xr_label,
-                              pip_label_h / 100.0f, UiAlign::Left, 0.184f, 0.145f,
+                              ui_ua_scale(app, pip_label_h), UiAlign::Left, 0.184f, 0.145f,
                               0.106f);
             }
         }
@@ -15508,7 +15602,7 @@ void draw_map_info_panel(App& app, const MapScreen::Node* node, const MapMetrics
         // the difficulty follows at exactly `a*.5` (NOT the `pk` `b*.35+c`).
         if (!md_text.empty()) {
             draw_ui_wrapped(app, body_x, body_y, body_w, body_w * 0.5f,
-                            loc(app, md_text, md_text), body_w * 0.16f / 100.0f,
+                            loc(app, md_text, md_text), ui_ua_scale(app, body_w * 0.16f),
                             UiAlign::Center, 0.184f, 0.145f, 0.106f,
                             /*line_factor=*/0.6f);
         }
@@ -15552,7 +15646,7 @@ void draw_map_info_panel(App& app, const MapScreen::Node* node, const MapMetrics
                                       ltext, 1, 1, 0.184f, 0.145f, 0.106f, lm_op);
                 } else {
                     draw_ui_label(app, body_x, body_y + wy + bar_h, body_w, lab_h,
-                                  ltext, lab_h / 100.0f, UiAlign::Center, 0.184f,
+                                  ltext, ui_ua_scale(app, lab_h), UiAlign::Center, 0.184f,
                                   0.145f, 0.106f);
                 }
             }
@@ -15564,7 +15658,8 @@ void draw_map_info_panel(App& app, const MapScreen::Node* node, const MapMetrics
             if (pf != nullptr && pt != 0) {
                 app.draw_text_centered(*pf, pt, body_x + body_w * 0.5f,
                                        body_y + wy + bar_h * 0.5f,
-                                       loc(app, md_text, md_text), lab_h / 100.0f,
+                                       loc(app, md_text, md_text),
+                                       ui_ua_scale(app, lab_h) * ea_a1(app),
                                        0.184f, 0.145f, 0.106f, md_op);
             }
         }
@@ -15733,7 +15828,8 @@ void draw_map_info_panel(App& app, const MapScreen::Node* node, const MapMetrics
                                           0.145f, 0.106f);
                     } else {
                         draw_ui_label(app, x + icon_w[bi], body_y + wy, txt_w[bi],
-                                      icon_h, texts[bi], cell_fs / 100.0f,
+                                      icon_h, texts[bi],
+                                      ui_ua_scale(app, cell_w * 0.16f),
                                       UiAlign::Left, 0.184f, 0.145f, 0.106f);
                     }
                     x += icon_w[bi] + txt_w[bi] + gap;
@@ -15830,7 +15926,7 @@ void draw_map_info_panel(App& app, const MapScreen::Node* node, const MapMetrics
                               0.0f, 0.0f, 0.0f, 1.0f, /*cap_clip=*/true);
         } else {
             draw_ui_label(app, btn_cx - lab_box_w * 0.5f, btn_cy - lab_box_h * 0.5f,
-                          lab_box_w, lab_box_h, cap, lab_box_h / 100.0f,
+                          lab_box_w, lab_box_h, cap, ui_ua_scale(app, lab_box_h),
                           UiAlign::Center, 0.0f, 0.0f, 0.0f);
         }
     }
@@ -16053,12 +16149,16 @@ void MapScreen::render_impl(App& app) {
         const std::string label_key = n.alias.empty() ? n.name : n.alias;
         draw_ui_label(app, nx - 50.0f * node_ls, n.y + 65.0f * node_ls,
                       100.0f * node_ls, 55.0f * node_ls, loc(app, label_key, n.name),
-                      // JS `Qr` L67472-78: `ua(60)` is a NODE-LOCAL size, so the
-                      // screen font is `60 * node_ls` (~45.5 px at 16:9), and
-                      // there is NO `mk()` fit clamp. The old `0.6f` was both
-                      // unscaled and width-clamped (≈30 px).
-                      0.6f * node_ls, UiAlign::Left, 0.0f, 0.0f, 0.0f, 1.0f,
-                      /*fit=*/false);
+                      // JS `Qr` L67472-78: `ua(60)` is a NODE-LOCAL size
+                      // (`ea.ua` applies `ea.a1`; `Qh.print` divides by
+                      // `charset.eF`, ru 75), then the node scale `node_ls`
+                      // multiplies both box and font; `Ia(128)` centres the
+                      // label in the 100x55 box (`C(-50)`) with NO `mk()`
+                      // fit. The old `0.6f * node_ls` + `UiAlign::Left` +
+                      // `fit=true` omitted `ea.a1/eF` (0.8/75 vs 1/100 ->
+                      // 0.75x) and drew left-aligned, off-centre to the right.
+                      ui_ua_scale(app, 60.0f * node_ls), UiAlign::Center, 0.0f,
+                      0.0f, 0.0f, 1.0f, /*fit=*/false);
     }
     };
     if (zone_ok) draw_zone_nodes(zones_[zone_sel_], pan_dx, true);
@@ -16098,7 +16198,8 @@ void MapScreen::render_impl(App& app) {
                               0.451f);
         } else {
             draw_ui_label(app, 0.0f, mm.bar_y, u.label_w, u.label_h, ztext,
-                          u.label_ua / 100.0f, UiAlign::Right, 0.78f, 0.655f, 0.451f);
+                          ui_ua_scale(app, u.label_ua), UiAlign::Right, 0.78f, 0.655f,
+                          0.451f);
         }
         // One dot per rendered zone widget (`Vr.HXa` L2123-2124: only zones
         // with an active battle render).
@@ -26687,17 +26788,24 @@ void ShopScreen::render_impl(App& app) {
         // JS `Oe.Pn` L93783-93786: `Dn.C(4); Dn.Fa(b, c); Dn.ua(b*0.12);
         // Dn.Kc(0.6)` with `b = scroll.Gv - 8` (the content width). The port
         // drew it at ua 1.0, i.e. ~2x the oracle's cap height.
-        const float dn_w = sl.viewer.width() - 2.0f * sl.scroll_inset;
+        // JS `Oe.Pn` L93783-93786: `b = scroll.Gv - 8` (= `sl.cell_w`, NOT
+        // `scroll.Gv`), `c = scroll.Xy`; `Dn.C(4); Fa(b,c); ua(b*.12);
+        // Kc(.6)` with `Ia(128)` centre BOTH axes. `draw_js_wrapped_centered`
+        // uses the exact ink-centred block placement (old code wrapped 8 px
+        // wider and centred by line-box height -> text 4% wide and 2 px low).
+        const float dn_w = sl.cell_w;
         const std::string dn_txt = loc(app, key, fb);
-        const float dn_ua = dn_w * 0.12f / 100.0f;
-        // `Fa(b, c)` gives the label the WHOLE content box and `rd(true)` makes
-        // it multiline; the lines are centred inside it (the oracle
-        // `shop_tab4` puts the sentence at the vertical middle of the paper).
-        const float dn_h = measure_ui_wrapped(app, dn_txt, dn_w, dn_ua, 0.6f);
-        const float dn_y = sl.cell_top + std::max(0.0f, (sl.list_h - dn_h) * 0.5f);
-        draw_ui_wrapped(app, sl.viewer.J + sl.scroll_inset + 4.0f, dn_y, dn_w,
-                        sl.list_h, dn_txt, dn_ua, UiAlign::Center, 0.184f, 0.145f,
-                        0.106f, 0.6f);
+        const float dn_ua = ui_ua_scale(app, dn_w * 0.12f);
+        const float dn_x = sl.viewer.J + sl.scroll_inset + 4.0f;
+        if (!draw_js_wrapped_centered(app, dn_x, sl.cell_top, dn_w, sl.list_h,
+                                      dn_txt, dn_ua, 0.6f, 0.184f, 0.145f,
+                                      0.106f)) {
+            const float dn_h = measure_ui_wrapped(app, dn_txt, dn_w, dn_ua, 0.6f);
+            const float dn_y = sl.cell_top +
+                               std::max(0.0f, (sl.list_h - dn_h) * 0.5f);
+            draw_ui_wrapped(app, dn_x, dn_y, dn_w, sl.list_h, dn_txt, dn_ua,
+                            UiAlign::Center, 0.184f, 0.145f, 0.106f, 0.6f);
+        }
     }
     // The JS scroller clips its cells to the `scroll.content` rect (inset by
     // the rails `c` and the roll bands `vk`) — `Gg.VK` (L1891) plus the node
@@ -27539,7 +27647,7 @@ void ShopScreen::render_impl(App& app) {
             // JS `Ne.ba` L93271-93278: `c = a*0.2; Sb.Fa(a, c); Sb.ua(c);
             // Sb.D(d); Sb.mk()` — font size `c` (= the content width * 0.2 px),
             // box `a x c`, `mk()` fits.
-            float sb_ua = cw0 * 0.2f / 100.0f;
+            float sb_ua = ui_ua_scale(app, cw0 * 0.2f);
             const float sb_box_h = cw0 * 0.2f;
             const bool rich = status.find("<image") != std::string::npos;
             float sb_w = rich ? measure_rich_line(app, status, sb_ua)
@@ -27566,22 +27674,17 @@ void ShopScreen::render_impl(App& app) {
         // hidden). `xg.Fa(a, c)` + `xg.ua(c*.8)`; no `mk()` in `hrb`/`Kqb`.
         if (!xg_text.empty()) {
             const float xg_y = run_y + sb_off + (status.empty() ? cw0 * 0.14f : 0.0f);
-            float xg_ua = xg_h * 0.8f / 100.0f;  // `ua = c*.8`
-            // Fit the widest rich line (the label is centred; `mk()`-like).
+            // JS `Ne.ba`: `xg.Fa(a, c); xg.ua(c*.8); xg.D(d)` — NO `mk()`
+            // fit (the old manual width shrink is removed); screen glyph
+            // scale is `(c*.8*ea.a1)/charset.eF`, so pass `ua_scale = c*.8/eF`
+            // (the old `/100` omitted `100/eF`, ru eF=75). `Kc(.8)` sets the
+            // wrapped-block line spacing to 0.8*ea.b1.
+            float xg_ua = ui_ua_scale(app, xg_h * 0.8f);  // `ua = c*.8`
             const auto line_width = [&](const std::string& ln) {
                 return measure_rich_line(app, ln, xg_ua);
             };
-            float max_w = 0.0f;
-            for (std::size_t p = 0; p <= xg_text.size();) {
-                const std::size_t nl = xg_text.find('\n', p);
-                max_w = std::max(max_w, line_width(xg_text.substr(
-                                              p, nl == std::string::npos ? std::string::npos
-                                                                         : nl - p)));
-                if (nl == std::string::npos) break;
-                p = nl + 1;
-            }
-            if (max_w > cw0 && max_w > 0.0f) xg_ua *= cw0 / max_w;
-            const float xg_step = measure_ui_wrapped(app, "Ag", 1.0e6f, xg_ua, 1.0f);
+            const float xg_step = measure_ui_wrapped(app, "Ag", 1.0e6f, xg_ua,
+                                                      /*line_factor=*/0.8f);
             if (std::getenv("SF2_TRACE_SHOP_XG") != nullptr) {
                 std::fprintf(stdout, "[shopxg] item=%s type=%s text='%s' y=%.1f ua=%.3f\n",
                              sel_it->name.c_str(), sel_it->type.c_str(),
@@ -27599,7 +27702,8 @@ void ShopScreen::render_impl(App& app) {
                 const float lw = line_width(line);
                 draw_ui_wrapped(app, cx0 + std::max(0.0f, (cw0 - lw) * 0.5f), yy,
                                 std::min(cw0, lw + 1.0f), xg_step, line, xg_ua,
-                                UiAlign::Left, 0.184f, 0.145f, 0.106f);
+                                UiAlign::Left, 0.184f, 0.145f, 0.106f,
+                                /*line_factor=*/0.8f);
                 yy += xg_step;
                 if (nl == std::string::npos) break;
                 p = nl + 1;
@@ -27610,15 +27714,25 @@ void ShopScreen::render_impl(App& app) {
             // `d` is right after the `Sb` line (and `xg`, when shown), and
             // `mk()` fits the text. `Xe.qfa` format -> `shop_countdown`.
             const float tl_y = run_y + sb_off + xg_off;
-            float tl_ua = cw0 * 0.2f / 100.0f;
+            // JS `Ne.ba`: `Tl.Fa(a, c); Tl.ua(c); Tl.D(d); Tl.mk();` with
+            // `c = a*.2`, `Ia(128)` centre both axes. `mk()` is the
+            // single-line `Qh.Sk` fit; font size `c*ea.a1`, screen scale
+            // `(c*ea.a1)/charset.eF` (old `/100` omitted `100/eF`). Use the
+            // JS-exact fit + node draw instead of draw_ui_label's fit.
             const sf2::data::font* tf = app.menu_font();
-            const float tw = (tf != nullptr)
-                                 ? app.measure_text(*tf, countdown_str,
-                                                    tl_ua * ea_a1(app))
-                                 : 0.0f;
-            if (tw > cw0 && tw > 0.0f) tl_ua *= cw0 / tw;  // `mk()`
-            draw_ui_label(app, cx0, tl_y, cw0, status_box_h, countdown_str, tl_ua,
-                          UiAlign::Center, 0.184f, 0.145f, 0.106f, 1.0f, /*fit=*/true);
+            if (tf != nullptr && app.font_texture() != 0) {
+                const float authored = cw0 * 0.2f * ea_a1(app);
+                const float tl_fs = js_fit_single_line_font_size(
+                    tf, countdown_str, cw0, status_box_h, authored,
+                    /*cap_clip=*/false);
+                draw_js_text_node(app, tf, app.font_texture(), cx0, tl_y, cw0,
+                                  status_box_h, 1.0f, tl_fs, countdown_str, 1, 1,
+                                  0.184f, 0.145f, 0.106f);
+            } else {
+                draw_ui_label(app, cx0, tl_y, cw0, status_box_h, countdown_str,
+                              ui_ua_scale(app, cw0 * 0.2f), UiAlign::Center,
+                              0.184f, 0.145f, 0.106f);
+            }
         }
         // Bottom price button `M8` = `GoldButton` (`EButtonGreen` + the
         // `p.o.Vf` gold icon), `Ne.Wub` L2254-2255 -> `c5(M8, Aa.jp())`. The
@@ -28070,7 +28184,7 @@ ProfileLayout profile_layout() {
     // rects (`slot_h = (a.W-a.P)*.8`), centred beside the viewer at
     // `a.J + d` (left, right edge) / `a.N - d` (right, left edge) with
     // `d = (a.N-a.J)*.03`. `this.XB.Pn(b); this.zr.Pn(c)` (L2196).
-    l.gap = l.viewer.height() * 0.03f;            // d = (a.N-a.J)*.03
+    l.gap = l.viewer.width() * 0.03f;             // d = (a.N-a.J)*.03 (WIDTH, not height)
     const float slot_h = l.viewer.height() * 0.8f;
     const float slot_w = slot_h * 0.7f;           // gb(0,0,b*.7,b) L2195
     const float cy = (l.viewer.P + l.viewer.W) * 0.5f;
@@ -28079,6 +28193,56 @@ ProfileLayout profile_layout() {
     l.right_slot = {l.viewer.N - l.gap, cy - slot_h * 0.5f,
                     l.viewer.N - l.gap + slot_w, cy + slot_h * 0.5f};
     return l;
+}
+
+// JS `Yr.Pn` (L90540-90578) right info-panel content inset: background scale
+// `pscale = panel_width / 608` (info_panel_v source 608x866), `b=28*pscale`
+// on the left / `2b` on the right, `c=24*pscale` top and bottom.
+ShopRect profile_right_content(const ShopRect& rp) {
+    const float pscale = rp.width() / 608.0f;
+    const float b = 28.0f * pscale;
+    const float c = 24.0f * pscale;
+    return {rp.J + b, rp.P + c, rp.N - 2.0f * b, rp.W - c};
+}
+
+// JS `ei.Pn` (L90521-90547) left perk-panel content inset: `c=28*pscale`,
+// `d=24*pscale`; the horizontally mirrored panel puts `2c` on the left and
+// `c` on the right, `c` top and `d` bottom.
+ShopRect profile_left_content(const ShopRect& rp) {
+    const float pscale = rp.width() / 608.0f;
+    const float c = 28.0f * pscale;
+    const float d = 24.0f * pscale;
+    return {rp.J + 2.0f * c, rp.P + c, rp.N - c, rp.W - d};
+}
+
+// `Bb` plate inside the profile right panel (`$r.Op` / `as.nv`):
+//   `zf(a*.4)` sets the button node scale `s = (a*.4)/222` (`Y.qa()` is the
+//   btnWhite source height 222); the `btnWhite` sprite is stretched to 600
+//   local width (`Bb.xc(600)` -> `Y.xc(600)`), so the art box is
+//   `600*s x 222*s = 1.08108*a x .4*a`, centred at `(a/2, b - 112*s)` in
+//   the `Yr` content rect (`C(a/2); D(b - qa())`, `qa=112*Eb`).
+struct ProfileBbMetrics {
+    float cx = 0.0f, cy = 0.0f;
+    float scale = 1.0f;
+    float art_w = 0.0f, art_h = 0.0f;
+    float face_w = 0.0f, face_h = 0.0f;
+};
+ProfileBbMetrics profile_bb_metrics(const ShopRect& rp) {
+    const ShopRect rc = profile_right_content(rp);
+    const float a = rc.width();
+    const float b = rc.height();
+    ProfileBbMetrics m;
+    m.scale = (a * 0.4f) / 222.0f;
+    const float qa = 112.0f * m.scale;
+    m.cx = rc.J + a * 0.5f;
+    m.cy = rc.P + b - qa;
+    m.art_w = 600.0f * m.scale;
+    m.art_h = 222.0f * m.scale;
+    // Visible bright face of the btnWhite source (measured on the oracle
+    // captures: ~85.2% x ~50.8% of the 300x222 art, centred).
+    m.face_w = m.art_w * 0.852f;
+    m.face_h = m.art_h * 0.508f;
+    return m;
 }
 
 // JS `Xd`/`Gg` slider row geometry. `Xd.Pn(a)` (L2185) sizes the `Fg` scroll
@@ -28339,13 +28503,12 @@ int profile_achiev_selected(const ShopRect& v, float scroll_y, std::size_t count
 // `Eb = a*0.4/222` (the `btnWhite` source height) -> `qa = 0.2018*a`. The sprite
 // is 300x222, so the drawn plate is `0.54a` wide and `0.4a` tall.
 ShopRect profile_achiev_claim_rect(const ShopRect& rp) {
-    const float a = rp.width();
-    const float qa = 112.0f * (0.4f * a / 222.0f);
+    const ProfileBbMetrics m = profile_bb_metrics(rp);
     ShopRect r;
-    r.J = rp.J + a * 0.5f - a * 0.2703f;
-    r.N = rp.J + a * 0.5f + a * 0.2703f;
-    r.P = rp.P + rp.height() - qa - a * 0.2f;
-    r.W = rp.P + rp.height() - qa + a * 0.2f;
+    r.J = m.cx - m.face_w * 0.5f;
+    r.N = m.cx + m.face_w * 0.5f;
+    r.P = m.cy - m.face_h * 0.5f;
+    r.W = m.cy + m.face_h * 0.5f;
     return r;
 }
 
@@ -29236,11 +29399,11 @@ float EquipmentScreen::avatar_world_y() const {
 // apart (the reported "the outline circles empty space").
 void EquipmentScreen::show_plate_rect(float* cx, float* cy, float* w, float* h) {
     const ProfileLayout pl = profile_layout();
-    const ShopRect& rp = pl.right_slot;
-    if (cx != nullptr) *cx = rp.J + rp.width() * 0.5f;   // `Op.C(a/2)`
-    if (cy != nullptr) *cy = rp.W - 70.0f;               // `Op.D(b - qa())`
-    if (w != nullptr) *w = rp.width() * 0.72f;
-    if (h != nullptr) *h = 46.0f;
+    const ProfileBbMetrics m = profile_bb_metrics(pl.right_slot);
+    if (cx != nullptr) *cx = m.cx;   // `Op.C(a/2)` in the Yr content rect
+    if (cy != nullptr) *cy = m.cy;   // `Op.D(b - qa())`
+    if (w != nullptr) *w = m.face_w;
+    if (h != nullptr) *h = m.face_h;
 }
 
 // `$r.mhb` (L1150052) -> `vb.Zkb` (L1131024): store the SELECTED move (`q6`)
@@ -29958,6 +30121,21 @@ void EquipmentScreen::render_impl(App& app) {
     // two side slots. The content split mirrors the shop `Oa.layout`.
     const ProfileLayout pl = profile_layout();
     const ShopRect& v = pl.viewer;
+    // JS `Yr.Pn` content rect + `Tm` title node (`Ia(128)` centre both,
+    // `rd(true)`, `Kc(.6)`, `CF(true)`, `Fa(b, b*.2)`, `ua(b*.2)`, `mk()`):
+    // box top `a.P + c*.1` in the inset content rect, not the raw slot.
+    const ShopRect yr_rc = profile_right_content(pl.right_slot);
+    auto draw_yr_title = [&](const std::string& txt) {
+        if (txt.empty()) return;
+        const sf2::data::font* tf = app.menu_font();
+        if (tf == nullptr || app.font_texture() == 0) return;
+        const float d = yr_rc.width() * 0.2f;  // `d = b*.2`
+        const float fs = d * ea_a1(app);
+        draw_js_text_node(app, tf, app.font_texture(), yr_rc.J,
+                          yr_rc.P + yr_rc.height() * 0.1f, yr_rc.width(), d,
+                          1.0f, fs, txt, 1, 1, 0.184f, 0.145f, 0.106f, 1.0f,
+                          /*cap_clip=*/true);
+    };
     // --- Parchment chrome (JS `E.get(254)` = res/ui/scroll) ----------------
     // Centre viewer `jq` = the `Xd`/`Fg` paper content frame (L1868-1872):
     // body `bg` + top/bottom `Zh` rolls (`roll_end` + stretched
@@ -30017,17 +30195,24 @@ void EquipmentScreen::render_impl(App& app) {
         };
         roll_bar(v.P + roll_h * 0.5f);
         roll_bar(v.W - roll_h * 0.5f);
-        auto side_panel = [&](const ShopRect& s) {
-            if (!try_draw_atlas_button(app, "info_panel_v",
+        // JS `Yr.Pn` background: `background.kf(width)` with
+        // `vb.gg ? info_panel_v : info_panel_h` (`vb.gg = N.lc < .65`; at
+        // 16:9 it is FALSE -> `info_panel_h`). `ei.Ud` uses the same
+        // `info_panel_h` frame with `Hr(!0)` (horizontally mirrored).
+        const bool vb_gg = (static_cast<float>(kViewW) / kViewH) < 0.65f;
+        const char* panel_frame = vb_gg ? "info_panel_v" : "info_panel_h";
+        auto side_panel = [&](const ShopRect& s, bool flip_x) {
+            if (!try_draw_atlas_button(app, panel_frame,
                                        s.J + s.width() * 0.5f, s.P + s.height() * 0.5f,
-                                       s.width(), s.height(), 1.0f, /*fill=*/true)) {
+                                       s.width(), s.height(), 1.0f, /*fill=*/true,
+                                       flip_x)) {
                 draw_flat_button(app, "", s.J + s.width() * 0.5f, s.P + s.height() * 0.5f,
                                  s.width(), s.height(), 0.62f, 0.5f, 0.34f, false);
             }
         };
-        side_panel(pl.right_slot);              // `zr=Yr` (always visible)
+        side_panel(pl.right_slot, false);       // `zr=Yr` (always visible)
         if (tab_ == kProfileTabLeveling) {
-            side_panel(pl.left_slot);           // `XB=ei` (tab 0 only, L2190)
+            side_panel(pl.left_slot, true);     // `XB=ei` (tab 0 only, L2190)
         }
     }
     // `cs` tab strip (JS L2188) — always visible, drawn over the body bottom.
@@ -30064,13 +30249,23 @@ void EquipmentScreen::render_impl(App& app) {
             std::fflush(stdout);
         }
         if (!any_learned) {
-            // `ei.zs` wraps (`ea.rd(!0)`, L2206) into the panel: oracle shows
-            // "У вас нет / изученных / умений" (3 centred lines).
-            draw_ui_wrapped(app, pl.left_slot.J + 14.0f,
-                            pl.left_slot.P + pl.left_slot.height() * 0.5f - 70.0f,
-                            pl.left_slot.width() - 28.0f, 160.0f,
-                            loc(app, "ProfileNoPerks", "You have no learned skills"),
-                            0.5f, UiAlign::Center, 0.184f, 0.145f, 0.106f);
+            // `ei.zs` (L90528-90547): inset content rect (left panel mirrored:
+            // `J+=2*28*ps`, `N-=28*ps`, `P+=28*ps`, `W-=24*ps`), `Fa(w,h)`,
+            // `ua(w*.16)` (`ea.ua` applies `ea.a1`), `Kc(.6)`, `Ia(128)`
+            // centre both axes. Old fixed 0.5 scale + 1.0 line spacing drew
+            // the block ~14% large with wrong leading/position.
+            const ShopRect lr = profile_left_content(pl.left_slot);
+            const std::string txt =
+                loc(app, "ProfileNoPerks", "You have no learned skills");
+            const float ua = ui_ua_scale(app, lr.width() * 0.16f);
+            if (!draw_js_wrapped_centered(app, lr.J, lr.P, lr.width(), lr.height(),
+                                          txt, ua, 0.6f, 0.184f, 0.145f, 0.106f)) {
+                const float th = measure_ui_wrapped(app, txt, lr.width(), ua, 0.6f);
+                draw_ui_wrapped(app, lr.J,
+                                lr.P + std::max(0.0f, (lr.height() - th) * 0.5f),
+                                lr.width(), lr.height(), txt, ua, UiAlign::Center,
+                                0.184f, 0.145f, 0.106f, /*line_factor=*/0.6f);
+            }
         } else {
             // JS `XB=ei` learned grid (`Gk`): the learned perks as icon cells
             // (`Ye.wza(perk.image)` -> the atlas frame). The port drew NOTHING
@@ -30140,26 +30335,18 @@ void EquipmentScreen::render_impl(App& app) {
                 sel.description.empty() ? std::string() : loc(app, sel.description, sel.description);
             // The panel TITLE is the shared `Yr.Tm` (`B4(a.nb.getName())`
             // L90582): `C(a.J); D(a.P + c*0.1); Fa(b, b*0.2); ua(b*0.2); mk()`.
-            const float perk_title_ua = fit_ua_width(
-                app, pname, pl.right_slot.width() * 0.2f / 100.0f,
-                pl.right_slot.width());
-            draw_ui_label(app, pl.right_slot.J, pl.right_slot.P + pl.right_slot.height() * 0.1f,
-                          pl.right_slot.width(), pl.right_slot.width() * 0.2f, pname,
-                          perk_title_ua, UiAlign::Center, 0.184f, 0.145f, 0.106f, 1.0f,
-                          /*fit=*/false);
+            draw_yr_title(pname);
             if (!pdesc.empty()) {
                 // JS `Zr.ba` L92139-92141: `le.D(0); le.ua(a*0.12); le.Kc(0.75);
                 // le.Fa(a, Yk.node.ra - c)` — the description starts at the `Zr`
                 // node, which `Yr.ba` places BELOW the title (`a.P + c*0.15 +
                 // title_height`).
-                const float desc_top = pl.right_slot.P + pl.right_slot.height() * 0.1f +
-                                       pl.right_slot.width() * 0.2f;
-                draw_ui_wrapped(app, pl.right_slot.J + pad, desc_top,
-                                pl.right_slot.width() - 2.0f * pad,
-                                pl.right_slot.height() - (desc_top - pl.right_slot.P) -
-                                    120.0f,
-                                pdesc, pl.right_slot.width() * 0.12f / 100.0f,
-                                UiAlign::Left, 0.184f, 0.145f, 0.106f, 0.75f);
+                const float desc_top = yr_rc.P + yr_rc.height() * 0.15f +
+                                       yr_rc.width() * 0.2f;
+                draw_ui_wrapped(app, yr_rc.J, desc_top, yr_rc.width(),
+                                yr_rc.height() - (desc_top - yr_rc.P) - 120.0f,
+                                pdesc, ui_ua_scale(app, yr_rc.width() * 0.12f),
+                                UiAlign::Center, 0.184f, 0.145f, 0.106f, 0.75f);
             }
             // JS `Zr.nca` (L92172-92187) + `Zr.ba` (L92117-92131): the perk's
             // MOVE (`Ih.move` -> `aBa()` L92299-92307 -> the move's `jJ()` Keys
@@ -30227,14 +30414,21 @@ void EquipmentScreen::render_impl(App& app) {
                               UiAlign::Center, 0.184f, 0.145f, 0.106f);
             }
         } else if (!any_avail) {
-            // `profileNoSkills` (L2190 `vb.hla` case 0). The old box was 72
-            // tall at scale .5, so the RU 2-line text lost its second line
-            // ("Нет доступных" instead of "Нет доступных умений").
-            draw_ui_wrapped(app, pl.right_slot.J + 14.0f,
-                            pl.right_slot.P + pl.right_slot.height() * 0.5f - 60.0f,
-                            pl.right_slot.width() - 28.0f, 140.0f,
-                            loc(app, "profileNoSkills", "No available skills"), 0.5f,
-                            UiAlign::Center, 0.184f, 0.145f, 0.106f);
+            // `Yr.hl` (L90540-90578): `Fa(a.N-a.J, a.W-a.P)` on the inset
+            // content rect, `ua(w*.16)`, `Kc(.6)`, `Ia(128)` centre both axes.
+            // Old fixed 0.5 scale + 1.0 leading was ~14% too large.
+            const std::string txt =
+                loc(app, "profileNoSkills", "No available skills");
+            const float ua = ui_ua_scale(app, yr_rc.width() * 0.16f);
+            if (!draw_js_wrapped_centered(app, yr_rc.J, yr_rc.P, yr_rc.width(),
+                                          yr_rc.height(), txt, ua, 0.6f, 0.184f,
+                                          0.145f, 0.106f)) {
+                const float th = measure_ui_wrapped(app, txt, yr_rc.width(), ua, 0.6f);
+                draw_ui_wrapped(app, yr_rc.J,
+                                yr_rc.P + std::max(0.0f, (yr_rc.height() - th) * 0.5f),
+                                yr_rc.width(), yr_rc.height(), txt, ua, UiAlign::Center,
+                                0.184f, 0.145f, 0.106f, /*line_factor=*/0.6f);
+            }
         } else {
             // `zr=Yr` available list (the mirror of the learned grid): the
             // perks the player can learn now (`ds.MCa`: `Be == 0` and the
@@ -30718,30 +30912,9 @@ void EquipmentScreen::render_impl(App& app) {
             // The port drew a fixed 0.95 scale 26 px below the panel top
             // (measured: 40 px caps vs the oracle's 25).
             const std::string title_txt = loc(app, nm, nm);
-            const float title_ua = fit_ua_width(
-                app, title_txt, rp.width() * 0.2f / 100.0f, rp.width());  // `mk()`
-            if (std::getenv("SF2_TRACE_PROFILE") != nullptr) {
-                static bool tlog = false;
-                if (!tlog) {
-                    tlog = true;
-                    const sf2::data::font* tf = app.menu_font();
-                    const float tw = tf != nullptr ? app.measure_text(
-                                                         *tf, title_txt,
-                                                         title_ua * ea_a1(app))
-                                                   : -1.0f;
-                    std::fprintf(stdout,
-                                 "[profile] title '%s' ua=%.3f a1=%.2f w=%.1f "
-                                 "box=%.1f\n",
-                                 title_txt.c_str(), static_cast<double>(title_ua),
-                                 static_cast<double>(ea_a1(app)),
-                                 static_cast<double>(tw),
-                                 static_cast<double>(rp.width()));
-                    std::fflush(stdout);
-                }
-            }
-            draw_ui_label(app, rp.J, rp.P + rp.height() * 0.1f, rp.width(),
-                          rp.width() * 0.2f, title_txt, title_ua,
-                          UiAlign::Center, 0.184f, 0.145f, 0.106f, 1.0f, /*fit=*/false);
+            // JS `Yr.Tm`: drawn on the inset content rect by the shared
+            // `draw_yr_title` helper (was `rp.width()*.2/100` = 0.75x in ru).
+            draw_yr_title(title_txt);
             // JS `$r.ba` L92740-92742: `Ku.D(b*0.3); Ku.Fa(a, b*0.4);
             // Ku.ua(a*0.2)` — the per-hit damage breakdown sits between the
             // title and the VIEW plate. `$r.l6a` L92753-92775 emits, for every
@@ -30775,9 +30948,37 @@ void EquipmentScreen::render_impl(App& app) {
                     }
                     ++e;
                 }
-                draw_ui_wrapped(app, rp.J, rp.P + rp.height() * 0.3f, rp.width(),
-                                rp.height() * 0.4f, ku, rp.width() * 0.2f / 100.0f,
-                                UiAlign::Left, 0.184f, 0.145f, 0.106f);
+                // JS `$r.ba`: `Ku.D(b*.3); Fa(a, b*.4); ua(a*.2)` in the
+                // inset content rect, `Ia(128)` centre both axes (multiline),
+                // no `Kc` override (line spacing factor 1.0).
+                {
+                    const float ku_ua = ui_ua_scale(app, yr_rc.width() * 0.2f);
+                    const float box_y = yr_rc.P + yr_rc.height() * 0.3f;
+                    const float box_h = yr_rc.height() * 0.4f;
+                    // split on newline, measure each rich line, centre block.
+                    std::vector<std::string> lines;
+                    for (std::size_t p = 0; p <= ku.size();) {
+                        const std::size_t nl = ku.find('\n', p);
+                        lines.push_back(ku.substr(p, nl == std::string::npos
+                                                         ? std::string::npos
+                                                         : nl - p));
+                        if (nl == std::string::npos) break;
+                        p = nl + 1;
+                    }
+                    const float step =
+                        measure_ui_wrapped(app, "Ag", 1.0e6f, ku_ua, 1.0f);
+                    const float block_h = step * static_cast<float>(lines.size());
+                    float yy = box_y + std::max(0.0f, (box_h - block_h) * 0.5f);
+                    for (const std::string& ln : lines) {
+                        const float lw = measure_rich_line(app, ln, ku_ua);
+                        draw_ui_wrapped(app,
+                                        yr_rc.J + std::max(0.0f, (yr_rc.width() - lw) * 0.5f),
+                                        yy, std::min(yr_rc.width(), lw + 1.0f), step,
+                                        ln, ku_ua, UiAlign::Left, 0.184f, 0.145f,
+                                        0.106f);
+                        yy += step;
+                    }
+                }
                 if (std::getenv("SF2_TRACE_PROFILE") != nullptr) {
                     static int ku_logged = 0;
                     if (ku_logged < 3) {
@@ -30788,8 +30989,8 @@ void EquipmentScreen::render_impl(App& app) {
                     }
                 }
             }
-            float bw2 = 0.0f, bh2 = 0.0f, bx2 = 0.0f, by2 = 0.0f;
-            show_plate_rect(&bx2, &by2, &bw2, &bh2);   // the plate FACE rect
+            // Plate geometry now comes from `profile_bb_metrics` (the JS Yr
+            // content inset + Bb node scale), shared with `show_plate_rect`.
             // [FIX "there is no VIEW button, only text"] JS `$r` ctor (L92722):
             //   `this.Op = new Bb("EButtonWhite")`  <- the PLATE ART
             //   `this.Op.Wm(null, y.qB)`            <- the flash CHILD
@@ -30805,12 +31006,17 @@ void EquipmentScreen::render_impl(App& app) {
             // ~67% x 49%, `shop_try_rect`), so the art box is grown from the
             // FACE by exactly those margins: the drawn face lands ON the face
             // rect the hit test presses.
-            const float art_h = bh2 / 0.49f;
-            const float art_w = bw2 + 0.919f * bh2;
+            // JS `$r.ba` / `Bb`: the btnWhite art is 600x222 local at node
+            // scale `s = (a_content*.4)/222`, centred at `(a/2, b - 112*s)`
+            // in the Yr content rect. Old code used `rp.width()*0.72` face
+            // and `rp.W - 70` (plate 189x46 at x842..1031 y437..483 vs the
+            // oracle 204x45 at x832..1036 y450..495).
+            const ProfileBbMetrics bm = profile_bb_metrics(rp);
+            const float bx2 = bm.cx, by2 = bm.cy;
+            const float bw2 = bm.face_w, bh2 = bm.face_h;
+            const float art_w = bm.art_w;
+            const float art_h = bm.art_h;
             bool plate_ok = false;
-            // [A/B, measurement only] `SF2_OLD_VIEW=1` restores the pre-fix draw
-            // (the `Wm` flash frame AS the plate) so both versions can be
-            // captured from one binary — the `SF2_OLD_HL` pattern (QA-204).
             const bool old_view = std::getenv("SF2_OLD_VIEW") != nullptr;
             if (load_sliced_atlas(app)) {
                 plate_ok = old_view
@@ -30820,13 +31026,9 @@ void EquipmentScreen::render_impl(App& app) {
                                                1.0f);
             }
             if (!plate_ok) {
-                draw_flat_button(app, "VIEW", bx2, by2, bw2, bh2, 0.85f, 0.78f, 0.55f,
-                                 false);
+                draw_flat_button(app, "VIEW", bx2, by2, bw2, bh2, 0.85f, 0.78f,
+                                 0.55f, false);
             }
-            // `Fo.S` L1126 `a.Vg(!0)` + `a.tk=!0`: while the lesson waits for
-            // the press, the flash child is SHOWN and pulsed (`db.aa` L77236
-            // `Tk.wa(this.bt/255)`) in the SAME art box, so the quest outline
-            // wraps the plate instead of empty space.
             if (show_armed_ && load_sliced_atlas(app)) {
                 draw_bb_plate(app, "highlightButton", bx2, by2,
                               old_view ? bw2 : art_w, old_view ? bh2 : art_h,
@@ -30844,9 +31046,22 @@ void EquipmentScreen::render_impl(App& app) {
                              plate_ok ? 1 : 0);
                 std::fflush(stdout);
             }
-            draw_ui_label(app, bx2 - bw2 * 0.5f, by2 - 10.0f, bw2, 20.0f,
-                          loc(app, "profile_BtnShow", "VIEW"), 0.7f, UiAlign::Center,
-                          0.184f, 0.145f, 0.106f);
+            // JS `Bb.V` caption: label box 416x106.4 local, `ua(106.4)*ea.a1`,
+            // `mk()` cap-clipped single-line fit, `Ia(128)` centre both on the
+            // button node origin, under the node scale `bm.scale`.
+            {
+                const std::string cap = loc(app, "profile_BtnShow", "VIEW");
+                const sf2::data::font* cf = app.menu_font();
+                if (cf != nullptr && app.font_texture() != 0) {
+                    const float fs = settings_button_font_size(cf, cap, ea_a1(app));
+                    const float lw = 416.0f * bm.scale;
+                    const float lh = 106.4f * bm.scale;
+                    draw_js_text_node(app, cf, app.font_texture(), bx2 - lw * 0.5f,
+                                      by2 - lh * 0.5f, lw, lh, bm.scale, fs, cap,
+                                      1, 1, 0.184f, 0.145f, 0.106f, 1.0f,
+                                      /*cap_clip=*/true);
+                }
+            }
         }
     } else if (tab_ == kProfileTabSeals) {
         // Ported `gs` SEALS_SLIDER body (`gs.uZ` L2231): the owned `I.Vr`
@@ -30931,21 +31146,28 @@ void EquipmentScreen::render_impl(App& app) {
                 const int ssel = std::clamp(seal_sel, 0,
                                             static_cast<int>(seal_rows_.size()) - 1);
                 const SealRow& sr = seal_rows_[static_cast<std::size_t>(ssel)];
-                const float title_ua = rp.width() * 0.2f / 100.0f;
-                draw_ui_label(app, rp.J, rp.P + rp.height() * 0.1f, rp.width(),
-                              rp.width() * 0.2f, loc(app, sr.name, sr.name), title_ua,
-                              UiAlign::Center, 0.184f, 0.145f, 0.106f, 1.0f,
-                              /*fit=*/false);
+                draw_yr_title(loc(app, sr.name, sr.name));
                 if (!sr.description.empty()) {
-                    // Inset from the panel's paper edge (the same 6% pad the
-                    // achievement panel uses) — at `rp.J` the first glyph sat
-                    // under the panel's dark border.
-                    const float pad = rp.width() * 0.06f;
-                    draw_ui_wrapped(app, rp.J + pad, rp.P + rp.height() * 0.2f,
-                                    rp.width() - 2.0f * pad, rp.height() * 0.7f,
-                                    loc(app, sr.description, sr.description),
-                                    rp.width() * 0.14f / 100.0f, UiAlign::Left,
-                                    0.184f, 0.145f, 0.106f, 0.7f);
+                    // JS `bs.ba` (L92555-92561): `le.D(b*.2); le.Fa(a, b*.7);
+                    // le.ua(a*.14); le.Kc(.7); Ia(128)` centre both axes on
+                    // the Yr content rect. Old `/100` + Left + 6% pad.
+                    const std::string stxt =
+                        loc(app, sr.description, sr.description);
+                    const float sua = ui_ua_scale(app, yr_rc.width() * 0.14f);
+                    const float box_h = yr_rc.height() * 0.7f;
+                    const float box_top = yr_rc.P + yr_rc.height() * 0.2f;
+                    if (!draw_js_wrapped_centered(app, yr_rc.J, box_top,
+                                                  yr_rc.width(), box_h, stxt,
+                                                  sua, 0.7f, 0.184f, 0.145f,
+                                                  0.106f)) {
+                        const float th = measure_ui_wrapped(
+                            app, stxt, yr_rc.width(), sua, 0.7f);
+                        draw_ui_wrapped(
+                            app, yr_rc.J,
+                            box_top + std::max(0.0f, (box_h - th) * 0.5f),
+                            yr_rc.width(), box_h, stxt, sua, UiAlign::Center,
+                            0.184f, 0.145f, 0.106f, 0.7f);
+                    }
                 }
             }
         }
@@ -31055,10 +31277,25 @@ void EquipmentScreen::render_impl(App& app) {
                 const float pby = cy - 4.0f - pbh_pre;  // `D(c - uH.qa())`
                 const float pbw = std::max(40.0f, x1 - cell_h * 0.2f - pbx);
                 const float pbh = 9.0f;
+                // JS `is.ba` / `is.D1a`: `uy.D(c*.8)` (box top = cell top +
+                // `0.4*cell_h`), `Fa(a, b*.4)` box height `cnt_h`, `ua(b*.4)`
+                // (`ea.ua` -> `*ea.a1`), `Ia(2)` horizontal centre only, `mk()`
+                // single-line fit. Screen font size = `cnt_h*ea_a1`; old
+                // `cnt_h/100` omitted `100/eF` (ru eF=75 -> 0.75x).
                 const float cnt_h = cell_h * 0.4f;
-                draw_ui_label(app, pbx, cy - cell_h * 0.1f, pbw, cnt_h, pbuf,
-                              cnt_h / 100.0f, UiAlign::Center, 0.184f, 0.145f,
-                              0.106f);
+                const sf2::data::font* uf = app.menu_font();
+                if (uf != nullptr && app.font_texture() != 0) {
+                    const float authored = cnt_h * ea_a1(app);
+                    const float ufs = js_fit_single_line_font_size(
+                        uf, pbuf, pbw, cnt_h, authored, /*cap_clip=*/false);
+                    draw_js_text_node(app, uf, app.font_texture(), pbx,
+                                      yy + cnt_h, pbw, cnt_h, 1.0f, ufs, pbuf,
+                                      1, 0, 0.184f, 0.145f, 0.106f);
+                } else {
+                    draw_ui_label(app, pbx, yy + cnt_h, pbw, cnt_h, pbuf,
+                                  ui_ua_scale(app, cnt_h), UiAlign::Center, 0.184f,
+                                  0.145f, 0.106f);
+                }
                 // `is.uH` progress bar (`Uf(y.eSa,y.HRa,258)` L2212): empty
                 // `pieces/achiev_progress_empty` (profile atlas, `y.eSa`) +
                 // `Level_bar` fill (misc atlas, `y.HRa`) at
@@ -31092,84 +31329,199 @@ void EquipmentScreen::render_impl(App& app) {
                 const int asel = std::clamp(achiev_sel, 0,
                                             static_cast<int>(achiev_rows_.size()) - 1);
                 const AchievRow& ar = achiev_rows_[static_cast<std::size_t>(asel)];
-                // JS `Yr.ba` (L90540-90547): `d = b*0.2` (b = the content
-                // width), `Tm.C(a.J); Tm.D(a.P + c*0.1); Tm.Fa(b,d); Tm.ua(d)`.
+                // JS `Yr.ba`: `Tm` title in the inset content rect via the
+                // shared helper (`ua(b*.2)`, `mk()`, `Ia(128)` centre both).
                 const std::string atitle = loc(app, ar.name, ar.name);
-                const float title_ua = fit_ua_width(
-                    app, atitle, rp.width() * 0.2f / 100.0f, rp.width());  // `mk()`
-                draw_ui_label(app, rp.J, rp.P + rp.height() * 0.1f, rp.width(),
-                              rp.width() * 0.2f, atitle, title_ua,
-                              UiAlign::Center, 0.184f, 0.145f, 0.106f, 1.0f,
-                              /*fit=*/false);
+                draw_yr_title(atitle);
                 const std::string dk = ar.description.empty() ? ar.name : ar.description;
-                // JS `as.ba` L2210: the description label is `Fa(a, b*0.4)` with
-                // `ua(a*0.13)` and `Kc(0.7)`. The old fixed 0.52 drew ~1.2x the
-                // oracle's cap height (measured 18 px vs 15 px on
-                // `profile_tab2`), so it wrapped one word earlier
-                // ("Победы" / "безупречно в 1" instead of "Победы безупречно").
-                // JS `as.ba` L91738-91742: `le.D(b*0.25); le.Fa(a, b*0.4);
-                // le.ua(a*0.13); le.Kc(0.7)` — the text box is centred
-                // vertically (`mk()` fits it inside `b*0.4`), which is what
-                // puts the oracle's first line at y≈275.
-                const float desc_ua = rp.width() * 0.13f / 100.0f;
-                const float desc_box_h = rp.height() * 0.4f;
+                // JS `as.ba` (L91738-91742) on the Yr content rect:
+                //   `le.D(b*.25); le.Fa(a, b*.4); le.ua(a*.13); le.Kc(.7)`,
+                //   `le.Ia(128)` = centre BOTH axes (all lines centred, block
+                //   vertically centred). Old `rp.width()*.13/100` + Left was
+                //   0.75x small and left aligned.
+                const float desc_ua = ui_ua_scale(app, yr_rc.width() * 0.13f);
+                const float desc_box_h = yr_rc.height() * 0.4f;
+                const float desc_top = yr_rc.P + yr_rc.height() * 0.25f;
                 const std::string dtext = loc_template(app, dk, ar.name);
-                const float dtext_h =
-                    measure_ui_wrapped(app, dtext, rp.width() - 2.0f * pad, desc_ua, 0.7f);
-                const float desc_y = rp.P + rp.height() * 0.25f +
-                                     std::max(0.0f, (desc_box_h - dtext_h) * 0.5f);
-                draw_ui_wrapped(app, rp.J + pad, desc_y, rp.width() - 2.0f * pad,
-                                desc_box_h, dtext, desc_ua, UiAlign::Left, 0.184f,
-                                0.145f, 0.106f, 0.7f);
+                if (!draw_js_wrapped_centered(app, yr_rc.J, desc_top,
+                                              yr_rc.width(), desc_box_h, dtext,
+                                              desc_ua, 0.7f, 0.184f, 0.145f,
+                                              0.106f)) {
+                    const float dtext_h = measure_ui_wrapped(
+                        app, dtext, yr_rc.width(), desc_ua, 0.7f);
+                    const float desc_y = desc_top +
+                        std::max(0.0f, (desc_box_h - dtext_h) * 0.5f);
+                    draw_ui_wrapped(app, yr_rc.J, desc_y, yr_rc.width(), desc_box_h,
+                                    dtext, desc_ua, UiAlign::Center, 0.184f, 0.145f,
+                                    0.106f, 0.7f);
+                }
                 if (ar.money_prize > 0 || ar.bonus_prize > 0) {
-                    // JS `as.refresh` L2210: `b + " <image>" + icon + "</image> " + a`
-                    // with the icon `p.o.Vf` (money) or `Z.Ur` (ruby). The port
-                    // drew the bare number (the oracle `profile_tab2` shows the
-                    // ruby glyph between "НАГРАДА:" and the count).
+                    // JS `as.refresh`/`as.ba`: `sq` rich line
+                    // `achievementReward + " <image>gold/ruby</image> " + n`,
+                    // `Fa(a,100); ua(a*.15); D(b - nv.qa()*3); Ia(2)` (centre
+                    // horizontally, no vertical bits; `x5(10)` rounding).
                     const std::string rlabel =
                         loc(app, "achievementReward", "REWARD:");
                     const int ramount = ar.money_prize + ar.bonus_prize;
-                    // JS `as.ba` L91746-91748: `sq.Fa(a,100); sq.ua(a*0.15);
-                    // sq.D(b - nv.qa()*3)` — the reward line sits ABOVE the
-                    // claim plate, `qa` = the plate height (0.2018*a).
-                    const float rscale = rp.width() * 0.15f / 100.0f;
-                    const sf2::data::font* rf = app.menu_font();
-                    const float rw = rf != nullptr
-                                         ? app.measure_text(*rf, rlabel, rscale * ea_a1(app))
-                                         : 0.0f;
-                    const float qa = 112.0f * (0.4f * rp.width() / 222.0f);
-                    const float rx = rp.J;
-                    const float ry = rp.P + rp.height() - 3.0f * qa;
-                    draw_ui_label(app, rx, ry, rp.width() - 2.0f * pad, 30.0f, rlabel,
-                                  rscale, UiAlign::Left, 0.184f, 0.145f, 0.106f);
                     const char* ricon = ar.money_prize > 0 ? "gold" : "ruby";
-                    const float isz = 26.0f;
-                    (void)try_draw_atlas_button(app, ricon, rx + rw + isz * 0.6f,
-                                                ry + 12.0f, isz, isz, 1.0f);
-                    char rb[32];
-                    std::snprintf(rb, sizeof(rb), "%d", ramount);
-                    draw_ui_label(app, rx + rw + isz * 1.2f + 4.0f, ry,
-                                  rp.width() - 2.0f * pad, 30.0f, rb, rscale,
-                                  UiAlign::Left, 0.184f, 0.145f, 0.106f);
+                    const float rscale = ui_ua_scale(app, yr_rc.width() * 0.15f);
+                    const ProfileBbMetrics bm = profile_bb_metrics(rp);
+                    const float qa = 112.0f * bm.scale;
+                    const float ry = yr_rc.P + yr_rc.height() - 3.0f * qa;
+                    const std::string rich = rlabel +
+                        " <image>" + ricon + "</image> " +
+                        std::to_string(ramount);
+                    const sf2::data::font* rf = app.menu_font();
+                    if (rf != nullptr && app.font_texture() != 0) {
+                        const UiWrap wr =
+                            wrap_ui_text(app, rich, 1.0e6f, rscale, 1.0f);
+                        if (!wr.lines.empty()) {
+                            const float kd = rscale * ea_a1(app);
+                            const float line_h_font =
+                                static_cast<float>(rf->line_height);
+                            // Tokenise the rich line into text runs and images;
+                            // simulate the JS `Qh.print` pen (starts at jd=2,
+                            // advances glyph xadvance+kerning and image width
+                            // `lineHeight/kd` aspect) and center the TIGHT ink
+                            // bounds `(J+N)/2` on the box centre (`Ia(2)`).
+                            struct Run {
+                                std::string t;
+                                int img;
+                                float pen0, w;
+                                float ink_l, ink_r;
+                            };
+                            std::vector<Run> runs;
+                            const std::string& ln = wr.lines.front();
+                            float pen = 2.0f;
+                            float J = 1e30f, N = -1e30f;
+                            for (std::size_t p = 0, im = 0; p <= ln.size();) {
+                                const std::size_t ph = ln.find('\x01', p);
+                                const std::string seg = ln.substr(
+                                    p, ph == std::string::npos
+                                           ? std::string::npos : ph - p);
+                                if (!seg.empty()) {
+                                    Run rn; rn.t = seg; rn.img = -1; rn.pen0 = pen;
+                                    const JsTextInk ink =
+                                        js_text_ink(*rf, seg, kd, false);
+                                    rn.ink_l = pen + (ink.ok ? ink.J - 2.0f : 0.0f);
+                                    rn.ink_r = pen + (ink.ok ? ink.N - 2.0f : 0.0f);
+                                    float adv = 0.0f;
+                                    for (std::size_t q = 0; q < seg.size();) {
+                                        const std::uint32_t id =
+                                            sf2::data::utf8_next(seg, q);
+                                        bool has_next = false;
+                                        std::uint32_t nid = 0;
+                                        if (q < seg.size()) {
+                                            std::size_t q2 = q;
+                                            nid = sf2::data::utf8_next(seg, q2);
+                                            has_next = true;
+                                        }
+                                        if (const sf2::data::font_char* g =
+                                                sf2::data::find_glyph(*rf, id)) {
+                                            const int kern = has_next
+                                                ? sf2::data::font_kerning(*rf, id, nid) : 0;
+                                            adv += static_cast<float>(g->xadvance + kern) * kd;
+                                        }
+                                    }
+                                    rn.w = adv;
+                                    pen += adv;
+                                    if (ink.ok) {
+                                        J = std::min(J, rn.ink_l);
+                                        N = std::max(N, rn.ink_r);
+                                    }
+                                    runs.push_back(rn);
+                                }
+                                if (ph == std::string::npos) break;
+                                Run ri; ri.img = static_cast<int>(im);
+                                ri.pen0 = pen;
+                                const float sc =
+                                    (im < wr.images.size() && wr.images[im].scale > 0.0f)
+                                        ? wr.images[im].scale : 1.0f;
+                                float ih = line_h_font * kd * sc;
+                                float iw = ih;
+                                sf2::data::atlas_frame afr;
+                                int atw = 0, ath = 0; unsigned int agl = 0;
+                                if (im < wr.images.size() &&
+                                    app.get_atlas_frame(wr.images[im].name, &afr,
+                                                        &atw, &ath, &agl)) {
+                                    const float sw = afr.source_w > 0
+                                        ? static_cast<float>(afr.source_w)
+                                        : static_cast<float>(afr.w);
+                                    const float sh = afr.source_h > 0
+                                        ? static_cast<float>(afr.source_h)
+                                        : static_cast<float>(afr.h);
+                                    if (sh > 0.0f) iw = ih * (sw / sh);
+                                }
+                                ri.w = iw;
+                                ri.ink_l = pen;
+                                ri.ink_r = pen + iw;
+                                J = std::min(J, ri.ink_l);
+                                N = std::max(N, ri.ink_r);
+                                pen += iw;
+                                runs.push_back(ri);
+                                ++im;
+                                p = ph + 1;
+                            }
+                            const float sx = yr_rc.J + yr_rc.width() * 0.5f -
+                                             (J + N) * 0.5f;
+                            for (const Run& rn : runs) {
+                                if (rn.img >= 0) {
+                                    const RichImage& ri =
+                                        wr.images[static_cast<std::size_t>(rn.img)];
+                                    const float sc = ri.scale > 0.0f ? ri.scale : 1.0f;
+                                    const float ih =
+                                        static_cast<float>(rf->line_height) * kd * sc;
+                                    float iw = ih;
+                                    sf2::data::atlas_frame afr;
+                                    int atw = 0, ath = 0; unsigned int agl = 0;
+                                    if (app.get_atlas_frame(ri.name, &afr, &atw,
+                                                            &ath, &agl)) {
+                                        const float sw = afr.source_w > 0
+                                            ? static_cast<float>(afr.source_w)
+                                            : static_cast<float>(afr.w);
+                                        const float sh = afr.source_h > 0
+                                            ? static_cast<float>(afr.source_h)
+                                            : static_cast<float>(afr.h);
+                                        if (sh > 0.0f) iw = ih * (sw / sh);
+                                    }
+                                    try_draw_atlas_button(
+                                        app, ri.name, sx + rn.pen0 + iw * 0.5f,
+                                        ry + 2.0f + ih * 0.5f, iw, ih, 1.0f);
+                                } else if (!rn.t.empty()) {
+                                    app.draw_text_with_font(
+                                        *rf, app.font_texture(), sx + rn.pen0,
+                                        ry + 2.0f, rn.t, kd, 0.184f, 0.145f,
+                                        0.106f, 1.0f, /*kerned=*/true);
+                                }
+                            }
+                        }
+                    }
                 }
                 // `as.nv` (L91734-91745 + L91766): the claim plate is drawn
                 // only while `sq.dg() && Wpa >= counter` (the port's
                 // `achiev_claimable`).
                 if (achiev_claimable(asel)) {
-                    const ShopRect cb = profile_achiev_claim_rect(rp);
-                    const float bcx = (cb.J + cb.N) * 0.5f;
-                    const float bcy = (cb.P + cb.W) * 0.5f;
+                    const ProfileBbMetrics bm = profile_bb_metrics(rp);
+                    const float bcx = bm.cx, bcy = bm.cy;
                     const bool hov = achiev_hover_ == asel;
-                    (void)load_sliced_atlas(app);  // tnWhite lives there
-                    if (!draw_bb_plate(app, "btnWhite", bcx, bcy, cb.width(),
-                                       cb.height(), hov ? 0.85f : 1.0f)) {
-                        draw_flat_button(app, "", bcx, bcy, cb.width(), cb.height(),
+                    (void)load_sliced_atlas(app);  // button atlas (btnWhite)
+                    if (!draw_bb_plate(app, "btnWhite", bcx, bcy, bm.art_w,
+                                       bm.art_h, hov ? 0.85f : 1.0f)) {
+                        draw_flat_button(app, "", bcx, bcy, bm.face_w, bm.face_h,
                                          0.85f, 0.78f, 0.55f, hov);
                     }
-                    draw_ui_label(app, cb.J, bcy - 12.0f, cb.width(), 24.0f,
-                                  loc(app, "achievement_BtnReward", "Reward"),
-                                  rp.width() * 0.16f / 100.0f, UiAlign::Center,
-                                  0.184f, 0.145f, 0.106f);
+                    const std::string cap =
+                        loc(app, "achievement_BtnReward", "Reward");
+                    const sf2::data::font* cf = app.menu_font();
+                    if (cf != nullptr && app.font_texture() != 0) {
+                        const float fs = settings_button_font_size(cf, cap, ea_a1(app));
+                        const float lw = 416.0f * bm.scale;
+                        const float lh = 106.4f * bm.scale;
+                        draw_js_text_node(app, cf, app.font_texture(),
+                                          bcx - lw * 0.5f, bcy - lh * 0.5f, lw, lh,
+                                          bm.scale, fs, cap, 1, 1, 0.184f, 0.145f,
+                                          0.106f, 1.0f, /*cap_clip=*/true);
+                    }
                 }
             }
         }

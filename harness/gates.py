@@ -2369,6 +2369,70 @@ def p_uishop(text: str) -> tuple[int, str]:
 
 
 
+def p_uishoplocked(text: str) -> tuple[int, str]:
+    """Locked Ranged/Magic shop copy (`Dn`: `Fa(b,c)` with b=scroll.Gv-8,
+    `ua(b*.12)`, `Kc(.6)`, `Ia(128)` centre both) for fidelity-tour
+    shop_tab4.png/shop_tab5.png vs OracleShell oracle_shop_lock4/5.png
+    (same locked-row state, pack registry empty). Pass bbox delta <=3 px and
+    dil2 IoU >=0.85. Measured: tab4 d=0/0.947, tab5 d=0/0.952."""
+    if "ALL 41 STEPS DONE" not in text:
+        raise AnchorMissing("[fidelity] ALL 41 STEPS DONE")
+    p4 = ROOT / "reference/traces/port_matrix/shop_tab4.png"
+    o4 = ROOT / "reference/traces/ui/oracle_shop_lock4.png"
+    p5 = ROOT / "reference/traces/port_matrix/shop_tab5.png"
+    o5 = ROOT / "reference/traces/ui/oracle_shop_lock5.png"
+    if not p4.exists() or not o4.exists() or not p5.exists() or not o5.exists():
+        raise AnchorMissing("shop_tab4/5 + oracle_shop_lock4/5")
+    d4, i4 = _ui_ink_compare(p4, o4, (500, 280, 790, 390), (47, 37, 27), tol=35)
+    d5, i5 = _ui_ink_compare(p5, o5, (490, 300, 790, 380), (47, 37, 27), tol=35)
+    fails = int(d4 > 3) + int(i4 < 0.85) + int(d5 > 3) + int(i5 < 0.85)
+    return fails, "tab4(d=%d,iou=%.3f) tab5(d=%d,iou=%.3f) (thr 3/.85)" % (
+        d4, i4, d5, i5)
+
+
+def p_uiextra(text: str) -> tuple[int, str]:
+    """Script gate for `harness/ui_state_parity.py` extra states (map
+    survival panel / profile achievements row 0). Parses its RESULT line."""
+    import re as _re
+    m = _re.search(r"^\[ui-state\] RESULT (PASS|FAIL) fails=(\d+) \((.*)\)$",
+                   text, _re.M)
+    if not m:
+        raise AnchorMissing("[ui-state] RESULT PASS|FAIL fails=N (detail)")
+    fails = int(m.group(2)) + (0 if m.group(1) == "PASS" else 1)
+    return fails, m.group(3)
+
+
+def p_uiprofile(text: str) -> tuple[int, str]:
+    """Profile tab 0 empty-panel messages + tab 1 Moves panel title/VIEW
+    caption ink/layout vs oracle_prof_tab0/1.png from the fidelity tour.
+    Locks the 2026-12-23 fixes: profile_layout gap uses viewer WIDTH*.03
+    (was height*.03 -> both side panels ~4 px off), Yr content insets +
+    `Tm` title scale/centre, exact ink-centred multiline placement for
+    `ei.zs`/`Yr.hl` (`draw_js_wrapped_centered`), and Bb VIEW plate/caption
+    geometry (`profile_bb_metrics`). Pass bbox delta <=3 px, dil2 IoU >=0.80."""
+    if "ALL 41 STEPS DONE" not in text:
+        raise AnchorMissing("[fidelity] ALL 41 STEPS DONE")
+    p0 = ROOT / "reference/traces/port_matrix/profile_tab0.png"
+    o0 = ROOT / "reference/traces/ui/oracle_prof_tab0.png"
+    p1 = ROOT / "reference/traces/port_matrix/profile_tab1.png"
+    o1 = ROOT / "reference/traces/ui/oracle_prof_tab1.png"
+    if not p0.exists() or not o0.exists() or not p1.exists() or not o1.exists():
+        raise AnchorMissing("profile_tab0/1 + oracle_prof_tab0/1")
+    checks = [
+        ("left0", p0, o0, (230, 250, 450, 430), (47, 37, 27), 35),
+        ("right0", p0, o0, (820, 250, 1060, 430), (47, 37, 27), 35),
+        ("title1", p1, o1, (880, 200, 990, 238), (47, 37, 27), 35),
+        ("caption1", p1, o1, (845, 460, 1025, 487), (47, 37, 27), 40),
+    ]
+    fails = 0
+    parts = []
+    for name, pa, pb, rect, rgb, tol in checks:
+        d, iou = _ui_ink_compare(pa, pb, rect, rgb, tol=tol)
+        fails += int(d > 3) + int(iou < 0.80)
+        parts.append("%s(d=%d,iou=%.3f)" % (name, d, iou))
+    return fails, " ".join(parts) + " (thr 3/.80)"
+
+
 def p_langpixels(text: str) -> tuple[int, str]:
     """`harness/lang_pixel_parity.py`: all 10 localized initial-open settings
     dialogs vs OracleShell captures (6 ink elements each: title/sound/music/
@@ -3165,10 +3229,13 @@ PARSERS = {
   "uisettings": p_uisettings,
   "langpixels": p_langpixels,
   "uishop": p_uishop,
+  "uishoplocked": p_uishoplocked,
   "uidojo": p_uidojo,
   "uihud": p_uihud,
   "langdojo": p_langdojo,
   "uimap": p_uimap,
+  "uiprofile": p_uiprofile,
+  "uiextra": p_uiextra,
   "langtables": p_langtables,
   "assetdecoders": p_assetdecoders,
   "bootnav": p_boot_nav,
@@ -3732,6 +3799,25 @@ FLAG_GATES: list[Gate] = [
     # per language with SF2_DOJO_SHOT against OracleShell hub captures).
     Gate("ui-lang-dojo", "script", ("full",), "harness/lang_dojo_parity.py", 300,
          parser="langdojo", env={"SF2_NO_AUDIO": "1"}, solo=True),
+    # Profile tab 0 empty messages + tab 1 Moves title/VIEW button parity
+    # (same fidelity-tour captures; locks the gap/title/centre/BB fixes).
+    Gate("ui-profile-tabs", "gate", ("full",), "--fidelity-tour", 600,
+         parser="uiprofile", env={"SF2_TRACE_CLOTH": "1"}),
+    # Locked Ranged/Magic shop copy (`Dn` Fa(b,c)/ua(b*.12)/Kc(.6)/Ia(128)):
+    # fidelity-tour shop_tab4/5 vs OracleShell captures with the pack registry
+    # empty (the locked rows state); locks the Dn width/ink-centred fix.
+    Gate("ui-shop-locked", "gate", ("full",), "--fidelity-tour", 600,
+         parser="uishoplocked", env={"SF2_TRACE_CLOTH": "1"}),
+    # Map Survival right-panel body + node label parity (native --act-probe
+    # map with the exact oracle ?battle=Survival seed vs oracle_map_surv).
+    Gate("ui-map-survival", "script", ("full",), "harness/ui_state_parity.py", 180,
+         parser="uiextra",
+         env={"UI_STATE_MODE": "map-survival", "SF2_NO_AUDIO": "1"}, solo=True),
+    # Profile Achievements row 0 right panel + counters parity (native
+    # --achiev-probe vs oracle_prof_tab2.png; title/desc/reward/counters).
+    Gate("ui-profile-achiev", "script", ("full",), "harness/ui_state_parity.py", 180,
+         parser="uiextra",
+         env={"UI_STATE_MODE": "profile-achiev", "SF2_NO_AUDIO": "1"}, solo=True),
     Gate("lang-tables-probe", "gate", ("full",), "--settings-lang-probe", 90,
          parser="langtables", env={"SF2_NO_AUDIO": "1", "SF2_NO_RENDER": "1"}, solo=True),
     # Independent decoder parity (WebP/PNG/DDS pixel-exact vs Pillow); runs
