@@ -14478,6 +14478,16 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
             glfwPollEvents();
             app.run_one_frame();
         }
+        // `SF2_DOJO_SHOT=<path>`: capture the settled Dojo hub in the
+        // committed boot language before opening the settings dialog
+        // (all-language hub/HUD/rail pixel-parity harness).
+        if (const char* dshot = std::getenv("SF2_DOJO_SHOT")) {
+            app.capture_png(dshot);
+            std::fprintf(stdout, "[dojoshot] lang='%s' -> %s\n",
+                         app.language().c_str(), dshot);
+            std::fflush(stdout);
+            return 0;
+        }
         open_settings_dialog(app);
         for (int i = 0; i < 2; ++i) {
             glfwPollEvents();

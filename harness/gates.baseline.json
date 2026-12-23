@@ -1,7 +1,7 @@
 {
   "_meta": {
     "mode": "only",
-    "updated": "2026-12-23T17:27:20"
+    "updated": "2026-12-23T18:20:08"
   },
   "_retired": {
     "audio:dojo-demo": "dropped 2026-11-14: the oracle dojo-demo trace carries no audio at all (900 rows, plays=[] everywhere, audiodiag d=[] with the hook installed), so the metric compared the port against an empty play list. The same move's cues are recorded in boss-lynx, i.e. the preview model simply never dispatches them. Scenario marked no_audio=True."
@@ -1734,6 +1734,12 @@
       "commit": "c322d46c",
       "reason": "top-bar HUD digits + energy bar ink/layout parity vs oracle_map_zone1; fixed wr/xr/yr scale/layout + Energy_Bar trim 2026-12-23",
       "date": "2026-12-23T17:27:20"
+    },
+    "ui-lang-dojo": {
+      "metric": 0,
+      "commit": "1559169b",
+      "reason": "all-10-language Dojo hub HUD digits + energy bar + localized rail menu parity vs OracleShell captures",
+      "date": "2026-12-23T18:20:08"
     }
   }
 }

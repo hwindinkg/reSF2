@@ -2274,6 +2274,19 @@ def p_uisettings(text: str) -> tuple[int, str]:
         max_d, min_iou, (" " + " ".join(bad)) if bad else "")
 
 
+def p_langdojo(text: str) -> tuple[int, str]:
+    """`harness/lang_dojo_parity.py`: all 10 languages Dojo hub HUD digits +
+    energy bar + localized nav-rail `menu` ink/layout vs OracleShell hub
+    captures (`reference/traces/ui/oracle_lang_dojo_<lang>.png`)."""
+    import re as _re
+    m = _re.search(r"^\[lang-dojo\] RESULT (PASS|FAIL) fails=(\d+) \((.*)\)$",
+                   text, _re.M)
+    if not m:
+        raise AnchorMissing("[lang-dojo] RESULT PASS|FAIL fails=N (detail)")
+    fails = int(m.group(2)) + (0 if m.group(1) == "PASS" else 1)
+    return fails, m.group(3)
+
+
 def p_uihud(text: str) -> tuple[int, str]:
     """Shared top-bar HUD (`draw_za_chrome`) ink/layout gate: fidelity-tour
     map_zone1.png vs oracle_map_zone1.png (same level 1 / money 0 / gems 50
@@ -3144,6 +3157,7 @@ PARSERS = {
   "uishop": p_uishop,
   "uidojo": p_uidojo,
   "uihud": p_uihud,
+  "langdojo": p_langdojo,
   "uimap": p_uimap,
   "langtables": p_langtables,
   "assetdecoders": p_assetdecoders,
@@ -3704,6 +3718,10 @@ FLAG_GATES: list[Gate] = [
     # (locked the 2026-12-23 wr/xr/yr layout and Energy_Bar fill fixes).
     Gate("ui-hud-texts", "gate", ("full",), "--fidelity-tour", 600,
          parser="uihud", env={"SF2_TRACE_CLOTH": "1"}),
+    # All-10-language Dojo hub HUD/rail parity (script runs the native probe
+    # per language with SF2_DOJO_SHOT against OracleShell hub captures).
+    Gate("ui-lang-dojo", "script", ("full",), "harness/lang_dojo_parity.py", 300,
+         parser="langdojo", env={"SF2_NO_AUDIO": "1"}, solo=True),
     Gate("lang-tables-probe", "gate", ("full",), "--settings-lang-probe", 90,
          parser="langtables", env={"SF2_NO_AUDIO": "1", "SF2_NO_RENDER": "1"}, solo=True),
     # Independent decoder parity (WebP/PNG/DDS pixel-exact vs Pillow); runs

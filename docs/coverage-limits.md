@@ -94,6 +94,14 @@ captures):
   sprite is drawn with its trimmed-frame scale/offset (was stretched across
   the 246-wide base). Measured: level d1/.901, money d0/.927, gem d1/.923,
   energy d0/.954; whole top bar visually matches oracle.
+- `ui-lang-dojo` (script gate, baseline 0): all 10 languages' settled Dojo hub
+  (`SF2_DOJO_SHOT` in `--settings-lang-probe`) vs OracleShell captures
+  (`reference/traces/ui/oracle_lang_dojo_<lang>.png`): white HUD level/money/
+  gem digits, orange Energy_Bar span, and the localized nav-rail `menu`
+  label. Measured: langs=10/10, max rail delta 3 (ko thin AA strokes) min
+  rail IoU 0.787, max HUD delta 1 min HUD IoU 0.862, energy delta 0 / IoU
+  0.950. This verifies the HUD scaling/kerning layout across all language
+  fonts, not just RU.
 - BMFont kerning blocks (ru/ja/ko menu + ru settings fonts) are now parsed
   into `font::kernings` and applied by the JS-exact text helper
   (`Qh.print` pair advance); `asset-decoders` hashes them too

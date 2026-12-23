@@ -192,7 +192,8 @@ SYSTEMS: list[tuple[str, list[tuple[str, bool]]]] = [
          "in all 10 languages (`ui-settings-text` + `ui-lang-pixels`), shop "
          "detail title/stat (`ui-shop-detail-text`), map FIGHT/zone/right-panel "
          "texts (`ui-map-texts`), dojo nav rail (`ui-dojo-rail`), and shared "
-         "top-bar HUD digits/energy bar (`ui-hud-texts`); fixed a family of "
+         "top-bar HUD digits/energy bar (`ui-hud-texts`), and all-10-language "
+         "Dojo hub HUD + localized nav rail (`ui-lang-dojo`); fixed a family of "
          "hardcoded px/100 text-scaling/layout bugs + added BMF kerning "
          "2026-12-23; still NO strict pixel parity for fight/full pause/results "
          "backgrounds, `ui-pixel-pairs` is only a coarse 10-screen 16x9 bound "
@@ -291,8 +292,9 @@ SYSTEMS: list[tuple[str, list[tuple[str, bool]]]] = [
          "restart t9, EN fallback; settings-dialog initial-open ink/layout "
          "parity is gated for all 10 languages (`ui-lang-pixels`: title/4 "
          "rows/back bbox delta <=1 px, dil2 IoU min 0.861; `ui-settings-text` "
-         "RU) and BMFont kerning is parsed/hashed (22/22 exact); non-settings "
-         "localized screens remain pixel-ungated", False),
+         "RU) and BMFont kerning is parsed/hashed (22/22 exact); the Dojo hub "
+         "HUD + localized nav rail are gated in all 10 languages "
+         "(`ui-lang-dojo`); other localized screens remain pixel-ungated", False),
     ]),
     ("Harness & verification", [
         # `--full` is GREEN as of 2026-11-17: the one red gate was
@@ -490,6 +492,7 @@ FILES: list[tuple[str, list[tuple[str, str, str, float]]]] = [
         ("harness/verify_code.py", "", "ported", 0),
         ("harness/asset_parity.py", "", "ported", 0),
         ("harness/lang_pixel_parity.py", "", "ported", 0),
+        ("harness/lang_dojo_parity.py", "", "ported", 0),
         ("app/ai_demo/main.cpp", "", "ported", 0),
         ("app/ai_golden/main.cpp", "", "ported", 0),
         ("app/anim_model_probe/main.cpp", "", "ported", 0),

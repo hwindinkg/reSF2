@@ -280,10 +280,10 @@ def check_data_parity() -> None:
               if v.get("metric") is not None and v.get("metric") != 0]
         required = {"ui-pause-overlay", "ui-results-layout", "ui-settings-text",
                     "ui-lang-pixels", "ui-shop-detail-text", "ui-map-texts",
-                    "ui-dojo-rail", "ui-hud-texts", "lang-tables-probe",
-                    "asset-decoders"}
+                    "ui-dojo-rail", "ui-hud-texts", "ui-lang-dojo",
+                    "lang-tables-probe", "asset-decoders"}
         check("gate baselines all zero (+ new UI/lang gates)",
-              len(base) == 288 and not nz and required <= set(base),
+              len(base) == 289 and not nz and required <= set(base),
               f"{len(base)} gates, {len(nz)} non-zero")
     except Exception as exc:
         check("gate baselines all zero", False, str(exc))
