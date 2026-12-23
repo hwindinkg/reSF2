@@ -56,6 +56,12 @@ struct font_char {
     int xadvance = 0;
 };
 
+struct font_kern {
+    std::uint32_t first = 0;
+    std::uint32_t second = 0;
+    int amount = 0;
+};
+
 struct font {
     int line_height = 0;
     int base = 0;
@@ -67,7 +73,14 @@ struct font {
     int size = 0;
     std::string page;  // texture file name (first page; the game uses 1 page)
     std::vector<font_char> chars;
+    // Optional kerning block: `(first, second, i16 amount)` triples. JS
+    // `uq.vAa` builds `charset.qp.v[first<<16|second] = amount` and `Qh.print`
+    // adds `amount*k` after the first glyph's `xadvance` (L53446-53447).
+    std::vector<font_kern> kernings;
 };
+
+// Kerning amount for a codepoint pair (0 when absent).
+int font_kerning(const font& f, std::uint32_t first, std::uint32_t second) noexcept;
 
 // Parses a BMFont binary v3 .fnt (UTF-8/ASCII bytes). Throws std::runtime_error
 // on malformed/truncated input.

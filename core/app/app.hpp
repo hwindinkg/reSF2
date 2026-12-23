@@ -503,7 +503,7 @@ public:
                        float scale) const;
     bool draw_text_with_font(const sf2::data::font& font, unsigned int tex, float x,
                              float y, const std::string& text, float scale, float r,
-                             float g, float b, float a = 1.0f);
+                             float g, float b, float a = 1.0f, bool kerned = false);
     bool draw_text_centered(const sf2::data::font& font, unsigned int tex, float cx,
                             float y, const std::string& text, float scale, float r,
                             float g, float b, float a = 1.0f);

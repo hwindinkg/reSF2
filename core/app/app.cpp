@@ -2697,7 +2697,7 @@ float App::measure_text_px(const std::string& text, float scale) {
 
 bool App::draw_text_with_font(const sf2::data::font& font, unsigned int tex, float x,
                               float y, const std::string& text, float scale, float r,
-                              float g, float b, float a) {
+                              float g, float b, float a, bool kerned) {
     if (tex == 0) return false;
     // Map font page -> texture name used for lookup: we uploaded as
     // "font-en"/"digits_font"/"round_font"; the sprite system resolves
@@ -2724,10 +2724,18 @@ bool App::draw_text_with_font(const sf2::data::font& font, unsigned int tex, flo
     // .fnt id is a Unicode codepoint; see font.hpp). ASCII stays identical.
     for (std::size_t i = 0; i < text.size();) {
         const std::uint32_t id = sf2::data::utf8_next(text, i);
+        bool has_next = false;
+        std::uint32_t next_id = 0;
+        if (kerned && i < text.size()) {
+            std::size_t j = i;
+            next_id = sf2::data::utf8_next(text, j);
+            has_next = true;
+        }
+        const int kern = has_next ? sf2::data::font_kerning(font, id, next_id) : 0;
         const sf2::data::font_char* glyph = sf2::data::find_glyph(font, id);
         if (glyph == nullptr) continue;
         if (glyph->w == 0 || glyph->h == 0) {
-            cursor_x += static_cast<float>(glyph->xadvance) * scale;
+            cursor_x += static_cast<float>(glyph->xadvance + kern) * scale;
             continue;
         }
         sf2::scene::Sprite s;
@@ -2761,7 +2769,7 @@ bool App::draw_text_with_font(const sf2::data::font& font, unsigned int tex, flo
         ui_cam.arena_floor = 0.0f;
         ui_cam.arena_center_x = ui_cam.center_x;
         renderer_->draw_sprite(s, ui_cam);
-        cursor_x += static_cast<float>(glyph->xadvance) * scale;
+        cursor_x += static_cast<float>(glyph->xadvance + kern) * scale;
         any = true;
     }
     return any;

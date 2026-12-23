@@ -62,6 +62,45 @@ captures, vs the shipped OracleShell shots):
   language. `lang-tables-probe` separately verifies 10/10 language tables
   (last-wins duplicate, cycle/t9, fallback).
 
+Additional targeted ink/layout gates added 2026-12-23 (same fidelity-tour
+captures):
+- `ui-shop-detail-text`: `shop_tab1.png` vs `oracle_shop_tab1.png` right
+  detail panel title (`Ножи`) and stat value (`5`). Fixed two hardcoded
+  screen-scale bugs in JS `Ne.ba`/`fi.ba`: item title used 0.85 (drew
+  128x35 px 15 px high vs oracle 90x25) and stat value used 0.9 (24 px vs
+  oracle 15); now JS-exact `ua(cw*.2)/eF`, `mk()` multiline cap-clipped fit,
+  `ua(cw*.16)/eF`, `Fa(cw*.3, stat_h*.6)`, tight-ink alignment. Measured:
+  title delta 1 / IoU 0.928, stat delta 1.
+- `ui-map-texts`: `map_zone1.png` vs `oracle_map_zone1.png` FIGHT caption,
+  bottom zone label and right info panel. Fixed FIGHT caption scale (used
+  `lab_box_h/100` instead of `ua(106.4)/eF * btn_node_scale`) and color
+  (`H5(0)` = black, was dark brown); bottom `Ur.Dk` zone label scale/fit/top
+  alignment; map panel title, pips label, difficulty label and reward badges
+  (`Ne`/`Xr`/`Wc`/`Ig`) all used `px/100` instead of `px/eF`, and `pk.ba`
+  reward cursor omitted `ea.a1` in the `Wc` label height (reward row 8 px too
+  low). Measured: fight delta 1 / IoU 0.913, zone delta 1 / IoU 0.925, title
+  top 0, line2/3 centre 0.5, price box delta 1.
+- `ui-dojo-rail`: `dojo_hub.png` vs `oracle_dojo_hub.png` collapsed nav-rail
+  `МЕНЮ` (`gk.ba` case 1 `Lx.Sk()` tight-ink fit into the 0.6a x 0.6c box, no
+  `ea.a1`); was 93x21 px vs oracle 85x19, now 85x20 delta 2 / IoU 0.839.
+- `ui-hud-texts`: shared top-bar HUD on `map_zone1.png` vs `oracle_map_zone1.png`
+  (same level 1 / money 0 / gems 50 / full energy): level/money/gem white
+  digits and orange energy-bar span. Fixed `wr/xr/yr` (`za.odb`/`wr.layout`/
+  `xr.layout`/`yr.layout`): digits use `ua(a*.9)*ea.a1/menu_eF` (old `/100`
+  assumed eF=100; ru digits were 0.75x, 17 px vs 23), `Oj()` tight ink
+  widths, `wL(10)` pad for the money/gem labels, `xr` node width includes its
+  220 px `Xc` hitbox, `yr` width includes the Xc right edge, AddMoney centre
+  uses the unscaled `Fg.Y.za()/2` source width 116, and the `Energy_Bar` fill
+  sprite is drawn with its trimmed-frame scale/offset (was stretched across
+  the 246-wide base). Measured: level d1/.901, money d0/.927, gem d1/.923,
+  energy d0/.954; whole top bar visually matches oracle.
+- BMFont kerning blocks (ru/ja/ko menu + ru settings fonts) are now parsed
+  into `font::kernings` and applied by the JS-exact text helper
+  (`Qh.print` pair advance); `asset-decoders` hashes them too
+  (`fonts=22/22 exact`). Ru title/zone word width now matches within 1 px
+  (was 4 px wide on `Перерождение`). `font.hpp` remains `ported` (header
+  declaration only); `font.cpp` stays `verified`.
+
 Still NOT pixel-gated: fight HUD/attack/hit/block frames (behaviour and pose
 state are gated by `diff:*`/`pose:*` gates), results/fight background states,
 and localized text on non-settings screens across the 10 languages.

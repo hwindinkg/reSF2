@@ -164,20 +164,35 @@ font font_parse(const std::uint8_t* data, std::size_t size) {
         off += block_size;
     }
 
-    // --- optional kerning block (skipped) ---
+    // --- optional kerning block ---
     // The game reads it only when bytes remain: skip the block-type byte,
     // read u32 blockSize, then triples (u32 first, u32 second, i16 amount)
-    // until EOF.
+    // until the block end (`tq.ek` -> `uq.vAa` fills `charset.qp`).
     if (off < size) {
         std::uint32_t ksize = 0;
         off = read_block_header(data, size, off, &ksize);
-        off += ksize;
-        if (off > size) {
+        const std::size_t kend = off + ksize;
+        if (kend > size) {
             throw std::runtime_error("font: truncated kerning block");
         }
+        for (std::size_t p = off; p + 10 <= kend; p += 10) {
+            font_kern fk;
+            fk.first = rd32(data + p);
+            fk.second = rd32(data + p + 4);
+            fk.amount = rdi16(data + p + 8);
+            result.kernings.push_back(fk);
+        }
+        off = kend;
     }
 
     return result;
+}
+
+int font_kerning(const font& f, std::uint32_t first, std::uint32_t second) noexcept {
+    for (const font_kern& k : f.kernings) {
+        if (k.first == first && k.second == second) return k.amount;
+    }
+    return 0;
 }
 
 // --- UTF-8 text helpers ---------------------------------------------------

@@ -187,14 +187,17 @@ SYSTEMS: list[tuple[str, list[tuple[str, bool]]]] = [
         ("fight HUD: bars, portraits, names, style meter", True),
         ("`ui-tour` 15/15, `fidelity-tour` 41/41", True),
         ("UI navigation is gated (`ui-tour`, `fidelity-tour` 41/41); targeted "
-         "mask/layout gates pass for pause title/icons (`ui-pause-overlay`), "
-         "results rows/star layout (`ui-results-layout`, fixed 2026-12-23 font "
-         "scale/x-layout), and settings-dialog ink/layout in all 10 languages "
-         "(`ui-settings-text` RU + `ui-lang-pixels` 10/10; fixed 2026-12-23 "
-         "oversized text bug); still NO strict pixel parity for fight/full "
-         "pause/results backgrounds, `ui-pixel-pairs` is only a coarse "
-         "10-screen 16x9 bound (worst 96.3, shop states differ; wrong-screen "
-         "diffs 96-149) (docs/coverage-limits.md)", False),
+         "mask/ink/layout gates pass for pause title/icons (`ui-pause-overlay`), "
+         "results rows/star layout (`ui-results-layout`), settings-dialog text "
+         "in all 10 languages (`ui-settings-text` + `ui-lang-pixels`), shop "
+         "detail title/stat (`ui-shop-detail-text`), map FIGHT/zone/right-panel "
+         "texts (`ui-map-texts`), dojo nav rail (`ui-dojo-rail`), and shared "
+         "top-bar HUD digits/energy bar (`ui-hud-texts`); fixed a family of "
+         "hardcoded px/100 text-scaling/layout bugs + added BMF kerning "
+         "2026-12-23; still NO strict pixel parity for fight/full pause/results "
+         "backgrounds, `ui-pixel-pairs` is only a coarse 10-screen 16x9 bound "
+         "(worst 96.3, shop states differ; wrong-screen diffs 96-149) "
+         "(docs/coverage-limits.md)", False),
         ("za rail open/close proven on every main screen incl. the JS "
          "`un` settings dialog over the host (`za-nav-verify` gate 5/5; the "
          "earlier 0/5 was fixed probe coordinates missing the expanded rail "
@@ -287,8 +290,9 @@ SYSTEMS: list[tuple[str, list[tuple[str, bool]]]] = [
          "Sensei2` last value, 4870-4893 unique entries/table), cycle .8/1.2 + "
          "restart t9, EN fallback; settings-dialog initial-open ink/layout "
          "parity is gated for all 10 languages (`ui-lang-pixels`: title/4 "
-         "rows/back bbox delta <=2 px, dil2 IoU min 0.861; `ui-settings-text` "
-         "RU); non-settings localized screens remain pixel-ungated", False),
+         "rows/back bbox delta <=1 px, dil2 IoU min 0.861; `ui-settings-text` "
+         "RU) and BMFont kerning is parsed/hashed (22/22 exact); non-settings "
+         "localized screens remain pixel-ungated", False),
     ]),
     ("Harness & verification", [
         # `--full` is GREEN as of 2026-11-17: the one red gate was

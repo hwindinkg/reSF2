@@ -1,7 +1,7 @@
 {
   "_meta": {
     "mode": "only",
-    "updated": "2026-12-23T15:05:40"
+    "updated": "2026-12-23T17:27:20"
   },
   "_retired": {
     "audio:dojo-demo": "dropped 2026-11-14: the oracle dojo-demo trace carries no audio at all (900 rows, plays=[] everywhere, audiodiag d=[] with the hook installed), so the metric compared the port against an empty play list. The same move's cues are recorded in boss-lynx, i.e. the preview model simply never dispatches them. Scenario marked no_audio=True."
@@ -1710,6 +1710,30 @@
       "commit": "d1ee93bc",
       "reason": "all-10-language settings ink/layout parity vs OracleShell; fixed oversized text 2026-12-23",
       "date": "2026-12-23T15:05:40"
+    },
+    "ui-shop-detail-text": {
+      "metric": 0,
+      "commit": "c322d46c",
+      "reason": "shop right-panel title+stat ink/layout parity vs oracle_shop_tab1; fixed hardcoded 0.85/0.9 scales 2026-12-23",
+      "date": "2026-12-23T16:03:37"
+    },
+    "ui-map-texts": {
+      "metric": 0,
+      "commit": "c322d46c",
+      "reason": "map FIGHT caption + bottom zone label ink/layout parity vs oracle_map_zone1; fixed eF scale/color/kerning 2026-12-23",
+      "date": "2026-12-23T16:18:42"
+    },
+    "ui-dojo-rail": {
+      "metric": 0,
+      "commit": "c322d46c",
+      "reason": "dojo nav-rail MENU ink/layout parity vs oracle_dojo_hub; fixed gk label fit 2026-12-23",
+      "date": "2026-12-23T16:43:42"
+    },
+    "ui-hud-texts": {
+      "metric": 0,
+      "commit": "c322d46c",
+      "reason": "top-bar HUD digits + energy bar ink/layout parity vs oracle_map_zone1; fixed wr/xr/yr scale/layout + Energy_Bar trim 2026-12-23",
+      "date": "2026-12-23T17:27:20"
     }
   }
 }

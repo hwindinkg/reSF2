@@ -548,13 +548,23 @@ const sf2::data::font_char* js_cap_glyph(const sf2::data::font& font) {
 }
 
 JsTextInk js_text_ink(const sf2::data::font& font, const std::string& text,
-                      float kd, bool cap_clip) {
+                      float kd, bool cap_clip = false, float pad = 2.0f) {
     JsTextInk b;
-    constexpr float kPad = 2.0f;  // `Bg` ctor `wL(2)` -> `this.jd`
+    const float kPad = pad;  // `Bg.wL` default 2; `yr` money/gem labels set 10
     const sf2::data::font_char* cap = cap_clip ? js_cap_glyph(font) : nullptr;
     float pen = kPad;
     for (std::size_t i = 0; i < text.size();) {
         const std::uint32_t id = sf2::data::utf8_next(text, i);
+        bool has_next = false;
+        std::uint32_t next_id = 0;
+        if (i < text.size()) {
+            std::size_t j = i;
+            next_id = sf2::data::utf8_next(text, j);
+            has_next = true;
+        }
+        // `Qh.print` L53446-53447: after the advance, add the kerning pair
+        // amount (charset.qp) * k when `qp` is enabled (default true).
+        const int kern = has_next ? sf2::data::font_kerning(font, id, next_id) : 0;
         const sf2::data::font_char* g = sf2::data::find_glyph(font, id);
         if (g == nullptr) continue;
         if (g->id > 32) {
@@ -579,7 +589,7 @@ JsTextInk js_text_ink(const sf2::data::font& font, const std::string& text,
             }
             b.ok = true;
         }
-        pen += static_cast<float>(g->xadvance) * kd;
+        pen += static_cast<float>(g->xadvance + kern) * kd;
     }
     return b;
 }
@@ -596,15 +606,15 @@ bool draw_js_text_node(App& app, const sf2::data::font* font, unsigned int tex,
                        float box_x, float box_y, float box_w, float box_h,
                        float ds, float font_size, const std::string& text,
                        int align_h, int align_v, float r, float g, float b,
-                       float alpha = 1.0f, bool cap_clip = false) {
+                       float alpha = 1.0f, bool cap_clip = false, float pad = 2.0f) {
     if (text.empty() || box_w <= 0.0f || box_h <= 0.0f || font == nullptr ||
         tex == 0 || font->size <= 0 || ds <= 0.0f || font_size <= 0.0f) {
         return false;
     }
     const float kd = font_size / static_cast<float>(font->size);
-    const JsTextInk ink = js_text_ink(*font, text, kd, cap_clip);
+    const JsTextInk ink = js_text_ink(*font, text, kd, cap_clip, pad);
     if (!ink.ok) return false;
-    constexpr float kPad = 2.0f;
+    const float kPad = pad;
     const float box_w_local = box_w / ds;
     const float box_h_local = box_h / ds;
     float dx = 0.0f;
@@ -625,22 +635,20 @@ bool draw_js_text_node(App& app, const sf2::data::font* font, unsigned int tex,
     const float pen_x = box_x + (kPad + dx) * ds;
     const float pen_y = box_y + (kPad + dy) * ds;
     return app.draw_text_with_font(*font, tex, pen_x, pen_y, text, kd * ds, r,
-                                   g, b, alpha);
+                                   g, b, alpha, /*kerned=*/true);
 }
 
 // `Bb.V` (L60070-60079): button caption `ea` box = `(Y.za()-80)*.8` x 106.4
 // design, `ua(106.4)`, then `mk()` (`Qh.Sk` L53286) fits the tight glyph ink
 // into `box - 2*jd`, clamped [6, 1024], and never grows past the authored
 // `ua`. Returns the effective node-local `fontSize` before parent scaling.
-float settings_button_font_size(const sf2::data::font* font,
-                                const std::string& text, float a1) {
-    const float authored = 106.4f * a1;
+float js_fit_single_line_font_size(const sf2::data::font* font,
+                                   const std::string& text, float box_w,
+                                   float box_h, float authored, bool cap_clip) {
     if (font == nullptr || font->size <= 0 || text.empty()) return authored;
-    const JsTextInk b = js_text_ink(*font, text, 1.0f, /*cap_clip=*/true);  // `J4()` restores eF
+    const JsTextInk b = js_text_ink(*font, text, 1.0f, cap_clip);  // `J4()` restores eF
     if (!b.ok) return authored;
     constexpr float kPad = 2.0f;
-    const float box_w = (600.0f - 80.0f) * 0.8f;  // `Y.xc(600)` -> 416
-    const float box_h = 106.4f;
     const float tw = std::max(1.0f, b.N - b.J);
     const float th = std::max(1.0f, b.W - b.P);
     const float fit_k = std::min((box_w - 2.0f * kPad) / tw,
@@ -648,6 +656,13 @@ float settings_button_font_size(const sf2::data::font* font,
     const float fit = std::clamp(static_cast<float>(font->size) * fit_k, 6.0f,
                                  1024.0f);
     return std::min(authored, fit);
+}
+
+float settings_button_font_size(const sf2::data::font* font,
+                                const std::string& text, float a1) {
+    return js_fit_single_line_font_size(
+        font, text, (600.0f - 80.0f) * 0.8f, 106.4f, 106.4f * a1,
+        /*cap_clip=*/true);
 }
 
 // JS `ea.ua(px)` -> glyph scale for a font size in PIXELS: `Qh.print` (L1631)
@@ -4880,7 +4895,13 @@ void draw_za_chrome(App& app, ScreenId active, const int* badges = nullptr) {
     }
     const float icon = lay.widget_h;
     const float bar_h = lay.widget_h * 0.4f;              // c = a*.4 (wr/xr layout)
-    const float num_scale = lay.widget_h * 0.9f / 100.0f;  // ua(a*.9), eF=100
+    // JS `wr.layout` L64095 / `yr.layout` L64226/64234: `gA.ua(a*.9)` and
+    // `Dq.ua(a*.9)` -> `ea.ua` applies `ea.a1`, then `Qh.print` divides by
+    // the active menu font `eF` (ru 75). `Oj()` returns the tight ink width at
+    // that scale. The old `ua_scale = a*.9/100` + `draw_ui_label` assumed
+    // eF=100 (ru HUD digits were 0.75x and ~6 px high; measured oracle
+    // "1" 9x23 vs port 7x17 on map_zone1; fixed 2026-12-23).
+    const float num_scale = lay.widget_h * 0.9f / 100.0f;  // font-less fallback
     // Per-widget logical widths: `wr` = level icon + value + Level_bar; `xr`
     // = energy icon + Energy_Bar; `yr` = gold + money + ruby + gems.
     // Icon widths use the UNTRIMMED source ratios (JS `R.za()` = `fa.x*Eb`):
@@ -4899,7 +4920,7 @@ void draw_za_chrome(App& app, ScreenId active, const int* badges = nullptr) {
     const float icon_energy = icon * (en_src_w / en_src_h);
     const float icon_gold = icon * (gold_src_w / gold_src_h);
     const float icon_ruby = icon * (ruby_src_w / ruby_src_h);
-    const float q = icon * 0.25f;                        // wr text gap b = iw.za()*.25
+    const float q = icon_level * 0.25f;                  // JS `b = iw.za()*.25`
     // JS `wr.layout` (L1987): the level BAR starts at the MEASURED value
     // width — `d.C(gA.ya + (f.N-f.J) + b)` with `f = gA.Oj()` (the level text
     // node is `gA`, `Ia(64)` L1986, so its drawn width is `Oj().N-Oj().J`).
@@ -4908,15 +4929,34 @@ void draw_za_chrome(App& app, ScreenId active, const int* badges = nullptr) {
     // the strip now sizes to the actual level/money/gem strings. The old slot
     // is only the fallback when no menu font is loaded.
     const sf2::data::font* mfont = app.menu_font();
+    const float hud_fs = lay.widget_h * 0.9f * ea_a1(app);
+    const float hud_kd =
+        (mfont != nullptr && mfont->size > 0)
+            ? hud_fs / static_cast<float>(mfont->size)
+            : 0.0f;
     const std::string lvl_text = std::to_string(sv.level);
     const std::string money_text = std::to_string(sv.money);
     const std::string gem_text = std::to_string(sv.bonus);
     const auto measured_w = [&](const std::string& s) -> float {
-        return mfont != nullptr ? app.measure_text(*mfont, s, num_scale) : icon * 1.4f;
+        if (mfont != nullptr && mfont->size > 0) {
+            const JsTextInk ink = js_text_ink(*mfont, s, hud_kd, false);
+            if (ink.ok) return ink.N - ink.J;
+            return app.measure_text(*mfont, s, hud_kd);
+        }
+        return icon * 1.4f;
     };
     const float num_w = measured_w(lvl_text);
     const float money_num_w = measured_w(money_text);
     const float gem_num_w = measured_w(gem_text);
+    // JS `Math.ceil(Oj()+20+10)` label box widths (`yr.layout` L64229/64237).
+    const float money_box_w = std::ceil(money_num_w + 30.0f);
+    const float gem_box_w = std::ceil(gem_num_w + 30.0f);
+    // `Fg.Y.za()` is read BEFORE the parent node scale (Y's own node scale is
+    // 1), so JS uses the unscaled `AddMoney` source width 116/2 = 58 for the
+    // centre offset, while the drawn sprite is `am_w` = widget_h*116/115.
+    float am_src_w = 116.0f, am_src_h = 115.0f;
+    atlas_source_size(app, "AddMoney", 116.0f, 115.0f, &am_src_w, &am_src_h);
+    (void)am_src_h;
     // JS `hk.zf(a)` (L2002) = `node.la(a / Ud.fa.y)`, `Ud` = the empty frame
     // `level_bar_empty_short` (source 246x32); `wr.Vd.zf(a*.4)` (L1987) so the
     // bar length = 246/32 * 0.4 * widget_h. Read the frame's `fa` from the atlas.
@@ -4941,21 +4981,24 @@ void draw_za_chrome(App& app, ScreenId active, const int* badges = nullptr) {
     const float am_h = lay.widget_h;                    // `la(a/...)` -> height a
     const float am_w = am_h * (116.0f / 115.0f);        // misc AddMoney 116x115
     const float lvl_w = icon_level + q + num_w + q + bar_w;
-    // `xr.layout` L1985: the Energy bar sits at `icon.za()*1.1`, not icon+q.
-    const float en_w = std::max(icon_energy, icon_energy * 1.1f + bar_w);
-    // `yr.layout` (L1991-1993), left->right: gold icon, money text, pad `c`,
-    // aspect gap `b`, ruby, gem text, pad `c`, gap `b`, AddMoney. `c` is the
-    // label box pad `ceil(Oj()+20+10)` (L1992) — every value/digit label box
-    // is 30px wider than its ink, so both gaps carry it.
-    const float money_text_right = icon_gold + money_num_w;
-    // `PA.C(PA.za()/2 + Dq.ya + c + b)` (L1992).
-    const float ruby_left = money_text_right + kAddMoneyBoxPad + yr_gap;
-    const float gem_text_right = ruby_left + icon_ruby + gem_num_w;
-    // `Fg.C(au.ya + au.za() + Fg.Y.za()/2 + b)` (L1993): `Fg` (db.xz) uses a
-    // LEFT anchor, so the `Fg.Y.za()/2` term does NOT cancel — the button's
-    // left edge sits there. `au` box = ink + 30.
-    const float am_left = gem_text_right + kAddMoneyBoxPad + am_w * 0.5f + yr_gap;
-    const float money_w = am_left + am_w;
+    // `xr.layout` L64035-64043: the Energy bar sits at `icon.za()*1.1`; the
+    // `xr` node bounds are max(icon, bar right, `Xc` hitbox width 220), so
+    // its layout width is 220 (was 197.1, shifting the whole strip ~22 px).
+    const float en_w = std::max(220.0f, std::max(icon_energy, icon_energy * 1.1f + bar_w));
+    // `yr.layout` L64218-64243: gold icon, money box `ceil(Oj()+20+10)`,
+    // aspect gap `b`, ruby, gem box `ceil(Oj()+20+10)`, gap `b`, AddMoney.
+    // `PA.C(PA.za()/2 + Dq.ya + c + b)` -> ruby left = icon_gold + box + b.
+    const float ruby_left = icon_gold + money_box_w + yr_gap;
+    const float gem_left = ruby_left + icon_ruby;
+    // `Fg.C(au.ya + au.za() + Fg.Y.za()/2 + b)`: `au.za()` is the label box
+    // width (gem_box_w) and `Fg.Y.za()/2` is the UNSCALED source half-width
+    // `am_src_w/2` (was `am_w/2`, 34 px too small -> AddMoney 10 px off after
+    // the draw added another half).
+    const float add_center_rel =
+        gem_left + gem_box_w + am_src_w * 0.5f + yr_gap;
+    // `yr` bounds include `Xc.zm(c+20,a+20); Xc.C(-10)`: right edge is the Fg
+    // visual right edge + 10 (`Fg` width `am_w`).
+    const float money_w = add_center_rel + am_w * 0.5f + 10.0f;
     const float total = lvl_w + lay.gap + en_w + lay.gap + money_w;
     float x = (w - total) * 0.5f;
     const float cy = lay.sp * 0.5f;  // strip centred in the bar (Pr.D((Sp-...)/2))
@@ -4963,8 +5006,16 @@ void draw_za_chrome(App& app, ScreenId active, const int* badges = nullptr) {
     // `iw.la(a/fa.y)` scales to height `a`, so the top-left y = cy - a/2.
     try_draw_atlas_button(app, "level", x, cy - icon * 0.5f, icon_level, icon, 1.0f, false,
                           false, /*top_left=*/true);
-    draw_ui_label(app, x + icon_level + q, cy - lay.widget_h * 0.45f, num_w, lay.widget_h,
-                  lvl_text, num_scale, UiAlign::Left, 1.0f, 1.0f, 1.0f);
+    if (mfont != nullptr && mfont->size > 0) {
+        // `wr.gA`: `Fa(iw.za()/2, a)`, `ua(a*.9)`, `Ia(64)` left + vertical
+        // centre; box top = widget centre - a/2.
+        draw_js_text_node(app, mfont, app.font_texture(), x + icon_level + q,
+                          cy - lay.widget_h * 0.5f, icon_level * 0.5f, lay.widget_h,
+                          1.0f, hud_fs, lvl_text, 0, 1, 1.0f, 1.0f, 1.0f);
+    } else {
+        draw_ui_label(app, x + icon_level + q, cy - lay.widget_h * 0.45f, num_w, lay.widget_h,
+                      lvl_text, num_scale, UiAlign::Left, 1.0f, 1.0f, 1.0f);
+    }
     // JS `wr.Vd = Uf(y.$na, y.IRa)` = `level_bar_empty_short` (empty backing)
     // + `level_bar_short` (fill) over the same 246x32 source box (L1985).
     // `wr.myb(rs, Oz())` (L1989) -> `Vd.PT(max)` + `Vd.DF(rs)`; `Uf.ratio()`
@@ -5055,15 +5106,16 @@ void draw_za_chrome(App& app, ScreenId active, const int* badges = nullptr) {
     g_za_energy_rect = ZaTapRect{en_x0, cy - lay.widget_h * 0.5f,
                                  en_x0 + en_w, cy + lay.widget_h * 0.5f, true};
     if (std::getenv("SF2_HUD_RECTS") != nullptr) {
+        const float dbg_add = x + en_w + lay.gap + add_center_rel;
         std::fprintf(stdout,
                      "[hudrect] energy=(%.1f,%.1f,%.1f,%.1f) addmoney=(%.1f,%.1f,%.1f,%.1f)\n",
                      static_cast<double>(en_x0),
                      static_cast<double>(cy - lay.widget_h * 0.5f),
                      static_cast<double>(en_x0 + en_w),
                      static_cast<double>(cy + lay.widget_h * 0.5f),
-                     static_cast<double>(x + am_left),
+                     static_cast<double>(dbg_add - am_w * 0.5f),
                      static_cast<double>(cy - am_h * 0.5f),
-                     static_cast<double>(x + am_left + am_w),
+                     static_cast<double>(dbg_add + am_w * 0.5f),
                      static_cast<double>(cy + am_h * 0.5f));
         std::fflush(stdout);
     }
@@ -5117,10 +5169,20 @@ void draw_za_chrome(App& app, ScreenId active, const int* badges = nullptr) {
         unsigned int egl = 0;
         const bool have_e = app.get_atlas_frame("Energy_Bar", &efr, &etw, &eth, &egl);
         if (have_e && etw > 0 && eth > 0 && efr.w > 0 && efr.h > 0) {
-            const float bx = x + icon_energy * 1.1f;
-            const float by = cy - bar_h * 0.5f;
-            const float x1 = bx + bar_w * en_frac;
-            const float xy[8] = {bx, by, x1, by, bx, by + bar_h, x1, by + bar_h};
+            // JS `zr` fill sprite is a child of the scaled bar node: its
+            // trimmed frame (`Energy_Bar` 238x32, source 246x32, offset x=2)
+            // is placed at `offset * scale` and drawn at `w * scale`, NOT
+            // stretched across the 246-wide base quad. The old stretch made
+            // the 5 orange segments ~2% too wide (start 464 exact, end 604
+            // vs oracle 601).
+            const float bx0 = x + icon_energy * 1.1f;
+            const float e_scale = bar_h / static_cast<float>(efr.source_h > 0 ? efr.source_h : 32);
+            const float bx = bx0 + static_cast<float>(efr.offset_x) * e_scale;
+            const float by = cy - bar_h * 0.5f +
+                             static_cast<float>(efr.offset_y) * e_scale;
+            const float eh = static_cast<float>(efr.h) * e_scale;
+            const float x1 = bx + static_cast<float>(efr.w) * e_scale * en_frac;
+            const float xy[8] = {bx, by, x1, by, bx, by + eh, x1, by + eh};
             const float un = 1.0f / static_cast<float>(etw);
             const float vn = 1.0f / static_cast<float>(eth);
             const float u0 = static_cast<float>(efr.x) * un;
@@ -5140,18 +5202,38 @@ void draw_za_chrome(App& app, ScreenId active, const int* badges = nullptr) {
     // JS `Ss.C(Ss.za()/2)` etc. are CENTRE positions (left edge 0).
     try_draw_atlas_button(app, "gold", x + icon_gold * 0.5f, cy, icon_gold, icon, 1.0f);
     const float money_tx = x + icon_gold;  // JS `Dq.C(Ss.za())`: no gap
-    draw_ui_label(app, money_tx, cy - lay.widget_h * 0.45f, money_num_w, lay.widget_h,
-                  money_text, num_scale, UiAlign::Center, 1.0f, 1.0f, 1.0f);
+    if (mfont != nullptr && mfont->size > 0) {
+        // `yr.Dq`: `Fa(box, a)`, `ua(a*.9)`, `Ia(64)` left + vertical centre,
+        // `wL(10)` -> ink left = box x + 10.
+        draw_js_text_node(app, mfont, app.font_texture(), money_tx,
+                          cy - lay.widget_h * 0.5f, money_box_w, lay.widget_h, 1.0f,
+                          hud_fs, money_text, 0, 1, 1.0f, 1.0f, 1.0f, 1.0f,
+                          /*cap_clip=*/false, /*pad=*/10.0f);
+    } else {
+        draw_ui_label(app, money_tx, cy - lay.widget_h * 0.45f, money_num_w, lay.widget_h,
+                      money_text, num_scale, UiAlign::Center, 1.0f, 1.0f, 1.0f);
+    }
     const float ruby_x = x + ruby_left;  // JS `PA.C(PA.za()/2+Dq.ya+c+b)`
     try_draw_atlas_button(app, "ruby", ruby_x + icon_ruby * 0.5f, cy, icon_ruby, icon, 1.0f);
-    draw_ui_label(app, ruby_x + icon_ruby, cy - lay.widget_h * 0.45f, gem_num_w, lay.widget_h,
-                  gem_text, num_scale, UiAlign::Center, 1.0f, 1.0f, 1.0f);
-    // `yr.Fg` AddMoney (JS `M1a` L1995, gated `Ca.hasFeature("iap")` — the
-    // oracle has iap). `layout`: centre at `gemTextRight + boxPad + btnW/2 +
-    // yr_gap`, `D(a/2)` (= cy), height `a` (widget_h).
-    try_draw_atlas_button(app, "AddMoney", x + am_left + am_w * 0.5f, cy, am_w, am_h, 1.0f);
-    g_za_addmoney_rect = ZaTapRect{x + am_left, cy - am_h * 0.5f,
-                                   x + am_left + am_w, cy + am_h * 0.5f, true};
+    if (mfont != nullptr && mfont->size > 0) {
+        // `yr.au`: `Fa(gem_box_w, a)`, `ua(a*.9)`, `Ia(64)` left + vertical
+        // centre, `wL(10)`; `C(PA.ya + PA.za()/2)` = ruby right edge.
+        draw_js_text_node(app, mfont, app.font_texture(), ruby_x + icon_ruby,
+                          cy - lay.widget_h * 0.5f, gem_box_w, lay.widget_h, 1.0f,
+                          hud_fs, gem_text, 0, 1, 1.0f, 1.0f, 1.0f, 1.0f,
+                          /*cap_clip=*/false, /*pad=*/10.0f);
+    } else {
+        draw_ui_label(app, ruby_x + icon_ruby, cy - lay.widget_h * 0.45f, gem_num_w,
+                      lay.widget_h, gem_text, num_scale, UiAlign::Center, 1.0f, 1.0f,
+                      1.0f);
+    }
+    // `yr.Fg` AddMoney (JS `M1a` L64300, gated `Ca.hasFeature("iap")`):
+    // `C(au.ya + au.za() + Fg.Y.za()/2 + b)` -> screen centre is
+    // `x + add_center_rel`; `Fg.Y.za()` is the UNSCALED source width 116.
+    const float add_center_x = x + add_center_rel;
+    try_draw_atlas_button(app, "AddMoney", add_center_x, cy, am_w, am_h, 1.0f);
+    g_za_addmoney_rect = ZaTapRect{add_center_x - am_w * 0.5f, cy - am_h * 0.5f,
+                                   add_center_x + am_w * 0.5f, cy + am_h * 0.5f, true};
     // The tap itself is handled in `za_update` (see `ZaTapRect`).
     // `za.zq` disciple toggle (JS L1983 `xub`; frame swap `FU`; visibility
     // `v.FU` L1207 = active screen Dojo AND `g$a()`). Backed by the save
@@ -5206,15 +5288,27 @@ void draw_za_chrome(App& app, ScreenId active, const int* badges = nullptr) {
                 ren.draw_triangles(panel, 6, 0.10f, 0.07f, 0.05f, 0.9f);
             }
         }
-        // The label is `Y.na("menu")`: UTF-8 bytes for `МЕНЮ` (0xD0 0x9C
-        // 0xD0 0x95 0xD0 0x9D 0xD0 0xAE) written as escapes so the string
-        // literal is independent of the compiler's source charset (MSVC).
-        // CENTRED in the plate: the old `hy + hh*0.28` fudge pushed the ink
-        // below the plate's centre and clipped its bottom against the rail
-        // (measured on `dojo_hub`: the oracle's cap sits at the plate's
-        // vertical centre, the port's text hung ~10 px low in the same crop).
-        draw_ui_label(app, hx, hy, hw, hh, "\xD0\x9C\xD0\x95\xD0\x9D\xD0\xAE",
-                      0.5f, UiAlign::Center, 0.184f, 0.145f, 0.106f);
+        // `gk.ba` case 1 (L64414): `Lx.Fa(a-2*b, c-2*d)`, `C(b)`, `D(d)`
+        // with `b=a*.2`, `d=c*.2`, then `Lx.Sk()` (tight-ink fit into the
+        // 0.6a x 0.6c box at `no mk()` cap; NO `ea.a1` because `.ua()` is
+        // never called); `Ia(128)` centre both axes; text `Y.na("menu")`.
+        // The old 0.5*ea.a1 screen scale drew "МЕНЮ" 93x21 px vs oracle
+        // 85x19 (fixed 2026-12-23).
+        {
+            const std::string mtext = loc(app, "menu", "MENU");
+            const sf2::data::font* mf = app.menu_font();
+            const float lx = hx + hw * 0.2f, ly = hy + hh * 0.2f;
+            const float lw = hw * 0.6f, lh = hh * 0.6f;
+            if (mf != nullptr) {
+                const float lfs = js_fit_single_line_font_size(
+                    mf, mtext, lw, lh, 1024.0f, /*cap_clip=*/false);
+                draw_js_text_node(app, mf, app.font_texture(), lx, ly, lw, lh,
+                                  1.0f, lfs, mtext, 1, 1, 0.184f, 0.145f, 0.106f);
+            } else {
+                draw_ui_label(app, lx, ly, lw, lh, mtext, 0.5f, UiAlign::Center,
+                              0.184f, 0.145f, 0.106f);
+            }
+        }
         // `_NextScene` guidance while the column is collapsed: the `Le` art
         // is hidden (JS `NLa` L2001), so the header carries the flash — the
         // player is shown that the menu must be opened. The JS nav flash
@@ -5366,11 +5460,24 @@ void draw_za_chrome(App& app, ScreenId active, const int* badges = nullptr) {
         try_draw_atlas_button(app, "roll_end", rx + cap_w + body_w + cap_w * 0.5f,
                               rail_cy, cap_w, rail_h, 1.0f, /*fill=*/true, /*flip_x=*/true);
         // Label (`gk.ba` case 1): `Lx.Fa(a-2*b, c-2*d)`, `C(b)`, `D(d)` with
-        // `b=a*.2`, `d=c*.2`; color `Z.sc` (0.184/0.145/0.106).
-        draw_ui_label(app, rail_cx - 0.3f * rw,
-                      rail_cy - rail_h * 0.5f + 0.2f * rail_h, 0.6f * rw,
-                      0.6f * rail_h, "\xD0\x9C\xD0\x95\xD0\x9D\xD0\xAE", 0.5f,
-                      UiAlign::Center, 0.184f, 0.145f, 0.106f);
+        // `b=a*.2`, `d=c*.2`, `Lx.Sk()` tight-ink fit, `Ia(128)` centre both
+        // axes, `Y.na("menu")` (same JS-exact path as the collapsed header).
+        {
+            const std::string mtext = loc(app, "menu", "MENU");
+            const sf2::data::font* mf = app.menu_font();
+            const float lx = rx + rw * 0.2f, ly = ry + rh * 0.2f;
+            const float lw = rw * 0.6f, lh = rh * 0.6f;
+            (void)rail_cx;
+            if (mf != nullptr) {
+                const float lfs = js_fit_single_line_font_size(
+                    mf, mtext, lw, lh, 1024.0f, /*cap_clip=*/false);
+                draw_js_text_node(app, mf, app.font_texture(), lx, ly, lw, lh,
+                                  1.0f, lfs, mtext, 1, 1, 0.184f, 0.145f, 0.106f);
+            } else {
+                draw_ui_label(app, lx, ly, lw, lh, mtext, 0.5f, UiAlign::Center,
+                              0.184f, 0.145f, 0.106f);
+            }
+        }
     }
 }
 
@@ -15128,8 +15235,21 @@ void draw_map_info_panel(App& app, const MapScreen::Node* node, const MapMetrics
         title = loc(app, key, node->name);
     }
     if (!title.empty()) {
-        draw_ui_label(app, cx + d, cy, cw - 2.0f * d, title_h, title,
-                      cw * 0.17f / 100.0f, UiAlign::Center, 0.184f, 0.145f, 0.106f);
+        // JS `Rr.layout` L67712-67716: `oq.C(d); oq.D(0); oq.ua(c*.17)`
+        // (`ea.ua` applies `ea.a1`), `oq.Fa(c-2*d, c*.2)`, `Ia(2)` =
+        // horizontal centre + top-aligned ink, no `mk()`. The old
+        // `cw*.17/100 * ea.a1` omitted `100/eF` (ru eF=75), drawing the
+        // title ~0.75x and vertically centred (fixed 2026-12-23).
+        const sf2::data::font* tf = app.menu_font();
+        const float tfs = cw * 0.17f * ea_a1(app);
+        if (tf != nullptr) {
+            draw_js_text_node(app, tf, app.font_texture(), cx + d, cy,
+                              cw - 2.0f * d, title_h, 1.0f, tfs, title, 1, 0,
+                              0.184f, 0.145f, 0.106f);
+        } else {
+            draw_ui_label(app, cx + d, cy, cw - 2.0f * d, title_h, title,
+                          cw * 0.17f / 100.0f, UiAlign::Center, 0.184f, 0.145f, 0.106f);
+        }
     }
     if (node == nullptr) return;
     // Preview `Wu`/`Me` (L2101-2102, L2111): `C(d)`, `D(f)`,
@@ -15316,8 +15436,22 @@ void draw_map_info_panel(App& app, const MapScreen::Node* node, const MapMetrics
                                std::to_string(pips));
         }
         if (!xr_label.empty()) {
-            draw_ui_label(app, body_x, body_y, body_w, pip_label_h, xr_label,
-                          pip_label_h / 100.0f, UiAlign::Left, 0.184f, 0.145f, 0.106f);
+            // JS `Xr.ba` L68662-68667: `c=a*.16; label.ua(c)`
+            // (`ea.ua` -> c*ea.a1), `label.Fa(a, c); label.mk()`, `Ia(128)`
+            // centre both axes.
+            const sf2::data::font* xf = app.menu_font();
+            const float xfs = js_fit_single_line_font_size(
+                xf, xr_label, body_w, pip_label_h,
+                pip_label_h * ea_a1(app), /*cap_clip=*/false);
+            if (xf != nullptr) {
+                draw_js_text_node(app, xf, app.font_texture(), body_x, body_y,
+                                  body_w, pip_label_h, 1.0f, xfs, xr_label, 1, 1,
+                                  0.184f, 0.145f, 0.106f);
+            } else {
+                draw_ui_label(app, body_x, body_y, body_w, pip_label_h, xr_label,
+                              pip_label_h / 100.0f, UiAlign::Left, 0.184f, 0.145f,
+                              0.106f);
+            }
         }
         // `mdb` (L2136): capacity `c>12?10:6`, square side
         // `min(a/d, b/f)`, single row centred.
@@ -15418,20 +15552,21 @@ void draw_map_info_panel(App& app, const MapScreen::Node* node, const MapMetrics
                                   body_y + wy + bar_h * 0.5f, body_w, bar_h, lm_op);
             try_draw_atlas_button(app, kMapDiffFill[lvl], body_x + body_w * 0.5f,
                                   body_y + wy + bar_h * 0.5f, body_w, bar_h, lm_op);
-            if (lm_op >= 1.0f) {
-                // `Wc.ba` label: `ua(a*.16)`, `Fa(a, ua)`, `D(bar_h)`.
-                draw_ui_label(app, body_x, body_y + wy + bar_h, body_w, lab_h,
-                              loc(app, lab_key, lab_key), lab_h / 100.0f,
-                              UiAlign::Center, 0.184f, 0.145f, 0.106f);
-            } else {
+            // JS `Wc.ba` L69553-69555: `label.ua(a*.16)` (`ea.ua` applies
+            // `ea.a1`), `Fa(a, effect.fontSize)`, `D(bar_h)`, `Ia(128)`
+            // centre both axes; box height is the effective fontSize.
+            {
                 const sf2::data::font* pf = app.menu_font();
-                const unsigned int pt = app.font_texture();
-                if (pf != nullptr && pt != 0) {
-                    app.draw_text_centered(*pf, pt, body_x + body_w * 0.5f,
-                                           body_y + wy + bar_h,
-                                           loc(app, lab_key, lab_key),
-                                           lab_h / 100.0f, 0.184f, 0.145f, 0.106f,
-                                           lm_op);
+                const float lfs = lab_h * ea_a1(app);
+                const std::string ltext = loc(app, lab_key, lab_key);
+                if (pf != nullptr) {
+                    draw_js_text_node(app, pf, app.font_texture(), body_x,
+                                      body_y + wy + bar_h, body_w, lfs, 1.0f, lfs,
+                                      ltext, 1, 1, 0.184f, 0.145f, 0.106f, lm_op);
+                } else {
+                    draw_ui_label(app, body_x, body_y + wy + bar_h, body_w, lab_h,
+                                  ltext, lab_h / 100.0f, UiAlign::Center, 0.184f,
+                                  0.145f, 0.106f);
                 }
             }
         }
@@ -15446,7 +15581,11 @@ void draw_map_info_panel(App& app, const MapScreen::Node* node, const MapMetrics
                                        0.184f, 0.145f, 0.106f, md_op);
             }
         }
-        wy += bar_h + lab_h;
+        // JS `pk.ba` L69489 `b += this.Lm.node.qa()`: the Wc node height is
+        // the bar plus the label's EFFECTIVE box height (`ua(a*.16)` =>
+        // `lab_h*ea.a1`), not the authored `lab_h`. The old `+lab_h` put the
+        // reward badge 8 px too low in ru (fixed 2026-12-23).
+        wy += bar_h + lab_h * ea_a1(app);
     }
     }  // !body_ok
     // --- reward badge (`ty` = `bi` -> `ci`/`Ig`, L2133/L2150) -------------
@@ -15525,7 +15664,7 @@ void draw_map_info_panel(App& app, const MapScreen::Node* node, const MapMetrics
             float txt_w[2] = {0.0f, 0.0f};
             std::string texts[2];
             const float icon_h = body_w * 0.15f;   // `Ig.ba` icon height
-            const float txt_scale = body_w * 0.16f / 100.0f;  // `label.ua(a*.16)`
+            const float gap = body_w * 0.05f;      // `ci.ba` c = a*.05
             const sf2::data::font* mfont = app.menu_font();
             for (const Badge& bd : badges) {
                 if (bd.value <= 0) continue;
@@ -15538,9 +15677,21 @@ void draw_map_info_panel(App& app, const MapScreen::Node* node, const MapMetrics
                 // ("2000" -> "2 000"). The port printed `std::to_string`, so a
                 // 2000-money badge read "2000".
                 texts[n] = results_spaced_text(bd.value);
-                txt_w[n] = mfont != nullptr
-                               ? app.measure_text(*mfont, texts[n], txt_scale)
-                               : icon_h;
+                // `Ig.ba`: `Fa(50, b)`, `ua(a*.16)` (a = ci width minus gaps),
+                // `Ia(64)`; `Oj()` returns tight ink width (no mk fit).
+                if (mfont != nullptr && mfont->size > 0) {
+                    // n badges -> each cell width `body_w - (n_cells-1)*gap`;
+                    // n_cells is not final yet, but the reference captures
+                    // show one badge mostly; recompute below for multi-row.
+                    const float cell_w = body_w - gap * static_cast<float>(n);
+                    const float fsz = cell_w * 0.16f * ea_a1(app);
+                    const JsTextInk ink =
+                        js_text_ink(*mfont, texts[n], fsz / static_cast<float>(mfont->size),
+                                    /*cap_clip=*/false);
+                    txt_w[n] = ink.ok ? (ink.N - ink.J) : app.measure_text(*mfont, texts[n], fsz);
+                } else {
+                    txt_w[n] = icon_h;
+                }
                 if (std::getenv("SF2_TRACE_MAPBADGE") != nullptr) {
                     // Self-check of the JS `We.Sfa` grouping (this line FAILS if
                     // the formatter drifts): 1000 -> "1 000", 1234567 ->
@@ -15566,7 +15717,19 @@ void draw_map_info_panel(App& app, const MapScreen::Node* node, const MapMetrics
                 ++n;
             }
             if (n > 0) {
-                const float gap = body_w * 0.05f;  // `c = a*.05`
+                // Recompute label widths with the final cell width
+                // `a_ig = body_w - gap*(n-1)` (ci.ba passes `a - g`).
+                const float cell_w = body_w - gap * static_cast<float>(n - 1);
+                const float cell_fs = cell_w * 0.16f * ea_a1(app);
+                for (int i = 0; i < n; ++i) {
+                    if (mfont != nullptr && mfont->size > 0) {
+                        const JsTextInk ink = js_text_ink(
+                            *mfont, texts[i], cell_fs / static_cast<float>(mfont->size),
+                            /*cap_clip=*/false);
+                        txt_w[i] = ink.ok ? (ink.N - ink.J)
+                                          : app.measure_text(*mfont, texts[i], cell_fs);
+                    }
+                }
                 float total = gap * static_cast<float>(n - 1);
                 for (int i = 0; i < n; ++i) total += icon_w[i] + txt_w[i];
                 float x = body_x + (body_w - total) * 0.5f;
@@ -15576,9 +15739,16 @@ void draw_map_info_panel(App& app, const MapScreen::Node* node, const MapMetrics
                     try_draw_atlas_button(app, bd.icon, x + icon_w[bi] * 0.5f,
                                           body_y + wy + icon_h * 0.5f, icon_w[bi],
                                           icon_h, 1.0f);
-                    draw_ui_label(app, x + icon_w[bi], body_y + wy, txt_w[bi],
-                                  icon_h, texts[bi], txt_scale, UiAlign::Left,
-                                  0.184f, 0.145f, 0.106f);
+                    if (mfont != nullptr) {
+                        draw_js_text_node(app, mfont, app.font_texture(),
+                                          x + icon_w[bi], body_y + wy, 50.0f, icon_h,
+                                          1.0f, cell_fs, texts[bi], 0, 1, 0.184f,
+                                          0.145f, 0.106f);
+                    } else {
+                        draw_ui_label(app, x + icon_w[bi], body_y + wy, txt_w[bi],
+                                      icon_h, texts[bi], cell_fs / 100.0f,
+                                      UiAlign::Left, 0.184f, 0.145f, 0.106f);
+                    }
                     x += icon_w[bi] + txt_w[bi] + gap;
                     ++bi;
                 }
@@ -15654,9 +15824,29 @@ void draw_map_info_panel(App& app, const MapScreen::Node* node, const MapMetrics
     const float btn_node_scale = btn_h / 112.0f;   // `tj.node.Eb`
     const float lab_box_w = 416.0f * btn_node_scale;   // `(600-80)*.8`
     const float lab_box_h = 106.4f * btn_node_scale;
-    draw_ui_label(app, btn_cx - lab_box_w * 0.5f, btn_cy - lab_box_h * 0.5f, lab_box_w,
-                  lab_box_h, loc(app, "startFight", "FIGHT"), lab_box_h / 100.0f,
-                  UiAlign::Center, 0.184f, 0.145f, 0.106f);
+    // `Bb.V` caption under the button node `Pb(c*.2)` scale: screen glyph
+    // scale = `(min(106.4*ea.a1, mk fit)/menu_eF) * btn_node_scale`, cap-
+    // clipped ink centred in the 416x106.4 local box. The old
+    // `lab_box_h/100*ea.a1` omitted the `100/eF` (ru eF=75) factor and fitted
+    // against the screen line-height, drawing "В БОЙ!" ~20 px vs oracle ~34.
+    {
+        // JS `Cyb` L67838 calls `this.tj.H5(0)` -> `Bb.H5(a)` sets
+        // `label.La(Na.cd(a))`: 0 = pure black (the oracle "В БОЙ!" ink is
+        // (0,0,0), not the default `Z.sc` dark brown).
+        const std::string cap = loc(app, "startFight", "FIGHT");
+        const sf2::data::font* bf = app.menu_font();
+        if (bf != nullptr) {
+            const float fs = settings_button_font_size(bf, cap, ea_a1(app));
+            draw_js_text_node(app, bf, app.font_texture(),
+                              btn_cx - lab_box_w * 0.5f, btn_cy - lab_box_h * 0.5f,
+                              lab_box_w, lab_box_h, btn_node_scale, fs, cap, 1, 1,
+                              0.0f, 0.0f, 0.0f, 1.0f, /*cap_clip=*/true);
+        } else {
+            draw_ui_label(app, btn_cx - lab_box_w * 0.5f, btn_cy - lab_box_h * 0.5f,
+                          lab_box_w, lab_box_h, cap, lab_box_h / 100.0f,
+                          UiAlign::Center, 0.0f, 0.0f, 0.0f);
+        }
+    }
     // `Nn` `ClickButton Target="InfoBattle.FightButton" UseFlashing="1"
     // IgnoreCallback="1"` (tutorial_quests.xml L156): the quest FOCUSES and
     // FLASHES this plate but must NOT press it — the pulse is draw-only and
@@ -15906,9 +16096,23 @@ void MapScreen::render_impl(App& app) {
     // (0,0) so it sits at `(0, mm.bar_y)` right-aligned (`Ia(4)`).
     if (zone_ok) {
         const UrLayout u = ur_layout(app, mm);
-        draw_ui_label(app, 0.0f, mm.bar_y, u.label_w, u.label_h,
-                      loc(app, zones_[zone_sel_].name, zones_[zone_sel_].name),
-                      u.label_ua / 100.0f, UiAlign::Right, 0.78f, 0.655f, 0.451f);
+        // JS `Ur.ba` L68033: `Dk.Fa(a-25, b*.7)`, `Dk.ua(b*.82)` (`ea.ua`
+        // applies `ea.a1`), `Ia(4)` = right align + NO vertical shift; no
+        // `mk()` fit. Screen glyph scale = `ua*ea.a1 / menu_eF` (ru eF=75, the
+        // old `/100` + `draw_ui_label` fit shrank "Перерождение" and centred
+        // it vertically; oracle ink is ~1.25x larger and lower).
+        const std::string ztext =
+            loc(app, zones_[zone_sel_].name, zones_[zone_sel_].name);
+        const sf2::data::font* zf = app.menu_font();
+        if (zf != nullptr) {
+            draw_js_text_node(app, zf, app.font_texture(), 0.0f, mm.bar_y,
+                              u.label_w, u.label_h, 1.0f,
+                              u.label_ua * ea_a1(app), ztext, 2, 0, 0.78f, 0.655f,
+                              0.451f);
+        } else {
+            draw_ui_label(app, 0.0f, mm.bar_y, u.label_w, u.label_h, ztext,
+                          u.label_ua / 100.0f, UiAlign::Right, 0.78f, 0.655f, 0.451f);
+        }
         // One dot per rendered zone widget (`Vr.HXa` L2123-2124: only zones
         // with an active battle render).
         // `Ur` dots (JS L2113-2117). Base art = `inactive_bulb` (`DRa`) for
@@ -26819,12 +27023,43 @@ void ShopScreen::render_impl(App& app) {
         const float bx = 28.0f * pscale, by = 24.0f * pscale;
         const float cx0 = rp.J + bx, cw0 = rp.width() - 3.0f * bx;
         const float cy0 = rp.P + by, ch0 = rp.height() - 2.0f * by;
-        // Title `Vc` (L2243): item name `Y.na(Y.c9a(name))` (L2247), font
-        // `a*.2`, centred, at `Vc.D(d-c/2)` with `d=b*.1` (L2248).
+        // Title `Vc` (JS class `Ne` L72246, `ba()` L72325-72332): `new
+        // ea(E.Na())` menu font, `Ia(128)`, `La(Z.sc)`, `rd(true)`,
+        // `Kc(.5)`, `CF(true)`; `c = a*.2; Vc.ua(c)` (-> `c*ea.a1`),
+        // `Vc.Fa(a, c+c/2); d=b*.1; Vc.D(d-c/2); Vc.mk()`. The old hardcoded
+        // 0.85 screen scale drew "Ножи" 128x35 px vs oracle 90x25 and 15 px
+        // too high (2026-12-23). Use the JS-exact node helper with the
+        // multiline `mk()` fit (cap-clipped ink bounds into box - 2*jd).
         const float tfont = cw0 * 0.2f;
         const float ty = cy0 + ch0 * 0.1f - tfont * 0.5f;
-        draw_ui_label(app, cx0, ty, cw0, tfont, item_display_name(app, *sel_it), 0.85f,
-                      UiAlign::Center, 0.184f, 0.145f, 0.106f);
+        const float title_h = tfont * 1.5f;
+        const std::string title_name = item_display_name(app, *sel_it);
+        const sf2::data::font* title_font = app.menu_font();
+        float title_fs = tfont * ea_a1(app);
+        if (title_font != nullptr && title_font->size > 0) {
+            auto fits = [&](float fs) {
+                const float kd = fs / static_cast<float>(title_font->size);
+                const JsTextInk ink = js_text_ink(*title_font, title_name, kd,
+                                                  /*cap_clip=*/true);
+                if (!ink.ok) return true;
+                return (ink.N - ink.J) <= cw0 &&
+                       (ink.W - ink.P) <= (title_h - 4.0f);
+            };
+            if (!fits(title_fs)) {
+                float lo = 6.0f, hi = std::min(1024.0f, title_fs);
+                for (int it = 0; it < 24; ++it) {
+                    const float mid = (lo + hi) * 0.5f;
+                    if (fits(mid)) lo = mid; else hi = mid;
+                }
+                title_fs = lo;
+            }
+            draw_js_text_node(app, title_font, app.font_texture(), cx0, ty,
+                              cw0, title_h, 1.0f, title_fs, title_name, 1, 1,
+                              0.184f, 0.145f, 0.106f, 1.0f, /*cap_clip=*/true);
+        } else {
+            draw_ui_label(app, cx0, ty, cw0, tfont, title_name, 0.85f,
+                          UiAlign::Center, 0.184f, 0.145f, 0.106f);
+        }
         // `lH` = the `ms` attribute list (`Ne.refresh` L2248
         // `lH.refresh(Aa, $e.Qi, qC&&gW&&$e.Qi!=null)`; `lH.ba(a, a*.22)`
         // L2248). `ms.setParameters` (L2274-2275): for each `v.eo` attribute
@@ -27212,14 +27447,47 @@ void ShopScreen::render_impl(App& app) {
                                   stat_h, 1.0f, false, false);
             // `fi.Isb(a)` L2272: `Mb.R(a>0)` — the value label shows only when
             // `a>0`; `Mb.V(ie.Or(a))`.
+            // `fi.ba` (JS L72971-72992): cell height b=stat_h, bar height =
+            // b*.4, label box `c=a*.3, d=b*.6` at `C(icon.za()*1.1)`,
+            // `D(d*.1)`, value `Mb.ua(b*.6)` (`ea.ua` applies `ea.a1`),
+            // `Ia(64)` left/vertical-centre, `mk()` single-line fit; delta
+            // `cq` uses `ua(Mb.effect.fontSize)` (applies `a1` again) and
+            // `C(a*.6)` with the same box. The old hardcoded 0.9/0.8 screen
+            // scales drew "5" ~24 px high vs oracle ~15 (fixed 2026-12-23).
+            const float cell_val_w = cw0 * 0.3f;
+            const float cell_val_h = stat_h * 0.6f;
+            const float cell_val_y = row_y + cell_val_h * 0.1f;
+            const sf2::data::font* vfont = app.menu_font();
+            auto fit_single_line = [&](const std::string& t, float authored) {
+                float fs = authored;
+                if (vfont != nullptr && vfont->size > 0) {
+                    const JsTextInk ink = js_text_ink(*vfont, t, 1.0f, false);
+                    if (ink.ok) {
+                        const float tw = std::max(1.0f, ink.N - ink.J);
+                        const float th = std::max(1.0f, ink.W - ink.P);
+                        const float fit_k = std::min((cell_val_w - 4.0f) / tw,
+                                                     (cell_val_h - 4.0f) / th);
+                        const float fit = std::clamp(
+                            static_cast<float>(vfont->size) * fit_k, 6.0f, 1024.0f);
+                        fs = std::min(fs, fit);
+                    }
+                }
+                return fs;
+            };
+            float mb_fs = cell_val_h * ea_a1(app);
             if (value > 0) {
-                // The value label sits ABOVE the bar: `fi.ba` bottom-aligns the
-                // bar under the row, so the label box must end where the bar
-                // starts (0.6 of the row). The old 0.2..0.8 box overlapped the
-                // bar's 0.6..1.0 band and the fill covered the number.
-                draw_ui_label(app, cx0 + stat_h * 1.1f, row_y + stat_h * 0.05f, cw0 * 0.6f,
-                              stat_h * 0.5f, shop_format_number(value), 0.9f, UiAlign::Left,
-                              0.184f, 0.145f, 0.106f);
+                const std::string vtxt = shop_format_number(value);
+                mb_fs = fit_single_line(vtxt, mb_fs);
+                if (vfont != nullptr) {
+                    draw_js_text_node(app, vfont, app.font_texture(),
+                                      cx0 + stat_h * 1.1f, cell_val_y, cell_val_w,
+                                      cell_val_h, 1.0f, mb_fs, vtxt, 0, 1,
+                                      0.184f, 0.145f, 0.106f);
+                } else {
+                    draw_ui_label(app, cx0 + stat_h * 1.1f, cell_val_y, cell_val_w,
+                                  cell_val_h, vtxt, mb_fs / 100.0f, UiAlign::Left,
+                                  0.184f, 0.145f, 0.106f);
+                }
             }
             // `fi.IXa(a)` L2272: `(+N)` in `Z.mTa` (green) when >0, `(N)` in
             // `Z.RED` when <0; hidden when 0.
@@ -27229,8 +27497,17 @@ void ShopScreen::render_impl(App& app) {
                 const float dr = delta > 0 ? 0.267f : 0.608f;
                 const float dg = delta > 0 ? 0.478f : 0.110f;
                 const float db = delta > 0 ? 0.008f : 0.027f;
-                draw_ui_label(app, cx0 + cw0 * 0.6f, row_y + stat_h * 0.05f, cw0 * 0.4f,
-                              stat_h * 0.5f, dtxt, 0.8f, UiAlign::Left, dr, dg, db);
+                const float cq_fs = fit_single_line(dtxt, mb_fs * ea_a1(app));
+                if (vfont != nullptr) {
+                    draw_js_text_node(app, vfont, app.font_texture(),
+                                      cx0 + cw0 * 0.6f, cell_val_y, cell_val_w,
+                                      cell_val_h, 1.0f, cq_fs, dtxt, 0, 1, dr, dg,
+                                      db);
+                } else {
+                    draw_ui_label(app, cx0 + cw0 * 0.6f, cell_val_y, cell_val_w,
+                                  cell_val_h, dtxt, cq_fs / 100.0f, UiAlign::Left,
+                                  dr, dg, db);
+                }
             }
             // `vH` (`os`, L2268) value bar: `fi.ba` bottom-aligns it under the
             // row; `fi.Gr` (L2273) fills each layer with `fi.Z7a(value)` — the

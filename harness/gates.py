@@ -2091,6 +2091,20 @@ def _ui_ink_compare(path_a, path_b, rect, rgb, tol=25, dil=2):
     return delta, iou
 
 
+def _ui_dark_bbox(path, rect, thr=150):
+    """Bounding box of dark pixels (RGB sum < thr) inside rect, or None."""
+    from PIL import Image
+    import numpy as _np
+    a = _np.asarray(Image.open(path).convert("RGB")).astype(_np.int16)
+    x0, y0, x1, y1 = rect
+    m = a[y0:y1, x0:x1].sum(axis=2) < thr
+    ys, xs = _np.where(m)
+    if len(xs) == 0:
+        return None
+    return (int(xs.min()) + x0, int(ys.min()) + y0,
+            int(xs.max()) + x0, int(ys.max()) + y0)
+
+
 _UI_INK_ELEMENTS = (
     ("title", (350, 112, 900, 180), (103, 62, 36)),
     ("sound", (465, 205, 640, 260), (47, 37, 27)),
@@ -2186,14 +2200,59 @@ def p_uiresults(text: str) -> tuple[int, str]:
                     title_iou, rows_iou, btn_iou))
 
 
+def p_uimap(text: str) -> tuple[int, str]:
+    """Map screen text ink/layout gate: fidelity-tour map_zone1.png vs
+    oracle_map_zone1.png (states differ only in the selected node, but the
+    FIGHT caption and bottom selected-zone label are the same items).
+    Pass: bbox delta <= 3 px and dil2 IoU >= 0.85 (fight black caption) /
+    >= 0.80 (zone orange label). Locked the 2026-12-23 fixes:
+      * FIGHT `Bb` caption: JS `settings_button_font_size` + menu eF + node
+        scale + black `H5(0)`; was ~20 px / dark brown vs oracle ~34 px black
+        (measured now delta 1, IoU 0.913);
+      * bottom `Ur.Dk` zone label: `ua(b*.82)*ea.a1/menu_eF`, top-aligned
+        right ink, no `mk()` fit, kerning; was ~25% small / centered (now
+        delta 1, IoU 0.925)."""
+    if "ALL 41 STEPS DONE" not in text:
+        raise AnchorMissing("[fidelity] ALL 41 STEPS DONE")
+    pa = ROOT / "reference/traces/port_matrix/map_zone1.png"
+    pb = ROOT / "reference/traces/ui/oracle_map_zone1.png"
+    if not pa.exists() or not pb.exists():
+        raise AnchorMissing("map_zone1.png / oracle_map_zone1.png")
+    bd, bi = _ui_ink_compare(pa, pb, (1040, 592, 1192, 626), (0, 0, 0))
+    zd, zi = _ui_ink_compare(pa, pb, (150, 655, 500, 710), (199, 167, 115))
+    fails = int(bd > 3) + int(bi < 0.85) + int(zd > 3) + int(zi < 0.80)
+    # Right info panel (selected node text differs between the states, so use
+    # invariants: title top edge, vertical centres of lines 2/3, and the
+    # price label box native (50) vs oracle (70) both 2 digits).
+    tb = _ui_dark_bbox(pa, (1010, 75, 1230, 130))
+    to = _ui_dark_bbox(pb, (1010, 75, 1230, 130))
+    l2b = _ui_dark_bbox(pa, (1000, 305, 1240, 355))
+    l2o = _ui_dark_bbox(pb, (1000, 305, 1240, 355))
+    l3b = _ui_dark_bbox(pa, (1015, 460, 1220, 512))
+    l3o = _ui_dark_bbox(pb, (1015, 460, 1220, 512))
+    pbx = _ui_dark_bbox(pa, (1110, 505, 1170, 545))
+    pox = _ui_dark_bbox(pb, (1110, 505, 1170, 545))
+    if None in (tb, to, l2b, l2o, l3b, l3o, pbx, pox):
+        return fails + 1, "missing right-panel ink bbox"
+    title_top = abs(tb[1] - to[1])
+    l2_cy = abs((l2b[1] + l2b[3]) - (l2o[1] + l2o[3])) / 2.0
+    l3_cy = abs((l3b[1] + l3b[3]) - (l3o[1] + l3o[3])) / 2.0
+    price_delta = max(abs(pbx[i] - pox[i]) for i in range(4))
+    fails += int(title_top > 2) + int(l2_cy > 2.0) + int(l3_cy > 2.0)
+    fails += int(price_delta > 3)
+    return fails, ("fight_delta=%d fight_iou=%.3f zone_delta=%d zone_iou=%.3f "
+                   "title_top=%d l2_cy=%.1f l3_cy=%.1f price_delta=%d" %
+                   (bd, bi, zd, zi, title_top, l2_cy, l3_cy, price_delta))
+
+
 def p_uisettings(text: str) -> tuple[int, str]:
     """RU settings-dialog INK/layout gate: fidelity-tour settings.png vs
     oracle_settings_a.png. Measures the six flat-color text elements (title
     `Z.W6` and rows/back `Z.sc`) with tight boxes excluding icons/plates.
     Pass: bbox delta <= 3 px and dil2 IoU >= 0.80 per element. The old bright-
     pixel mask was dominated by the parchment panel and read 0.985/0.956 even
-    while the text was 1.5-2x oversized (fixed 2026-12-23). All 10 languages
-    are covered by `ui-lang-pixels`."""
+    while the text was 1.5-2x oversized (fixed 2026-12-23). Measured now:
+    bbox_delta=1, min_iou=0.934. All 10 languages are covered by `ui-lang-pixels`."""
     if "ALL 41 STEPS DONE" not in text:
         raise AnchorMissing("[fidelity] ALL 41 STEPS DONE")
     pa = ROOT / "reference/traces/port_matrix/settings.png"
@@ -2213,6 +2272,78 @@ def p_uisettings(text: str) -> tuple[int, str]:
             bad.append("%s(d=%d,iou=%.3f)" % (name, d, iou))
     return fails, "bbox_delta=%d min_iou=%.3f (thr 3/.80)%s" % (
         max_d, min_iou, (" " + " ".join(bad)) if bad else "")
+
+
+def p_uihud(text: str) -> tuple[int, str]:
+    """Shared top-bar HUD (`draw_za_chrome`) ink/layout gate: fidelity-tour
+    map_zone1.png vs oracle_map_zone1.png (same level 1 / money 0 / gems 50
+    and full energy bar). Checks white digits and the orange energy-bar span.
+    Pass: bbox delta <=3 px and dil2 IoU >=0.85. Locks the 2026-12-23 HUD fix:
+    `wr/xr/yr` labels use `ua(a*.9)*ea.a1/menu_eF` + tight `Oj()` width,
+    money/gem have `wL(10)` padding, `xr` bounds include the 220 px Xc hitbox,
+    `yr` bounds include the Xc right edge and `Fg.Y.za()` is the unscaled 116
+    source width, Energy_Bar fill uses its trimmed-frame scale/offset."""
+    if "ALL 41 STEPS DONE" not in text:
+        raise AnchorMissing("[fidelity] ALL 41 STEPS DONE")
+    pa = ROOT / "reference/traces/port_matrix/map_zone1.png"
+    pb = ROOT / "reference/traces/ui/oracle_map_zone1.png"
+    if not pa.exists() or not pb.exists():
+        raise AnchorMissing("map_zone1.png / oracle_map_zone1.png")
+    checks = [
+        ("lvl", (145, 20, 195, 55), (255, 255, 255), 30, 3, 0.85),
+        ("money", (765, 20, 810, 55), (255, 255, 255), 30, 3, 0.85),
+        ("gem", (945, 20, 1010, 55), (255, 255, 255), 30, 3, 0.85),
+        ("energy", (450, 25, 610, 50), (230, 110, 55), 55, 2, 0.85),
+    ]
+    fails = 0
+    parts = []
+    for name, rect, rgb, tol, dmax, imin in checks:
+        d, iou = _ui_ink_compare(pa, pb, rect, rgb, tol=tol)
+        parts.append("%s(d=%d,iou=%.3f)" % (name, d, iou))
+        fails += int(d > dmax) + int(iou < imin)
+    return fails, " ".join(parts)
+
+
+def p_uidojo(text: str) -> tuple[int, str]:
+    """Dojo hub collapsed nav-rail `МЕНЮ` ink/layout gate: fidelity-tour
+    dojo_hub.png vs oracle_dojo_hub.png. Pass: bbox delta <= 3 px and dil2
+    IoU >= 0.80. Locks the 2026-12-23 `gk.ba`/`Lx.Sk()` fix (tight-ink fit
+    into the 0.6a x 0.6c label box, no ea.a1): was 93x21 px vs oracle 85x19,
+    now 85x20 with delta 2, IoU 0.84."""
+    if "ALL 41 STEPS DONE" not in text:
+        raise AnchorMissing("[fidelity] ALL 41 STEPS DONE")
+    pa = ROOT / "reference/traces/port_matrix/dojo_hub.png"
+    pb = ROOT / "reference/traces/ui/oracle_dojo_hub.png"
+    if not pa.exists() or not pb.exists():
+        raise AnchorMissing("dojo_hub.png / oracle_dojo_hub.png")
+    d, iou = _ui_ink_compare(pa, pb, (130, 78, 238, 104), (47, 37, 27))
+    fails = int(d > 3) + int(iou < 0.80)
+    return fails, "bbox_delta=%d min_iou=%.3f (thr 3/.80)" % (d, iou)
+
+
+def p_uishop(text: str) -> tuple[int, str]:
+    """Shop right-panel detail TEXT gate: fidelity-tour shop_tab1.png vs
+    oracle_shop_tab1.png (same "Ножи" item, value "5"). Locks the 2026-12-23
+    fixes for two hardcoded-scale bugs in `Ne`/`fi`:
+      * item title `Vc`: was 0.85 screen scale (128x35 px, 15 px high) vs JS
+        `Ne.ba` (`ua(cw0*.2)`, menu font, `mk()` multiline cap-clipped fit,
+        box 1.5*c, centred) -> now bbox delta 1, dil2 IoU 0.928;
+      * stat value `Mb`: was 0.9 screen scale (~24 px) vs JS `fi.ba`
+        (`ua(b*.6)`, box *(a*.3, b*.6), left/vertical-centre, `mk()`) ->
+        now bbox delta 1 (thr <=2; tiny glyph IoU 0.72 not used)."""
+    if "ALL 41 STEPS DONE" not in text:
+        raise AnchorMissing("[fidelity] ALL 41 STEPS DONE")
+    pa = ROOT / "reference/traces/port_matrix/shop_tab1.png"
+    pb = ROOT / "reference/traces/ui/oracle_shop_tab1.png"
+    if not pa.exists() or not pb.exists():
+        raise AnchorMissing("shop_tab1.png / oracle_shop_tab1.png")
+    td, ti = _ui_ink_compare(pa, pb, (850, 175, 1025, 240), (47, 37, 27))
+    sd, si = _ui_ink_compare(pa, pb, (865, 250, 905, 300), (47, 37, 27))
+    fails = int(td > 3) + int(ti < 0.80) + int(sd > 2)
+    return fails, "title_delta=%d title_iou=%.3f stat_delta=%d (thr title 3/.80, stat 2)" % (
+        td, ti, sd)
+
+
 
 
 def p_langpixels(text: str) -> tuple[int, str]:
@@ -3010,6 +3141,10 @@ PARSERS = {
   "uiresults": p_uiresults,
   "uisettings": p_uisettings,
   "langpixels": p_langpixels,
+  "uishop": p_uishop,
+  "uidojo": p_uidojo,
+  "uihud": p_uihud,
+  "uimap": p_uimap,
   "langtables": p_langtables,
   "assetdecoders": p_assetdecoders,
   "bootnav": p_boot_nav,
@@ -3553,6 +3688,22 @@ FLAG_GATES: list[Gate] = [
     # probe per language and compares against OracleShell captures).
     Gate("ui-lang-pixels", "script", ("full",), "harness/lang_pixel_parity.py", 300,
          parser="langpixels", env={"SF2_NO_AUDIO": "1"}, solo=True),
+    # Shop right-panel detail text ink/layout vs oracle_shop_tab1.png (same
+    # "Ножи" state; locked the 2026-12-23 Ne.ba title + fi stat scale fixes).
+    Gate("ui-shop-detail-text", "gate", ("full",), "--fidelity-tour", 600,
+         parser="uishop", env={"SF2_TRACE_CLOTH": "1"}),
+    # Map screen FIGHT caption + bottom zone label ink/layout vs
+    # oracle_map_zone1.png (locked the 2026-12-23 eF/scale/color/kerning fixes).
+    Gate("ui-map-texts", "gate", ("full",), "--fidelity-tour", 600,
+         parser="uimap", env={"SF2_TRACE_CLOTH": "1"}),
+    # Dojo hub collapsed nav-rail MENU ink/layout vs oracle_dojo_hub.png
+    # (locked the 2026-12-23 gk label fit/scale fix).
+    Gate("ui-dojo-rail", "gate", ("full",), "--fidelity-tour", 600,
+         parser="uidojo", env={"SF2_TRACE_CLOTH": "1"}),
+    # Shared top-bar HUD digits + energy bar ink/layout vs oracle_map_zone1.png
+    # (locked the 2026-12-23 wr/xr/yr layout and Energy_Bar fill fixes).
+    Gate("ui-hud-texts", "gate", ("full",), "--fidelity-tour", 600,
+         parser="uihud", env={"SF2_TRACE_CLOTH": "1"}),
     Gate("lang-tables-probe", "gate", ("full",), "--settings-lang-probe", 90,
          parser="langtables", env={"SF2_NO_AUDIO": "1", "SF2_NO_RENDER": "1"}, solo=True),
     # Independent decoder parity (WebP/PNG/DDS pixel-exact vs Pillow); runs

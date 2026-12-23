@@ -492,6 +492,12 @@ std::uint64_t font_hash(const sf2::data::font& ft) {
         f.u64(static_cast<std::uint64_t>(c.yoffset));
         f.u64(static_cast<std::uint64_t>(c.xadvance));
     }
+    f.u64(ft.kernings.size());
+    for (const auto& k : ft.kernings) {
+        f.u64(k.first);
+        f.u64(k.second);
+        f.u64(static_cast<std::uint64_t>(k.amount));
+    }
     return f.h;
 }
 }  // namespace

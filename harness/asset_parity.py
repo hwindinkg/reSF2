@@ -136,16 +136,20 @@ def parse_bmfont(path: Path):
             "<IHHHHhhhBB", d, payload + i * 20)
         chars.append((cid, x, y, w, h, xo, yo, xa))
 
+    kern = []
     if off < len(d):
         payload, size, off = block_header(off)
         if off > len(d):
             raise ValueError("truncated kerning")
+        for k in range(size // 10):
+            first, second, amount = struct.unpack_from("<IIh", d, payload + k * 10)
+            kern.append((first, second, amount))
 
-    return line_height, base, sw, sh, font_size, page, chars
+    return line_height, base, sw, sh, font_size, page, chars, kern
 
 
 def font_fnv(fields) -> str:
-    line_height, base, sw, sh, size, page, chars = fields
+    line_height, base, sw, sh, size, page, chars, kern = fields
     f = Fnv64()
     for v in (line_height, base, sw, sh, size):
         f.u64(v)
@@ -155,6 +159,11 @@ def font_fnv(fields) -> str:
         f.u64(cid)
         for v in (x, y, w, h, xo, yo, xa):
             f.u64(v)
+    f.u64(len(kern))
+    for first, second, amount in kern:
+        f.u64(first)
+        f.u64(second)
+        f.u64(amount)
     return f.hex()
 
 
