@@ -22368,25 +22368,23 @@ void ResultsScreen::render_impl(App& app) {
                      reveal_done_ ? 1 : 0);
         std::fflush(stdout);
     }
-    constexpr float kKkRowX = 420.0f;    // label left edge
-    constexpr float kKkCoinX = 822.0f;   // gold coin centre
-    // JS `Or` L86732 `el.C(pc.tB)` (+400 du) and `Hg.lj` L86682
-    // `label.C(icon.za()*0.6)` = +432 du -> the oracle cyan ink starts at 859.
-    constexpr float kKkValX = 858.0f;    // value left edge (cyan)
     // JS `Lr.ZMa` L86439-86446: `this.lf[c].node.D(125 + c*60)` then the star
     // row `b.D(b.ra + 20)` — 60 du per row and +20 du for the star, all inside
-    // the `kk` panel scaled by `kk_scale`. The port used a flat 58 px and no
-    // star offset (the oracle coin centres are 155/216/278/340/402/463/545).
+    // the `kk` panel (origin kkb_j/kkb_p, scaled by `kk_scale`). The port used
+    // flat screen offsets; measured 2026-12-23: row/label/coin x were 3-6 px
+    // off and the star-row left cell 26-33 px off on ru (see the layout fix).
     constexpr float kKkRowY0 = 155.0f;
     const float kKkRowStep = 60.0f * kk_scale;
     const float kKkStarExtra = 20.0f * kk_scale;
-    // `Lr.ZMa` (L2078): the non-star rows start at dialog x -500; the reveal
-    // ends at `Or.y_ = (750-(pc.tB+pc.oM))/2`; `pc.oM` is 40/80/120 by the
-    // total money `oc.m6` (`Lr` ctor L2059).
+    // `Lr.ZMa` (L2078): the non-star rows start at dialog x -500 design du;
+    // the reveal ends at `Or.y_ = (750-(pc.tB+pc.oM))/2` in the `kk` panel's
+    // coordinate space, so the screen x is `kkb_j + design * kk_scale`.
+    // `pc.oM` is 40/80/120 by total money `oc.m6` (`Lr` ctor L2059).
     const float kk_oM =
         money_reward_ > 100000 ? 120.0f : (money_reward_ > 10000 ? 80.0f : 40.0f);
-    const float row_to = px + (750.0f - (400.0f + kk_oM)) * 0.5f;
-    const float row_from = px - 500.0f;
+    const float row_to =
+        kkb_j + (750.0f - (400.0f + kk_oM)) * 0.5f * kk_scale;
+    const float row_from = kkb_j - 500.0f * kk_scale;
     // The `kk.rxa` lead-in is part of the clock: every row curve is measured
     // from `t = reveal_t_ - 0.5` (`wh.delay(...,500)`).
     const float t = reveal_t_ - kRevealDelay;
@@ -22417,24 +22415,26 @@ void ResultsScreen::render_impl(App& app) {
                          (r.star ? kKkStarExtra : 0.0f);
         const std::int64_t shown =
             static_cast<std::int64_t>(static_cast<double>(r.value) * count + 0.5);
-        const float coin_dx = kKkCoinX - kKkRowX;
-        const float val_dx = kKkValX - kKkRowX;
         // JS `Hg(60)` (`Pr`, the star row, L67127) vs `Hg(50)` (`Or`, the six
         // value rows, L67240): the counter icon is scaled so its HEIGHT is
         // `fontSize` design units (`icon.la(fontSize / icon.fa.y)`), and both
         // `level` (115x111) and `gold` (95x95) atlas frames are UNTRIMMED, so
-        // the box is `h x h*fa.x/fa.y` at `kk_scale`.
+        // the box is `h x h*fa.x/fa.y` at `kk_scale`. `Hg` node origin is the
+        // icon centre; `Or.el.node.C(pc.tB)` = 400 design du inside the scaled
+        // `kk` panel; `Hg.lj` puts the label at `icon.za()*0.6`.
         const float hg_du = r.star ? 60.0f : 50.0f;
         const float ico_h = hg_du * kk_scale;
         const float ico_level_w = ico_h * (115.0f / 111.0f);
         const float ico_gold_w = ico_h;  // 95x95
+        const float coin_dx = 400.0f * kk_scale;
+        const float val_dx = coin_dx + ico_gold_w * 0.6f;
         if (r.star) {
             // `Pr.exp = new Hg(60,!0); this.exp.nL(y.Zna)` (L2083): the exp
             // counter's ICON frame is `y.Zna` = "level" (L2465), NOT "star"
             // (`y.PRa` = "star" is the PROFILE level bar's star, L2466). The
             // "gold" icon beside it is `p.o.Vf` (L2083; default `Z.Hna` =
             // "gold", L2478) - already correct below.
-            (void)try_draw_atlas_button(app, "level", rx + 26.0f, ry, ico_level_w, ico_h,
+            (void)try_draw_atlas_button(app, "level", rx, ry, ico_level_w, ico_h,
                                         slide);
             // JS `Pr.aa` (L2083): the GOLD value (`this.el`, `w_` = `oc.m6`
             // coins) is `a=dc.Ln()(b); a=Math.round(this.w_*a)` - the
@@ -22446,16 +22446,24 @@ void ResultsScreen::render_impl(App& app) {
             // JS `Hg` (L1072451, the results number widget) label colour is
             // `Na.cd(8908538)` = (135,238,250)/255 — light cyan. The port used
             // (0.31,0.79,0.84) (79,201,214), too dark (a stale value).
-            draw_ui_label(app, rx + 60.0f, ry - 16.0f, 120.0f, 32.0f,
-                          std::to_string(shown), 0.95f, UiAlign::Left, 0.52941f * slide,
+            // JS `Hg(60,!0)` -> `label.ua(60)`: glyph scale is
+            // `(60*ea.a1)/charset.eF`, i.e. `ui_ua_scale(app, 60)` (the ru
+            // menu BMF eF=75, en=100). Passing a fixed 0.95 was only valid
+            // for en and made the star value smaller on ru (measured v1).
+            draw_ui_label(app, rx + ico_level_w * 0.6f,
+                          ry - 25.0f * kk_scale - 2.0f, 100.0f * kk_scale,
+                          50.0f * kk_scale, std::to_string(shown),
+                          ui_ua_scale(app, 60.0f), UiAlign::Left, 0.52941f * slide,
                           0.93333f * slide, 0.98039f * slide);
             (void)try_draw_atlas_button(app, "gold", rx + coin_dx, ry, ico_gold_w, ico_h,
                                         slide);
             // `Pr.aa` L2083: the GOLD value is `this.el.lj(this.eZ(a))` - the
             // `eZ` = `mBa` compact formatter, NOT raw digits.
-            draw_ui_label(app, rx + val_dx, ry - 16.0f, 120.0f, 32.0f,
-                          results_coin_text(app, money_shown), 0.95f, UiAlign::Left,
-                          0.52941f * slide, 0.93333f * slide, 0.98039f * slide);
+            draw_ui_label(app, rx + val_dx, ry - 25.0f * kk_scale - 2.0f,
+                          100.0f * kk_scale, 50.0f * kk_scale,
+                          results_coin_text(app, money_shown),
+                          ui_ua_scale(app, 60.0f), UiAlign::Left, 0.52941f * slide,
+                          0.93333f * slide, 0.98039f * slide);
             continue;
         }
         std::string lab = loc(app, r.key, r.fallback);
@@ -22463,14 +22471,15 @@ void ResultsScreen::render_impl(App& app) {
         // JS `Or.vU.La(Na.cd(16776391))` (L1073997): the results row LABEL is
         // (255,252,199)/255 — near-white cream. The port used (0.94,0.89,0.72)
         // (240,227,184), a visibly duller beige.
-        // JS `Or` L86717-86720: `vU.Fa(pc.tB, 50); vU.ua(50)` — a 50 du box with
-        // the 50 px font (glyph scale 0.5, `fit` must NOT shrink it), centred
-        // 25 du under the row node, i.e. on the coin/value centre line. The
-        // port drew it 16 px above with a fitted 0.59 scale (32 px caps vs the
-        // oracle's 28).
-        draw_ui_label(app, rx, ry - 25.0f * kk_scale, 400.0f, 50.0f * kk_scale, lab,
-                      0.5f, UiAlign::Left, 1.0f * slide, 0.98824f * slide,
-                      0.78039f * slide, 1.0f, /*fit=*/false);
+        // JS `Or` L86717-86720: `vU.Fa(pc.tB, 50); vU.ua(50)` — `ua(50)`
+        // scales by `(50*ea.a1)/charset.eF`: `ui_ua_scale(app, 50)` (ru menu
+        // BMF eF=75 -> 0.667*.8=0.533, NOT a fixed 0.5 which assumed en=100
+        // and drew 20 px labels where the oracle has 28 px; measured v1).
+        // `fit` must NOT shrink it; centred 25 du under the row node.
+        draw_ui_label(app, rx, ry - 25.0f * kk_scale - 2.0f, 400.0f,
+                      50.0f * kk_scale, lab, ui_ua_scale(app, 50.0f), UiAlign::Left,
+                      1.0f * slide, 0.98824f * slide, 0.78039f * slide, 1.0f,
+                      /*fit=*/false);
         (void)try_draw_atlas_button(app, "gold", rx + coin_dx, ry, ico_gold_w, ico_h,
                                     slide);
         // JS `Or.nx` L86750-86755: `if (this.w_ > 0 || this.x_ < 1) this.el.X(true)`
@@ -22478,9 +22487,11 @@ void ResultsScreen::render_impl(App& app) {
         // (the ruby sub-row carries the only number then).
         const bool show_gold = i != 0 || r.value > 0 || prize_ruby_ < 1;
         if (show_gold) {
-            draw_ui_label(app, rx + val_dx, ry - 16.0f, 120.0f, 32.0f,
-                          results_coin_text(app, shown), 0.95f, UiAlign::Left,
-                          0.52941f * slide, 0.93333f * slide, 0.98039f * slide);
+            draw_ui_label(app, rx + val_dx, ry - 25.0f * kk_scale - 2.0f,
+                          100.0f * kk_scale, 50.0f * kk_scale,
+                          results_coin_text(app, shown), ui_ua_scale(app, 50.0f),
+                          UiAlign::Left, 0.52941f * slide, 0.93333f * slide,
+                          0.98039f * slide);
         }
         // `Or.Qw` ruby sub-row (L2086-2088): the `ruby` icon (`y.boa`
         // L2466) + the `We.Sfa`-formatted `oc.OY` value, shown only when
@@ -22500,9 +22511,11 @@ void ResultsScreen::render_impl(App& app) {
             const float rleft = rx + coin_dx - 34.0f - (ricon + rtw);
             (void)try_draw_atlas_button(app, "ruby", rleft + ricon * 0.5f, ry, ricon,
                                         ricon, slide);
-            draw_ui_label(app, rleft + ricon * 0.6f, ry - 16.0f, rtw + 8.0f, 32.0f,
-                          rtxt, 0.9f, UiAlign::Left, 0.52941f * slide,
-                          0.93333f * slide, 0.98039f * slide);
+            draw_ui_label(app, rleft + ricon * 0.6f,
+                          ry - 25.0f * kk_scale - 2.0f, 100.0f * kk_scale,
+                          50.0f * kk_scale, rtxt, ui_ua_scale(app, 50.0f),
+                          UiAlign::Left, 0.52941f * slide, 0.93333f * slide,
+                          0.98039f * slide);
         }
     }
     // PROBE (temporary, `SF2_REVEAL_PROBE=1`): per-frame reveal telemetry —

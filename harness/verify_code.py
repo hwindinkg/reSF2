@@ -278,7 +278,10 @@ def check_data_parity() -> None:
             encoding="utf-8")).get("gates", {})
         nz = [k for k, v in base.items()
               if v.get("metric") is not None and v.get("metric") != 0]
-        check("gate baselines all zero", len(base) == 278 and not nz,
+        required = {"ui-pause-overlay", "ui-results-layout", "ui-settings-text",
+                    "lang-tables-probe"}
+        check("gate baselines all zero (+ new UI/lang gates)",
+              len(base) == 282 and not nz and required <= set(base),
               f"{len(base)} gates, {len(nz)} non-zero")
     except Exception as exc:
         check("gate baselines all zero", False, str(exc))

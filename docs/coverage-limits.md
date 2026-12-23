@@ -24,10 +24,31 @@ gate (16x9 grid cell mean-absolute-difference <= 100/255; measured worst 96.3
 for the shop pair, settings 26.6). It is **not** strict pixel parity: the
 native shop captures carry the tutorial callout and lack the oracle item-detail
 panel (different states), unrelated OracleShell screens score 96-149 so the
-bound only rejects gross layout/asset breakage, and fight/pause/results plus
-localized text pixels are not covered. Localized text rendering has no pixel
-gate (only the default-language captures above; `settings-lang-probe` checks
-table loading/cycle rules and duplicate-Title last-wins semantics, not pixels).
+bound only rejects gross layout/asset breakage.
+
+Targeted pixel gates added 2026-12-23 (over the same fresh fidelity-tour
+captures, vs the shipped OracleShell shots):
+- `ui-pause-overlay`: bright-mask IoU of the Pause title and 4-icon row
+  (same pause UI over a different fight): title 0.956, icons 0.936.
+- `ui-results-layout`: row label height/x/width, star-row icon/exp/coin
+  centres, title/rows/buttons masks vs `oracle_results_c.png`. This locked a
+  real typography/layout bug fixed 2026-12-23: result row labels used a fixed
+  `0.5` glyph scale (assumed en menu BMF eF=100) instead of
+  `ui_ua_scale(app,50)=(50/eF)*ea_a1` (ru eF=75), and row/star x positions used
+  unscaled screen constants. Measured before: row label ink 20 px (oracle 28),
+  PRIZE width 75 (oracle 103), star-left icon centre 446 (oracle 413.5), exp
+  value left 482 (oracle 456), star-right coin centre 822 (oracle 825).
+  After: label 27/28 px, x 417/417, PRIZE 100/103, star icon centre 413.5/
+  413.5, exp 454/456, coin 825/825, title IoU .970, rows(dil3) .810.
+- `ui-settings-text`: RU settings dialog title/body mask vs
+  `oracle_settings_a.png`: IoU 0.985/0.956. Covers default RU rendered text
+  only; the other 9 languages are covered for table data by
+  `lang-tables-probe` (10/10 tables, last-wins duplicate, cycle/t9, fallback),
+  NOT pixel-rendered.
+
+Still NOT pixel-gated: fight HUD/attack/hit/block frames (behaviour and pose
+state are gated by `diff:*`/`pose:*` gates), results/fight background states,
+and the 9 non-RU localized renders.
 
 `shadow_gate` is now gated (`loc-pixel-shadow_gate`) using a real OracleShell
 FINAL_BATTLE in-fight frame (`oracle_fight_shadow_gate.png` from
@@ -45,7 +66,7 @@ fight-specific oracle selector `&fight=N` and native `--fight-ordinal`:
 
 ## UI stack comparison for direct-boot scenarios
 
-All 278 baseline gates are at 0 in the 2026-12-23 full run (`docs/status.json`). The 14
+All 282 baseline gates are at 0 (full run 2026-12-23) (`docs/status.json`). The 14
 `ui:<scenario>` gates use `compare_ui.py --direct-boot`:
 
 - The native `ScreenManager` now ports the JS `mc.aa` stack-shift rule: a

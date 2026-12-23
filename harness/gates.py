@@ -2031,6 +2031,167 @@ def p_uipixels(text: str) -> tuple[int, str]:
         len(pairs), worst_all, bound, " ".join(details))
 
 
+def _ui_mask_iou(path_a, path_b, rect, thr=200, dil=0):
+    """Mask IoU of bright pixels (>= thr) inside rect=(x0,y0,x1,y1)."""
+    from PIL import Image, ImageFilter
+    import numpy as _np
+    a = _np.asarray(Image.open(path_a).convert("RGB"))[rect[1]:rect[3], rect[0]:rect[2]]
+    b = _np.asarray(Image.open(path_b).convert("RGB"))[rect[1]:rect[3], rect[0]:rect[2]]
+    ma = Image.fromarray(((a.max(axis=2) >= thr) * 255).astype("uint8"))
+    mb = Image.fromarray(((b.max(axis=2) >= thr) * 255).astype("uint8"))
+    if dil:
+        ma = ma.filter(ImageFilter.MaxFilter(2 * dil + 1))
+        mb = mb.filter(ImageFilter.MaxFilter(2 * dil + 1))
+    A = _np.asarray(ma) > 0
+    B = _np.asarray(mb) > 0
+    u = int((A | B).sum())
+    return (float((A & B).sum()) / float(u)) if u else 1.0
+
+
+def _ui_bright_bbox(path, rect, thr=200):
+    """Bounding box (x0,y0,x1,y1) of bright pixels inside rect, or None."""
+    from PIL import Image
+    import numpy as _np
+    a = _np.asarray(Image.open(path).convert("RGB"))[rect[1]:rect[3], rect[0]:rect[2]]
+    m = a.max(axis=2) >= thr
+    ys, xs = _np.where(m)
+    if len(xs) == 0:
+        return None
+    return (int(xs.min()) + rect[0], int(ys.min()) + rect[1],
+            int(xs.max()) + rect[0], int(ys.max()) + rect[1])
+
+
+def p_uipause(text: str) -> tuple[int, str]:
+    """Pause overlay mask gate on the fidelity-tour pause capture vs
+    oracle_pause.png. Both captures are the same pause UI (different fight
+    behind it): compare bright-pixel masks in the title and four-icon row.
+    Measured 2026-12-23: title IoU 0.956, icons 0.936 (thresholds .93/.90).
+    """
+    if "ALL 41 STEPS DONE" not in text:
+        raise AnchorMissing("[fidelity] ALL 41 STEPS DONE")
+    pa = ROOT / "reference/traces/port_matrix/pause.png"
+    pb = ROOT / "reference/traces/ui/oracle_pause.png"
+    for p in (pa, pb):
+        if not p.exists():
+            raise AnchorMissing(str(p.relative_to(ROOT)) if ROOT in p.parents else str(p))
+    title = _ui_mask_iou(pa, pb, (420, 200, 860, 300))
+    icons = _ui_mask_iou(pa, pb, (330, 330, 920, 460))
+    fails = int(title < 0.93) + int(icons < 0.90)
+    return fails, "title_iou=%.3f icons_iou=%.3f (thr .93/.90)" % (title, icons)
+
+
+def p_uiresults(text: str) -> tuple[int, str]:
+    """Results-screen layout/typography gate: fidelity-tour results_lose.png
+    vs oracle_results_c.png (same 7-row lose breakdown; background/fighter
+    poses differ). Locks the 2026-12-23 font-scale/position fix:
+      - row label ink height != oracle by >3 px, or left edge >3 px;
+      - first-row label width ratio outside [0.90,1.10];
+      - star-row left icon centre x or right coin centre x off >2 px;
+      - star-row exp value ink left edge off >4 px;
+      - title mask IoU < .94, rows mask IoU(dil3) < .75, buttons <.85.
+    """
+    if "ALL 41 STEPS DONE" not in text:
+        raise AnchorMissing("[fidelity] ALL 41 STEPS DONE")
+    pa = ROOT / "reference/traces/port_matrix/results_lose.png"
+    pb = ROOT / "reference/traces/ui/oracle_results_c.png"
+    if not pa.exists() or not pb.exists():
+        raise AnchorMissing("results_lose.png / oracle_results_c.png")
+    # row 0 label (PRIZE) band: region below title, left of value column
+    la = _ui_bright_bbox(pa, (380, 125, 760, 190))
+    lb = _ui_bright_bbox(pb, (380, 125, 760, 190))
+    if la is None or lb is None:
+        raise AnchorMissing("results row-0 label ink")
+    ha, hb = la[3] - la[1] + 1, lb[3] - lb[1] + 1
+    wa, wb = la[2] - la[0] + 1, lb[2] - lb[0] + 1
+    # star row (y 500..590): left gold/level icon, left cyan exp value,
+    # right gold coin.
+    import numpy as _np
+    from PIL import Image
+    def img(p):
+        return _np.asarray(Image.open(p).convert("RGB"))
+    A, B = img(pa), img(pb)
+    def gold_bbox(I, x0, x1):
+        g = (I[:, :, 0] > 180) & (I[:, :, 1] > 140) & (I[:, :, 2] < 160)
+        ys, xs = _np.where(g[500:590, x0:x1])
+        if len(xs) == 0:
+            return None
+        return (int(xs.min()) + x0, int(xs.max()) + x0)
+    def cyan_bbox(I, x0, x1):
+        m = (I[:, :, 2] >= 180) & (I[:, :, 1] >= 180) & (I[:, :, 0] <= 180)
+        ys, xs = _np.where(m[500:590, x0:x1])
+        if len(xs) == 0:
+            return None
+        return (int(xs.min()) + x0, int(xs.max()) + x0)
+    ga, gb = gold_bbox(A, 350, 520), gold_bbox(B, 350, 520)
+    gca, gcb = gold_bbox(A, 790, 900), gold_bbox(B, 790, 900)
+    cxa, cxb = cyan_bbox(A, 300, 560), cyan_bbox(B, 300, 560)
+    if None in (ga, gb, gca, gcb, cxa, cxb):
+        raise AnchorMissing("results star-row ink/icon")
+    icon_dx = abs((ga[0] + ga[1]) - (gb[0] + gb[1])) / 2.0
+    coin_dx = abs((gca[0] + gca[1]) - (gcb[0] + gcb[1])) / 2.0
+    exp_dx = abs(cxa[0] - cxb[0])
+    title_iou = _ui_mask_iou(pa, pb, (400, 20, 900, 100))
+    rows_iou = _ui_mask_iou(pa, pb, (380, 130, 900, 590), dil=3)
+    btn_iou = _ui_mask_iou(pa, pb, (380, 600, 900, 690), dil=3)
+    wratio = wa / float(wb) if wb else 0.0
+    fails = 0
+    fails += int(abs(ha - hb) > 3)
+    fails += int(abs(la[0] - lb[0]) > 3)
+    fails += int(not (0.90 <= wratio <= 1.10))
+    fails += int(icon_dx > 2.0) + int(coin_dx > 2.0) + int(exp_dx > 4.0)
+    fails += int(title_iou < 0.94) + int(rows_iou < 0.75) + int(btn_iou < 0.85)
+    return fails, ("label_h=%d/%d label_x=%d/%d wratio=%.2f icon_dx=%.1f "
+                   "coin_dx=%.1f exp_dx=%d title=%.3f rows=%.3f btn=%.3f" %
+                   (ha, hb, la[0], lb[0], wratio, icon_dx, coin_dx, exp_dx,
+                    title_iou, rows_iou, btn_iou))
+
+
+def p_uisettings(text: str) -> tuple[int, str]:
+    """Localized-text/RU settings-dialog mask gate: fidelity-tour settings.png
+    vs oracle_settings_a.png. Covers the rendered RU settings title and body
+    text (not the other 9 languages; those are covered for table data by
+    `lang-tables-probe`). Measured 2026-12-23: title IoU 0.985, body 0.956."""
+    if "ALL 41 STEPS DONE" not in text:
+        raise AnchorMissing("[fidelity] ALL 41 STEPS DONE")
+    pa = ROOT / "reference/traces/port_matrix/settings.png"
+    pb = ROOT / "reference/traces/ui/oracle_settings_a.png"
+    if not pa.exists() or not pb.exists():
+        raise AnchorMissing("settings.png / oracle_settings_a.png")
+    title = _ui_mask_iou(pa, pb, (390, 195, 750, 270))
+    body = _ui_mask_iou(pa, pb, (450, 290, 750, 470))
+    fails = int(title < 0.95) + int(body < 0.90)
+    return fails, "title_iou=%.3f body_iou=%.3f (thr .95/.90)" % (title, body)
+
+
+def p_langtables(text: str) -> tuple[int, str]:
+    """`--settings-lang-probe`: all 10 language tables parse with the JS
+    last-wins duplicate-title semantics (Map.set), the 10-language cycle
+    applies the ja/ko/ru .8/1.2 rule and restart visibility matches `t9`."""
+    import re as _re
+    m = _re.search(r"^\[langprobe\] tables=(\d+)/10 fallback_en=(PASS|FAIL) -> (PASS|FAIL)$",
+                   text, _re.M)
+    if not m:
+        raise AnchorMissing("[langprobe] tables=N/10 fallback_en=PASS|FAIL -> PASS|FAIL")
+    tables = int(m.group(1))
+    cycles = _re.findall(
+        r"^\[langprobe\] cycle (\d+) lang='([^']+)' restart=(\d) ea\.a1=([\d.]+) "
+        r"ea\.b1=([\d.]+) -> (PASS|FAIL)$", text, _re.M)
+    table_lines = _re.findall(
+        r"^\[langprobe\] table (\w+) entries=(\d+)/(\d+) dup_last=(PASS|FAIL) -> (PASS|FAIL)$",
+        text, _re.M)
+    fails = 0
+    if tables != 10 or m.group(2) != "PASS" or m.group(3) != "PASS":
+        fails += 1
+    fails += sum(1 for c in cycles if c[5] != "PASS") + abs(len(cycles) - 10)
+    bad_tables = 0
+    for lang, got, want, dup_last, verdict in table_lines:
+        if got != want or dup_last != "PASS" or verdict != "PASS":
+            bad_tables += 1
+    fails += bad_tables + abs(len(table_lines) - 10)
+    return fails, "tables=%d/10 cycles=%d/10 dup_last=%d/10" % (
+        tables, len(cycles), len(table_lines) - bad_tables)
+
+
 def p_dialog_rod(text: str) -> tuple[int, str]:
     """Side dialog: the rod's rows vs `oracle_ib_00.png`, caption excluded.
 
@@ -2768,6 +2929,10 @@ PARSERS = {
     "dialogtone": p_dialog_tone,
   "stackprobe": p_stack_probe,
   "uipixels": p_uipixels,
+  "uipause": p_uipause,
+  "uiresults": p_uiresults,
+  "uisettings": p_uisettings,
+  "langtables": p_langtables,
   "bootnav": p_boot_nav,
   "boottimeline": p_boot_timeline,
   "qoracle": p_quest_oracle,
@@ -3296,6 +3461,17 @@ FLAG_GATES: list[Gate] = [
     # pixel-parity or all-screen gate (fight/pause/results/localized text are
     # not covered; the README UI gap stays open).
     Gate("ui-pixel-pairs", "gate", ("full",), "--fidelity-tour", 600, parser="uipixels", env={"SF2_TRACE_CLOTH": "1"}),
+    # Targeted UI pixel-mask/layout gates over the same fresh fidelity-tour
+    # captures (deduped with the tour run): pause overlay, results rows/star
+    # layout (locks the 2026-12-23 font-scale fix), RU settings localized text.
+    Gate("ui-pause-overlay", "gate", ("full",), "--fidelity-tour", 600,
+         parser="uipause", env={"SF2_TRACE_CLOTH": "1"}),
+    Gate("ui-results-layout", "gate", ("full",), "--fidelity-tour", 600,
+         parser="uiresults", env={"SF2_TRACE_CLOTH": "1"}),
+    Gate("ui-settings-text", "gate", ("full",), "--fidelity-tour", 600,
+         parser="uisettings", env={"SF2_TRACE_CLOTH": "1"}),
+    Gate("lang-tables-probe", "gate", ("full",), "--settings-lang-probe", 90,
+         parser="langtables", env={"SF2_NO_AUDIO": "1", "SF2_NO_RENDER": "1"}, solo=True),
     Gate("headless-loop", "gate", ("full",), "--headless-loop", 700,
          parser="loop:13", solo=True, env={"SF2_NO_RENDER": "1"}),
     Gate("boss-hit-probe", "gate", ("full",), "--boss-hit-probe", 300, parser="boss_hit", env={"SF2_NO_RENDER": "1"}),

@@ -178,12 +178,14 @@ SYSTEMS: list[tuple[str, list[tuple[str, bool]]]] = [
     ("UI & screens", [
         ("fight HUD: bars, portraits, names, style meter", True),
         ("`ui-tour` 15/15, `fidelity-tour` 41/41", True),
-        ("UI navigation is gated (`ui-tour`, `fidelity-tour` 41/41) but there "
-         "is NO strict/state-matched pixel parity: `ui-pixel-pairs` is a coarse "
-         "10-screen 16x9-cell bound (<=100/255, worst 96.3, shop captures carry "
-         "the tutorial callout and differ in state; cross-oracle wrong-screen "
-         "diffs 96-149); fight/pause/results and localized text pixels are "
-         "ungated (docs/coverage-limits.md)", False),
+        ("UI navigation is gated (`ui-tour`, `fidelity-tour` 41/41); targeted "
+         "mask/layout gates pass for pause title/icons (`ui-pause-overlay`), "
+         "results rows/star layout (`ui-results-layout`, fixed 2026-12-23 font "
+         "scale/x-layout) and RU settings text (`ui-settings-text`); still NO "
+         "strict pixel parity for fight/full pause/results backgrounds or the "
+         "other 9 localized languages, `ui-pixel-pairs` is only a coarse "
+         "10-screen 16x9 bound (worst 96.3, shop states differ; wrong-screen "
+         "diffs 96-149) (docs/coverage-limits.md)", False),
         ("za rail open/close proven on every main screen incl. the JS "
          "`un` settings dialog over the host (`za-nav-verify` gate 5/5; the "
          "earlier 0/5 was fixed probe coordinates missing the expanded rail "
@@ -271,10 +273,12 @@ SYSTEMS: list[tuple[str, list[tuple[str, bool]]]] = [
     ]),
     ("Localization", [
         ("RU/EN, fighter names and the VS intro", True),
-        ("10 language tables parse/load/cycle and duplicate Title last-wins "
-         "matches JS (`settings-lang-probe`, 4870-4893 unique entries/table); "
-         "localized text PIXEL parity is ungated beyond the default captures",
-         False),
+        ("`core/app/lang_table.hpp` verified by `lang-tables-probe`: 10/10 "
+         "tables parse with JS Map.set last-wins duplicates (`dlgCNY24_Story_"
+         "Sensei2` last value, 4870-4893 unique entries/table), cycle .8/1.2 + "
+         "restart t9, EN fallback; localized text PIXEL parity is gated only "
+         "for default RU settings (`ui-settings-text`), not the other 9 "
+         "languages", False),
     ]),
     ("Harness & verification", [
         # `--full` is GREEN as of 2026-11-17: the one red gate was
@@ -463,7 +467,7 @@ FILES: list[tuple[str, list[tuple[str, str, str, float]]]] = [
         ("core/app/dev_flags.hpp", "", "ported", 0),
     ]),
     ("Localization", [
-        ("core/app/lang_table.hpp", "", "ported", 0),
+        ("core/app/lang_table.hpp", "", "verified", 0),
         ("", "localized text pixel diffs ungated", "missing", 121),
     ]),
     ("Harness & verification", [

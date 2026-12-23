@@ -1674,6 +1674,30 @@
       "commit": "248d6edd",
       "reason": "coarse 10-screen similarity gate over fidelity-tour captures vs OracleShell shots: worst 16x9 cell 79.8-96.3 < bound 100 (2026-12-21/23 full runs); NOT state-matched (shop captures carry tutorial callout / no detail panel), cross-oracle wrong pairs 96-149, covers no fight/pause/results/localized text; cache snapshots port_matrix PNGs",
       "date": "2026-12-23T10:50:00"
+    },
+    "ui-pause-overlay": {
+      "metric": 0,
+      "commit": "57df888b",
+      "reason": "pause overlay bright-mask IoU vs oracle_pause.png: title 0.956 >= .93, icons 0.936 >= .90 (same pause UI over a different fight); added 2026-12-23",
+      "date": "2026-12-23T12:00:00"
+    },
+    "ui-results-layout": {
+      "metric": 0,
+      "commit": "57df888b",
+      "reason": "results layout/typography gate vs oracle_results_c.png: label h 27/28, label x 417/417, wratio 0.97, star icon/coin centres 0/0 px, exp value x 454/456, title IoU .970, rows(dil3) .810, buttons(dil3) .885; locks the results font-scale/x-layout fix (was 20px labels / 33px star-left shift)",
+      "date": "2026-12-23T12:00:00"
+    },
+    "ui-settings-text": {
+      "metric": 0,
+      "commit": "57df888b",
+      "reason": "RU settings localized-text mask vs oracle_settings_a.png: title IoU 0.985 >= .95, dialog body 0.956 >= .90; covers default RU rendered text; other 9 languages covered for table data by lang-tables-probe, not pixels",
+      "date": "2026-12-23T12:00:00"
+    },
+    "lang-tables-probe": {
+      "metric": 0,
+      "commit": "57df888b",
+      "reason": "--settings-lang-probe: 10/10 language tables parse with JS Map.set last-wins duplicate semantics (dlgCNY24_Story_Sensei2 last value, entries 4870-4893), 10-language cycle .8/1.2 + restart t9 visibility, EN fallback; added 2026-12-23",
+      "date": "2026-12-23T12:00:00"
     }
   }
 }
