@@ -136,6 +136,16 @@ captures):
   `sq` rich reward line exact inline image size/advance, `is` counters.
   Measured: title d0/.937, desc d1/.856, reward d2/.783, reward number
   d2/.673, counters d1/.911 d1/.932 (thresholds d<=3, IoU>=.55 small digit).
+- `ui-shop-badge` (script gate): native `--shop-tab-badge-probe` vs
+  `oracle_shop_upgrade.png` badges, normalized by button node scale
+  `c=bar_h/190` (OracleShell pointer-fine `un=false` 1.2 vs native mobile
+  `un=true` 1.5 layout factors cancel). Fixed `Dg` placement from top-right
+  to bottom-right `(58,36)*c`, elliptical >=10 frame aspect, icon 65*c, and
+  label `ua(52)*ea.a1/eF` with `-2*c` single-digit shift (old `/100`).
+  Measured normalized dx 57.53/56.75, dy 35.14/34.28, w 58.99/59.28,
+  h 58.99/58.56 (threshold 2.5). Note: `shop_tab_new_count` still uses the
+  port's owned-item approximation instead of JS transient `yj` flags, and
+  PackLabel visibility differs from the oracle pack-seeded default state.
 - BMFont kerning blocks (ru/ja/ko menu + ru settings fonts) are now parsed
   into `font::kernings` and applied by the JS-exact text helper
   (`Qh.print` pair advance); `asset-decoders` hashes them too

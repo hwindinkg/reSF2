@@ -3818,6 +3818,13 @@ FLAG_GATES: list[Gate] = [
     Gate("ui-profile-achiev", "script", ("full",), "harness/ui_state_parity.py", 180,
          parser="uiextra",
          env={"UI_STATE_MODE": "profile-achiev", "SF2_NO_AUDIO": "1"}, solo=True),
+    # Shop tab `Dg` badge geometry+numeric label (JS Dg: centre = button
+    # centre + (58,36)*c, size 65*c, label ua(52)*ea.a1/eF, single-digit -2*c)
+    # normalized against the oracle_shop_upgrade tabs (un=false vs mobile
+    # un=true layout factors cancel via c = bar_h/190).
+    Gate("ui-shop-badge", "script", ("full",), "harness/ui_state_parity.py", 180,
+         parser="uiextra",
+         env={"UI_STATE_MODE": "shop-badge", "SF2_NO_AUDIO": "1"}, solo=True),
     Gate("lang-tables-probe", "gate", ("full",), "--settings-lang-probe", 90,
          parser="langtables", env={"SF2_NO_AUDIO": "1", "SF2_NO_RENDER": "1"}, solo=True),
     # Independent decoder parity (WebP/PNG/DDS pixel-exact vs Pillow); runs

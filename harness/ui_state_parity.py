@@ -170,12 +170,104 @@ def mode_profile_achiev() -> tuple[int, str]:
     return fails, " ".join(parts)
 
 
+def _shop_tab_centers(bar_h: float) -> tuple[list[float], float, float]:
+    c = bar_h / 190.0
+    btn_w = 200.0 * c
+    step = btn_w * 1.2
+    row = btn_w + 4.0 * step
+    cx0 = (1280.0 - row) * 0.5 + btn_w * 0.5
+    cy = 720.0 - bar_h * 0.5
+    return [cx0 + i * step for i in range(5)], cy, c
+
+
+def _red_badges(path: Path) -> list[tuple[float, float, float, float]]:
+    a = np.asarray(Image.open(path).convert("RGB"), dtype=np.int16)
+    m = (a[:, :, 0] > 150) & (a[:, :, 1] < 90) & (a[:, :, 2] < 90)
+    m[:620] = False
+    cols = np.where(m.sum(axis=0) > 0)[0]
+    runs = []
+    st = prev = None
+    for x in cols:
+        if st is None:
+            st = prev = int(x)
+        elif x - prev <= 8:
+            prev = int(x)
+        else:
+            runs.append((st, prev))
+            st = prev = int(x)
+    if st is not None:
+        runs.append((st, prev))
+    out = []
+    for x0, x1 in runs:
+        sub = m[:, x0:x1 + 1]
+        ys, xs = np.where(sub)
+        if len(xs) == 0:
+            continue
+        out.append(((x0 + x1) * 0.5, (float(ys.min()) + float(ys.max())) * 0.5 + 0.0,
+                    float(x1 - x0 + 1), float(ys.max() - ys.min() + 1)))
+    return out
+
+
+def mode_shop_badge() -> tuple[int, str]:
+    oracle = TRACES / "oracle_shop_upgrade.png"
+    if not oracle.is_file():
+        return 1, "missing oracle_shop_upgrade.png"
+    TMP.mkdir(parents=True, exist_ok=True)
+    save_copy = TMP / "shop_badge_save.xml"
+    shutil.copyfile(SAVE, save_copy)
+    shot = TMP / "shop_badge.png"
+    if shot.exists():
+        shot.unlink()
+    rc = run_game([str(RES), str(save_copy), "--shop-tab-badge-probe", "--watchdog", "60",
+                   "--keep-save"], {"SF2_DRAG_SHOT": str(shot)}, timeout=90)
+    if rc != 0 or not shot.is_file():
+        return 1 + int(rc != 0), f"native launch failed rc={rc}"
+    sp = min(720.0 * 0.13, 100.0) * 0.78
+    # Current OracleShell reports pointer:fine (un=false -> Eg.aa factor 1.2);
+    # native uses the shipped mobile `un=true` factor 1.5. Normalize badge
+    # geometry by the button node scale c so the two layouts are comparable:
+    # JS Dg centre = button centre + (58,36)*c, image size = 65*c.
+    tab_o, cy_o, c_o = _shop_tab_centers(sp * 1.2)
+    exp = []
+    for bx, by, bw, bh in _red_badges(oracle):
+        k = min(range(5), key=lambda i: abs(tab_o[i] - bx))
+        exp.append(((bx - tab_o[k]) / c_o, (by - cy_o) / c_o, bw / c_o, bh / c_o))
+    if not exp:
+        return 1, "no red badges in oracle_shop_upgrade.png"
+    ex_dx = sum(e[0] for e in exp) / len(exp)
+    ex_dy = sum(e[1] for e in exp) / len(exp)
+    ex_sz = sum(e[2] for e in exp) / len(exp)
+    ex_sh = sum(e[3] for e in exp) / len(exp)
+    tab_n, cy_n, c_n = _shop_tab_centers(sp * 1.5)
+    nat = _red_badges(shot)
+    if not nat:
+        return 1, "no native badge in --shop-tab-badge-probe shot"
+    bx, by, bw, bh = nat[0]
+    k = min(range(5), key=lambda i: abs(tab_n[i] - bx))
+    dx = (bx - tab_n[k]) / c_n
+    dy = (by - cy_n) / c_n
+    sz = bw / c_n
+    sh = bh / c_n
+    checks = [("dx", dx, ex_dx, 2.5), ("dy", dy, ex_dy, 2.5),
+              ("w", sz, ex_sz, 2.5), ("h", sh, ex_sh, 2.5)]
+    fails = 0
+    parts = []
+    for name, got, want, thr in checks:
+        diff = abs(got - want)
+        if diff > thr:
+            fails += 1
+        parts.append(f"{name}={got:.2f}/{want:.2f}")
+    return fails, " ".join(parts) + " (native/oracle normalized; thr 2.5)"
+
+
 def main() -> int:
     mode = os.environ.get("UI_STATE_MODE", "")
     if mode == "map-survival":
         fails, detail = mode_map_survival()
     elif mode == "profile-achiev":
         fails, detail = mode_profile_achiev()
+    elif mode == "shop-badge":
+        fails, detail = mode_shop_badge()
     else:
         fails, detail = 1, f"unknown UI_STATE_MODE='{mode}'"
     verdict = "PASS" if fails == 0 else "FAIL"

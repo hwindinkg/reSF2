@@ -26725,18 +26725,50 @@ void ShopScreen::render_impl(App& app) {
             // its count from `getCounterValue` (`p.items.T5a(type)`).
             const int badge_n = shop_tab_new_count(app, seen_, t);
             if (badge_n > 0) {
-                const float bsz = tl.btn_h * 0.34f;
-                const float bx = cx + tl.btn_w * 0.30f;
-                const float by = tl.cy - tl.btn_h * 0.30f;
+                // JS `Dg` (L1929558) attached to each `Le` tab button:
+                //   ctor `ba(72); C(71); D(48);`; `ss` ctor then
+                //   `C(node.ya - 13); D(node.ra - 12); ba(65)` -> local
+                //   centre (58,36) relative to the button node origin, icon
+                //   `la(65/fa.x)` = 65x65 local (ellipse keeps source aspect),
+                //   label `Fa(65,65); ua(52); Ia(128)` centre both, white;
+                //   `lk(a)` calls `icon.Ga()/label.Ga()` (centres on the
+                //   badge node) and `label.C(a==1 ? -2 : 0)`. The button node
+                //   scale is `c = bar_h/190` (`Eg.aa`: `c=height/c.y`), so
+                //   the screen badge centre is tab centre + (58,36)*c,
+                //   size 65*c. Old code used top-right `cy - .30*btn_h`,
+                //   square ellipse and `bsz*.55/100` (omitted eF).
+                const float c = tl.btn_h / 190.0f;
+                const float bx = cx + 58.0f * c;
+                const float by = tl.cy + 36.0f * c;
                 const char* bframe = badge_n < 10 ? "notification_circle"
                                                   : "notification_ellipse";
-                if (!try_draw_atlas_button(app, bframe, bx, by, bsz, bsz, 1.0f)) {
-                    draw_flat_button(app, "", bx, by, bsz * 0.9f, bsz * 0.9f, 0.85f, 0.2f,
+                sf2::data::atlas_frame bfr;
+                int btw = 0, bth = 0;
+                unsigned int bgl = 0;
+                const bool bhave =
+                    app.get_atlas_frame(bframe, &bfr, &btw, &bth, &bgl);
+                const float bsw =
+                    (bhave && bfr.source_w > 0) ? static_cast<float>(bfr.source_w)
+                                                : ((bhave && bfr.w > 0) ? static_cast<float>(bfr.w) : 76.0f);
+                const float bsh =
+                    (bhave && bfr.source_h > 0) ? static_cast<float>(bfr.source_h)
+                                                : ((bhave && bfr.h > 0) ? static_cast<float>(bfr.h) : 76.0f);
+                const float bw = 65.0f * c;
+                const float bh = bsh > 0.0f ? bw * (bsh / bsw) : bw;
+                if (!try_draw_atlas_button(app, bframe, bx, by, bw, bh, 1.0f)) {
+                    draw_flat_button(app, "", bx, by, bw * 0.9f, bh * 0.9f, 0.85f, 0.2f,
                                      0.2f, false);
                 }
-                draw_ui_label(app, bx - bsz * 0.5f, by - bsz * 0.28f, bsz, bsz * 0.6f,
-                              std::to_string(badge_n), bsz * 0.55f / 100.0f,
-                              UiAlign::Center, 1.0f, 1.0f, 1.0f);
+                const sf2::data::font* bfont = app.menu_font();
+                if (bfont != nullptr && app.font_texture() != 0) {
+                    const float lcx = bx + (badge_n == 1 ? -2.0f * c : 0.0f);
+                    const float box = 65.0f * c;
+                    draw_js_text_node(app, bfont, app.font_texture(),
+                                      lcx - box * 0.5f, by - box * 0.5f, box, box,
+                                      c, 52.0f * ea_a1(app),
+                                      std::to_string(badge_n), 1, 1, 1.0f, 1.0f,
+                                      1.0f);
+                }
             }
             if (!drawn) {
                 draw_flat_button(app, kShopTabs[t].label, cx, tl.cy, tl.btn_w, tl.btn_h,

@@ -282,10 +282,10 @@ def check_data_parity() -> None:
                     "ui-lang-pixels", "ui-shop-detail-text", "ui-map-texts",
                     "ui-dojo-rail", "ui-hud-texts", "ui-lang-dojo",
                     "ui-profile-tabs", "ui-shop-locked", "ui-map-survival",
-                    "ui-profile-achiev",
+                    "ui-profile-achiev", "ui-shop-badge",
                     "lang-tables-probe", "asset-decoders"}
         check("gate baselines all zero (+ new UI/lang gates)",
-              len(base) == 293 and not nz and required <= set(base),
+              len(base) == 294 and not nz and required <= set(base),
               f"{len(base)} gates, {len(nz)} non-zero")
     except Exception as exc:
         check("gate baselines all zero", False, str(exc))

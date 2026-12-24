@@ -1764,6 +1764,12 @@
       "commit": "49a9df9e",
       "reason": "Profile Achievements row 0 right panel/counters parity (native achiev-probe vs oracle_prof_tab2); fixed Yr title/desc/centre, rich reward inline image size/pen, counter eF/fit (measured d<=2 IoU>=0.67 small digit)",
       "date": "2026-12-23T23:05:00"
+    },
+    "ui-shop-badge": {
+      "metric": 0,
+      "commit": "0722bdae",
+      "reason": "Shop tab Dg badge normalized geometry/label vs oracle_shop_upgrade (dx 57.53/56.75 dy 35.14/34.28 w 58.99/59.28 h 58.99/58.56; fixed top-right->bottom-right (58,36)*c placement, ellipse aspect, ua(52)*ea.a1/eF label)",
+      "date": "2026-12-24T00:30:00"
     }
   }
 }
