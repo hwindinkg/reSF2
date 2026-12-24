@@ -12785,3 +12785,16 @@ Full prior wording of long readiness entries; current status is in SYSTEMS.
 - **Cause** (`core/app/screens.cpp`): `ns.j5` creates `iqa = R.$(248, pieces/Stripe, jw)` with no scaling (natural `fa = 765x114` design units, top-left at `jw` origin) and `hqa = new ea(E.Na(), jw)` with no `ua`/`Ia` call (default white, `fontSize = charset.eF`, `Ia(1)` left/top, box 100x100, no `mk` fit); native instead scaled the stripe to `fr_h`, used `draw_ui_label` with fit/center and `fr_h*.5/100` dark text. Fallback branches used `/100` or ignored parent/`ea.a1` scaling.
 - **Fix**: stripe drawn at `sw*cell_scale x sh*cell_scale` from `cell.J, jw_top` (same alpha as level-locked cell, clipped by existing `Gg` mask), label via `draw_js_text_node(..., ds=cell_scale, font_size=dfont->size, left/top, white, no fit)`; `num_scale = ui_ua_scale(widget_h*.9)`, VS `nscale = ui_ua_scale(80*s)*ea_a1`, `st_scale = ic.scale*hud_c`, shop stat/price fallback scales converted from effect size via `ui_ua_scale`/`ea_a1`.
 - **Verification**: new baseline-0 script gate `ui-shop-discount`: `discprobe=PASS title(d=1,iou=0.942) stat(d=1,iou=0.841) price(d=0,iou=0.946) disc_label(d=1,iou=0.865) disc_stripe(d=4,iou=0.952)`; 296 gates total. Oracle capture used a temporary runner-bundle debug hook to set the live 25% `yf` offer then restored original `sf2.502f0946.js` hash `68939caa...` and runner hashes.
+
+
+### Non-RU localized Map screen + Cc.ln markup unwrap (2026-12-24)
+
+- **Symptom**: French Map `FIGHT` button rendered the literal raw translation markup `<size=90>COMBATTEZ!</size>` instead of `COMBATTEZ!`; non-RU localized screens had no dedicated pixel gate (only settings/Dojo hub were covered).
+- **Cause** (`core/app/screens.cpp` `loc()`): plain keys without `{}`/`%` returned `lang_text(...)` directly, skipping the JS `Cc.ln` post-lookup `Rc` unescape (`{br}`/`&lt;`/`&gt;`) and `<size=\d+>...</size>` unwrap that `loc_na` implements. French `startFight` is the only shipped plain key with a `<size>` wrapper, so it surfaced raw on the Map button.
+- **Fix**: `loc()` routes values containing `<` or `&` (plus `{`/`%`) through `loc_na`, so all translations receive JS `Cc.ln` markup handling.
+- **Verification**: added fresh OracleShell captures `reference/traces/ui/oracle_lang_map_{en,de,fr,ja,ko}.png` (runner SEED CurrentUser Language override, restored hashes) and baseline-0 script gate `ui-lang-map` (`harness/lang_map_parity.py`): localized `menu`, right-panel title/bodyguards/difficulty, `startFight`, bottom zone label. Result `langs=5/5 max_d=3 min_iou=0.862`; 297 gates total.
+
+
+### Non-RU localized Shop detail-panel gate (2026-12-24)
+
+- **Coverage**: added fresh OracleShell captures `reference/traces/ui/oracle_lang_shop_{en,de,fr,ja,ko}.png` (runner SEED CurrentUser Language override, restored hashes) and baseline-0 script gate `ui-lang-shop` (`harness/lang_shop_parity.py`): native `--shop-state-probe` right-panel localized item title/stat/price vs oracle. Result `langs=5/5 max_d=1 min_iou=0.835`; 298 gates total.

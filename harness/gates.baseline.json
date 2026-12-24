@@ -1782,6 +1782,18 @@
       "commit": "8ee356a3",
       "reason": "Controlled 25% WEAPON_KNIVES discount state vs oracle_shop_discount; fixed ns.j5 stripe natural 765x114 cell-scaled + default ea white top-left label (fontSize=eF, no fit), plus fallback scales (num_scale/nscale/st_scale/stat/price/VS). Measured title d1/.942 stat d1/.841 price d0/.946 disc_label d1/.865 disc_stripe d4/.952",
       "date": "2026-12-24T03:00:00"
+    },
+    "ui-lang-map": {
+      "metric": 0,
+      "commit": "246a63e9",
+      "reason": "Non-RU localized Map screen text parity (en/de/fr/ja/ko) vs fresh OracleShell oracle_lang_map_<lang>; fixed loc() plain path to apply JS Cc.ln markup unescape/<size=N> unwrap (fr startFight raw <size=90>COMBATTEZ!</size>). Measured langs 5/5 max_d=3 min_iou=0.862",
+      "date": "2026-12-24T04:00:00"
+    },
+    "ui-lang-shop": {
+      "metric": 0,
+      "commit": "246a63e9",
+      "reason": "Non-RU localized Shop right-panel title/stat/price parity (en/de/fr/ja/ko) vs fresh OracleShell oracle_lang_shop_<lang>. Measured langs 5/5 max_d=1 min_iou=0.835",
+      "date": "2026-12-24T04:10:00"
     }
   }
 }

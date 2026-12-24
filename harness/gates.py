@@ -2287,6 +2287,32 @@ def p_langdojo(text: str) -> tuple[int, str]:
     return fails, m.group(3)
 
 
+def p_langmap(text: str) -> tuple[int, str]:
+    """`harness/lang_map_parity.py`: non-RU localized Map screen text parity
+    (en/de/fr/ja/ko) vs fresh OracleShell captures
+    `reference/traces/ui/oracle_lang_map_<lang>.png`."""
+    import re as _re
+    m = _re.search(r"^\[lang-map\] RESULT (PASS|FAIL) fails=(\d+) \((.*)\)$",
+                   text, _re.M)
+    if not m:
+        raise AnchorMissing("[lang-map] RESULT PASS|FAIL fails=N (detail)")
+    fails = int(m.group(2)) + (0 if m.group(1) == "PASS" else 1)
+    return fails, m.group(3)
+
+
+def p_langshop(text: str) -> tuple[int, str]:
+    """`harness/lang_shop_parity.py`: non-RU localized Shop right-panel text
+    parity (en/de/fr/ja/ko) vs fresh OracleShell captures
+    `reference/traces/ui/oracle_lang_shop_<lang>.png`."""
+    import re as _re
+    m = _re.search(r"^\[lang-shop\] RESULT (PASS|FAIL) fails=(\d+) \((.*)\)$",
+                   text, _re.M)
+    if not m:
+        raise AnchorMissing("[lang-shop] RESULT PASS|FAIL fails=N (detail)")
+    fails = int(m.group(2)) + (0 if m.group(1) == "PASS" else 1)
+    return fails, m.group(3)
+
+
 def p_uihud(text: str) -> tuple[int, str]:
     """Shared top-bar HUD (`draw_za_chrome`) ink/layout gate: fidelity-tour
     map_zone1.png vs oracle_map_zone1.png (same level 1 / money 0 / gems 50
@@ -3244,6 +3270,8 @@ PARSERS = {
   "uidojo": p_uidojo,
   "uihud": p_uihud,
   "langdojo": p_langdojo,
+  "langmap": p_langmap,
+  "langshop": p_langshop,
   "uimap": p_uimap,
   "uiprofile": p_uiprofile,
   "uiextra": p_uiextra,
@@ -3810,6 +3838,17 @@ FLAG_GATES: list[Gate] = [
     # per language with SF2_DOJO_SHOT against OracleShell hub captures).
     Gate("ui-lang-dojo", "script", ("full",), "harness/lang_dojo_parity.py", 300,
          parser="langdojo", env={"SF2_NO_AUDIO": "1"}, solo=True),
+    # Non-RU localized Map screen text parity (en/de/fr/ja/ko): native
+    # `--act-probe map` with Language-tagged save vs fresh OracleShell
+    # `oracle_lang_map_<lang>.png`; locks `loc()` JS Cc.ln markup unwrap
+    # (`<size=90>COMBATTEZ!</size>` fr startFight) and localized map strings.
+    Gate("ui-lang-map", "script", ("full",), "harness/lang_map_parity.py", 300,
+         parser="langmap", env={"SF2_NO_AUDIO": "1"}, solo=True),
+    # Non-RU localized Shop detail-panel parity (en/de/fr/ja/ko): native
+    # `--shop-state-probe` with Language-tagged save vs fresh OracleShell
+    # `oracle_lang_shop_<lang>.png`; locks localized item title/stat/price.
+    Gate("ui-lang-shop", "script", ("full",), "harness/lang_shop_parity.py", 300,
+         parser="langshop", env={"SF2_NO_AUDIO": "1"}, solo=True),
     # Profile tab 0 empty messages + tab 1 Moves title/VIEW button parity
     # (same fidelity-tour captures; locks the gap/title/centre/BB fixes).
     Gate("ui-profile-tabs", "gate", ("full",), "--fidelity-tour", 600,

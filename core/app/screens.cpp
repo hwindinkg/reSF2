@@ -727,7 +727,14 @@ std::string loc(App& app, const std::string& key, const std::string& fallback) {
     }
     const std::string t =
         lang_text(app.res_root(), app.language(), key, fallback);
-    if (t.find('{') != std::string::npos || t.find('%') != std::string::npos) {
+    // JS `Cc.ln` applies the `Rc` unescapes (`{br}`/`&lt;`/`&gt;`) and the
+    // `<size=\d+>...</size>` unwrap to EVERY looked-up string, not only those
+    // with `{}`/`%` placeholders. A plain key whose translation carries
+    // `<size=90>COMBATTEZ!</size>` (fr `startFight`) rendered the raw markup
+    // on the map FIGHT button; route any markup-bearing value through the
+    // formatter (`key` has no `{`/`%` here so `base == key`).
+    if (t.find('{') != std::string::npos || t.find('%') != std::string::npos ||
+        t.find('<') != std::string::npos || t.find('&') != std::string::npos) {
         return loc_na(app, key, fallback);
     }
     return t;

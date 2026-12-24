@@ -156,6 +156,22 @@ captures):
   `ui_ua_scale` with `ea.a1` conversion. Measured: title d1/.942, stat
   d1/.841, price d0/.946 (discounted `37`), discount label d1/.865,
   stripe d4/.952 (4 px right-clip width difference from the shop viewer).
+- `ui-lang-map` (script gate): non-RU localized Map screen parity for
+  en/de/fr/ja/ko: native `--act-probe map` with a `CurrentUser Language`
+  save vs fresh OracleShell `oracle_lang_map_<lang>.png` captures. Checks
+  localized `menu`, right-panel title/bodyguards/difficulty, `startFight`
+  (`FIGHT!`/`KÄMPFT!`/`COMBATTEZ!`/`戦闘開始！`/`결투!`) and bottom zone
+  label. Caught/fixed `loc()` plain-key path bypassing JS `Cc.ln` markup
+  handling: a plain translation carrying `<size=90>COMBATTEZ!</size>` (fr
+  `startFight`) rendered raw markup on the button. Measured langs=5/5,
+  max_d=3, min_iou=0.862 (ko rail; ja bodyguards 0.871; all map text boxes
+  delta <=1 except ko rail 3).
+- `ui-lang-shop` (script gate): non-RU localized Shop right-panel parity
+  for en/de/fr/ja/ko: native `--shop-state-probe` with a `CurrentUser
+  Language` save vs fresh OracleShell `oracle_lang_shop_<lang>.png`. Checks
+  localized item title (`Knives`/`Messer`/`Couteaux`/`ナイフ`/`나이프`), stat
+  value and price plate ink. Measured langs=5/5, max_d=1, min_iou=0.835
+  (ko stat).
 - `ui-map-survival` (script gate): native `--act-probe map` with the exact
   oracle `?battle=Survival` seed vs `oracle_map_surv.png`: node label
   (`Qr` `ua(60)` + `ea.a1/menu_eF` + `Ia(128)` centred), survival labels
