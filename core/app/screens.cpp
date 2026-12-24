@@ -31143,11 +31143,12 @@ void EquipmentScreen::render_impl(App& app) {
             }
         }
         ren.push_clip(cell_l, list_base, cell_w, profile_scroll_h(v));
+        const float moves_bottom = list_base + profile_scroll_h(v);
         for (std::size_t i = 0; i < move_rows_.size(); ++i) {
             const MoveRow& r = move_rows_[i];
             const float ry = row_top + static_cast<float>(i) * row_h;
             if (ry + cell_h <= list_base) continue;   // scrolled above the viewer
-            if (ry + cell_h > v.W) continue;  // clipped (Gg draws only visible)
+            if (ry >= moves_bottom) break;  // below the Gg clip; partial last row draws
             // `es`/`ks` cell hit rect (captured for the `vb.hqb` L2198
             // selection that refreshes the `$r` right panel).
             move_cell_hits_.push_back({cell_l + cell_w * 0.5f, ry + cell_h * 0.5f,

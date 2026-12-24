@@ -2339,6 +2339,19 @@ def p_langdialog(text: str) -> tuple[int, str]:
     return fails, m.group(3)
 
 
+def p_langmoves(text: str) -> tuple[int, str]:
+    """`harness/lang_moves_parity.py`: non-RU localized Profile Moves-tab
+    parity (en/de/fr/ja/ko) vs fresh OracleShell captures
+    `reference/traces/ui/oracle_lang_moves_<lang>.png`."""
+    import re as _re
+    m = _re.search(r"^\[lang-moves\] RESULT (PASS|FAIL) fails=(\d+) \((.*)\)$",
+                   text, _re.M)
+    if not m:
+        raise AnchorMissing("[lang-moves] RESULT PASS|FAIL fails=N (detail)")
+    fails = int(m.group(2)) + (0 if m.group(1) == "PASS" else 1)
+    return fails, m.group(3)
+
+
 def p_uihud(text: str) -> tuple[int, str]:
     """Shared top-bar HUD (`draw_za_chrome`) ink/layout gate: fidelity-tour
     map_zone1.png vs oracle_map_zone1.png (same level 1 / money 0 / gems 50
@@ -3300,6 +3313,7 @@ PARSERS = {
   "langshop": p_langshop,
   "langprofile": p_langprofile,
   "langdialog": p_langdialog,
+  "langmoves": p_langmoves,
   "uimap": p_uimap,
   "uiprofile": p_uiprofile,
   "uiextra": p_uiextra,
@@ -3889,6 +3903,12 @@ FLAG_GATES: list[Gate] = [
     # rich coin/price line, and shared `od.EF(3)`/`AOa` button captions.
     Gate("ui-lang-dialog", "script", ("full",), "harness/lang_dialog_parity.py", 300,
          parser="langdialog", env={"SF2_NO_AUDIO": "1"}, solo=True),
+    # Non-RU localized Profile Moves-tab parity (en/de/fr/ja/ko): native
+    # `--moves-damage-probe` default selection vs fresh OracleShell
+    # `oracle_lang_moves_<lang>.png`; locks localized keys label, selected move
+    # title, SHOW caption and the moves-list region/partial clipped third row.
+    Gate("ui-lang-moves", "script", ("full",), "harness/lang_moves_parity.py", 300,
+         parser="langmoves", env={"SF2_NO_AUDIO": "1"}, solo=True),
     # Profile tab 0 empty messages + tab 1 Moves title/VIEW button parity
     # (same fidelity-tour captures; locks the gap/title/centre/BB fixes).
     Gate("ui-profile-tabs", "gate", ("full",), "--fidelity-tour", 600,
