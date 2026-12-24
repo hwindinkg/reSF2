@@ -20274,9 +20274,14 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
                         glfwPollEvents();
                         app.run_one_frame();
                     }
-                    app.capture_png(".harness/artifacts/shop_confirm.png");
-                    std::fprintf(stdout,
-                                 "[actprobe] captured .harness/artifacts/shop_confirm.png\n");
+                    const char* buy_shot = std::getenv("SF2_SHOP_CONFIRM_SHOT");
+                    const std::string buy_path =
+                        (buy_shot != nullptr && buy_shot[0] != '\0')
+                            ? std::string(buy_shot)
+                            : std::string(".harness/artifacts/shop_confirm.png");
+                    app.capture_png(buy_path);
+                    std::fprintf(stdout, "[actprobe] captured %s\n",
+                                 buy_path.c_str());
                     std::fflush(stdout);
                     // [probe] the "not enough money" notice: drain the coins and
                     // press the price plate again, so `Pa.iwa` fails and the

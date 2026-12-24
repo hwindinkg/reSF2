@@ -1177,39 +1177,120 @@ void draw_ui_wrapped(App& app, float x, float y, float w, float h,
         if (yy + line_step > y + h) break;  // `e > height-jd` -> vn (clip)
         // 1.0f = the `a` param; `fit=false` keeps the wrapped width (the line
         // already fits `w`, so the single-line `Sk` shrink must not re-run).
-        if (ln.find('\x01') == std::string::npos || align != UiAlign::Left) {
-            std::string plain = ln;
-            if (align != UiAlign::Left) {
-                plain.erase(std::remove(plain.begin(), plain.end(), '\x01'), plain.end());
+        if (ln.find('\x01') == std::string::npos) {
+            if (align != UiAlign::Left && font != nullptr && scale > 0.0f) {
+                // JS `Qh.xv` centres/right-aligns by the line's TIGHT ink
+                // bounds `(J+N)/2`, not by the advance measure (the advance
+                // includes side bearings/trailing space and put the confirm
+                // body ~4-5 px left of the oracle).
+                const JsTextInk ink = js_text_ink(*font, ln, scale, false, 0.0f);
+                if (ink.ok) {
+                    float dx = x;
+                    if (align == UiAlign::Center) dx = x + w * 0.5f - (ink.J + ink.N) * 0.5f;
+                    else dx = x + w - ink.N;
+                    draw_ui_label(app, dx, yy, w, line_step, ln, ua_scale,
+                                  UiAlign::Left, r, g, b, alpha,
+                                  /*fit=*/false, line_pad);
+                } else {
+                    draw_ui_label(app, x, yy, w, line_step, ln, ua_scale, align,
+                                  r, g, b, alpha, /*fit=*/false, line_pad);
+                }
+            } else {
+                draw_ui_label(app, x, yy, w, line_step, ln, ua_scale, align, r, g, b,
+                              alpha, /*fit=*/false, line_pad);
             }
-            draw_ui_label(app, x, yy, w, line_step, plain, ua_scale, align, r, g, b,
-                          alpha, /*fit=*/false, line_pad);
         } else {
-            // JS rich-text: text runs interleaved with inline `<image>` sprites.
-            float cx = x;
+            // JS rich-text: text runs interleaved with inline `<image>` sprites
+            // (e.g. the confirm dialog's `50?` line with the gold coin). For
+            // `Ia(2)`/center boxes the whole run list is centred per line by
+            // tight ink bounds, not stripped to plain text.
+            struct WRun { std::string seg; int img; float width; float ink_l; float ink_r; float pen; };
+            std::vector<WRun> runs;
+            float total = 0.0f;
+            float J = 1e30f, N = -1e30f;
             std::size_t p = 0;
+            std::size_t local_img = img_i;
             while (p < ln.size()) {
                 const std::size_t ph = ln.find('\x01', p);
                 const std::string seg =
                     ln.substr(p, ph == std::string::npos ? std::string::npos : ph - p);
                 if (!seg.empty()) {
-                    draw_ui_label(app, cx, yy, w, line_step, seg, ua_scale, UiAlign::Left,
-                                  r, g, b, alpha, /*fit=*/false, line_pad);
+                    const float sw = (font != nullptr && scale > 0.0f)
+                                         ? app.measure_text(*font, seg, scale)
+                                         : 0.0f;
+                    WRun wrn{seg, -1, sw, total, total + sw, total};
                     if (font != nullptr && scale > 0.0f) {
-                        cx += app.measure_text(*font, seg, scale);
+                        const JsTextInk ink = js_text_ink(*font, seg, scale, false, 0.0f);
+                        if (ink.ok) wrn.ink_l = total + ink.J;
+                        if (ink.ok) wrn.ink_r = total + ink.N;
                     }
+                    J = std::min(J, wrn.ink_l);
+                    N = std::max(N, wrn.ink_r);
+                    runs.push_back(wrn);
+                    total += sw;
                 }
                 if (ph == std::string::npos) break;
-                if (img_i < wr.images.size()) {
-                    const RichImage& ri = wr.images[img_i++];
-                    const float size = line_step * (ri.scale > 0.0f ? ri.scale : 1.0f);
-                    const float iy = yy + line_step * 0.5f + ri.y * line_step;
-                    try_draw_atlas_button(app, ri.name, cx + size * 0.5f, iy, size, size,
-                                          1.0f, /*fill=*/false, /*flip_x=*/false,
-                                          /*top_left=*/false);
-                    cx += size;
+                if (local_img < wr.images.size()) {
+                    const RichImage& ri = wr.images[local_img++];
+                    const float rsc = ri.scale > 0.0f ? ri.scale : 1.0f;
+                    // JS `Qh.Zea`: `e = charset.lineHeight * a.scale | 0`
+                    // (integer trunc), then `print` multiplies it by
+                    // `fontSize/eF` (`scale` here); `Kc`/`nha` does NOT scale
+                    // inline images.
+                    const float lh = font != nullptr
+                                         ? static_cast<float>(font->line_height)
+                                         : 0.0f;
+                    const float size = std::trunc(lh * rsc) * scale;
+                    J = std::min(J, total);
+                    N = std::max(N, total + size);
+                    runs.push_back({std::string(), static_cast<int>(local_img - 1), size,
+                                    total, total + size, total});
+                    total += size;
                 }
                 p = ph + 1;
+            }
+            img_i = local_img;
+            float offset = 0.0f;
+            if (align == UiAlign::Center && N > J) {
+                offset = w * 0.5f - (J + N) * 0.5f;
+            } else if (align == UiAlign::Right && N > J) {
+                offset = w - N;
+            }
+            float cx = x + offset;
+            for (const WRun& rn : runs) {
+                if (rn.img >= 0) {
+                    const RichImage& ri = wr.images[static_cast<std::size_t>(rn.img)];
+                    const float size = rn.width;
+                    // JS `Qh.Zea`/`print`: inline image glyph top = line top
+                    // + `jd` (2 design px -> `line_pad`/2 on screen) +
+                    // `mM * k * nodeScale`; `mM = (lineHeight - e)/2 +
+                    // trunc(image.y * e)`. Centring it in `line_step/2` put
+                    // the gold coin ~5 px too high.
+                    const float rsc = ri.scale > 0.0f ? ri.scale : 1.0f;
+                    const float lh_img = font != nullptr
+                                             ? static_cast<float>(font->line_height)
+                                             : 0.0f;
+                    const float e_img = std::trunc(lh_img * rsc);
+                    const float mM = (lh_img - e_img) * 0.5f +
+                                     std::trunc(ri.y * e_img);
+                    const float pad_px = line_pad >= 0.0f ? line_pad : 2.0f * scale;
+                    const float img_top = yy + pad_px + mM * scale;
+                    try_draw_atlas_button(app, ri.name, cx + rn.ink_l + size * 0.5f,
+                                          img_top + size * 0.5f, size, size, 1.0f,
+                                          /*fill=*/false, /*flip_x=*/false,
+                                          /*top_left=*/false);
+                } else if (!rn.seg.empty()) {
+                    // `draw_ui_label(Left)` puts the first glyph's ink at
+                    // `x + penOffset`; `rn.ink_l` ALREADY includes that offset
+                    // (`js_text_ink` with pad=0). Drawing at `rn.ink_l` added
+                    // the side bearing a second time and pushed the line's
+                    // `50?` right by `2*offset` (ko gap 24 px too wide, icon
+                    // 12 px left). Draw at the run PEN (`rn.pen=total`).
+                    draw_ui_label(app, cx + rn.pen, yy,
+                                  rn.ink_r - rn.ink_l + 2.0f, line_step, rn.seg,
+                                  ua_scale, UiAlign::Left, r, g, b, alpha,
+                                  /*fit=*/false, line_pad);
+                }
             }
         }
         yy += line_step;
@@ -10839,11 +10920,12 @@ OdLayout od_layout(float md) {
     o.btn_h = kOdBtnH * o.panel.c;
     o.btn_w = kOdBtnW * o.panel.c;
     // `od.layout` L1898 `Cd.D(a + Cd.node.qa()/2)`: `Cd` is the plate
-    // CONTAINER, whose measured height is the `Bb` SPRITE's frame (222 design,
-    // `sliced.*.json` btnDark), not the logical `Bb.qa()` = 125. Proven on the
-    // oracle: with `a=300` the face centre reads 553.4 px on both, and the `Rx`
-    // rail (below, `a + qa`) at 605.7 px is the oracle's 601..610 band.
-    o.btn_cy = o.sy(o.a + kOdPlateH * 0.5f);  // `Cd.D(a+Cd.node.qa()/2)`
+    // CONTAINER; its measured height is the `Bb` sprite box: art height 222
+    // design * node scale `Pb(125)/112` = 247.77. The old code used 222 for
+    // both the button centre and the `Rx` rail, putting the confirm plates
+    // ~6 px high and the bottom rail ~12 px high vs OracleShell.
+    constexpr float kOdPlateArtH = kOdPlateH * (125.0f / 112.0f);  // 247.77
+    o.btn_cy = o.sy(o.a + kOdPlateArtH * 0.5f);  // `Cd.D(a+Cd.node.qa()/2)`
     o.body_w = kOdBodyW * o.panel.c;
     o.body_x = o.sx(kOdBodyX);  // `f.C(this.DG?-100:0)`
     o.body_y = o.sy(-o.md * 0.5f);  // `Ne.D(-Md/2)`
@@ -10857,7 +10939,7 @@ OdLayout od_layout(float md) {
     // `Cd.ra` is the container centre (`a + qa/2`) and the rail is CENTRED on
     // its bottom edge (`Ga()`), i.e. `a + qa` = `a + 222`. It used `kOdBtnH`
     // (the logical 125) and cut through the plate face.
-    o.div2_y = o.sy(o.a + kOdPlateH);                 // `Rx.D(Cd.node.ra+b)`
+    o.div2_y = o.sy(o.a + kOdPlateArtH);              // `Rx.D(Cd.node.ra+b)`
     return o;
 }
 
@@ -10918,10 +11000,16 @@ std::string dialog_line_text(App& app, const EngineDialog& d, const std::string&
             s.replace(p, from.size(), to);
         }
     };
-    rep(text, "<image>level</image>", "<image y=-0.1 s=0.6>level</image>");
-    rep(text, "<image>energy</image>", "<image y=0.2>energy</image>");
-    rep(text, "<image>ruby</image>", "<image s=0.8>ruby</image>");
-    rep(text, "<image>gold</image>", "<image s=0.8>gold</image>");
+    // JS only `uj.sqb` (Multiline/Stranger 290 rows) rewrites these inline
+    // image tags to `s=0.8`/`y=..`; `ph`/`sn` (confirm dialogs) use `Y.na`'s
+    // default `<image>` scale 1. Applying the 0.8 shrink globally made the
+    // confirm dialog's gold coin ~0.8x (native 56 px vs oracle 70).
+    if (dialog_scrolls_all_lines(d.type)) {
+        rep(text, "<image>level</image>", "<image y=-0.1 s=0.6>level</image>");
+        rep(text, "<image>energy</image>", "<image y=0.2>energy</image>");
+        rep(text, "<image>ruby</image>", "<image s=0.8>ruby</image>");
+        rep(text, "<image>gold</image>", "<image s=0.8>gold</image>");
+    }
     // JS `uj.sqb` L81427 strips the `<color=#..>` span markers (the colour is
     // applied by `dialog_color_tag` at the draw site).
     for (;;) {
@@ -11484,7 +11572,8 @@ int quest_dialog_row_hit_index(App& app, const EngineDialog& d, double x, double
 
 namespace {
 void draw_dialog_plate(App& app, const std::string& text, const std::string& color,
-                       bool primary, float cx, float cy, float w, float h) {
+                       bool primary, float cx, float cy, float w, float h,
+                       float forced_fs = -1.0f, float design_w = 600.0f) {
     // JS `Bb`: the sprite's ART box is `xc(600) x fa.y(222)` scaled by the node
     // scale `Pb(125)` = 125/112, i.e. 669.6 x 247.8 design; the LAYOUT box used
     // for placement/hit-tests is `width(600) x qa()(125)`. Passing the layout
@@ -11502,8 +11591,14 @@ void draw_dialog_plate(App& app, const std::string& text, const std::string& col
     // restores the old box for A/B.
     static const bool plate_old_w =
         std::getenv("SF2_PLATE_OLD_W") != nullptr;
-    const float art_w = plate_old_w ? 600.0f * kBbNodeScale * art_c : w;
-    const float art_h = kOdPlateH * art_c;
+    // JS `Bb`: `Y.xc(600)` sets the sprite local width 600 and `Pb(125)`
+    // scales the whole Bb node by 125/112; both the sprite width and its
+    // 222-high art box therefore scale by `kBbNodeScale` on screen. The
+    // measured OracleShell confirm plate face is 260x58 (native without the
+    // node scale was 233x52).
+    const float art_w = plate_old_w ? 600.0f * kBbNodeScale * art_c
+                                    : w * kBbNodeScale;
+    const float art_h = kOdPlateH * kBbNodeScale * art_c;
     // [FIX plate height — measured] The art height is the sprite's OWN height
     // scaled by the od layout factor only; multiplying it by `Pb(125)`/112 as
     // well made every dialog plate 11% too tall. Measured on `dojo_sensei`
@@ -11514,7 +11609,7 @@ void draw_dialog_plate(App& app, const std::string& text, const std::string& col
     // `SF2_PLATE_OLD_H=1` restores the old art box for A/B.
     static const bool plate_old_h =
         std::getenv("SF2_PLATE_OLD_H") != nullptr;
-    const float art_h_draw = plate_old_h ? kOdPlateH * kBbNodeScale * art_c : art_h;
+    const float art_h_draw = art_h;
     if (!(load_sliced_atlas(app) &&
           draw_bb_plate(app, quest_button_frame(color, primary), cx, cy,
                         art_w, art_h_draw, 1.0f, false))) {
@@ -11529,10 +11624,36 @@ void draw_dialog_plate(App& app, const std::string& text, const std::string& col
     // (measured on `dojo_sensei`: oracle ink 115x32 vs the port's 56x16, a
     // clean 2x). Size the box/font from the plate's own design height (125).
     const float cap_c = h > 0.0f ? h / 125.0f : 1.0f;      // design -> screen
-    const float cap_box = 106.4f * (125.0f / 112.0f) * cap_c;
-    const float cap_ua = dialog_text_ua_scale(app, 106.4f * (125.0f / 112.0f)) * cap_c;
-    draw_ui_rich_line_centered(app, cx, w, cy - cap_box * 0.5f, cap_box,
-                               loc(app, text, text), cap_ua, 0.12f, 0.09f, 0.06f);
+    // JS `Bb.V` (L60070-60079): `b = (Y.za()-80)*.8` = 416, `label.Fa(b,
+    // 106.4); label.ua(106.4); label.mk(); label.Ga();` with `Ia(128)` and
+    // `CF(true)` (cap clip), inside the Bb node scale `Pb(125)/112`. The old
+    // path ran `draw_ui_rich_line_centered`'s line-height fit, which shrank the
+    // caption ~0.79x (native CANCEL 110 px vs oracle 139).
+    const sf2::data::font* cf = app.menu_font();
+    if (cf != nullptr && app.font_texture() != 0 && cf->size > 0) {
+        const float cap_ds = kBbNodeScale * cap_c;
+        const float authored_fs = 106.4f * ea_a1(app);
+        // JS `Bb.V`: `b=(Y.za()-80)*.8` (Y.za() is the plate layout width:
+        // 600 for a two/three row, 650 for a lone primary).
+        const float box_w = std::max(1.0f, (design_w - 80.0f) * 0.8f);
+        const float fit_fs = forced_fs > 0.0f
+                                 ? forced_fs
+                                 : js_fit_single_line_font_size(
+                                       cf, loc(app, text, text), box_w, 106.4f,
+                                       authored_fs, /*cap_clip=*/true);
+        draw_js_text_node(app, cf, app.font_texture(),
+                          cx - (box_w * 0.5f) * cap_ds,
+                          cy - 53.2f * cap_ds, box_w * cap_ds,
+                          106.4f * cap_ds, cap_ds, fit_fs,
+                          loc(app, text, text), 1, 1, 0.184f, 0.145f, 0.106f,
+                          1.0f, /*cap_clip=*/true);
+    } else {
+        draw_ui_rich_line_centered(app, cx, w, cy - 53.2f * kBbNodeScale * cap_c,
+                                   106.4f * kBbNodeScale * cap_c,
+                                   loc(app, text, text),
+                                   dialog_text_ua_scale(app, 106.4f), 0.184f, 0.145f,
+                                   0.106f);
+    }
 }
 
 // One plate of the dialog's button row. `slot` is the `He.dhb` L1061 index
@@ -11626,8 +11747,13 @@ QuestDialogRow quest_dialog_row(App& app, const EngineDialog& d,
             }
         } else {
             const DialogKind dk = dialog_kind(d.type);
+            // JS `ph`/`sn` extend the base `od` and never call `Od.rI`; they
+            // keep `od.EF(3)`'s symmetric `±(width/2 + 32)` placement, like
+            // the 340/370 bases. Applying the 280/290 `rI` constants shifted
+            // the confirm plates ~102 px right.
             const bool base340 =
-                dk == DialogKind::kVe340 || dk == DialogKind::kVn370;
+                dk == DialogKind::kVe340 || dk == DialogKind::kVn370 ||
+                dk == DialogKind::kOd350 || dk == DialogKind::kOd40;
             // `rI` L1948: exactly one primary (`Rb`) and one secondary (`Kb`).
             QuestDialogPlate& prim = r.plates[primary ? 0 : 1];
             if (base340) {
@@ -11706,8 +11832,22 @@ void draw_dialog_backdrop(sf2::render::Renderer& ren, float alpha) {
 
 // `Vc` (L1900): `Fa(1560,160)`, `C(-780)`, `ua(152)`, colour `Z.W6`.
 void draw_dialog_title(App& app, const OdLayout& L, const std::string& title) {
-    draw_ui_label(app, L.title_x, L.title_y, L.title_w, L.title_h, loc(app, title, title),
-                  0.98f, UiAlign::Center, 0.404f, 0.243f, 0.141f);
+    // JS `Vc` (L1900): `Fa(1560,160); C(-780); ua(152); Ia(128)` inside the
+    // `od` node scale `panel.c`; `ua` applies `ea.a1` then divides by the
+    // active font eF. The old hardcoded 0.98 ignored both eF and `ea.a1`.
+    const std::string text = loc(app, title, title);
+    const sf2::data::font* f = app.menu_font();
+    const unsigned int tex = app.font_texture();
+    if (f != nullptr && tex != 0 && f->size > 0 && L.panel.c > 0.0f) {
+        const float fs = 152.0f * ea_a1(app);
+        if (draw_js_text_node(app, f, tex, L.title_x, L.title_y, L.title_w,
+                              L.title_h, L.panel.c, fs, text, 1, 1, 0.404f,
+                              0.243f, 0.141f, 1.0f)) {
+            return;
+        }
+    }
+    draw_ui_label(app, L.title_x, L.title_y, L.title_w, L.title_h, text, 0.98f,
+                  UiAlign::Center, 0.404f, 0.243f, 0.141f);
 }
 
 // The `Od`/`Ve`/`tn` scroll-end rails (sf2.502f0946.js L1000/L1913/L1944):
@@ -11744,6 +11884,11 @@ bool draw_dialog_portrait(App& app, const EngineDialog& d, const OdLayout& L) {
 // `<Button Text>` (`He.Rib` L1057). Frames come from the slot's `Color`.
 void draw_dialog_buttons(App& app, const EngineDialog& d, const DialogAnim& anim) {
     const QuestDialogRow row = quest_dialog_row(app, d, anim);
+    std::string captions[3];
+    float design_ws[3] = {600.0f, 600.0f, 600.0f};
+    float eff_fs[3] = {0.0f, 0.0f, 0.0f};
+    const sf2::data::font* cf = app.menu_font();
+    const float a1 = ea_a1(app);
     for (int i = 0; i < row.count; ++i) {
         const QuestDialogPlate& p = row.plates[i];
         std::string caption = p.slot == 1 ? app.quest_engine().dialog_button_text() : p.text;
@@ -11754,7 +11899,39 @@ void draw_dialog_buttons(App& app, const EngineDialog& d, const DialogAnim& anim
         // `Text="Empty1Param{?Item[Unlimited_Energy].RealPrice}"` (`Empty1Param`
         // = "{0}"), so without this the caption showed the raw key + query.
         if (!caption.empty()) caption = dialog_line_text(app, d, caption);
-        draw_dialog_plate(app, caption, p.color, p.primary, p.cx, p.cy, p.w, p.h);
+        captions[i] = caption;
+        const float panel_c = p.h / kOdBtnH;
+        design_ws[i] = panel_c > 0.0f ? p.w / panel_c : kOdBtnW;
+        if (cf != nullptr && cf->size > 0) {
+            const float authored_fs = 106.4f * a1;
+            const float box_w = std::max(1.0f, (design_ws[i] - 80.0f) * 0.8f);
+            eff_fs[i] = js_fit_single_line_font_size(
+                cf, loc(app, caption, caption), box_w, 106.4f, authored_fs,
+                /*cap_clip=*/true);
+        }
+    }
+    // JS `od.EF(3)` L61812: with two plates active (`Rb` primary + `Kb`
+    // secondary) it calls `Rb.AOa(Kb)`, which computes the SMALLER of the two
+    // fitted label font sizes and re-runs `ea.ua(smaller)` on BOTH labels.
+    // `ea.ua` multiplies by `ea.a1` again, so ja/ko/ru labels shrink by a
+    // second 0.8 (e.g. de KAUFEN adopts ABBRECHEN's 99.52 fit; ja both drop to
+    // 84.12*0.8 = 67.29). The port fitted each plate independently and missed
+    // the shared size.
+    bool has_primary = false, has_secondary = false;
+    for (int i = 0; i < row.count; ++i) {
+        if (row.plates[i].slot == 1) has_primary = true;
+        if (row.plates[i].slot == 0) has_secondary = true;
+    }
+    if (row.count == 2 && has_primary && has_secondary && eff_fs[0] > 0.0f &&
+        eff_fs[1] > 0.0f) {
+        const float shared = std::min(eff_fs[0], eff_fs[1]) * a1;
+        eff_fs[0] = shared;
+        eff_fs[1] = shared;
+    }
+    for (int i = 0; i < row.count; ++i) {
+        const QuestDialogPlate& p = row.plates[i];
+        draw_dialog_plate(app, captions[i], p.color, p.primary, p.cx, p.cy, p.w,
+                          p.h, eff_fs[i], design_ws[i]);
     }
 }
 
@@ -12000,11 +12177,18 @@ void draw_confirm_dialog(App& app, sf2::render::Renderer& ren, const EngineDialo
     draw_dialog_title(app, L, d.title);
     const float body_w = (exit_layout ? 1100.0f : 950.0f) * L.panel.c;
     const float body_x = L.sx(exit_layout ? -550.0f : -475.0f);
-    const float body_h = std::min(550.0f * L.panel.c, L.body_h);
+    // JS `ph.kb` never calls `mk()`: overflow lines still draw even past the
+    // 550-du box height (fr wraps the currency line onto line 4). Use the
+    // measured Md plus a margin instead of clipping at min(550*c, Md*c).
+    const float body_h = std::max(550.0f * L.panel.c, L.body_h) +
+                         8.0f * L.panel.c;
+    // JS `ph.kb.Ia(2)` / `sn.kb.Ia(2)` = centre-x only (top vertical), so
+    // every body line is centred in the 950/1100 box; the port drew it
+    // left-aligned.
     draw_ui_wrapped(app, body_x, L.body_y, body_w, body_h,
                     dialog_page_body(app, d),
-                    dialog_text_ua_scale(app, 125.0f) * L.panel.c, UiAlign::Left,
-                    0.12f, 0.09f, 0.06f, 0.9f, 1.0f, 2.0f * L.panel.c);
+                    dialog_text_ua_scale(app, 125.0f) * L.panel.c, UiAlign::Center,
+                    0.184f, 0.145f, 0.106f, 0.9f, 1.0f, 2.0f * L.panel.c);
     draw_dialog_buttons(app, d, anim);
 }
 
@@ -24748,7 +24932,11 @@ bool ShopScreen::open_buy_confirm(App& app, const CatalogItem& bit, bool ruby,
     std::string body = loc(app, "dlgBuyMessage", "Are you sure you want to buy this?");
     body += "\n<image>";
     body += ruby ? "ruby" : "gold";
-    body += "</image> ";
+    // JS `dlgCurrencyQuestion{"+a+"}{"+price+"}"` -> `<image>gold</image>50?`
+    // (the translation template is `{0}{1}?` with NO separator; the old
+    // trailing space widened the coin+price line and shifted the coin left:
+    // native 570..635 vs oracle 575..639).
+    body += "</image>";
     body += shop_format_number(price);
     body += "?";
     buy_dlg_->lines.push_back(body);
@@ -30303,7 +30491,16 @@ void EquipmentScreen::render_impl(App& app) {
         const sf2::data::font* tf = app.menu_font();
         if (tf == nullptr || app.font_texture() == 0) return;
         const float d = yr_rc.width() * 0.2f;  // `d = b*.2`
-        const float fs = d * ea_a1(app);
+        const float authored_fs = d * ea_a1(app);
+        // JS `Tm`: `Fa(b, d); ua(d); mk();` -- `mk()` runs `Bg.Sk` fit so a
+        // long localized title shrinks to the box (en fits at authored size;
+        // de/fr/ja/ko titles are wider and must shrink, cap-clipped `CF(true)`).
+        float fit_fs = js_fit_single_line_font_size(tf, txt, yr_rc.width(), d,
+                                                   1024.0f, /*cap_clip=*/true);
+        // JS `Bg.Sk`/`uYa` binary-searches an INTEGER `Qh.fontSize` (the
+        // authored size stays untouched when it already fits: en).
+        fit_fs = std::floor(fit_fs);
+        const float fs = std::min(authored_fs, fit_fs);
         draw_js_text_node(app, tf, app.font_texture(), yr_rc.J,
                           yr_rc.P + yr_rc.height() * 0.1f, yr_rc.width(), d,
                           1.0f, fs, txt, 1, 1, 0.184f, 0.145f, 0.106f, 1.0f,
@@ -31394,14 +31591,22 @@ void EquipmentScreen::render_impl(App& app) {
             // `Gg.ba` (L1885) centres the cell list: `uz = (size.y - qa)/2`;
             // the scroller offset (`ei.node.ra`) shifts it once dragged.
             const float list_base = v.P + kFgRailFrac * v.width();
+            const float list_bottom = list_base + profile_scroll_h(v);
             const float sy = list_scroll_[kProfileTabAchiev].count >= 0
                                  ? list_scroll_[kProfileTabAchiev].y
                                  : profile_list_top(v, 400.0f, 130.0f) - list_base;
             float yy = list_base + sy;
+            // `Gg`/scroller viewport mask (same clip as the seal list below):
+            // JS draws every cell and lets the scroller mask clip the last
+            // partially visible row; the old `yy + cell_h > v.W` break omitted
+            // the visible third row entirely (oracle profile shows it clipped
+            // at the bottom edge, native drew blank parchment).
+            ren.push_clip(profile_list_left(v), list_base,
+                          profile_list_w(v), profile_scroll_h(v));
             for (std::size_t ri = 0; ri < achiev_rows_.size(); ++ri) {
                 const AchievRow& r = achiev_rows_[ri];
                 if (yy + cell_h <= list_base) { yy += row_h; continue; }
-                if (yy + cell_h > v.W) break;
+                if (yy >= list_bottom) break;
                 const float cy = yy + cell_h * 0.5f;
                 sf2::render::Renderer& rr = app.renderer();
                 // `hs`/`is` cell band: JS draws NO row plate on the achievements
@@ -31446,10 +31651,19 @@ void EquipmentScreen::render_impl(App& app) {
                 // instead of under its middle (measured on the `profile_tab2`
                 // crops: oracle "0/1" centred ~663 px, port at ~597 px).
                 const float pbx = e_x;
-                const float pbh_pre = 9.0f;
-                const float pby = cy - 4.0f - pbh_pre;  // `D(c - uH.qa())`
                 const float pbw = std::max(40.0f, x1 - cell_h * 0.2f - pbx);
-                const float pbh = 9.0f;
+                // JS `is.ba` uses `Uf.kf(a)` -> node scale `a / fa.x`, and
+                // `Uf.qa() = fa.y * node.Eb`: the empty bar frame is 380x38
+                // (profile atlas), so the rendered bar height is `pbw * 38/380`
+                // (~16-17 px here, not the old fixed 9), and `D(c - qa)` puts
+                // its top at the cell centre minus that height (old cy-13/9px
+                // drew a thin, low bar vs oracle).
+                const float pbh = pbw * (38.0f / 380.0f);
+                // `is.ba`: `c=b/2; uH.D(c - uH.qa())` in cell-local coords
+                // (`b=130` design), where `qa()` is the raw frame height 38
+                // (screen scaling comes from the cell node, cell_h/130).
+                // The old `cy - pbh` put the bar 11 px low vs oracle.
+                const float pby = cy - cell_h * (38.0f / 130.0f);
                 // JS `is.ba` / `is.D1a`: `uy.D(c*.8)` (box top = cell top +
                 // `0.4*cell_h`), `Fa(a, b*.4)` box height `cnt_h`, `ua(b*.4)`
                 // (`ea.ua` -> `*ea.a1`), `Ia(2)` horizontal centre only, `mk()`
@@ -31490,6 +31704,7 @@ void EquipmentScreen::render_impl(App& app) {
                 }
                 yy += row_h;
             }
+            ren.pop_clip();
         }
         // `zr=Yr` info panel (L2196 `zr.Pn(c)`): the selected achievement's
         // title (`as.le` L2210) + description (`as.le.V(Y.na(a.description))`)
@@ -31635,8 +31850,15 @@ void EquipmentScreen::render_impl(App& app) {
                                 ++im;
                                 p = ph + 1;
                             }
-                            const float sx = yr_rc.J + yr_rc.width() * 0.5f -
-                                             (J + N) * 0.5f;
+                            // JS `sq.x5(10)` (My=10): `Qh.xv` rounds the
+                            // horizontal centre shift to the nearest 10 local
+                            // units (`Math.round(d/10)*10`); localized reward
+                            // labels have different widths, so the unrounded
+                            // port shift was off by up to 4 px (en/fr).
+                            const float rdx =
+                                yr_rc.width() * 0.5f - (J + N) * 0.5f;
+                            const float sx = yr_rc.J +
+                                             std::floor(rdx / 10.0f + 0.5f) * 10.0f;
                             for (const Run& rn : runs) {
                                 if (rn.img >= 0) {
                                     const RichImage& ri =
@@ -33685,7 +33907,12 @@ bool run_quest_dialog_selfcheck(App& app) {
         // at `a=300` the plate face centre is 360+411*c = 553.4 px (capture
         // 527..579, centre 553) and the `Rx` rail at a+222 = 605.7 px (capture
         // band 601..610). With 62.5 both would sit 23/45 px high.
-        const float expect_btn_cy = cy + (300.0f + kOdPlateH * 0.5f) * c;
+        // Measured OracleShell `ph.layout` on the buy confirm: `Cd.node.qa()`
+        // = 247.767857 (= 222 * Bb node scale 125/112; `Rb.node.Eb=1.11607`),
+        // NOT the unscaled 222. `Cd.D(a + qa/2)` and `Rx.D(Cd.ra + qa/2)` both
+        // use that measured height.
+        const float kExpectPlateQa = kOdPlateH * (125.0f / 112.0f);
+        const float expect_btn_cy = cy + (300.0f + kExpectPlateQa * 0.5f) * c;
         std::fprintf(stdout,
                      "[dlgverify][d12] btn_cy=%.3f expect=%.3f (a=%.1f plate_h=%.1f "
                      "c=%.4f)\n",
@@ -33693,10 +33920,10 @@ bool run_quest_dialog_selfcheck(App& app) {
                      static_cast<double>(l550.a), static_cast<double>(kOdPlateH),
                      static_cast<double>(c));
         std::fflush(stdout);
-        dlg_case("D12 button y = a + 222/2 (`Cd.D(a+Cd.node.qa()/2)`, qa=btnDark 222)",
+        dlg_case("D12 button y = a + qa/2 (`Cd.D(a+Cd.node.qa()/2)`, qa=222*125/112)",
                  std::fabs(l550.btn_cy - expect_btn_cy) < 1e-3f);
-        dlg_case("D12 `Rx` rail y = a + 222 (`Rx.D(Cd.node.ra+qa/2)`)",
-                 std::fabs(l550.div2_y - (cy + (300.0f + kOdPlateH) * c)) < 1e-3f);
+        dlg_case("D12 `Rx` rail y = a + qa (`Rx.D(Cd.node.ra+qa/2)`, qa=222*125/112)",
+                 std::fabs(l550.div2_y - (cy + (300.0f + kExpectPlateQa) * c)) < 1e-3f);
         dlg_case("D12 body top = -Md/2 (`Ne.D(-Md/2)`)",
                  std::fabs(l550.body_y - (cy - 275.0f * c)) < 1e-3f);
         dlg_case("D12 body box is 900 wide at design x -100 (D4/L1953-1954)",

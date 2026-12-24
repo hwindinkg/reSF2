@@ -2313,6 +2313,32 @@ def p_langshop(text: str) -> tuple[int, str]:
     return fails, m.group(3)
 
 
+def p_langprofile(text: str) -> tuple[int, str]:
+    """`harness/lang_profile_parity.py`: non-RU localized Profile (Achievement
+    tab) text parity (en/de/fr/ja/ko) vs fresh OracleShell captures
+    `reference/traces/ui/oracle_lang_profile_<lang>.png`."""
+    import re as _re
+    m = _re.search(r"^\[lang-profile\] RESULT (PASS|FAIL) fails=(\d+) \((.*)\)$",
+                   text, _re.M)
+    if not m:
+        raise AnchorMissing("[lang-profile] RESULT PASS|FAIL fails=N (detail)")
+    fails = int(m.group(2)) + (0 if m.group(1) == "PASS" else 1)
+    return fails, m.group(3)
+
+
+def p_langdialog(text: str) -> tuple[int, str]:
+    """`harness/lang_dialog_parity.py`: non-RU localized Shop buy-confirm
+    dialog text parity (en/de/fr/ja/ko) vs fresh OracleShell captures
+    `reference/traces/ui/oracle_lang_dialog_<lang>.png`."""
+    import re as _re
+    m = _re.search(r"^\[lang-dialog\] RESULT (PASS|FAIL) fails=(\d+) \((.*)\)$",
+                   text, _re.M)
+    if not m:
+        raise AnchorMissing("[lang-dialog] RESULT PASS|FAIL fails=N (detail)")
+    fails = int(m.group(2)) + (0 if m.group(1) == "PASS" else 1)
+    return fails, m.group(3)
+
+
 def p_uihud(text: str) -> tuple[int, str]:
     """Shared top-bar HUD (`draw_za_chrome`) ink/layout gate: fidelity-tour
     map_zone1.png vs oracle_map_zone1.png (same level 1 / money 0 / gems 50
@@ -3272,6 +3298,8 @@ PARSERS = {
   "langdojo": p_langdojo,
   "langmap": p_langmap,
   "langshop": p_langshop,
+  "langprofile": p_langprofile,
+  "langdialog": p_langdialog,
   "uimap": p_uimap,
   "uiprofile": p_uiprofile,
   "uiextra": p_uiextra,
@@ -3849,6 +3877,18 @@ FLAG_GATES: list[Gate] = [
     # `oracle_lang_shop_<lang>.png`; locks localized item title/stat/price.
     Gate("ui-lang-shop", "script", ("full",), "harness/lang_shop_parity.py", 300,
          parser="langshop", env={"SF2_NO_AUDIO": "1"}, solo=True),
+    # Non-RU localized Profile Achievement-tab parity (en/de/fr/ja/ko): native
+    # `--achiev-probe` with Language-tagged save vs fresh OracleShell
+    # `oracle_lang_profile_<lang>.png`; locks localized title fit, description
+    # block and reward/counter layout.
+    Gate("ui-lang-profile", "script", ("full",), "harness/lang_profile_parity.py", 300,
+         parser="langprofile", env={"SF2_NO_AUDIO": "1"}, solo=True),
+    # Non-RU localized Dialog (shop buy-confirm) parity (en/de/fr/ja/ko):
+    # native `--act-probe shopflash --hidden` with Language-tagged save vs fresh
+    # OracleShell `oracle_lang_dialog_<lang>.png`; locks localized title, body
+    # rich coin/price line, and shared `od.EF(3)`/`AOa` button captions.
+    Gate("ui-lang-dialog", "script", ("full",), "harness/lang_dialog_parity.py", 300,
+         parser="langdialog", env={"SF2_NO_AUDIO": "1"}, solo=True),
     # Profile tab 0 empty messages + tab 1 Moves title/VIEW button parity
     # (same fidelity-tour captures; locks the gap/title/centre/BB fixes).
     Gate("ui-profile-tabs", "gate", ("full",), "--fidelity-tour", 600,

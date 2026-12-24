@@ -199,8 +199,9 @@ SYSTEMS: list[tuple[str, list[tuple[str, bool]]]] = [
          "item tabs (`ui-shop-tabs`), shop tab badge geometry (`ui-shop-badge`), "
          "controlled shop pack/new-item state (`ui-shop-pack-state`), shop "
          "discount stripe/label+price (`ui-shop-discount`), map Survival "
-         "panel (`ui-map-survival`), and non-RU localized Map/Shop screens "
-         "(`ui-lang-map`, `ui-lang-shop`, en/de/fr/ja/ko); fixed a family of "
+         "panel (`ui-map-survival`), and non-RU localized Map/Shop/Profile/"
+         "Dialog screens (`ui-lang-map`, `ui-lang-shop`, `ui-lang-profile`, "
+         "`ui-lang-dialog`, en/de/fr/ja/ko); fixed a family of "
          "hardcoded px/100 text-scaling/layout bugs + added BMF kerning "
          "2026-12-23; still NO strict pixel parity for fight/full pause/results "
          "backgrounds, `ui-pixel-pairs` is only a coarse 10-screen 16x9 bound "
@@ -301,7 +302,10 @@ SYSTEMS: list[tuple[str, list[tuple[str, bool]]]] = [
          "rows/back bbox delta <=1 px, dil2 IoU min 0.861; `ui-settings-text` "
          "RU) and BMFont kerning is parsed/hashed (22/22 exact); the Dojo hub "
          "HUD + localized nav rail are gated in all 10 languages "
-         "(`ui-lang-dojo`); other localized screens remain pixel-ungated", False),
+         "(`ui-lang-dojo`); en/de/fr/ja/ko Map, Shop, Profile (Achievements) "
+         "and shop buy-confirm Dialog are ink/layout gated (`ui-lang-map`, "
+         "`ui-lang-shop`, `ui-lang-profile`, `ui-lang-dialog`); other "
+         "localized screens/states remain pixel-ungated", False),
     ]),
     ("Harness & verification", [
         # `--full` is GREEN as of 2026-11-17: the one red gate was

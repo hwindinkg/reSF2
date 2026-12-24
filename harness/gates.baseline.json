@@ -1794,6 +1794,18 @@
       "commit": "246a63e9",
       "reason": "Non-RU localized Shop right-panel title/stat/price parity (en/de/fr/ja/ko) vs fresh OracleShell oracle_lang_shop_<lang>. Measured langs 5/5 max_d=1 min_iou=0.835",
       "date": "2026-12-24T04:10:00"
+    },
+    "ui-lang-profile": {
+      "metric": 0,
+      "commit": "worktree",
+      "reason": "Non-RU localized Profile Achievement-tab text parity (en/de/fr/ja/ko) vs fresh OracleShell oracle_lang_profile_<lang>; fixed title fit at authored 1024/fit floor, reward x5(10) rounding. Measured langs 5/5 max_d=1 min_iou=0.827",
+      "date": "2026-12-24T14:50:00"
+    },
+    "ui-lang-dialog": {
+      "metric": 0,
+      "commit": "worktree",
+      "reason": "Non-RU localized Shop buy-confirm dialog parity (en/de/fr/ja/ko) vs fresh OracleShell oracle_lang_dialog_<lang>; fixed localized title ua/a1, body center/tight ink/rich image, od.EF(3) shared AOa(min) button font, and removed stray space after inline gold coin. Measured langs 5/5 max_d=2 min_iou=0.876",
+      "date": "2026-12-24T14:50:00"
     }
   }
 }
