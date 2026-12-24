@@ -142,6 +142,7 @@ struct CatalogItem {
     // -> `K.T(c.Mn)`, `.RecieveBonus` -> `K.T(c.Ip)` (`cdb` L978).
     int recieve_gold = 0;   // RecieveGold
     int recieve_bonus = 0;  // RecieveBonus
+    int silent_recieve = 0; // SilentRecieve (JS gU; 0 = can be marked new)
     bool shop_hide = false; // ShopHide="1" (not offered in the shop)
     bool hidden = false;    // Hidden="1"
     bool paid = false;      // PaidItem="Paid"/"SuperPaid" (premium-only)

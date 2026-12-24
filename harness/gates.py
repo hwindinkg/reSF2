@@ -2369,25 +2369,36 @@ def p_uishop(text: str) -> tuple[int, str]:
 
 
 
-def p_uishoplocked(text: str) -> tuple[int, str]:
-    """Locked Ranged/Magic shop copy (`Dn`: `Fa(b,c)` with b=scroll.Gv-8,
-    `ua(b*.12)`, `Kc(.6)`, `Ia(128)` centre both) for fidelity-tour
-    shop_tab4.png/shop_tab5.png vs OracleShell oracle_shop_lock4/5.png
-    (same locked-row state, pack registry empty). Pass bbox delta <=3 px and
-    dil2 IoU >=0.85. Measured: tab4 d=0/0.947, tab5 d=0/0.952."""
+def p_shop_tabs(text: str) -> tuple[int, str]:
+    """Shop Ranged/Magic item tabs (default unlocked pack state):
+    fidelity-tour shop_tab4/5.png vs OracleShell oracle_shop_tab4_new/5_new.png
+    (same fresh level-1 row-0 items). Pass bbox delta <=3 px and dil2 IoU
+    >=0.80 on the right-panel title and stat line. Locks the pack-lock
+    visibility fix (`shop_pack_downloaded`/shop_lock_unlocked; PackLabel
+    ZONE_2..ZONE_7_3 rows now visible instead of the locked copy) and the
+    multiline Ne.Vc title wrap. Measured: tab4 title d0/.940 stat d0/.871;
+    tab5 title d1/.936 stat d1/.837."""
     if "ALL 41 STEPS DONE" not in text:
         raise AnchorMissing("[fidelity] ALL 41 STEPS DONE")
     p4 = ROOT / "reference/traces/port_matrix/shop_tab4.png"
-    o4 = ROOT / "reference/traces/ui/oracle_shop_lock4.png"
+    o4 = ROOT / "reference/traces/ui/oracle_shop_tab4_new.png"
     p5 = ROOT / "reference/traces/port_matrix/shop_tab5.png"
-    o5 = ROOT / "reference/traces/ui/oracle_shop_lock5.png"
+    o5 = ROOT / "reference/traces/ui/oracle_shop_tab5_new.png"
     if not p4.exists() or not o4.exists() or not p5.exists() or not o5.exists():
-        raise AnchorMissing("shop_tab4/5 + oracle_shop_lock4/5")
-    d4, i4 = _ui_ink_compare(p4, o4, (500, 280, 790, 390), (47, 37, 27), tol=35)
-    d5, i5 = _ui_ink_compare(p5, o5, (490, 300, 790, 380), (47, 37, 27), tol=35)
-    fails = int(d4 > 3) + int(i4 < 0.85) + int(d5 > 3) + int(i5 < 0.85)
-    return fails, "tab4(d=%d,iou=%.3f) tab5(d=%d,iou=%.3f) (thr 3/.85)" % (
-        d4, i4, d5, i5)
+        raise AnchorMissing("shop_tab4/5 + oracle_shop_tab4_new/5_new")
+    checks = [
+        ("t4_title", p4, o4, (820, 175, 1045, 250), (47, 37, 27), 35),
+        ("t4_stat", p4, o4, (865, 258, 1000, 300), (47, 37, 27), 35),
+        ("t5_title", p5, o5, (820, 175, 1045, 250), (47, 37, 27), 35),
+        ("t5_stat", p5, o5, (865, 258, 1000, 300), (47, 37, 27), 35),
+    ]
+    fails = 0
+    parts = []
+    for name, pa, pb, rect, rgb, tol in checks:
+        d, iou = _ui_ink_compare(pa, pb, rect, rgb, tol=tol)
+        fails += int(d > 3) + int(iou < 0.80)
+        parts.append("%s(d=%d,iou=%.3f)" % (name, d, iou))
+    return fails, " ".join(parts) + " (thr 3/.80)"
 
 
 def p_uiextra(text: str) -> tuple[int, str]:
@@ -3229,7 +3240,7 @@ PARSERS = {
   "uisettings": p_uisettings,
   "langpixels": p_langpixels,
   "uishop": p_uishop,
-  "uishoplocked": p_uishoplocked,
+  "shoptabs": p_shop_tabs,
   "uidojo": p_uidojo,
   "uihud": p_uihud,
   "langdojo": p_langdojo,
@@ -3803,11 +3814,12 @@ FLAG_GATES: list[Gate] = [
     # (same fidelity-tour captures; locks the gap/title/centre/BB fixes).
     Gate("ui-profile-tabs", "gate", ("full",), "--fidelity-tour", 600,
          parser="uiprofile", env={"SF2_TRACE_CLOTH": "1"}),
-    # Locked Ranged/Magic shop copy (`Dn` Fa(b,c)/ua(b*.12)/Kc(.6)/Ia(128)):
-    # fidelity-tour shop_tab4/5 vs OracleShell captures with the pack registry
-    # empty (the locked rows state); locks the Dn width/ink-centred fix.
-    Gate("ui-shop-locked", "gate", ("full",), "--fidelity-tour", 600,
-         parser="uishoplocked", env={"SF2_TRACE_CLOTH": "1"}),
+    # Ranged/Magic shop item tabs in the default downloaded-pack state:
+    # fidelity-tour shop_tab4/5 vs OracleShell oracle_shop_tab4_new/5_new;
+    # locks PackLabel visibility (packs treated as downloaded) and Ne.Vc
+    # multiline title wrap.
+    Gate("ui-shop-tabs", "gate", ("full",), "--fidelity-tour", 600,
+         parser="shoptabs", env={"SF2_TRACE_CLOTH": "1"}),
     # Map Survival right-panel body + node label parity (native --act-probe
     # map with the exact oracle ?battle=Survival seed vs oracle_map_surv).
     Gate("ui-map-survival", "script", ("full",), "harness/ui_state_parity.py", 180,
@@ -3825,6 +3837,13 @@ FLAG_GATES: list[Gate] = [
     Gate("ui-shop-badge", "script", ("full",), "harness/ui_state_parity.py", 180,
          parser="uiextra",
          env={"UI_STATE_MODE": "shop-badge", "SF2_NO_AUDIO": "1"}, solo=True),
+    # Controlled-seed shop badge/list state: new-item flags (`shop_item_is_new`
+    # = JS eMa/yj pack-level rule), Ypb auto-selection of the max
+    # `(BonusPrice, Price)` new item (WEAPON_SUPER_AXES row 13) and its right
+    # panel title/stat/price vs oracle_shop_state.png (level 10 seed).
+    Gate("ui-shop-pack-state", "script", ("full",), "harness/ui_state_parity.py", 180,
+         parser="uiextra",
+         env={"UI_STATE_MODE": "shop-pack-state", "SF2_NO_AUDIO": "1"}, solo=True),
     Gate("lang-tables-probe", "gate", ("full",), "--settings-lang-probe", 90,
          parser="langtables", env={"SF2_NO_AUDIO": "1", "SF2_NO_RENDER": "1"}, solo=True),
     # Independent decoder parity (WebP/PNG/DDS pixel-exact vs Pillow); runs

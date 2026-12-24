@@ -8616,6 +8616,45 @@ void battle_rewards_probe(const std::string& battle_name, const std::string& zon
 // after `load_catalog`; declared here so the live `Uv` filter can reuse it.
 std::vector<CatalogItem> load_full_catalog(App& app);
 
+// JS `GOa`/`UOa` (L165900-166470): every downloaded pack's label is added
+// to `p.o.R$` via `vq(label, true)`; `HJ(a)` then treats a non-empty
+// `PackLabel` as unlocked iff `R$.contains(label)`. The offline port ships
+// the same 20 PlatformID=3 packs that OracleShell seeds in `SF2Packs`
+// (`reference/runner/index.html`), so emulate that downloaded-pack set here.
+bool shop_pack_downloaded(const std::string& label) {
+    static const std::set<std::string> kPacks = {
+        "ZONE_2", "ZONE_3", "ZONE_4", "ZONE_5", "ZONE_6", "ZONE_IM",
+        "ZONE_7", "ZONE_7_2", "ZONE_7_3", "MODELS", "ZONE_RAID", "ASIAN",
+        "CLANS", "TACTICS", "CONFIGS", "ANIMATIONS", "EVENT_FALL_24",
+        "FUNGUS_SET", "VERSIONAL_ASSETS", "ZONE_1"};
+    return kPacks.find(label) != kPacks.end();
+}
+
+// JS `p.o.HJ(a)` (L267): empty label = unlocked; otherwise `Uga(a)` =
+// `R$.contains(a)` (save `<Shop><Lock>` rows + downloaded pack labels).
+bool shop_lock_unlocked(const WarriorSave& w, const std::string& label) {
+    if (label.empty()) return true;
+    return w.shop_lock_contains(label) || shop_pack_downloaded(label);
+}
+
+// JS `eMa`/`Ir` (L163821/L314588): an item is marked NEW (`yj`) when it is
+// active (`!ShopHide`), not hidden, its lock is unlocked (`HJ`), its required
+// level equals the player level (`xf == bb()`), and `SilentRecieve == 0`.
+bool shop_item_is_new(const WarriorSave& w, const CatalogItem& ci) {
+    if (ci.hidden || ci.shop_hide) return false;
+    // `yj` on a fresh shop boot comes from `Jrb(packLabel, bb())` when the
+    // downloaded pack label is added to `p.o.R$`; empty-lock items are not
+    // marked (fresh level-1 Weapons are lockless and must show NO badge, as
+    // in OracleShell `oracle_shop_l1.png`). Pack-unlocked rows at the
+    // player's level are NEW (controlled level-10 capture badges 2,2,1,1).
+    if (ci.pack_label.empty()) return false;
+    if (!shop_lock_unlocked(w, ci.pack_label)) return false;
+    const int req = ci.has_level ? ci.level : 0;
+    if (req != w.level) return false;
+    if (ci.silent_recieve != 0) return false;
+    return true;
+}
+
 std::vector<CatalogItem> shop_visible_items(const std::vector<CatalogItem>& all,
                                             const WarriorSave& w) {
     // [dev] cheat-panel "Открыть весь магазин" (`DevFlags::unlock_shop`): the
@@ -8644,7 +8683,7 @@ std::vector<CatalogItem> shop_visible_items(const std::vector<CatalogItem>& all,
             //   `PackLabel` (item `lock`) not yet unlocked (`vq` -> `R$.add`)
             //   hides the row (the fresh save has an empty `R$`);
             //   `Scb()` L167xxx = `S5 ? p.o.xa.Qj(name)!=null : false`.
-            if (!ci.pack_label.empty() && !w.shop_lock_contains(ci.pack_label)) {
+            if (!ci.pack_label.empty() && !shop_lock_unlocked(w, ci.pack_label)) {
                 continue;
             }
             if (ci.single_time_buy) {
@@ -23189,11 +23228,15 @@ int shop_tab_new_count(App& app, const WarriorSave& w, int tab) {
     if (tab < 0 || tab >= kShopTabCount) return 0;
     const std::string type = kShopTabs[tab].type;
     int n = 0;
+    // JS `p.items.T5a(type)` (L159444) counts `yj` flags; `Jrb`/`Ryb`/`eMa`
+    // (L163674-163821) mark an item new when it is active (`!ShopHide`),
+    // not hidden, its lock is unlocked (`HJ`), its required level equals
+    // the player level (`b == a.xf`), and `SilentRecieve == 0` (`Ir`).
+    // The old port required `w.has_item(name)`, which was wrong (badges
+    // appear for catalog rows at the player's level, not owned items).
     for (const CatalogItem& ci : load_full_catalog(app)) {
         if (ci.type != type) continue;
-        if (ci.hidden) continue;           // `isActive`
-        if (!w.has_item(ci.name)) continue;  // `p.o.HJ(a.lock)`
-        if (ci.level != w.level) continue;   // `b == a.xf`
+        if (!shop_item_is_new(w, ci)) continue;
         ++n;
     }
     return n;
@@ -23231,7 +23274,10 @@ ShopRect shop_price_rect(const ShopLayout& sl, int slot) {
     const float cy0 = rp.P + by;
     const float ch0 = rp.height() - 2.0f * by;
     const float bpad = cw0 * 0.05f;
-    const float bh = 112.0f * pscale;
+    // JS `Ne.ba`: `e.kf(a)` -> node scale `a / Y.za()` = `cw0/600`; `Bb.qa()`
+    // = `112 * Eb`, so the layout height is `112*cw0/600` (not
+    // `112*pscale`; pscale is the panel background scale, ~14% larger).
+    const float bh = 112.0f * (cw0 / 600.0f);
     // JS `Ne.ba` L93295-93304: `c = a*0.05; d = b - c*3;` then for every
     // ACTIVE button from the last: `e.D(d); d -= e.qa() + c`. `D` is the
     // button CENTRE (`Bb` calls `Ga()`), so the bottom plate's centre is
@@ -25777,19 +25823,60 @@ ShopScreen::ShopScreen(ScreenManager& mgr) : Screen(mgr, "Shop") {
                          hover_);
             std::fflush(stdout);
         } else {
-            // JS `Oa` ctor opens on the EQUIPPED item of the tab, not the first
-            // row (reported: "the shop opens the first item instead of the
-            // equipped one"). `Oa.f5`'s auto-select (`usb`) then keeps it.
+            // JS `Oe.usb()` (L2331339): `Ypb` first picks the NEW (`yj`)
+            // item with the largest `(BonusPrice, Price)`; only when none is
+            // new does `Spb` pick the equipped/owned item; else row0.
             const std::vector<std::size_t> rows = shop_tab_rows(app(), items_, 0);
+            auto focus_row = [&](int r) {
+                // JS `Oe.SA`/`Gg.jj(r, 0)` -> `oNa`: scroll offset
+                // `-cells[r].ra + uz` (uz = (list_h - cell_h)/2) so the
+                // selected cell sits at the list centre; without this the
+                // update auto-select band reverted to row 0 next frame.
+                const ShopLayout sl0 = shop_layout(0);
+                const float uz = (sl0.list_h - sl0.cell_h) * 0.5f;
+                scroll_y_ = uz - static_cast<float>(r) * sl0.cell_step;
+                scroll_target_ = scroll_y_;
+                scroll_tab_ = tab_;
+                scroll_count_ = static_cast<int>(rows.size());
+                auto_sel_row_ = r;
+                auto_sel_pending_ = false;
+            };
+            int best_new = -1;
             for (std::size_t r = 0; r < rows.size(); ++r) {
-                if (items_[rows[r]].name == w.weapon) {
-                    hover_ = static_cast<int>(r);
-                    sel_ = static_cast<int>(r);
-                    std::fprintf(stdout,
-                                 "[shop] initial selection = equipped '%s' (row %zu)\n",
-                                 w.weapon.c_str(), r);
-                    std::fflush(stdout);
-                    break;
+                const CatalogItem& ci = items_[rows[r]];
+                if (!shop_item_is_new(w, ci)) continue;
+                if (best_new < 0 ||
+                    items_[rows[static_cast<std::size_t>(best_new)]].bonus_price <
+                        ci.bonus_price ||
+                    (items_[rows[static_cast<std::size_t>(best_new)]].bonus_price ==
+                         ci.bonus_price &&
+                     items_[rows[static_cast<std::size_t>(best_new)]].price <
+                         ci.price)) {
+                    best_new = static_cast<int>(r);
+                }
+            }
+            if (best_new >= 0) {
+                hover_ = best_new;
+                sel_ = best_new;
+                focus_row(best_new);
+                std::fprintf(stdout,
+                             "[shop] initial selection = new '%s' (row %d)\n",
+                             items_[rows[static_cast<std::size_t>(best_new)]].name.c_str(),
+                             best_new);
+                std::fflush(stdout);
+            } else {
+                // JS `Spb`: equipped item of the tab, else row0.
+                for (std::size_t r = 0; r < rows.size(); ++r) {
+                    if (items_[rows[r]].name == w.weapon) {
+                        hover_ = static_cast<int>(r);
+                        sel_ = static_cast<int>(r);
+                        focus_row(static_cast<int>(r));
+                        std::fprintf(stdout,
+                                     "[shop] initial selection = equipped '%s' (row %zu)\n",
+                                     w.weapon.c_str(), r);
+                        std::fflush(stdout);
+                        break;
+                    }
                 }
             }
         }
@@ -27162,28 +27249,20 @@ void ShopScreen::render_impl(App& app) {
         const float title_h = tfont * 1.5f;
         const std::string title_name = item_display_name(app, *sel_it);
         const sf2::data::font* title_font = app.menu_font();
-        float title_fs = tfont * ea_a1(app);
-        if (title_font != nullptr && title_font->size > 0) {
-            auto fits = [&](float fs) {
-                const float kd = fs / static_cast<float>(title_font->size);
-                const JsTextInk ink = js_text_ink(*title_font, title_name, kd,
-                                                  /*cap_clip=*/true);
-                if (!ink.ok) return true;
-                return (ink.N - ink.J) <= cw0 &&
-                       (ink.W - ink.P) <= (title_h - 4.0f);
-            };
-            if (!fits(title_fs)) {
-                float lo = 6.0f, hi = std::min(1024.0f, title_fs);
-                for (int it = 0; it < 24; ++it) {
-                    const float mid = (lo + hi) * 0.5f;
-                    if (fits(mid)) lo = mid; else hi = mid;
-                }
-                title_fs = lo;
-            }
+        // JS `Ne.Vc`: `Fa(a, c+c/2)` with `c=a*.2`, `ua(c)`, `rd(true)`,
+        // `Kc(.5)`, `CF(true)`, `Ia(128)` centre both, `mk()` -> multiline
+        // wrap/fit (the old single-line fit shrank/would not wrap long names
+        // like "Крюки разорителя", which the original renders on two lines).
+        if (title_font != nullptr && title_font->size > 0 &&
+            !draw_js_wrapped_centered(app, cx0, ty, cw0, title_h, title_name,
+                                      ui_ua_scale(app, tfont), 0.5f, 0.184f,
+                                      0.145f, 0.106f, 1.0f,
+                                      /*cap_clip=*/true)) {
+            const float title_fs = tfont * ea_a1(app);
             draw_js_text_node(app, title_font, app.font_texture(), cx0, ty,
                               cw0, title_h, 1.0f, title_fs, title_name, 1, 1,
                               0.184f, 0.145f, 0.106f, 1.0f, /*cap_clip=*/true);
-        } else {
+        } else if (title_font == nullptr) {
             draw_ui_label(app, cx0, ty, cw0, tfont, title_name, 0.85f,
                           UiAlign::Center, 0.184f, 0.145f, 0.106f);
         }
@@ -27640,8 +27719,13 @@ void ShopScreen::render_impl(App& app) {
             // row; `fi.Gr` (L2273) fills each layer with `fi.Z7a(value)` — the
             // `v.Ova` (`Mv` L604556) `<ItemLimits>` ratio for the player level.
             {
-                const float bxx = cx0 + stat_h * 1.1f;
-                const float bww = cw0 - stat_h * 1.1f - 8.0f;
+                // JS `fi.ba` L72971-72992: `icon.zf(b)` (square attributes
+                // source 110x110 -> icon width b), `vH.ba(a-icon.za(), b*.4)`,
+                // `vH.C(icon.za())` -> bar x = cx0 + stat_h, width =
+                // cw0 - stat_h (the old 1.1*stat_h and -8 shortened/shifted
+                // the bar; 1.1 belongs only to the value label `Mb.C`).
+                const float bxx = cx0 + stat_h;
+                const float bww = cw0 - stat_h;
                 const float bh2 = stat_h * 0.4f;
                 const float byy = row_y + stat_h - bh2;
                 // `os.background` = `parametersBar/bar_0` (L2268); fall back to
@@ -27771,7 +27855,12 @@ void ShopScreen::render_impl(App& app) {
         // buttons stack up from `d=b-c*3`, each `e.kf(a)` (full content width)
         // (`Ne.ba` L2249).
         const float bpad = cw0 * 0.05f;
-        const float bh = 112.0f * pscale;
+        // `Bb.kf(cw0)` = node scale `cw0 / 600` (`Y.za()` = 600 after
+        // `Bb.xc(600)`); `qa=112*eb`, art box `600*eb x 222*eb = cw0 x 222*eb`.
+        const float eb = cw0 / 600.0f;
+        const float bh = 112.0f * eb;
+        const float plate_bw = cw0;
+        const float plate_bh = 222.0f * eb;
         // `Ne.ba` L93296 `d = b - c*3` — the bottom plate's CENTRE (no extra
         // half-plate: the old `- bh*0.5` raised the whole stack by 17 px).
         const float byy0 = cy0 + ch0 - bpad * 3.0f;
@@ -27824,26 +27913,17 @@ void ShopScreen::render_impl(App& app) {
         const float avail_a = shop_detail_buy_available(*sel_it, seen_.level) ? 1.0f : 0.7f;
         auto draw_price_plate = [&](int slot, const char* icon, std::int64_t value) {
             const float py = byy0 - static_cast<float>(slot) * (bh + bpad);
-            // `Cd` plate: the 9-slice ART box, not the face box (`bh` is the
-            // JS `qa()` layout height = 112*Eb; the `btnWhite`/`btnGreen`
-            // frame's visible face is ~49% of its height). Passing `bh` drew a
-            // half-height plate (the reported squashed shop buttons).
-            const float plate_bh = bh / 0.49f;
-            const float plate_bw = cw0 + 0.919f * bh;
             if (!(load_sliced_atlas(app) &&
                   draw_bb_plate(app, "btnGreen", cx0 + cw0 * 0.5f, py, plate_bw,
                                 plate_bh, avail_a))) {
                 draw_flat_button(app, "", cx0 + cw0 * 0.5f, py, cw0, bh, 0.30f * avail_a,
                                  0.62f * avail_a, 0.30f * avail_a, false);
             }
-            // JS `Qf.V` L77506-77518 centres the icon+label pair inside the
-            // plate: the icon is `zf(89.6)` (its HEIGHT in the button's design
-            // units) with its centre at `-(label_w/2)*1.1`, and the label's
-            // centre at `+(icon_w/2)*1.1`. The port pinned the icon at
-            // `cx0+30` and left-aligned the number at `cx0+56`, ~40 px left of
-            // the oracle.
-            const float eb = bh / 112.0f;     // the plate's node scale (`kf`)
-            const float icon_h = 89.6f * eb;  // `icon.zf(89.6)`
+            // JS `Qf.V` L77506-77518: label `Fa(a.x*.75, a.y)` with authored
+            // `ua(106.4)`, `mk()` cap-clipped fit, `Ga()` centre; icon
+            // `zf(89.6)` local height; icon centre `-(label_tight_w/2)*1.1`,
+            // label centre `+(icon_w/2)*1.1` (all under button node scale eb).
+            const float icon_h = 89.6f * eb;
             float nat_w = icon_h, nat_h = icon_h;
             {
                 sf2::data::atlas_frame pfr;
@@ -27857,21 +27937,35 @@ void ShopScreen::render_impl(App& app) {
             }
             const float icon_w = nat_h > 0.0f ? icon_h * (nat_w / nat_h) : icon_h;
             const std::string ptxt = shop_format_number(value);
-            // The oracle's price digits measure 35x23 px in the plate
-            // (shop_tab1: "50" at x 936..970, y 474..496); the port drew
-            // 63x33 (ua 0.9). 0.9 * 23/33 = 0.63 matches the HEIGHT; the
-            // residual width (44 vs 35) is a typeface difference, the same
-            // class as the timer-font finding.
-            const float label_scale = 0.555f;  // oracle ink 35x23 = port 35x23 (tab1), 33x22 vs 32x21 (tab2)
-            const float label_w = app.measure_text_px(ptxt, label_scale);
+            const sf2::data::font* pf = app.menu_font();
+            float fs = 106.4f * ea_a1(app);
+            float label_tw = 0.0f;
+            if (pf != nullptr && pf->size > 0) {
+                fs = js_fit_single_line_font_size(pf, ptxt, 312.0f, 106.4f, fs,
+                                                  /*cap_clip=*/true);
+                const JsTextInk ink = js_text_ink(*pf, ptxt, fs / pf->size, true);
+                label_tw = ink.ok ? (ink.N - ink.J) * eb : 0.0f;
+            }
+            if (label_tw <= 0.0f) {
+                label_tw = app.measure_text_px(ptxt, 0.555f);
+            }
             const float pcx = cx0 + cw0 * 0.5f;
-            const float icon_cx = pcx - (label_w * 0.5f) * 1.1f;
+            const float icon_cx = pcx - (label_tw * 0.5f) * 1.1f;
             const float label_cx = pcx + (icon_w * 0.5f) * 1.1f;
             try_draw_atlas_button(app, icon, icon_cx, py, icon_w, icon_h, avail_a, false,
                                   false);
-            draw_ui_label(app, label_cx - label_w * 0.5f, py - 15.0f, label_w + 2.0f,
-                          30.0f, ptxt, label_scale, UiAlign::Left, 0.184f * avail_a,
-                          0.145f * avail_a, 0.106f * avail_a);
+            if (pf != nullptr && app.font_texture() != 0) {
+                const float lw = 312.0f * eb;
+                const float lh = 106.4f * eb;
+                draw_js_text_node(app, pf, app.font_texture(), label_cx - lw * 0.5f,
+                                  py - lh * 0.5f, lw, lh, eb, fs, ptxt, 1, 1,
+                                  0.184f, 0.145f, 0.106f, avail_a,
+                                  /*cap_clip=*/true);
+            } else {
+                draw_ui_label(app, label_cx - label_tw * 0.5f, py - 15.0f,
+                              label_tw + 2.0f, 30.0f, ptxt, 0.555f, UiAlign::Left,
+                              0.184f * avail_a, 0.145f * avail_a, 0.106f * avail_a);
+            }
         };
         int slot = 0;
         // JS `Ne.Op` L93467-93488 dispatches by the item TYPE:
@@ -27890,8 +27984,6 @@ void ShopScreen::render_impl(App& app) {
                               sel_it->type == "RaidItemPack";
         if (real_money && !raid_row) {
             const float py = byy0;
-            const float plate_bh = bh / 0.49f;
-            const float plate_bw = cw0 + 0.919f * bh;
             if (!(load_sliced_atlas(app) &&
                   draw_bb_plate(app, "btnGreen", cx0 + cw0 * 0.5f, py, plate_bw,
                                 plate_bh, avail_a))) {

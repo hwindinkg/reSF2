@@ -8456,24 +8456,56 @@ static int run_nav_badge_probe(App& app) {
     return (seed ? (counts[2] > 0) : true) ? 0 : 1;
 }
 
-static int run_shop_tab_badge_probe(App& app) {
-
+static int run_shop_tab_badge_probe(App& app, bool state_only = false) {
+    if (state_only) {
+        // `--shop-state-probe`: default Shop screen for controlled seed captures.
+        glfwHideWindow(app.renderer().window());
+        app.screens().push_immediate(make_screen(app.screens(), kScreenShop));
+        app.set_headless_frames(1);
+        for (int i = 0; i < 12; ++i) {
+            glfwPollEvents();
+            app.run_one_frame();
+        }
+        std::fprintf(stdout, "[shopstate] settled screen=%d\n",
+                     static_cast<int>(app.screens().current_id()));
+        try {
+            const sf2::app::WarriorSave w = app.save().load();
+            std::fprintf(stdout, "[shopstate] tab_badges=%d,%d,%d,%d,%d\n",
+                         sf2::app::shop_tab_new_count(app, w, 0),
+                         sf2::app::shop_tab_new_count(app, w, 1),
+                         sf2::app::shop_tab_new_count(app, w, 2),
+                         sf2::app::shop_tab_new_count(app, w, 3),
+                         sf2::app::shop_tab_new_count(app, w, 4));
+        } catch (const std::exception&) {
+        }
+        std::fflush(stdout);
+        if (const char* shot = std::getenv("SF2_DRAG_SHOT")) {
+            app.capture_png(shot);
+            std::fprintf(stdout, "[shopstate] shot %s\n", shot);
+            std::fflush(stdout);
+        }
+        return 0;
+    }
     // --- `--shop-tab-badge-probe`: the tab `Dg` badge --------------------
     glfwHideWindow(app.renderer().window());
-    // `eMa` L6879: a row counts when the player OWNS it and its required
-    // level equals the player's -> seed such a weapon at level 1.
+    // JS `T5a`/`eMa` (L159444/L163821): a row counts as new when it is an
+    // active, visible item whose PackLabel is a downloaded pack, required
+    // level equals the player level, and SilentRecieve == 0. Seed the player
+    // level to the first such Weapon (ownership is irrelevant; the old probe
+    // wrongly required an owned level-1 weapon, which has an empty lock).
     std::string seed;
     int seeded_level = 0;
     for (const sf2::app::CatalogItem& ci : sf2::app::load_full_catalog(app)) {
-        if (ci.type != "Weapon" || ci.hidden) continue;
-        if (ci.level != 1) continue;
+        if (ci.type != "Weapon" || ci.hidden || ci.shop_hide) continue;
+        if (ci.pack_label.empty() || ci.silent_recieve != 0) continue;
+        if (!ci.has_level || ci.level <= 0) continue;
         seed = ci.name;
         seeded_level = ci.level;
         break;
     }
     try {
         sf2::app::WarriorSave w = app.save().load();
-        w.level = 1;
+        w.level = seeded_level > 0 ? seeded_level : 1;
         bool have = false;
         for (const auto& oi : w.items) {
             if (oi.name == seed) have = true;
@@ -9421,6 +9453,8 @@ bool map_difficulty_probe_mode = false;  // --map-difficulty-probe
     // --shop-tab-badge-probe: the `Dg` badge on the shop tab strip
     // (`ss.getCounterValue` L94764 + `Eg.GU` L77829 + `Dg.lk` L77711).
     bool shop_tab_badge_probe = false;
+    // --shop-state-probe: settle the Shop on its default Weapon tab without modifying the save (controlled seed captures).
+    bool shop_state_probe = false;
     // --nav-badge-probe: the `za` nav-row badges (`Mma`/`bM` L82543-82550).
     bool nav_badge_probe = false;
     // --survival-hit-probe: one CLEAN player hit in a Survival fight - the
@@ -9711,6 +9745,7 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
         {"--shop-discount-probe", &shop_discount_probe},
         {"--shop-payment-probe", &shop_payment_probe},
         {"--shop-tab-badge-probe", &shop_tab_badge_probe},
+    {"--shop-state-probe", &shop_state_probe},
         {"--nav-badge-probe", &nav_badge_probe},
         {"--survival-hit-probe", &survival_hit_probe},
         {"--evade-probe", &evade_probe},
@@ -13646,8 +13681,8 @@ bool restart_probe = false;  // [probe] the player's clip-restart teleport
     } else if (nav_badge_probe) {
         return run_nav_badge_probe(app);
 
-    } else if (shop_tab_badge_probe) {
-        return run_shop_tab_badge_probe(app);
+    } else if (shop_tab_badge_probe || shop_state_probe) {
+        return run_shop_tab_badge_probe(app, shop_state_probe);
 
     } else if (shop_payment_probe) {
         // --- `--shop-payment-probe`: the Ne.Op payment plate ---------------

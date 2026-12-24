@@ -320,6 +320,7 @@ std::vector<CatalogItem> parse_item_catalog(const std::string& xml_text) {
         // JS `xb(a.attributes.get("RecieveGold"/"RecieveBonus"))` (L164808/164852).
         ci.recieve_gold = sf2::data::xml_attr_int(item, "RecieveGold", 0);
         ci.recieve_bonus = sf2::data::xml_attr_int(item, "RecieveBonus", 0);
+        ci.silent_recieve = sf2::data::xml_attr_int(item, "SilentRecieve", 0);
         ci.shop_hide = attr_bool_str(item.attribute("ShopHide").value());
         ci.hidden = attr_bool_str(item.attribute("Hidden").value());
         ci.paid_item =

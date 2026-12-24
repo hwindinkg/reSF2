@@ -1747,12 +1747,6 @@
       "reason": "Profile tab 0 empty messages + tab 1 Moves title/VIEW caption parity vs oracle_prof_tab0/1; fixed profile_layout gap width, Yr inset/title, exact ink-centred multiline, Bb VIEW geometry (measured d<=1 IoU>=0.94)",
       "date": "2026-12-23T23:05:00"
     },
-    "ui-shop-locked": {
-      "metric": 0,
-      "commit": "49a9df9e",
-      "reason": "Locked Ranged/Magic shop copy parity vs oracle_shop_lock4/5 (empty pack registry same state); fixed Dn width scroll.Gv-8 + ink-centred multiline (measured d=0 IoU .947/.952)",
-      "date": "2026-12-23T23:05:00"
-    },
     "ui-map-survival": {
       "metric": 0,
       "commit": "49a9df9e",
@@ -1770,6 +1764,18 @@
       "commit": "0722bdae",
       "reason": "Shop tab Dg badge normalized geometry/label vs oracle_shop_upgrade (dx 57.53/56.75 dy 35.14/34.28 w 58.99/59.28 h 58.99/58.56; fixed top-right->bottom-right (58,36)*c placement, ellipse aspect, ua(52)*ea.a1/eF label)",
       "date": "2026-12-24T00:30:00"
+    },
+    "ui-shop-tabs": {
+      "metric": 0,
+      "commit": "f0972103",
+      "reason": "Ranged/Magic shop tabs default downloaded-pack state vs oracle_shop_tab4_new/5_new; fixed PackLabel visibility + Ne.Vc multiline title wrap (measured d<=1 IoU>=.837)",
+      "date": "2026-12-24T02:00:00"
+    },
+    "ui-shop-pack-state": {
+      "metric": 0,
+      "commit": "f0972103",
+      "reason": "Controlled level-10 shop state vs oracle_shop_state; fixed shop_tab_new_count to JS eMa/yj pack-level rule, Ypb new-item max BonusPrice/Price selection, scroll focus, multiline title, price plate Bb scale/label, stat bar width (badges 2,2,1,1,0; title d1/.958 stat d1/.880 price d0/.891 badge_tabs [0,1,2,3])",
+      "date": "2026-12-24T02:00:00"
     }
   }
 }

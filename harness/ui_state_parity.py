@@ -260,6 +260,76 @@ def mode_shop_badge() -> tuple[int, str]:
     return fails, " ".join(parts) + " (native/oracle normalized; thr 2.5)"
 
 
+def _red_badge_tabs(path: Path, bar_h: float) -> list[int]:
+    tabs, cy, c = _shop_tab_centers(bar_h)
+    out = []
+    for bx, by, bw, bh in _red_badges(path):
+        k = min(range(5), key=lambda i: abs(tabs[i] - bx))
+        out.append(k)
+    return out
+
+
+def mode_shop_pack_state() -> tuple[int, str]:
+    oracle = TRACES / "oracle_shop_state.png"
+    if not oracle.is_file():
+        return 1, "missing oracle_shop_state.png"
+    TMP.mkdir(parents=True, exist_ok=True)
+    # Controlled seed identical to the OracleShell capture: original SEED XML
+    # with Level=10, ShowUpgrades=1 and owned ARMOR_ROBE tier 200.
+    idx = RUNNER_IDX.read_text(encoding="utf-8")
+    m = re.search(r'var SEED = "([^"]+)"', idx)
+    if not m:
+        return 1, "runner SEED missing"
+    raw = base64.b64decode(m.group(1))
+    n = int.from_bytes(raw[:4], "little")
+    xml = raw[4:4 + n].decode("utf-8")
+    xml = xml.replace('ShowUpgrades="0"', 'ShowUpgrades="1"', 1)
+    xml = xml.replace('Level="1"', 'Level="10"', 1)
+    item = ('\t\t\t\t<Item AcquireType="Item" Count="1" DeliveryTime="0" '
+            'DeliveryUpgradeLevel="0" Equipped="0" Name="ARMOR_ROBE" '
+            'UpgradeLevel="200" />\n')
+    xml = xml.replace('\t\t\t<Items>\n', '\t\t\t<Items>\n' + item, 1)
+    seed = TMP / "shop_pack_state_seed.xml"
+    seed.write_text(xml, encoding="utf-8", newline="")
+    save_copy = TMP / "shop_pack_state_save.xml"
+    shutil.copyfile(seed, save_copy)
+    shot = TMP / "shop_pack_state.png"
+    if shot.exists():
+        shot.unlink()
+    env = dict(os.environ)
+    env.update({"SF2_NO_AUDIO": "1", "SF2_DRAG_SHOT": str(shot)})
+    r = subprocess.run([str(GAME), str(RES), str(save_copy), "--shop-state-probe",
+                        "--watchdog", "60", "--keep-save"], cwd=str(ROOT), env=env,
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                       encoding="utf-8", errors="replace", timeout=90)
+    if r.returncode != 0 or not shot.is_file():
+        return 1 + int(r.returncode != 0), f"native launch failed rc={r.returncode}"
+    mm = re.search(r"\[shopstate\] tab_badges=([0-9,]+)", r.stdout)
+    got_badges = mm.group(1) if mm else "?"
+    want_badges = "2,2,1,1,0"  # OracleShell oracle_shop_state.png badges
+    fails = 0
+    parts = [f"badges={got_badges}/{want_badges}"]
+    if got_badges != want_badges:
+        fails += 1
+    checks = [
+        ("title", (835, 175, 1040, 255), (47, 37, 27), 35, 3, 0.80),
+        ("stat", (870, 255, 1050, 300), (47, 37, 27), 35, 3, 0.80),
+        ("price", (900, 455, 1020, 515), (47, 37, 27), 35, 3, 0.80),
+    ]
+    for name, rect, rgb, tol, dmax, imin in checks:
+        d, iou, _, _ = ink_compare(shot, oracle, rect, rgb, tol=tol)
+        if d > dmax or iou < imin:
+            fails += 1
+        parts.append(f"{name}(d={d},iou={iou:.3f})")
+    sp = min(720.0 * 0.13, 100.0) * 0.78
+    nat_tabs = _red_badge_tabs(shot, sp * 1.5)
+    or_tabs = _red_badge_tabs(oracle, sp * 1.2)
+    parts.append("badge_tabs=%s/%s" % (nat_tabs, or_tabs))
+    if nat_tabs != or_tabs or len(nat_tabs) != 4:
+        fails += 1
+    return fails, " ".join(parts)
+
+
 def main() -> int:
     mode = os.environ.get("UI_STATE_MODE", "")
     if mode == "map-survival":
@@ -268,6 +338,8 @@ def main() -> int:
         fails, detail = mode_profile_achiev()
     elif mode == "shop-badge":
         fails, detail = mode_shop_badge()
+    elif mode == "shop-pack-state":
+        fails, detail = mode_shop_pack_state()
     else:
         fails, detail = 1, f"unknown UI_STATE_MODE='{mode}'"
     verdict = "PASS" if fails == 0 else "FAIL"

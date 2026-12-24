@@ -116,14 +116,31 @@ captures):
   old `/100`), exact ink-centred multiline helper, `$r.Ku` rich block, and
   `Bb` VIEW plate/caption geometry (`profile_bb_metrics`). Measured:
   left0 d1/.960, right0 d1/.947, title1 d1/.940, caption1 d1/.950.
-- `ui-shop-locked`: `shop_tab4/5.png` vs `oracle_shop_lock4/5.png` (same
-  empty-pack-registry locked Ranged/Magic state): `Dn` copy uses
-  `b=scroll.Gv-8` (was `Gv`), `ua(b*.12)`, `Kc(.6)`, `Ia(128)` centre both
-  and exact ink-centred multiline. Measured: tab4 d0/.947, tab5 d0/.952.
-  Also fixed the remaining shop right-panel `/100` scales (`Sb` status,
-  `xg` description, `Tl` countdown) to `ui_ua_scale`; `--shop-upgrade-probe`
-  and `--shop-delivery-probe` PASS, but oracle owned-upgrade/delivery states
-  are not pixel-captured yet.
+- `ui-shop-tabs`: `shop_tab4.png`/`shop_tab5.png` vs OracleShell
+  `oracle_shop_tab4_new.png`/`oracle_shop_tab5_new.png` (default fresh
+  level-1 Ranged/Magic rows). Fixed `shop_visible_items` PackLabel visibility:
+  the 20 packs shipped offline are treated as downloaded (`GOa`/`UOa` adds
+  their labels to `R$`), so pack-gated rows render instead of the locked
+  copy; fixed `Ne.Vc` multiline title wrap. Measured tab4 title d0/.940
+  stat d0/.871, tab5 title d1/.936 stat d1/.837.
+- `ui-shop-badge` (script gate): native `--shop-tab-badge-probe` vs
+  `oracle_shop_upgrade.png` badges, normalized by button node scale
+  `c=bar_h/190` (OracleShell pointer-fine `un=false` 1.2 vs native mobile
+  `un=true` 1.5 layout factors cancel). Fixed `Dg` placement from top-right
+  to bottom-right `(58,36)*c`, elliptical >=10 frame aspect, icon 65*c, and
+  label `ua(52)*ea.a1/eF` with `-2*c` single-digit shift (old `/100`).
+  Measured normalized dx 57.53/56.75, dy 35.14/34.28, w 58.99/59.28,
+  h 58.99/58.56 (threshold 2.5).
+- `ui-shop-pack-state` (script gate): controlled level-10 seed
+  (`Level=10`, `ShowUpgrades=1`, owned `ARMOR_ROBE` tier 200) vs
+  `oracle_shop_state.png`. Fixed `shop_tab_new_count` to JS `eMa`/`yj`
+  semantics (active/visible, non-empty downloaded pack label, level match,
+  `SilentRecieve==0`; no ownership requirement), added `Ypb` initial/new-item
+  selection (max `BonusPrice`, then `Price`; `WEAPON_SUPER_AXES` row 13) with
+  `Gg.jj` scroll focus, and fixed shop title multiline wrap, price plate
+  `Bb` node scale/label (`cw0/600`, art `cw0 x 166.5`), and stat bar geometry
+  (`bxx=cx0+stat_h`, `bww=cw0-stat_h`). Measured badges 2,2,1,1,0 = oracle,
+  title d1/.958, stat d1/.880, price d0/.891, badge tabs [0,1,2,3] both.
 - `ui-map-survival` (script gate): native `--act-probe map` with the exact
   oracle `?battle=Survival` seed vs `oracle_map_surv.png`: node label
   (`Qr` `ua(60)` + `ea.a1/menu_eF` + `Ia(128)` centred), survival labels
