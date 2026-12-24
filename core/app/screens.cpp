@@ -4934,7 +4934,10 @@ void draw_za_chrome(App& app, ScreenId active, const int* badges = nullptr) {
     // that scale. The old `ua_scale = a*.9/100` + `draw_ui_label` assumed
     // eF=100 (ru HUD digits were 0.75x and ~6 px high; measured oracle
     // "1" 9x23 vs port 7x17 on map_zone1; fixed 2026-12-23).
-    const float num_scale = lay.widget_h * 0.9f / 100.0f;  // font-less fallback
+    // JS `ua(a*.9)` applies `ea.a1` then divides by the active menu eF;
+    // draw_ui_label takes `px/eF` and applies `ea.a1` itself (eF falls back
+    // to 100 only when no font is loaded).
+    const float num_scale = ui_ua_scale(app, lay.widget_h * 0.9f);
     // Per-widget logical widths: `wr` = level icon + value + Level_bar; `xr`
     // = energy icon + Energy_Bar; `yr` = gold + money + ruby + gems.
     // Icon widths use the UNTRIMMED source ratios (JS `R.za()` = `fa.x*Eb`):
@@ -6021,7 +6024,9 @@ void draw_vs_intro(App& app, float t, const std::string& pname,
         const sf2::data::font* fnt = app.menu_font();
         unsigned int tex = app.font_texture();
         if (fnt != nullptr && tex != 0) {
-            const float nscale = 80.0f * s / 100.0f;
+            // JS `ik` ctor helper `c`: `l.ua(80)` -> `80*ea.a1 / charset.eF`
+            // glyph scale, then the `ik` node scale `s = width/1024`.
+            const float nscale = ui_ua_scale(app, 80.0f * s) * ea_a1(app);
             app.draw_text_centered(*fnt, tex, 185.0f * s, 78.5f * s, pname, nscale,
                                    62.0f / 255.0f, 45.0f / 255.0f, 20.0f / 255.0f, na);  // shadow
             app.draw_text_centered(*fnt, tex, 185.0f * s, 78.5f * s, pname, nscale,
@@ -20998,7 +21003,7 @@ void FightScreen::render_impl(App& app) {
                         // JS `Ir.init` L85029-85033: `sC.Fa(icon size)` +
                         // `sC.Ga()` — the count is CENTRED on the icon, not
                         // one half icon-height above it.
-                        const float st_scale = pip.font_scale / 100.0f * 0.5f;
+                        const float st_scale = ic.scale * hud_c;  // `sC` keeps fontSize=eF; Ir.node scale = ic.scale
                         const float st_h = static_cast<float>(pf->line_height) * st_scale;
                         app.draw_text_centered(*pf, pt, cx, cy - st_h * 0.5f,
                                                std::to_string(ic.stack_count),
@@ -27062,22 +27067,46 @@ void ShopScreen::render_impl(App& app) {
                                                           : static_cast<float>(sfr.w);
                         const float sh = sfr.source_h > 0 ? static_cast<float>(sfr.source_h)
                                                           : static_cast<float>(sfr.h);
-                        const float dw = sh > 0.0f ? fr_h * (sw / sh) : fr_h;
-                        try_draw_atlas_button(app, "pieces/Stripe", cell.J, jw_top, dw,
-                                              fr_h, 1.0f, /*fill=*/true, false,
-                                              /*top_left=*/true);
+                        // JS `ns.j5` L95673-95682: `iqa = R.$(248,
+                        // pieces/Stripe, jw)` is a plain `R.$` node: NO
+                        // scaling is applied, its natural size is
+                        // `fa = sourceSize*atlasScale` = 765x114 local design
+                        // units, positioned at `jw`'s local origin (0,0) and
+                        // clipped by the `Gg` scroller mask. It extends past
+                        // the cell (and below it) exactly like the oracle; the
+                        // port had scaled it to the 40-unit strip height.
+                        const float stripe_w = sw * cell_scale;
+                        const float stripe_h = sh * cell_scale;
+                        const float cell_alpha = level_locked ? 0.3f : 1.0f;
+                        try_draw_atlas_button(app, "pieces/Stripe", cell.J, jw_top,
+                                              stripe_w, stripe_h, cell_alpha,
+                                              /*fill=*/true, false, /*top_left=*/true);
+                        // JS `hqa = new ea(E.Na(), jw); hqa.V("-" + TP + "%")`:
+                        // default `Qh`: `fontSize = charset.eF` (raw, no
+                        // `ea.a1`), `Fa` box 100x100 default, `Ia(1)` left/top
+                        // (no x/y alignment), default white colour, no `mk()`
+                        // fit. Glyph scale is 1.0 local -> `cell_scale` on
+                        // screen; ink starts at `jd=2` local units.
                         const std::string dtxt = "-" + std::to_string(disc) + "%";
-                        draw_ui_label(app, cell.J, jw_top + fr_h * 0.12f, dw,
-                                      fr_h * 0.76f, dtxt, fr_h * 0.5f / 100.0f,
-                                      UiAlign::Center, 0.066f, 0.030f, 0.020f);
+                        const sf2::data::font* dfont = app.menu_font();
+                        if (dfont != nullptr && app.font_texture() != 0 &&
+                            dfont->size > 0) {
+                            draw_js_text_node(app, dfont, app.font_texture(), cell.J,
+                                              jw_top, 100.0f * cell_scale,
+                                              100.0f * cell_scale, cell_scale,
+                                              static_cast<float>(dfont->size), dtxt,
+                                              /*align_h=*/0, /*align_v=*/0, 1.0f, 1.0f,
+                                              1.0f, cell_alpha);
+                        }
                         static bool logged_disc = false;
                         if (!logged_disc) {
                             logged_disc = true;
                             std::fprintf(stdout,
                                          "[shop] discount stripe %s -%d%% (pieces/Stripe "
                                          "%.0fx%.0f)\n",
-                                         it.name.c_str(), disc, static_cast<double>(dw),
-                                         static_cast<double>(fr_h));
+                                         it.name.c_str(), disc,
+                                         static_cast<double>(stripe_w),
+                                         static_cast<double>(stripe_h));
                             std::fflush(stdout);
                         }
                     }
@@ -27690,8 +27719,11 @@ void ShopScreen::render_impl(App& app) {
                                       cell_val_h, 1.0f, mb_fs, vtxt, 0, 1,
                                       0.184f, 0.145f, 0.106f);
                 } else {
+                    // `draw_ui_label` takes authored px/eF and applies `ea.a1`
+                    // itself; `mb_fs` already includes `ea.a1`.
                     draw_ui_label(app, cx0 + stat_h * 1.1f, cell_val_y, cell_val_w,
-                                  cell_val_h, vtxt, mb_fs / 100.0f, UiAlign::Left,
+                                  cell_val_h, vtxt,
+                                  ui_ua_scale(app, cell_val_h), UiAlign::Left,
                                   0.184f, 0.145f, 0.106f);
                 }
             }
@@ -27710,9 +27742,13 @@ void ShopScreen::render_impl(App& app) {
                                       cell_val_h, 1.0f, cq_fs, dtxt, 0, 1, dr, dg,
                                       db);
                 } else {
+                    // `cq.ua(Mb.effect.fontSize)` applies `ea.a1` again; map the
+                    // resulting effect size back to draw_ui_label's px/eF form.
+                    const float ca1 = ea_a1(app);
                     draw_ui_label(app, cx0 + cw0 * 0.6f, cell_val_y, cell_val_w,
-                                  cell_val_h, dtxt, cq_fs / 100.0f, UiAlign::Left,
-                                  dr, dg, db);
+                                  cell_val_h, dtxt,
+                                  ui_ua_scale(app, ca1 > 0.0f ? cq_fs / ca1 : cq_fs),
+                                  UiAlign::Left, dr, dg, db);
                 }
             }
             // `vH` (`os`, L2268) value bar: `fi.ba` bottom-aligns it under the
@@ -27947,7 +27983,10 @@ void ShopScreen::render_impl(App& app) {
                 label_tw = ink.ok ? (ink.N - ink.J) * eb : 0.0f;
             }
             if (label_tw <= 0.0f) {
-                label_tw = app.measure_text_px(ptxt, 0.555f);
+                // No-font fallback: draw_ui_label takes px/eF and applies a1.
+                const float pa1 = ea_a1(app);
+                label_tw = app.measure_text_px(
+                    ptxt, ui_ua_scale(app, pa1 > 0.0f ? fs / pa1 : fs));
             }
             const float pcx = cx0 + cw0 * 0.5f;
             const float icon_cx = pcx - (label_tw * 0.5f) * 1.1f;
@@ -27962,9 +28001,12 @@ void ShopScreen::render_impl(App& app) {
                                   0.184f, 0.145f, 0.106f, avail_a,
                                   /*cap_clip=*/true);
             } else {
+                const float pa1 = ea_a1(app);
                 draw_ui_label(app, label_cx - label_tw * 0.5f, py - 15.0f,
-                              label_tw + 2.0f, 30.0f, ptxt, 0.555f, UiAlign::Left,
-                              0.184f * avail_a, 0.145f * avail_a, 0.106f * avail_a);
+                              label_tw + 2.0f, 30.0f, ptxt,
+                              ui_ua_scale(app, pa1 > 0.0f ? fs / pa1 : fs),
+                              UiAlign::Left, 0.184f * avail_a, 0.145f * avail_a,
+                              0.106f * avail_a);
             }
         };
         int slot = 0;

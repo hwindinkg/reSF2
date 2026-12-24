@@ -9,17 +9,17 @@
     "velocity_over_tolerance": 0
   },
   "file_loc": {
-    "measured_lines": 160253,
+    "measured_lines": 160306,
     "missing_lines": 7375,
     "missing_pct": 5,
-    "ported_lines": 67345,
+    "ported_lines": 67389,
     "ported_pct": 42,
-    "verified_lines": 85533,
+    "verified_lines": 85542,
     "verified_pct": 53
   },
-  "gates_at_zero": 295,
+  "gates_at_zero": 296,
   "gates_known_nonzero": 0,
-  "gates_total": 295,
+  "gates_total": 296,
   "generated_by": "harness/readme_status.py (called by harness/gates.py --full)",
   "known_nonzero_gates": [],
   "known_nonzero_groups": {

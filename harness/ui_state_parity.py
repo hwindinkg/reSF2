@@ -330,6 +330,102 @@ def mode_shop_pack_state() -> tuple[int, str]:
     return fails, " ".join(parts)
 
 
+def _mask_compare(pa: Path, pb: Path, rect: tuple[int, int, int, int],
+                  kind: str, dil: int = 2) -> tuple[int, float, tuple | None, tuple | None]:
+    a = np.asarray(Image.open(pa).convert("RGB"), dtype=np.int16)
+    b = np.asarray(Image.open(pb).convert("RGB"), dtype=np.int16)
+    x0, y0, x1, y1 = rect
+    if kind == "white":
+        ma = ((a[y0:y1, x0:x1, 0] > 235) & (a[y0:y1, x0:x1, 1] > 230) &
+              (a[y0:y1, x0:x1, 2] > 215))
+        mb = ((b[y0:y1, x0:x1, 0] > 235) & (b[y0:y1, x0:x1, 1] > 230) &
+              (b[y0:y1, x0:x1, 2] > 215))
+    else:  # red stripe texture
+        def red(im: np.ndarray) -> np.ndarray:
+            return ((im[:, :, 0] > 90) & (im[:, :, 1] < 95) & (im[:, :, 2] < 80) &
+                    (im[:, :, 0] > im[:, :, 1] + 40))
+        ma = red(a[y0:y1, x0:x1])
+        mb = red(b[y0:y1, x0:x1])
+    ya, xa = np.where(ma)
+    yb, xb = np.where(mb)
+    if len(xa) == 0 or len(xb) == 0:
+        return 999, 0.0, None, None
+    bba = (int(xa.min()) + x0, int(ya.min()) + y0,
+           int(xa.max()) + x0, int(ya.max()) + y0)
+    bbb = (int(xb.min()) + x0, int(yb.min()) + y0,
+           int(xb.max()) + x0, int(yb.max()) + y0)
+    delta = max(abs(bba[i] - bbb[i]) for i in range(4))
+    k = 2 * dil + 1
+    da = np.asarray(Image.fromarray((ma * 255).astype("uint8")).filter(
+        ImageFilter.MaxFilter(k))) > 0
+    db = np.asarray(Image.fromarray((mb * 255).astype("uint8")).filter(
+        ImageFilter.MaxFilter(k))) > 0
+    u = int((da | db).sum())
+    iou = float((da & db).sum()) / float(u) if u else 1.0
+    return delta, iou, bba, bbb
+
+
+def mode_shop_discount() -> tuple[int, str]:
+    oracle = TRACES / "oracle_shop_discount.png"
+    if not oracle.is_file():
+        return 1, "missing oracle_shop_discount.png"
+    TMP.mkdir(parents=True, exist_ok=True)
+    # Controlled seed identical to the OracleShell capture: original SEED XML
+    # with <Battles> emptied (the `oracle_shop_l1.png` / discount state).
+    idx = RUNNER_IDX.read_text(encoding="utf-8")
+    m = re.search(r'var SEED = "([^"]+)"', idx)
+    if not m:
+        return 1, "runner SEED missing"
+    raw = base64.b64decode(m.group(1))
+    n = int.from_bytes(raw[:4], "little")
+    xml = raw[4:4 + n].decode("utf-8")
+    xml = re.sub(r"<Battles>[\s\S]*?</Battles>",
+                 "<Battles>\n\t\t\t</Battles>", xml, count=1)
+    seed = TMP / "shop_discount_seed.xml"
+    seed.write_text(xml, encoding="utf-8", newline="")
+    save_copy = TMP / "shop_discount_save.xml"
+    shutil.copyfile(seed, save_copy)
+    shot = TMP / "shop_discount.png"
+    if shot.exists():
+        shot.unlink()
+    env = dict(os.environ)
+    env.update({"SF2_NO_AUDIO": "1", "SF2_DRAG_SHOT": str(shot)})
+    r = subprocess.run([str(GAME), str(RES), str(save_copy), "--shop-discount-probe",
+                        "--watchdog", "60", "--keep-save"], cwd=str(ROOT), env=env,
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                       encoding="utf-8", errors="replace", timeout=90)
+    if r.returncode != 0 or not shot.is_file():
+        return 1 + int(r.returncode != 0), f"native launch failed rc={r.returncode}"
+    fails = 0
+    parts = []
+    if "open=1 percent=25 -> PASS" not in r.stdout:
+        fails += 1
+        parts.append("discprobe=FAIL")
+    else:
+        parts.append("discprobe=PASS")
+    checks = [
+        ("title", (835, 175, 1040, 255), (47, 37, 27), 35, 3, 0.85),
+        ("stat", (865, 258, 1000, 300), (47, 37, 27), 35, 3, 0.80),
+        ("price", (900, 455, 1020, 515), (47, 37, 27), 35, 3, 0.85),
+    ]
+    for name, rect, rgb, tol, dmax, imin in checks:
+        d, iou, _, _ = ink_compare(shot, oracle, rect, rgb, tol=tol)
+        if d > dmax or iou < imin:
+            fails += 1
+        parts.append(f"{name}(d={d},iou={iou:.3f})")
+    # White discount label `-25%` (Qh default natural eF, white, top-left) and
+    # red `pieces/Stripe` image (natural 765x114 local, clipped by scroller).
+    for name, kind, rect, dmax, imin in [
+        ("disc_label", "white", (470, 390, 810, 530), 2, 0.80),
+        ("disc_stripe", "red", (470, 390, 810, 530), 5, 0.90),
+    ]:
+        d, iou, _, _ = _mask_compare(shot, oracle, rect, kind)
+        if d > dmax or iou < imin:
+            fails += 1
+        parts.append(f"{name}(d={d},iou={iou:.3f})")
+    return fails, " ".join(parts)
+
+
 def main() -> int:
     mode = os.environ.get("UI_STATE_MODE", "")
     if mode == "map-survival":
@@ -340,6 +436,8 @@ def main() -> int:
         fails, detail = mode_shop_badge()
     elif mode == "shop-pack-state":
         fails, detail = mode_shop_pack_state()
+    elif mode == "shop-discount":
+        fails, detail = mode_shop_discount()
     else:
         fails, detail = 1, f"unknown UI_STATE_MODE='{mode}'"
     verdict = "PASS" if fails == 0 else "FAIL"

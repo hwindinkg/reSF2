@@ -141,6 +141,21 @@ captures):
   `Bb` node scale/label (`cw0/600`, art `cw0 x 166.5`), and stat bar geometry
   (`bxx=cx0+stat_h`, `bww=cw0-stat_h`). Measured badges 2,2,1,1,0 = oracle,
   title d1/.958, stat d1/.880, price d0/.891, badge tabs [0,1,2,3] both.
+- `ui-shop-discount` (script gate): native `--shop-discount-probe` with a
+  live 25% `Discount` offer on `WEAPON_KNIVES` (same fresh seed as
+  `oracle_shop_l1.png`) vs OracleShell `oracle_shop_discount.png`. Fixed
+  `ns.j5` cell stripe to its natural `765x114` local `pieces/Stripe` image
+  scaled by `cell_scale` and clipped by the `Gg` scroller mask (old code
+  scaled it to the 40-unit strip and drew a dark-brown centred fitted
+  label), and drew `hqa = new ea(...)` `-25%` as default `Qh` white text at
+  `fontSize = charset.eF` (no `ea.a1`, left/top `Ia(1)`, no `mk()` fit).
+  Also fixed remaining hardcoded font-scale fallbacks to JS formulas:
+  HUD `num_scale` -> `ui_ua_scale(widget_h*.9)`, VS intro names
+  `80*ea.a1/eF`, perk stack count `ic.scale*hud_c` (JS `sC` keeps default
+  `eF`; `PerkIcons.FontScale` is unused), shop stat/price fallbacks ->
+  `ui_ua_scale` with `ea.a1` conversion. Measured: title d1/.942, stat
+  d1/.841, price d0/.946 (discounted `37`), discount label d1/.865,
+  stripe d4/.952 (4 px right-clip width difference from the shop viewer).
 - `ui-map-survival` (script gate): native `--act-probe map` with the exact
   oracle `?battle=Survival` seed vs `oracle_map_surv.png`: node label
   (`Qr` `ua(60)` + `ea.a1/menu_eF` + `Ia(128)` centred), survival labels

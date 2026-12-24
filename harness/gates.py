@@ -3844,6 +3844,15 @@ FLAG_GATES: list[Gate] = [
     Gate("ui-shop-pack-state", "script", ("full",), "harness/ui_state_parity.py", 180,
          parser="uiextra",
          env={"UI_STATE_MODE": "shop-pack-state", "SF2_NO_AUDIO": "1"}, solo=True),
+    # Controlled-seed shop discount state: live 25% `Discount` offer on
+    # WEAPON_KNIVES (native `--shop-discount-probe`) vs OracleShell
+    # oracle_shop_discount.png. Locks the JS-exact `ns.j5` cell stripe (natural
+    # 765x114 local `pieces/Stripe`, scroller-clipped) + default `ea` white
+    # `-25%` label (fontSize=eF, left/top, no mk fit) and the discounted price
+    # plate (37).
+    Gate("ui-shop-discount", "script", ("full",), "harness/ui_state_parity.py", 180,
+         parser="uiextra",
+         env={"UI_STATE_MODE": "shop-discount", "SF2_NO_AUDIO": "1"}, solo=True),
     Gate("lang-tables-probe", "gate", ("full",), "--settings-lang-probe", 90,
          parser="langtables", env={"SF2_NO_AUDIO": "1", "SF2_NO_RENDER": "1"}, solo=True),
     # Independent decoder parity (WebP/PNG/DDS pixel-exact vs Pillow); runs
